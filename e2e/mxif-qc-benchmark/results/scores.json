@@ -1,0 +1,3028 @@
+{
+ "Rules; cut-offs from tune": {
+  "cut": {
+   "blur": 0.3589,
+   "fold": 0.6895,
+   "all bands bright": 0.1361,
+   "glow": 0.8527,
+   "specks": 2.1373,
+   "dim": 1.7443,
+   "lost": 1.6727,
+   "one stain fails": 2.1845
+  },
+  "tune": {
+   "plain": {
+    "flagged": 10,
+    "of": 200,
+    "low": 0.015,
+    "high": 0.095,
+    "slides": {
+     "BC2-0755": [
+      3,
+      40
+     ],
+     "CRC2-0385": [
+      1,
+      40
+     ],
+     "NSCLC-0750": [
+      1,
+      40
+     ],
+     "RCC-0395": [
+      0,
+      40
+     ],
+     "SCCHN1-0394": [
+      5,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 0,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.0,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      0,
+      8
+     ]
+    },
+    "before": 0
+   },
+   "blur": {
+    "flagged": 21,
+    "of": 40,
+    "low": 0.4,
+    "high": 0.7,
+    "slides": {
+     "BC2-0755": [
+      3,
+      8
+     ],
+     "CRC2-0385": [
+      7,
+      8
+     ],
+     "NSCLC-0750": [
+      4,
+      8
+     ],
+     "RCC-0395": [
+      3,
+      8
+     ],
+     "SCCHN1-0394": [
+      4,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "fibre": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      7,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      8,
+      8
+     ],
+     "SCCHN1-0394": [
+      8,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "debris": {
+    "flagged": 28,
+    "of": 40,
+    "low": 0.65,
+    "high": 0.75,
+    "slides": {
+     "BC2-0755": [
+      5,
+      8
+     ],
+     "CRC2-0385": [
+      5,
+      8
+     ],
+     "NSCLC-0750": [
+      6,
+      8
+     ],
+     "RCC-0395": [
+      6,
+      8
+     ],
+     "SCCHN1-0394": [
+      6,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "specks": {
+    "flagged": 4,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.25,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      1,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      3,
+      8
+     ]
+    },
+    "before": 4
+   },
+   "dim": {
+    "flagged": 3,
+    "of": 40,
+    "low": 0.025,
+    "high": 0.125,
+    "slides": {
+     "BC2-0755": [
+      1,
+      8
+     ],
+     "CRC2-0385": [
+      1,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      1,
+      8
+     ]
+    },
+    "before": 4
+   },
+   "lost": {
+    "flagged": 20,
+    "of": 40,
+    "low": 0.225,
+    "high": 0.75,
+    "slides": {
+     "BC2-0755": [
+      6,
+      8
+     ],
+     "CRC2-0385": [
+      4,
+      8
+     ],
+     "NSCLC-0750": [
+      7,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      3,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "one stain fails": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.1,
+    "slides": {
+     "BC2-0755": [
+      1,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      1,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "outlined": {
+    "flagged": 3,
+    "of": 32,
+    "low": 0.033,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      1,
+      1
+     ],
+     "CRC2-0385": [
+      1,
+      30
+     ],
+     "RCC-0395": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "tune, by part": {
+   "blur": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.5,
+    "fibre": 0.05,
+    "debris": 0.05,
+    "specks": 0.0,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.03,
+    "outlined": 0.06
+   },
+   "fold": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.05,
+    "debris": 0.33,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.03
+   },
+   "all bands bright": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.97,
+    "debris": 0.07,
+    "specks": 0.03,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.03
+   },
+   "glow": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.03,
+    "debris": 0.55,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.06
+   },
+   "specks": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "dim": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.05,
+    "fibre": 0.03,
+    "debris": 0.03,
+    "specks": 0.05,
+    "dim": 0.03,
+    "lost": 0.15,
+    "one stain fails": 0.03,
+    "outlined": 0.0
+   },
+   "lost": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.4,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "one stain fails": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   }
+  },
+  "held-out": {
+   "plain": {
+    "flagged": 11,
+    "of": 200,
+    "low": 0.015,
+    "high": 0.095,
+    "slides": {
+     "BC3-0542": [
+      4,
+      40
+     ],
+     "CRC1-0410": [
+      0,
+      40
+     ],
+     "NSCLC-0747": [
+      4,
+      40
+     ],
+     "RCC-0754": [
+      0,
+      40
+     ],
+     "SCCHN1-0541": [
+      3,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.15,
+    "slides": {
+     "BC3-0542": [
+      2,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "blur": {
+    "flagged": 23,
+    "of": 40,
+    "low": 0.45,
+    "high": 0.675,
+    "slides": {
+     "BC3-0542": [
+      5,
+      8
+     ],
+     "CRC1-0410": [
+      3,
+      8
+     ],
+     "NSCLC-0747": [
+      5,
+      8
+     ],
+     "RCC-0754": [
+      6,
+      8
+     ],
+     "SCCHN1-0541": [
+      4,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "fibre": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      7,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      8,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "debris": {
+    "flagged": 27,
+    "of": 40,
+    "low": 0.625,
+    "high": 0.725,
+    "slides": {
+     "BC3-0542": [
+      5,
+      8
+     ],
+     "CRC1-0410": [
+      5,
+      8
+     ],
+     "NSCLC-0747": [
+      6,
+      8
+     ],
+     "RCC-0754": [
+      6,
+      8
+     ],
+     "SCCHN1-0541": [
+      5,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "specks": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.1,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      1,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "dim": {
+    "flagged": 1,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.075,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "lost": {
+    "flagged": 25,
+    "of": 40,
+    "low": 0.35,
+    "high": 0.85,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      7,
+      8
+     ],
+     "NSCLC-0747": [
+      7,
+      8
+     ],
+     "RCC-0754": [
+      6,
+      8
+     ],
+     "SCCHN1-0541": [
+      4,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "one stain fails": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.15,
+    "slides": {
+     "BC3-0542": [
+      0,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      2,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "outlined": {
+    "flagged": 17,
+    "of": 91,
+    "low": 0.011,
+    "high": 0.516,
+    "slides": {
+     "CRC1-0410": [
+      15,
+      30
+     ],
+     "NSCLC-0747": [
+      1,
+      1
+     ],
+     "RCC-0754": [
+      1,
+      30
+     ],
+     "SCCHN1-0541": [
+      0,
+      30
+     ]
+    }
+   }
+  },
+  "held-out, by part": {
+   "blur": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.57,
+    "fibre": 0.05,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.01
+   },
+   "fold": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.23,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.03,
+    "outlined": 0.09
+   },
+   "all bands bright": {
+    "plain": 0.01,
+    "fold": 0.03,
+    "blur": 0.0,
+    "fibre": 0.97,
+    "debris": 0.07,
+    "specks": 0.0,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.13
+   },
+   "glow": {
+    "plain": 0.01,
+    "fold": 0.03,
+    "blur": 0.03,
+    "fibre": 0.03,
+    "debris": 0.68,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.02
+   },
+   "specks": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.03,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "dim": {
+    "plain": 0.03,
+    "fold": 0.0,
+    "blur": 0.03,
+    "fibre": 0.03,
+    "debris": 0.0,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.07,
+    "one stain fails": 0.03,
+    "outlined": 0.0
+   },
+   "lost": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.57,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "one stain fails": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   }
+  }
+ },
+ "QUALIFAI; cut-offs from tune": {
+  "cut": {
+   "Air_bubbles": 14.3965,
+   "External_Artifacts": 7.6858,
+   "Out_of_focus": 6.2423,
+   "Tissue_folds": 7.8329
+  },
+  "tune": {
+   "plain": {
+    "flagged": 10,
+    "of": 200,
+    "low": 0.005,
+    "high": 0.115,
+    "slides": {
+     "BC2-0755": [
+      2,
+      40
+     ],
+     "CRC2-0385": [
+      1,
+      40
+     ],
+     "NSCLC-0750": [
+      0,
+      40
+     ],
+     "RCC-0395": [
+      0,
+      40
+     ],
+     "SCCHN1-0394": [
+      7,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 3,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.175,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      2,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      1,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "blur": {
+    "flagged": 33,
+    "of": 40,
+    "low": 0.7,
+    "high": 0.95,
+    "slides": {
+     "BC2-0755": [
+      5,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      6,
+      8
+     ],
+     "SCCHN1-0394": [
+      6,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "fibre": {
+    "flagged": 24,
+    "of": 40,
+    "low": 0.525,
+    "high": 0.675,
+    "slides": {
+     "BC2-0755": [
+      4,
+      8
+     ],
+     "CRC2-0385": [
+      5,
+      8
+     ],
+     "NSCLC-0750": [
+      4,
+      8
+     ],
+     "RCC-0395": [
+      5,
+      8
+     ],
+     "SCCHN1-0394": [
+      6,
+      8
+     ]
+    },
+    "before": 4
+   },
+   "debris": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      8,
+      8
+     ],
+     "CRC2-0385": [
+      7,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      8,
+      8
+     ],
+     "SCCHN1-0394": [
+      8,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "specks": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.15,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      2,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "dim": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.15,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      2,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "lost": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.15,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      2,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "one stain fails": {
+    "flagged": 3,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.175,
+    "slides": {
+     "BC2-0755": [
+      1,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      2,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "outlined": {
+    "flagged": 7,
+    "of": 32,
+    "low": 0.167,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      1,
+      1
+     ],
+     "CRC2-0385": [
+      5,
+      30
+     ],
+     "RCC-0395": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "tune, by part": {
+   "Air_bubbles": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.07,
+    "fibre": 0.05,
+    "debris": 0.33,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.06
+   },
+   "External_Artifacts": {
+    "plain": 0.04,
+    "fold": 0.07,
+    "blur": 0.28,
+    "fibre": 0.6,
+    "debris": 0.97,
+    "specks": 0.05,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.07,
+    "outlined": 0.22
+   },
+   "Out_of_focus": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.82,
+    "fibre": 0.03,
+    "debris": 0.95,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.12
+   },
+   "Tissue_folds": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.35,
+    "fibre": 0.03,
+    "debris": 0.7,
+    "specks": 0.0,
+    "dim": 0.05,
+    "lost": 0.03,
+    "one stain fails": 0.03,
+    "outlined": 0.16
+   }
+  },
+  "held-out": {
+   "plain": {
+    "flagged": 13,
+    "of": 200,
+    "low": 0.03,
+    "high": 0.095,
+    "slides": {
+     "BC3-0542": [
+      4,
+      40
+     ],
+     "CRC1-0410": [
+      2,
+      40
+     ],
+     "NSCLC-0747": [
+      3,
+      40
+     ],
+     "RCC-0754": [
+      0,
+      40
+     ],
+     "SCCHN1-0541": [
+      4,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 5,
+    "of": 40,
+    "low": 0.025,
+    "high": 0.25,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      1,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      3,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "blur": {
+    "flagged": 33,
+    "of": 40,
+    "low": 0.675,
+    "high": 0.975,
+    "slides": {
+     "BC3-0542": [
+      5,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      7,
+      8
+     ],
+     "SCCHN1-0541": [
+      5,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "fibre": {
+    "flagged": 27,
+    "of": 40,
+    "low": 0.525,
+    "high": 0.75,
+    "slides": {
+     "BC3-0542": [
+      6,
+      8
+     ],
+     "CRC1-0410": [
+      6,
+      8
+     ],
+     "NSCLC-0747": [
+      6,
+      8
+     ],
+     "RCC-0754": [
+      6,
+      8
+     ],
+     "SCCHN1-0541": [
+      3,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "debris": {
+    "flagged": 38,
+    "of": 40,
+    "low": 0.9,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      8,
+      8
+     ],
+     "CRC1-0410": [
+      7,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      7,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "specks": {
+    "flagged": 4,
+    "of": 40,
+    "low": 0.025,
+    "high": 0.175,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      1,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      2,
+      8
+     ]
+    },
+    "before": 4
+   },
+   "dim": {
+    "flagged": 5,
+    "of": 40,
+    "low": 0.025,
+    "high": 0.225,
+    "slides": {
+     "BC3-0542": [
+      2,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      1,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      2,
+      8
+     ]
+    },
+    "before": 5
+   },
+   "lost": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.1,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      1,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "one stain fails": {
+    "flagged": 0,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.0,
+    "slides": {
+     "BC3-0542": [
+      0,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 0
+   },
+   "outlined": {
+    "flagged": 30,
+    "of": 91,
+    "low": 0.129,
+    "high": 0.548,
+    "slides": {
+     "CRC1-0410": [
+      16,
+      30
+     ],
+     "NSCLC-0747": [
+      1,
+      1
+     ],
+     "RCC-0754": [
+      3,
+      30
+     ],
+     "SCCHN1-0541": [
+      10,
+      30
+     ]
+    }
+   }
+  },
+  "held-out, by part": {
+   "Air_bubbles": {
+    "plain": 0.01,
+    "fold": 0.05,
+    "blur": 0.05,
+    "fibre": 0.03,
+    "debris": 0.35,
+    "specks": 0.05,
+    "dim": 0.05,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.05
+   },
+   "External_Artifacts": {
+    "plain": 0.03,
+    "fold": 0.07,
+    "blur": 0.3,
+    "fibre": 0.68,
+    "debris": 0.95,
+    "specks": 0.05,
+    "dim": 0.07,
+    "lost": 0.05,
+    "one stain fails": 0.0,
+    "outlined": 0.22
+   },
+   "Out_of_focus": {
+    "plain": 0.03,
+    "fold": 0.07,
+    "blur": 0.82,
+    "fibre": 0.03,
+    "debris": 0.95,
+    "specks": 0.05,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.19
+   },
+   "Tissue_folds": {
+    "plain": 0.03,
+    "fold": 0.07,
+    "blur": 0.5,
+    "fibre": 0.03,
+    "debris": 0.75,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.2
+   }
+  }
+ },
+ "QUALIFAI; the authors' 0.5": {
+  "cut": {
+   "Air_bubbles": 0.5,
+   "External_Artifacts": 0.5,
+   "Out_of_focus": 0.5,
+   "Tissue_folds": 0.5
+  },
+  "tune": {
+   "plain": {
+    "flagged": 72,
+    "of": 200,
+    "low": 0.16,
+    "high": 0.535,
+    "slides": {
+     "BC2-0755": [
+      10,
+      40
+     ],
+     "CRC2-0385": [
+      22,
+      40
+     ],
+     "NSCLC-0750": [
+      23,
+      40
+     ],
+     "RCC-0395": [
+      0,
+      40
+     ],
+     "SCCHN1-0394": [
+      17,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 17,
+    "of": 40,
+    "low": 0.175,
+    "high": 0.65,
+    "slides": {
+     "BC2-0755": [
+      4,
+      8
+     ],
+     "CRC2-0385": [
+      6,
+      8
+     ],
+     "NSCLC-0750": [
+      5,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      2,
+      8
+     ]
+    },
+    "before": 14
+   },
+   "blur": {
+    "flagged": 37,
+    "of": 40,
+    "low": 0.875,
+    "high": 0.975,
+    "slides": {
+     "BC2-0755": [
+      7,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      7,
+      8
+     ],
+     "SCCHN1-0394": [
+      7,
+      8
+     ]
+    },
+    "before": 13
+   },
+   "fibre": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      7,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      8,
+      8
+     ],
+     "SCCHN1-0394": [
+      8,
+      8
+     ]
+    },
+    "before": 20
+   },
+   "debris": {
+    "flagged": 40,
+    "of": 40,
+    "low": 1.0,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      8,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      8,
+      8
+     ],
+     "SCCHN1-0394": [
+      8,
+      8
+     ]
+    },
+    "before": 19
+   },
+   "specks": {
+    "flagged": 19,
+    "of": 40,
+    "low": 0.225,
+    "high": 0.625,
+    "slides": {
+     "BC2-0755": [
+      4,
+      8
+     ],
+     "CRC2-0385": [
+      5,
+      8
+     ],
+     "NSCLC-0750": [
+      5,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      5,
+      8
+     ]
+    },
+    "before": 19
+   },
+   "dim": {
+    "flagged": 13,
+    "of": 40,
+    "low": 0.125,
+    "high": 0.55,
+    "slides": {
+     "BC2-0755": [
+      2,
+      8
+     ],
+     "CRC2-0385": [
+      2,
+      8
+     ],
+     "NSCLC-0750": [
+      6,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      3,
+      8
+     ]
+    },
+    "before": 12
+   },
+   "lost": {
+    "flagged": 11,
+    "of": 40,
+    "low": 0.1,
+    "high": 0.475,
+    "slides": {
+     "BC2-0755": [
+      1,
+      8
+     ],
+     "CRC2-0385": [
+      5,
+      8
+     ],
+     "NSCLC-0750": [
+      2,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      3,
+      8
+     ]
+    },
+    "before": 13
+   },
+   "one stain fails": {
+    "flagged": 13,
+    "of": 40,
+    "low": 0.15,
+    "high": 0.475,
+    "slides": {
+     "BC2-0755": [
+      3,
+      8
+     ],
+     "CRC2-0385": [
+      4,
+      8
+     ],
+     "NSCLC-0750": [
+      4,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      2,
+      8
+     ]
+    },
+    "before": 13
+   },
+   "outlined": {
+    "flagged": 27,
+    "of": 32,
+    "low": 0.833,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      1,
+      1
+     ],
+     "CRC2-0385": [
+      25,
+      30
+     ],
+     "RCC-0395": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "tune, by part": {
+   "Air_bubbles": {
+    "plain": 0.14,
+    "fold": 0.12,
+    "blur": 0.7,
+    "fibre": 0.53,
+    "debris": 0.95,
+    "specks": 0.23,
+    "dim": 0.07,
+    "lost": 0.2,
+    "one stain fails": 0.17,
+    "outlined": 0.62
+   },
+   "External_Artifacts": {
+    "plain": 0.17,
+    "fold": 0.28,
+    "blur": 0.75,
+    "fibre": 0.97,
+    "debris": 1.0,
+    "specks": 0.17,
+    "dim": 0.15,
+    "lost": 0.12,
+    "one stain fails": 0.23,
+    "outlined": 0.69
+   },
+   "Out_of_focus": {
+    "plain": 0.14,
+    "fold": 0.15,
+    "blur": 0.9,
+    "fibre": 0.2,
+    "debris": 0.97,
+    "specks": 0.15,
+    "dim": 0.12,
+    "lost": 0.1,
+    "one stain fails": 0.2,
+    "outlined": 0.44
+   },
+   "Tissue_folds": {
+    "plain": 0.13,
+    "fold": 0.2,
+    "blur": 0.65,
+    "fibre": 0.12,
+    "debris": 0.88,
+    "specks": 0.07,
+    "dim": 0.2,
+    "lost": 0.03,
+    "one stain fails": 0.12,
+    "outlined": 0.34
+   }
+  },
+  "held-out": {
+   "plain": {
+    "flagged": 84,
+    "of": 200,
+    "low": 0.33,
+    "high": 0.535,
+    "slides": {
+     "BC3-0542": [
+      14,
+      40
+     ],
+     "CRC1-0410": [
+      25,
+      40
+     ],
+     "NSCLC-0747": [
+      19,
+      40
+     ],
+     "RCC-0754": [
+      12,
+      40
+     ],
+     "SCCHN1-0541": [
+      14,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 23,
+    "of": 40,
+    "low": 0.35,
+    "high": 0.825,
+    "slides": {
+     "BC3-0542": [
+      2,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      3,
+      8
+     ],
+     "RCC-0754": [
+      6,
+      8
+     ],
+     "SCCHN1-0541": [
+      4,
+      8
+     ]
+    },
+    "before": 15
+   },
+   "blur": {
+    "flagged": 40,
+    "of": 40,
+    "low": 1.0,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      8,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      8,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 13
+   },
+   "fibre": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      8,
+      8
+     ],
+     "CRC1-0410": [
+      7,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      8,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 18
+   },
+   "debris": {
+    "flagged": 40,
+    "of": 40,
+    "low": 1.0,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      8,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      8,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 18
+   },
+   "specks": {
+    "flagged": 19,
+    "of": 40,
+    "low": 0.325,
+    "high": 0.625,
+    "slides": {
+     "BC3-0542": [
+      2,
+      8
+     ],
+     "CRC1-0410": [
+      5,
+      8
+     ],
+     "NSCLC-0747": [
+      5,
+      8
+     ],
+     "RCC-0754": [
+      2,
+      8
+     ],
+     "SCCHN1-0541": [
+      5,
+      8
+     ]
+    },
+    "before": 19
+   },
+   "dim": {
+    "flagged": 17,
+    "of": 40,
+    "low": 0.25,
+    "high": 0.6,
+    "slides": {
+     "BC3-0542": [
+      3,
+      8
+     ],
+     "CRC1-0410": [
+      6,
+      8
+     ],
+     "NSCLC-0747": [
+      4,
+      8
+     ],
+     "RCC-0754": [
+      1,
+      8
+     ],
+     "SCCHN1-0541": [
+      3,
+      8
+     ]
+    },
+    "before": 17
+   },
+   "lost": {
+    "flagged": 18,
+    "of": 40,
+    "low": 0.25,
+    "high": 0.7,
+    "slides": {
+     "BC3-0542": [
+      3,
+      8
+     ],
+     "CRC1-0410": [
+      7,
+      8
+     ],
+     "NSCLC-0747": [
+      4,
+      8
+     ],
+     "RCC-0754": [
+      1,
+      8
+     ],
+     "SCCHN1-0541": [
+      3,
+      8
+     ]
+    },
+    "before": 16
+   },
+   "one stain fails": {
+    "flagged": 16,
+    "of": 40,
+    "low": 0.225,
+    "high": 0.65,
+    "slides": {
+     "BC3-0542": [
+      2,
+      8
+     ],
+     "CRC1-0410": [
+      7,
+      8
+     ],
+     "NSCLC-0747": [
+      3,
+      8
+     ],
+     "RCC-0754": [
+      3,
+      8
+     ],
+     "SCCHN1-0541": [
+      1,
+      8
+     ]
+    },
+    "before": 16
+   },
+   "outlined": {
+    "flagged": 68,
+    "of": 91,
+    "low": 0.613,
+    "high": 0.903,
+    "slides": {
+     "CRC1-0410": [
+      27,
+      30
+     ],
+     "NSCLC-0747": [
+      1,
+      1
+     ],
+     "RCC-0754": [
+      18,
+      30
+     ],
+     "SCCHN1-0541": [
+      22,
+      30
+     ]
+    }
+   }
+  },
+  "held-out, by part": {
+   "Air_bubbles": {
+    "plain": 0.13,
+    "fold": 0.15,
+    "blur": 0.62,
+    "fibre": 0.7,
+    "debris": 0.85,
+    "specks": 0.12,
+    "dim": 0.12,
+    "lost": 0.25,
+    "one stain fails": 0.12,
+    "outlined": 0.33
+   },
+   "External_Artifacts": {
+    "plain": 0.26,
+    "fold": 0.45,
+    "blur": 0.82,
+    "fibre": 0.95,
+    "debris": 0.97,
+    "specks": 0.35,
+    "dim": 0.3,
+    "lost": 0.35,
+    "one stain fails": 0.23,
+    "outlined": 0.52
+   },
+   "Out_of_focus": {
+    "plain": 0.12,
+    "fold": 0.15,
+    "blur": 1.0,
+    "fibre": 0.15,
+    "debris": 1.0,
+    "specks": 0.15,
+    "dim": 0.1,
+    "lost": 0.15,
+    "one stain fails": 0.07,
+    "outlined": 0.4
+   },
+   "Tissue_folds": {
+    "plain": 0.24,
+    "fold": 0.3,
+    "blur": 0.85,
+    "fibre": 0.25,
+    "debris": 0.9,
+    "specks": 0.25,
+    "dim": 0.23,
+    "lost": 0.12,
+    "one stain fails": 0.15,
+    "outlined": 0.46
+   }
+  }
+ },
+ "Both; cut-offs from tune": {
+  "cut": {
+   "blur": 0.3869,
+   "fold": 0.7433,
+   "all bands bright": 0.1467,
+   "glow": 0.9192,
+   "specks": 2.304,
+   "dim": 1.8804,
+   "lost": 1.8032,
+   "one stain fails": 2.3549,
+   "Air_bubbles": 18.2356,
+   "External_Artifacts": 9.7354,
+   "Out_of_focus": 7.907,
+   "Tissue_folds": 9.9217
+  },
+  "tune": {
+   "plain": {
+    "flagged": 10,
+    "of": 200,
+    "low": 0.015,
+    "high": 0.1,
+    "slides": {
+     "BC2-0755": [
+      2,
+      40
+     ],
+     "CRC2-0385": [
+      1,
+      40
+     ],
+     "NSCLC-0750": [
+      1,
+      40
+     ],
+     "RCC-0395": [
+      0,
+      40
+     ],
+     "SCCHN1-0394": [
+      6,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.1,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      1,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      1,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "blur": {
+    "flagged": 31,
+    "of": 40,
+    "low": 0.6,
+    "high": 0.95,
+    "slides": {
+     "BC2-0755": [
+      5,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      4,
+      8
+     ],
+     "SCCHN1-0394": [
+      6,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "fibre": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      7,
+      8
+     ],
+     "CRC2-0385": [
+      8,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      8,
+      8
+     ],
+     "SCCHN1-0394": [
+      8,
+      8
+     ]
+    },
+    "before": 4
+   },
+   "debris": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      8,
+      8
+     ],
+     "CRC2-0385": [
+      7,
+      8
+     ],
+     "NSCLC-0750": [
+      8,
+      8
+     ],
+     "RCC-0395": [
+      8,
+      8
+     ],
+     "SCCHN1-0394": [
+      8,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "specks": {
+    "flagged": 4,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.25,
+    "slides": {
+     "BC2-0755": [
+      0,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      1,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      3,
+      8
+     ]
+    },
+    "before": 4
+   },
+   "dim": {
+    "flagged": 3,
+    "of": 40,
+    "low": 0.025,
+    "high": 0.125,
+    "slides": {
+     "BC2-0755": [
+      1,
+      8
+     ],
+     "CRC2-0385": [
+      1,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      1,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "lost": {
+    "flagged": 17,
+    "of": 40,
+    "low": 0.2,
+    "high": 0.626,
+    "slides": {
+     "BC2-0755": [
+      5,
+      8
+     ],
+     "CRC2-0385": [
+      3,
+      8
+     ],
+     "NSCLC-0750": [
+      6,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      3,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "one stain fails": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.1,
+    "slides": {
+     "BC2-0755": [
+      1,
+      8
+     ],
+     "CRC2-0385": [
+      0,
+      8
+     ],
+     "NSCLC-0750": [
+      0,
+      8
+     ],
+     "RCC-0395": [
+      0,
+      8
+     ],
+     "SCCHN1-0394": [
+      1,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "outlined": {
+    "flagged": 6,
+    "of": 32,
+    "low": 0.133,
+    "high": 1.0,
+    "slides": {
+     "BC2-0755": [
+      1,
+      1
+     ],
+     "CRC2-0385": [
+      4,
+      30
+     ],
+     "RCC-0395": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  "tune, by part": {
+   "blur": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.5,
+    "fibre": 0.05,
+    "debris": 0.03,
+    "specks": 0.0,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.06
+   },
+   "fold": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.03,
+    "debris": 0.28,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.03
+   },
+   "all bands bright": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.97,
+    "debris": 0.07,
+    "specks": 0.03,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.03
+   },
+   "glow": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.03,
+    "debris": 0.55,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.06
+   },
+   "specks": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "dim": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.03,
+    "fibre": 0.03,
+    "debris": 0.03,
+    "specks": 0.05,
+    "dim": 0.03,
+    "lost": 0.05,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "lost": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.33,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "one stain fails": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "Air_bubbles": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "External_Artifacts": {
+    "plain": 0.03,
+    "fold": 0.05,
+    "blur": 0.23,
+    "fibre": 0.4,
+    "debris": 0.93,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.03,
+    "one stain fails": 0.05,
+    "outlined": 0.19
+   },
+   "Out_of_focus": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.78,
+    "fibre": 0.03,
+    "debris": 0.95,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.12
+   },
+   "Tissue_folds": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.17,
+    "fibre": 0.03,
+    "debris": 0.47,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.12
+   }
+  },
+  "held-out": {
+   "plain": {
+    "flagged": 9,
+    "of": 200,
+    "low": 0.02,
+    "high": 0.07,
+    "slides": {
+     "BC3-0542": [
+      3,
+      40
+     ],
+     "CRC1-0410": [
+      1,
+      40
+     ],
+     "NSCLC-0747": [
+      3,
+      40
+     ],
+     "RCC-0754": [
+      0,
+      40
+     ],
+     "SCCHN1-0541": [
+      2,
+      40
+     ]
+    }
+   },
+   "fold": {
+    "flagged": 3,
+    "of": 40,
+    "low": 0.025,
+    "high": 0.125,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      1,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      1,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "blur": {
+    "flagged": 34,
+    "of": 40,
+    "low": 0.725,
+    "high": 0.975,
+    "slides": {
+     "BC3-0542": [
+      7,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      6,
+      8
+     ],
+     "SCCHN1-0541": [
+      5,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "fibre": {
+    "flagged": 39,
+    "of": 40,
+    "low": 0.925,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      7,
+      8
+     ],
+     "CRC1-0410": [
+      8,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      8,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "debris": {
+    "flagged": 38,
+    "of": 40,
+    "low": 0.9,
+    "high": 1.0,
+    "slides": {
+     "BC3-0542": [
+      8,
+      8
+     ],
+     "CRC1-0410": [
+      7,
+      8
+     ],
+     "NSCLC-0747": [
+      8,
+      8
+     ],
+     "RCC-0754": [
+      7,
+      8
+     ],
+     "SCCHN1-0541": [
+      8,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "specks": {
+    "flagged": 2,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.1,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      1,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "dim": {
+    "flagged": 3,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.175,
+    "slides": {
+     "BC3-0542": [
+      2,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      1,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      0,
+      8
+     ]
+    },
+    "before": 3
+   },
+   "lost": {
+    "flagged": 16,
+    "of": 40,
+    "low": 0.225,
+    "high": 0.6,
+    "slides": {
+     "BC3-0542": [
+      1,
+      8
+     ],
+     "CRC1-0410": [
+      6,
+      8
+     ],
+     "NSCLC-0747": [
+      3,
+      8
+     ],
+     "RCC-0754": [
+      4,
+      8
+     ],
+     "SCCHN1-0541": [
+      2,
+      8
+     ]
+    },
+    "before": 2
+   },
+   "one stain fails": {
+    "flagged": 1,
+    "of": 40,
+    "low": 0.0,
+    "high": 0.075,
+    "slides": {
+     "BC3-0542": [
+      0,
+      8
+     ],
+     "CRC1-0410": [
+      0,
+      8
+     ],
+     "NSCLC-0747": [
+      0,
+      8
+     ],
+     "RCC-0754": [
+      0,
+      8
+     ],
+     "SCCHN1-0541": [
+      1,
+      8
+     ]
+    },
+    "before": 1
+   },
+   "outlined": {
+    "flagged": 22,
+    "of": 91,
+    "low": 0.077,
+    "high": 0.548,
+    "slides": {
+     "CRC1-0410": [
+      16,
+      30
+     ],
+     "NSCLC-0747": [
+      1,
+      1
+     ],
+     "RCC-0754": [
+      2,
+      30
+     ],
+     "SCCHN1-0541": [
+      3,
+      30
+     ]
+    }
+   }
+  },
+  "held-out, by part": {
+   "blur": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.57,
+    "fibre": 0.03,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.01
+   },
+   "fold": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.17,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.04
+   },
+   "all bands bright": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.97,
+    "debris": 0.05,
+    "specks": 0.0,
+    "dim": 0.03,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.12
+   },
+   "glow": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.62,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.01
+   },
+   "specks": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "dim": {
+    "plain": 0.01,
+    "fold": 0.0,
+    "blur": 0.03,
+    "fibre": 0.03,
+    "debris": 0.0,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.03,
+    "one stain fails": 0.03,
+    "outlined": 0.0
+   },
+   "lost": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.35,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "one stain fails": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "Air_bubbles": {
+    "plain": 0.0,
+    "fold": 0.0,
+    "blur": 0.0,
+    "fibre": 0.0,
+    "debris": 0.0,
+    "specks": 0.0,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.0
+   },
+   "External_Artifacts": {
+    "plain": 0.02,
+    "fold": 0.03,
+    "blur": 0.17,
+    "fibre": 0.4,
+    "debris": 0.75,
+    "specks": 0.03,
+    "dim": 0.05,
+    "lost": 0.03,
+    "one stain fails": 0.0,
+    "outlined": 0.07
+   },
+   "Out_of_focus": {
+    "plain": 0.02,
+    "fold": 0.07,
+    "blur": 0.7,
+    "fibre": 0.03,
+    "debris": 0.95,
+    "specks": 0.03,
+    "dim": 0.03,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.14
+   },
+   "Tissue_folds": {
+    "plain": 0.01,
+    "fold": 0.05,
+    "blur": 0.33,
+    "fibre": 0.03,
+    "debris": 0.47,
+    "specks": 0.03,
+    "dim": 0.0,
+    "lost": 0.0,
+    "one stain fails": 0.0,
+    "outlined": 0.13
+   }
+  }
+ },
+ "QUALIFAI's antibody aggregates model, at 0.5": {
+  "tune": {
+   "plain": [
+    5,
+    40
+   ],
+   "specks": [
+    7,
+    40
+   ]
+  },
+  "held-out": {
+   "plain": [
+    1,
+    40
+   ],
+   "specks": [
+    10,
+    40
+   ]
+  }
+ }
+}

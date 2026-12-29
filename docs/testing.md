@@ -446,7 +446,8 @@ deletes the build caches a newer one has replaced.
 registration and slide QC against known answers, by hand only (Actions >
 Benchmarks > Run workflow). Several machines each fetch, make and score a
 share, and the last job puts the scores on the run's page. See
-`e2e/registration-benchmark` and `e2e/qc-benchmark`.
+`e2e/registration-benchmark` and `e2e/qc-benchmark`. A third one, for multiplex
+slides, is run on your own machine: `e2e/mxif-qc-benchmark`.
 
 ## 5. The documentation site
 
