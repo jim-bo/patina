@@ -118,8 +118,16 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# Used only by the release workflow (.github/workflows/release.yml): a
-# smaller, stripped binary. Everyday builds keep the plain release profile.
+# Keep local debug builds fast to run and small on disk: workspace crates stay
+# unoptimised with debug assertions and overflow checks, while dependencies are
+# optimised (candle/tract inference, egui/wgpu, image codecs) and debug info
+# keeps line tables for full file:line backtraces without multi-GB DWARF.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
 # Registration loops over every pixel many times; unoptimised it is too
 # slow even for tests.
 [profile.dev.package.patina-register]
@@ -153,12 +161,8 @@ opt-level = 3
 [profile.dev.package.rten-tensor]
 opt-level = 3
 
-# Used by CI's test job (`cargo test --profile ci`). Tests run unoptimised
-# by default, and most of their time went to running dependency code
-# (candle and tract inference, egui and wgpu, image codecs) in debug mode.
-# This keeps the workspace's own crates as in `dev` (debug assertions,
-# overflow checks) but optimises every dependency, and keeps only line
-# tables so the build cache stays small.
+# Named profile used by CI (`cargo test --profile ci`, target/ci/). Matches
+# `dev` so local runs and CI behave alike while keeping CI's own target dir.
 [profile.ci]
 inherits = "dev"
 debug = "line-tables-only"
@@ -166,6 +170,8 @@ debug = "line-tables-only"
 [profile.ci.package."*"]
 opt-level = 2
 
+# Used only by the release workflow (.github/workflows/release.yml): a
+# smaller, stripped binary. Everyday builds keep the plain release profile.
 [profile.dist]
 inherits = "release"
 lto = "thin"
