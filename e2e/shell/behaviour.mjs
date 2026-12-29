@@ -562,7 +562,8 @@ const BEHAVIOURS = [
       await go("Projects");
       await t.page.getByRole("heading", { name: "Projects", level: 1 }).waitFor();
       await go("Work");
-      await t.page.getByText("Nothing is waiting for you.").waitFor();
+      // What it lists depends on the behaviours beside this one: one hands out a case.
+      await t.page.getByRole("heading", { name: "Work", level: 1 }).waitFor();
       await now("Work");
       await go("Home");
       await t.page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
@@ -862,23 +863,29 @@ const BEHAVIOURS = [
         const [cx, cy, zoom] = await page.evaluate(() => window.patina.page().place.view);
         // The pin stands just above its point.
         const [x, y] = [box.x + box.width / 2 + (at[0] - cx) * zoom, box.y + box.height / 2 + (at[1] - cy) * zoom - 14];
-        const from = Date.now();
+        await page.evaluate(() => (window.seen = [[Math.round(performance.now()), "about to press"]]));
         await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        return Date.now() - from;
+        // Said with a failure: whether the press reached the slide, how slowly
+        // the machine drew, and what the viewer made of it (#856).
+        await opens().catch(async (e) => {
+          const state = await page.evaluate((at) => { const p = window.patina.page(); return { events: window.seen, picked: p.slide.note_picked, view: p.place.view, tool: p.slide.tool, on: document.elementFromPoint(at[0], at[1])?.id }; }, [x, y]).catch((x) => x.message);
+          throw new Error(`${e.message}\npressed ${[x, y]} in the view ${[cx, cy, zoom]}: ${JSON.stringify(state)}`);
+        });
       };
-      // The viewer times a press by its frames, and one over 0.8 s is a hold,
-      // not a press. A busy machine can draw that slowly: only then, press again.
-      const pressed = async () => {
-        for (let tries = 0; tries < 5; tries++) {
-          if ((await press()) < 700) return;
-          await t.still();
-          if (await note.count()) return;
-        }
-      };
+      const opens = () => note.getByText("Note 1", { exact: true }).waitFor();
       const note = page.locator(".notes .note.shown");
-      await pressed();
-      await note.getByText("Note 1", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        window.seen = [];
+        const now = () => Math.round(performance.now());
+        for (const e of ["pointerdown", "pointerup", "pointercancel", "touchstart", "touchend", "touchcancel"]) addEventListener(e, (v) => window.seen.push([now(), e, v.target.id || v.target.className]), true);
+        let last = now();
+        (function frame() {
+          if (now() - last > 100) window.seen.push([now(), `${now() - last} ms for a frame`]);
+          last = now();
+          requestAnimationFrame(frame);
+        })();
+      });
+      await press();
       await t.until("the note is in view", () => note.evaluate((e) => {
         const [n, s] = [e.getBoundingClientRect(), e.closest(".scroll, .card, section").getBoundingClientRect()];
         return n.top >= s.top - 1 && n.bottom <= Math.min(s.bottom, innerHeight) + 1;
@@ -888,8 +895,7 @@ const BEHAVIOURS = [
         // And again, once its sheet is closed.
         await page.getByRole("button", { name: "Close panel" }).click();
         await note.waitFor({ state: "detached" });
-        await pressed();
-        await note.getByText("Note 1", { exact: true }).waitFor();
+        await press();
       }
     },
   })),
