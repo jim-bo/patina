@@ -1622,8 +1622,8 @@ impl CatalogPanel {
     /// Fetch a scan into `dir` in the background and open it when it is
     /// there. Returns what the job is called.
     fn start_scan(&mut self, row: patina_catalog::LockRow, dir: PathBuf) -> String {
-        let label = format!("Fetching {} {}", row.case, row.slide);
-        let job = CatalogJob::new(label.trim_end().to_owned(), true, row.size);
+        let label = format!("Fetching {}", fetch_name(&row.case, &row.slide));
+        let job = CatalogJob::new(label, true, row.size);
         let label = job.label.clone();
         let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
         std::thread::spawn(move || {
@@ -1643,7 +1643,7 @@ impl CatalogPanel {
                 p.finished = Some(match r {
                     Ok(o) => {
                         p.open = Some(o.path);
-                        Ok(format!("Fetched {} {}", row.case, row.slide))
+                        Ok(format!("Fetched {}", fetch_name(&row.case, &row.slide)))
                     }
                     Err(_) if stop() => Err(format!(
                         "Stopped. Opening the {kind} again picks up where it left off."
@@ -3597,10 +3597,48 @@ fn server_add_outcome(
     Ok(msg)
 }
 
+/// How a scan or run being fetched is named in the progress line: its case
+/// and its slide, with the case left out when the slide's name already starts
+/// with it, as it does for most Xenium runs (#654).
+fn fetch_name(case: &str, slide: &str) -> String {
+    let (case, slide) = (case.trim(), slide.trim());
+    // The case counts as said only when it ends at a word boundary, so case
+    // "SJST3" is still named beside slide "SJST36813".
+    let said = slide
+        .strip_prefix(case)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric()));
+    if case.is_empty() || said {
+        slide.to_owned()
+    } else if slide.is_empty() {
+        case.to_owned()
+    } else {
+        format!("{case} {slide}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::server_add_outcome;
+    use super::{fetch_name, server_add_outcome};
     use crate::catalog_add::Registered;
+
+    #[test]
+    fn fetch_name_says_a_run_once() {
+        let n = "Kidney cancer, genes and proteins";
+        assert_eq!(fetch_name(n, n), n);
+        assert_eq!(fetch_name("SJST36813", "SJST36813"), "SJST36813");
+        assert_eq!(
+            fetch_name("SJST36813", "SJST36813 region 2"),
+            "SJST36813 region 2"
+        );
+    }
+
+    #[test]
+    fn fetch_name_keeps_case_and_slide_when_they_differ() {
+        assert_eq!(fetch_name("TCGA-AB-1234", "DX1"), "TCGA-AB-1234 DX1");
+        assert_eq!(fetch_name("TCGA-AB-1234", ""), "TCGA-AB-1234");
+        assert_eq!(fetch_name("", "DX1"), "DX1");
+        assert_eq!(fetch_name("SJST3", "SJST36813"), "SJST3 SJST36813");
+    }
 
     #[test]
     fn all_failed_is_an_error_without_phi_claim() {
