@@ -1267,10 +1267,10 @@ const BEHAVIOURS = [
       await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
       await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
       await t.task("Cells");
-      const across = t.page.getByLabel("Across");
+      const across = t.page.getByRole("combobox", { name: /^Across/ });
       await across.waitFor({ timeout: 15000 });
       for (const axis of ["Across", "Up"]) {
-        const labels = await t.page.getByLabel(axis).locator("option").allTextContents();
+        const labels = await t.page.getByRole("combobox", { name: new RegExp(`^${axis}`) }).locator("option").allTextContents();
         check(labels.length >= 2, `${axis} has measurements`);
         same(new Set(labels).size, labels.length, `${axis} has no repeated entries: ${labels.join(", ")}`);
         check(labels.some((l) => l.startsWith("Nucleus ")) && labels.some((l) => l.startsWith("Cell ")), `${axis} names Nucleus and Cell compartments: ${labels.join(", ")}`);
@@ -1456,8 +1456,8 @@ const BEHAVIOURS = [
       await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
       await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
       await t.task("Cells");
-      const across = t.page.getByLabel("Across");
-      const up = t.page.getByLabel("Up");
+      const across = t.page.getByRole("combobox", { name: /^Across/ });
+      const up = t.page.getByRole("combobox", { name: /^Up/ });
       await t.until("the plot picks intensity measurements", async () => {
         const [x, y] = [await across.inputValue(), await up.inputValue()];
         return / mean$/.test(x) && / mean$/.test(y);
@@ -1471,6 +1471,7 @@ const BEHAVIOURS = [
       await t.page.getByText(/no stain measured/i).waitFor({ timeout: 10000 });
       // Dragging a box on the plot selects cells without an error alert.
       const plot = t.page.locator(".explore .plot canvas");
+      await plot.scrollIntoViewIfNeeded();
       const r = await plot.boundingBox();
       await t.page.mouse.move(r.x + 10, r.y + 10);
       await t.page.mouse.down();
