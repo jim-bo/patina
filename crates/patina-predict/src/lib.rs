@@ -14,6 +14,7 @@ pub mod logistic;
 pub mod model;
 pub mod report;
 pub mod run;
+pub mod scale;
 pub mod split;
 pub mod study;
 pub mod train;

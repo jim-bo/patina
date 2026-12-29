@@ -158,6 +158,9 @@ pub fn page(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Op
             "fold"
         }
     );
+    out += "<p>Their scores were then used to bring the models to one scale and to set the \
+                cut-off, so sensitivity, specificity and percentages here are often a little better \
+                than on new patients.</p>";
     out += &result(&trained.scores, trained);
     out += &notes(recipe, patients, trained, looks);
     out += "<p class=\"small\">Made with Patina. For research only: no part of this page is a \
@@ -404,7 +407,7 @@ fn notes(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Opene
     all.push(format!(
         "Attention pooling with a gate (Ilse et al. 2018), {} models of {} rounds, up to {} tiles \
          per patient and round, {} numbers inside, learning rate {}, weight decay {}, dropout {}. \
-         A test patient's score is the mean of all models.",
+         A test patient's score is the mean of all models, in log-odds.",
         recipe.split.folds, l.rounds, l.tiles, l.hidden, l.rate, l.weight_decay, l.dropout
     ));
     if !trained.clinical.is_empty() {
