@@ -1512,7 +1512,8 @@ const BEHAVIOURS = [
       await t.button("Whole slide").click();
       await t.page.getByText(/^Finding cells/).waitFor({ timeout: 10000 });
       await t.button("Stop").click();
-      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
+      // It says "Stopping…" until the server is free again.
+      await t.page.locator(".finding").waitFor({ state: "detached", timeout: 60000 });
       same(0, (await t.look()).cells, "stopped, but cells were added");
     },
   },
@@ -1530,7 +1531,8 @@ const BEHAVIOURS = [
       await api("POST", `/jobs/${other}/cancel`);
       await t.page.getByText(/^Finding cells/).waitFor({ timeout: 10000 });
       await t.button("Stop").click();
-      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
+      // It says "Stopping…" until the server is free again.
+      await t.page.locator(".finding").waitFor({ state: "detached", timeout: 60000 });
     },
   },
   {
