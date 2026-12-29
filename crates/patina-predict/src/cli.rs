@@ -108,7 +108,7 @@ fn train(at: &Path, to: &Path, again: bool) -> Result<String, String> {
     let (locked, _) = Locked::new(&recipe, &patients)?.keep(to)?;
     let say = &mut |said| eprintln!("{said}");
     let done = run::train(&recipe, &patients, &locked, made, to, again, say)?;
-    let out = report::summary("Training patients", &done.scores);
+    let out = report::summary("Training patients", &done.scores) + &report::caution(&done);
     Ok(out + &write(&recipe, &patients, to)?)
 }
 

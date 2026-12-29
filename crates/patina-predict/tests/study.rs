@@ -106,7 +106,25 @@ fn a_planted_signal_is_found_and_every_look_is_counted() {
     let of = |scores: &[_]| area(scores, |s| Some(s.attention)).unwrap();
     assert!(of(&first.scores).value > 0.9, "{:?}", of(&first.scores));
 
+    // Another sensitivity moves the cut-off and keeps the models, until the
+    // test set has been opened.
+    let model = out.join("models-1/fold-1.safetensors");
+    let made = std::fs::metadata(&model).unwrap().modified().unwrap();
+    let asks =
+        |share: &str| std::fs::write(&at, format!("sensitivity = {share}\n{STUDY}")).unwrap();
+    asks("0.6");
+    assert_eq!(run("train", &at, &out, &[]), 0);
+    let moved = trained(&out).unwrap().unwrap();
+    assert_eq!((moved.times, &moved.scores), (1, &first.scores));
+    assert!(moved.cut_off > first.cut_off);
+    assert_eq!(std::fs::metadata(&model).unwrap().modified().unwrap(), made);
+    asks("0.9");
+    assert_eq!(run("train", &at, &out, &[]), 0);
+
     assert_eq!(run("test", &at, &out, &[]), 0);
+    asks("0.6");
+    assert_eq!(run("train", &at, &out, &[]), 2);
+    asks("0.9");
     let look = &opened(&out).unwrap()[0];
     assert_eq!(look.scores.len(), 60);
     let (net, clinical) = (
