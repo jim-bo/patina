@@ -1665,8 +1665,8 @@ impl State {
         if !wanted {
             return None;
         }
-        // Imported Candidate boxes are marks too; the viewer holds the
-        // live set.
+        // Imported Candidate boxes are marks too, and Redact shapes are
+        // blacked out in a copy; the viewer holds the live set.
         let features: Vec<Value> = self
             .slide
             .as_ref()
@@ -1674,20 +1674,15 @@ impl State {
                 s.annotations
                     .all()
                     .iter()
-                    .filter(|a| a.class.as_deref() == Some(crate::review::CANDIDATE_CLASS))
-                    .map(|a| {
-                        let mut f = serde_json::json!({
-                            "id": a.id,
-                            "properties": {
-                                "name": a.name,
-                                "classification": { "name": a.class },
-                            },
-                        });
-                        if let Some(phi) = a.extra.get("phi") {
-                            f["properties"]["phi"] = phi.clone();
-                        }
-                        f
+                    .filter(|a| {
+                        a.class.as_deref().is_some_and(|c| {
+                            c == crate::review::CANDIDATE_CLASS
+                                || c.eq_ignore_ascii_case(patina_core::review::REDACT_CLASS)
+                        })
                     })
+                    // Whole, as the store has them: a copy's blackouts are
+                    // read off their shapes.
+                    .map(|a| patina_core::geojson::to_feature(a, s.annotations.classes()))
                     .collect()
             })
             .unwrap_or_default();
@@ -9278,9 +9273,16 @@ impl ViewerApp {
                 let copy = pair(slide, patina_core::review_sheet::KEY_COPY_SLIDE)
                     .filter(|c| !c.is_empty())
                     .map(str::to_owned);
+                // Signed off again since: the copy there is has other answers.
+                let old = pair(slide, patina_core::review_sheet::KEY_COPY) != Some("made");
                 if let Some(c) = &copy {
                     ui.horizontal_wrapped(|ui| {
-                        ui.colored_label(SUCCESS, "De-identified copy made");
+                        if old {
+                            ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                            ui.colored_label(WARNING, "The copy there is was made from an earlier sign-off. Don't share it; make a new one");
+                        } else {
+                            ui.colored_label(SUCCESS, "De-identified copy made");
+                        }
                         if ui.button("Open copy").clicked() {
                             run = Some(("project.open-slide", serde_json::json!({ "slide": c })));
                         }
@@ -9288,7 +9290,21 @@ impl ViewerApp {
                 } else {
                     ui.weak("Make a copy to share: what you answered strip, drop or redact is left out, the label and macro are left out unless kept, and the copy is checked again. The original is not changed.");
                 }
-                let label = if copy.is_some() {
+                if let Some(why) = &sheet.sign_again {
+                    // A copy would not be what was signed.
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                        ui.colored_label(WARNING, "Sign off again before a copy");
+                    });
+                    ui.label(format!("No copy can be made: {why}."));
+                    if ui.button("Sign off again").clicked() {
+                        run = Some(("review.sign-off", serde_json::json!({})));
+                    }
+                    return run;
+                }
+                let label = if copy.is_some() && old {
+                    "Make a new copy"
+                } else if copy.is_some() {
                     "Make another copy"
                 } else {
                     "Make de-identified copy"
