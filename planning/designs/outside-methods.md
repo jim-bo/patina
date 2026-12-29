@@ -1,0 +1,33 @@
+# Outside methods: running someone else's program on a slide
+
+**Partly built.** The proposal with all phases is [pull request 761](https://github.com/jim-bo/patina/pull/761).
+This page says what is built and what was decided while building it. How it works today:
+[Outside methods](../../docs/outside-methods.md).
+
+| Part | Status |
+| --- | --- |
+| Prediction layers: score maps and scored points | Built |
+| [Several sets of cells on one slide](cell-sets.md) | Built |
+| A local runner: `method.toml`, the job folder, progress, cancel | Built |
+| In the desktop app: the window, consent, results with Undo, agent commands | Built |
+| A real open model: metastasis in lymph nodes | Built, tried on two slides |
+| Many slides at once, and the numbers in the project's tables | Open |
+| Cells, regions and masks as results | Open |
+| Containers, tiles instead of files, servers and clusters | Open |
+
+## Decided
+
+- **Off by default, and only for cleared slides** (2026-12-28). A program started from
+  the command line can read any file and use the network, and Patina can't prevent it.
+  So it gets only slides that are public or signed off as de-identified, and each
+  Patina setup has its own switch.
+- **Only a person gives consent.** They switch outside methods on, add a folder and allow
+  each method after reading its command. No agent command does any of these. A method
+  whose files changed has to be allowed again.
+- **The state the project keeps decides** whether a slide is cleared, not what the
+  slide's own fields say.
+- **Results are prediction layers**, marked as unreviewed by Patina and not by the
+  method. A run is one step of Undo.
+- **A method says what its results can't tell** (`limits`), and Patina repeats it beside
+  every result. In a try-out, a slide without metastasis got 39 high scores, and the
+  warning was only in the manual.

@@ -22964,6 +22964,9 @@
             "type": "boolean",
             "description": "False until accepted in a review workflow; unreviewed layers show a\nclear \"Unreviewed model output\" badge.",
             "default": false
+          },
+          "run": {
+            "description": "What an outside method was run with (`params`, `area`) and what else it\ngave (`numbers`, and what it `says` of itself). Null for other layers."
           }
         }
       },

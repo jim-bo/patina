@@ -96,12 +96,11 @@ enum What {
         /// What the file held, or none where there was no file.
         to: Option<Vec<u8>>,
     },
-    /// A prediction layer added, replaced or removed on the open slide.
+    /// Prediction layers added, replaced or removed on the open slide.
     Prediction {
         slide: Weak<dyn TileSource>,
-        layer_id: String,
-        to: Option<Box<patina_core::PredictionLayer>>,
-        now: Option<Box<patina_core::PredictionLayer>>,
+        /// Several where a method gave them together.
+        layers: Vec<SetChange>,
     },
     /// Kept sets of cells that changed, and with them the current cells:
     /// what those were, or once undone, what they were after.
@@ -499,14 +498,64 @@ impl State {
         before: Option<patina_core::PredictionLayer>,
         after: Option<patina_core::PredictionLayer>,
     ) {
-        let Some(s) = &self.slide else { return };
-        let what = What::Prediction {
-            slide: Arc::downgrade(&s.source),
-            layer_id,
-            to: before.map(Box::new),
-            now: after.map(Box::new),
+        let change = SetChange {
+            id: layer_id,
+            to: before,
+            now: after,
         };
-        self.add_step(label.into(), what);
+        self.remember_predictions(label.into(), vec![change]);
+    }
+
+    /// The same for several that belong together: one step takes them back.
+    pub(super) fn remember_predictions(&mut self, label: String, layers: Vec<SetChange>) {
+        let Some(s) = &self.slide else { return };
+        let slide = Arc::downgrade(&s.source);
+        self.add_step(label, What::Prediction { slide, layers });
+    }
+
+    /// Bring every layer from `to` to `now`, in the project and on screen:
+    /// all of them or none. Refused if one was saved elsewhere since.
+    pub(super) fn put_predictions(&mut self, layers: &[SetChange]) -> Result<(), String> {
+        for c in layers {
+            self.prediction_is(&c.id, c.to.as_ref())?;
+        }
+        for (k, c) in layers.iter().enumerate() {
+            if let Err(e) = self.save_prediction_to_store(&c.id, c.now.as_ref()) {
+                for c in &layers[..k] {
+                    if let Err(e) = self.save_prediction_to_store(&c.id, c.to.as_ref()) {
+                        log::warn!("{e}");
+                    }
+                }
+                return Err(e);
+            }
+        }
+        if let Some(s) = &mut self.slide {
+            for c in layers {
+                match &c.now {
+                    Some(layer) => drop(s.predictions.upsert(layer.clone())),
+                    None => drop(s.predictions.remove(&c.id)),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Take away every layer of the run that made `id`, as one step.
+    pub(super) fn remove_run(&mut self, id: &str) -> Result<Value, String> {
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        let ids = s.predictions.same_run(id);
+        let gone = |id: &String| SetChange {
+            id: id.clone(),
+            to: s.predictions.get(id).map(|e| e.layer.clone()),
+            now: None,
+        };
+        let changes: Vec<SetChange> = ids.iter().map(gone).collect();
+        let name = s.predictions.get(id).map(|e| e.layer.name.clone());
+        self.put_predictions(&changes)?;
+        let label = format!("Remove the run of {}", name.unwrap_or_default());
+        self.remember_predictions(label, changes);
+        self.ctx.request_repaint();
+        Ok(serde_json::json!({ "removed": ids }))
     }
 
     /// Sets of cells were changed, and with them the open slide's cells if
@@ -673,34 +722,27 @@ impl State {
                 self.notify(done_again(&label, verb));
                 Ok(())
             }
-            What::Prediction {
-                slide: _,
-                layer_id,
-                to,
-                now,
-            } => {
+            What::Prediction { slide: _, layers } => {
                 self.check_may_annotate()?;
-                // Someone saved the layer since: putting the old one back
+                let turn = |layers: &mut Vec<SetChange>| {
+                    for c in layers {
+                        std::mem::swap(&mut c.to, &mut c.now);
+                    }
+                };
+                // Someone saved a layer since: putting the old one back
                 // would lose theirs, so this step is over.
-                if let Err(e) = self.prediction_is(layer_id, now.as_deref()) {
-                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                for c in &*layers {
+                    if let Err(e) = self.prediction_is(&c.id, c.now.as_ref()) {
+                        return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                    }
                 }
-                if let Err(e) = self.save_prediction_to_store(layer_id, to.as_deref()) {
+                turn(layers);
+                if let Err(e) = self.put_predictions(layers) {
+                    turn(layers);
                     let h = &mut self.history;
                     if again { &mut h.undone } else { &mut h.done }.insert(i, s);
                     return Err(format!("\"{label}\" could not be {verb}: {e}"));
                 }
-                if let Some(sl) = &mut self.slide {
-                    match to.as_deref() {
-                        Some(layer) => {
-                            sl.predictions.upsert(layer.clone());
-                        }
-                        None => {
-                            sl.predictions.remove(layer_id);
-                        }
-                    }
-                }
-                std::mem::swap(to, now);
                 self.notify(done_again(&label, verb));
                 Ok(())
             }
@@ -877,16 +919,9 @@ fn keep(steps: &mut Vec<Step>, most: usize, kind: fn(&What) -> bool) {
 /// fits in `most` bytes. The last one always stays, however large.
 fn keep_layers(steps: &mut Vec<Step>, most: usize) {
     let size = |s: &Step| match &s.what {
-        What::Prediction { to, now, .. } => Some(
-            [to, now]
-                .into_iter()
-                .flatten()
-                .map(|l| l.size())
-                .sum::<usize>(),
-        ),
-        What::Sets { sets, .. } => {
+        What::Prediction { layers: sets, .. } | What::Sets { sets, .. } => {
             let layers = sets.iter().flat_map(|c| [&c.to, &c.now]).flatten();
-            Some(layers.map(|l| l.size()).sum())
+            Some(layers.map(|l| l.size()).sum::<usize>())
         }
         _ => None,
     };
@@ -1035,9 +1070,11 @@ mod tests {
             at: 0.0,
             what: What::Prediction {
                 slide: Weak::<patina_core::synthetic::SyntheticSource>::new(),
-                layer_id: "a".into(),
-                to: None,
-                now: Some(Box::new(layer)),
+                layers: vec![SetChange {
+                    id: "a".into(),
+                    to: None,
+                    now: Some(layer),
+                }],
             },
         }
     }
