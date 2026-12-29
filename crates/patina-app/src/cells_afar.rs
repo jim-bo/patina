@@ -468,7 +468,11 @@ mod tests {
             let one = |here: bool| if here { 9.0 } else { 0.0 };
             (
                 i,
-                vec![one(left), one(!left), f32::from(u8::from(i.is_multiple_of(4)))],
+                vec![
+                    one(left),
+                    one(!left),
+                    f32::from(u8::from(i.is_multiple_of(4))),
+                ],
             )
         };
         let rows: Vec<(usize, Vec<f32>)> = (0..dets.len()).map(row).collect();
