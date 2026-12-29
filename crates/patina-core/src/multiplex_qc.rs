@@ -591,8 +591,8 @@ fn rates(slides: &[&Sums]) -> (Option<f64>, Option<f64>) {
         }
     }
     (
-        (bad > 0.0).then(|| caught / bad),
-        (good > 0.0).then(|| alarms / good),
+        (bad > 0.0).then_some(caught / bad),
+        (good > 0.0).then_some(alarms / good),
     )
 }
 
