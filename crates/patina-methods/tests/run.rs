@@ -150,11 +150,15 @@ echo x > "$PATINA_JOB_DIR/out/extra.txt"
         panic!("{r:?}")
     };
     assert!(layer.id.starts_with("method:lab.test:") && layer.id.ends_with(".points"));
+    assert_eq!(layer.name, "Test method: points");
     let p = &layer.json["provenance"];
     assert_eq!(p["reviewed"], false);
     assert_eq!(p["created_by"], Value::Null);
     assert_eq!(p["digest"], lab.method().digest);
-    assert_eq!(p["params"], json!({"threshold": 0.5}));
+    assert_eq!(p["run"]["params"], json!({"threshold": 0.5}));
+    assert_eq!(p["run"]["area"], Value::Null);
+    assert_eq!(p["run"]["says"]["device"], "cpu");
+    assert_eq!(p["run"]["numbers"][0]["name"], "Candidates");
     assert_eq!(r.summary[0].name, "Candidates");
     assert_eq!(r.claims["device"], "cpu");
     assert_eq!(r.ignored, ["extra.txt"]);

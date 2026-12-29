@@ -1,0 +1,49 @@
+schema = 1
+id = "patina.lymph-node-metastasis"
+name = "Metastasis in lymph nodes"
+version = "1"
+licence = "CC0-1.0"
+description = "Scores each patch of an H&E lymph node section from 0 to 1 for how much it looks like breast cancer metastasis, with TIAToolbox's ResNet-18 trained on PatchCamelyon. For research, not for diagnosis. It says nothing useful about other tissue."
+limits = "It shows where to look first. It can't tell whether a slide has a metastasis: slides without one get high scores too."
+modalities = ["brightfield"]
+scope = "slide"
+
+[runtime]
+kind = "command"
+# uv installs what run.py lists at its top, the first time, and the model
+# (45 MB) comes from Hugging Face.
+argv = ["uv", "run", "--script", "run.py"]
+
+[inputs]
+slide = "file_ro"
+
+[outputs]
+prediction_map = true
+scored_points = true
+summary_table = true
+
+[params_schema]
+type = "object"
+[params_schema.properties.step_px]
+type = "integer"
+title = "Distance between patches"
+default = 96
+enum = [32, 48, 96]
+description = "In pixels at 0.97 µm per pixel. A patch is 96 pixels wide, and the model was trained to judge its middle 32. A smaller distance is finer and slower: 32 takes nine times as long as 96."
+[params_schema.properties.cut_off]
+type = "number"
+title = "Cut-off"
+default = 0.9
+minimum = 0.5
+maximum = 1.0
+description = "Patches with at least this score are counted, and the highest of them marked with a point. The cut-off was not chosen on slides."
+[params_schema.properties.most_points]
+type = "integer"
+title = "Most points"
+default = 50
+minimum = 0
+maximum = 1000
+description = "How many places to mark at most."
+
+[resources]
+max_wall_minutes = 120

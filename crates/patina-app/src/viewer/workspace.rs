@@ -1305,6 +1305,7 @@ impl ViewerApp {
                 {
                     st.anatomy.progress_ui(ui, pending);
                     st.features.progress_ui(ui, pending);
+                    st.methods.progress_ui(ui, pending);
                 }
                 if st.measurements_loading() {
                     ui.weak("Loading measurements…");

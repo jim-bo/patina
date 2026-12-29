@@ -80,6 +80,7 @@ patina-radiomics = { path = "crates/patina-radiomics" }
 patina-cohort = { path = "crates/patina-cohort" }
 patina-predict = { path = "crates/patina-predict" }
 patina-anatomy = { path = "crates/patina-anatomy" }
+patina-methods = { path = "crates/patina-methods" }
 patina-dicom-store = { path = "crates/patina-dicom-store" }
 patina-dicom-codecs = { path = "crates/patina-dicom-codecs" }
 

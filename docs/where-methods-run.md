@@ -49,6 +49,8 @@ Every method in Patina runs on an ordinary processor. This page says which also 
 | [Distances between cells](spatial.md) | Patina's own code, no model |
 | [UMAP and other plots](explore.md) | Patina's own code |
 
+[Outside methods](outside-methods.md) bring their own code, so each decides for itself. `lymph-node-metastasis` uses PyTorch: tested on a processor, untried on a Mac GPU, and its Linux packages have no CUDA.
+
 ## The tests
 
 Each compares the GPU with Patina on a processor, unless it says otherwise.

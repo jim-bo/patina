@@ -14,6 +14,13 @@ use crate::Method;
 
 /// Above this a result file is refused, not read into memory.
 const MAX_BYTES: u64 = 512 << 20;
+/// The numbers and what a method says of itself are kept with its layers and
+/// read with every list of them, so they stay small.
+const MAX_NUMBERS: usize = 1000;
+const MAX_CLAIMS: usize = 64 << 10;
+
+/// The most letters of changed settings in a layer's name.
+const MAX_CHANGED: usize = 120;
 
 /// One layer to put on the slide.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +63,8 @@ pub(crate) struct Context<'a> {
     /// Of the digest, the parameters and the area.
     pub key: &'a str,
     pub params: &'a Value,
+    /// The outlined area it ran on, null for the whole slide.
+    pub area: &'a Value,
     pub size: [u64; 2],
 }
 
@@ -81,9 +90,25 @@ pub(crate) fn read(out: &Path, cx: &Context) -> Result<Results, String> {
         let v = file(out, SUMMARY)?.ok_or_else(|| missing(SUMMARY))?;
         r.summary = serde_json::from_value(v["values"].clone())
             .map_err(|e| format!("{SUMMARY}: `values` must list the numbers: {e}"))?;
+        if r.summary.len() > MAX_NUMBERS {
+            return Err(format!("{SUMMARY}: more than {MAX_NUMBERS} numbers"));
+        }
     }
     if let Some(v) = file(out, CLAIMS)? {
+        if v.to_string().len() > MAX_CLAIMS {
+            return Err(format!("{CLAIMS}: larger than {} kB", MAX_CLAIMS >> 10));
+        }
         r.claims = v;
+    }
+    for l in &mut r.layers {
+        l.json["provenance"]["run"] = json!({
+            "params": cx.params,
+            "area": cx.area,
+            "numbers": r.summary,
+            "settings": settings(cx, |_, _| true),
+            "limits": cx.method.limits,
+            "says": r.claims,
+        });
     }
     let read = [
         (o.prediction_map, MAP),
@@ -191,12 +216,37 @@ fn check_points(v: &Value, size: [u64; 2]) -> Result<(), String> {
     Ok(())
 }
 
+/// The parameters in the words of the form, those that `want` picks by their
+/// part of the schema and their value.
+fn settings(cx: &Context, want: impl Fn(&Value, &Value) -> bool) -> Vec<String> {
+    let props = &cx.method.params_schema()["properties"];
+    let all = cx.params.as_object().into_iter().flatten();
+    all.filter(|(key, v)| want(&props[key.as_str()], v))
+        .map(|(key, v)| {
+            let title = props[key.as_str()]["title"].as_str().unwrap_or(key);
+            let value = v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+            format!("{title} {value}")
+        })
+        .collect()
+}
+
 fn layer(mut v: Value, kind: &str, cx: &Context) -> Layer {
     let m = cx.method;
     // Only letters a prediction layer's id may have.
     let id = format!("method:{}:{}.{kind}", m.id, cx.key);
     let given = v["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
-    let name = given.map_or_else(|| m.name.clone(), |n| format!("{}: {n}", m.name));
+    let mut name = format!("{}: {}", m.name, given.unwrap_or(kind));
+    // Two runs of one method are told apart by what was changed.
+    let changed = settings(cx, |p, v| p.get("default") != Some(v)).join(", ");
+    if !changed.is_empty() {
+        let short: String = changed.chars().take(MAX_CHANGED).collect();
+        let dots = if short.len() < changed.len() {
+            "…"
+        } else {
+            ""
+        };
+        name += &format!(" ({short}{dots})");
+    }
     v["id"] = json!(id);
     v["name"] = json!(name);
     v["kind"] = json!(kind);
@@ -205,7 +255,6 @@ fn layer(mut v: Value, kind: &str, cx: &Context) -> Layer {
         "version": m.version,
         "digest": m.digest,
         "reviewed": false,
-        "params": cx.params,
     });
     Layer { id, name, json: v }
 }

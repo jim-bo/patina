@@ -59,6 +59,8 @@ mod local_workflows;
 mod macos;
 pub mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
+mod methods;
+#[cfg(not(target_arch = "wasm32"))]
 mod models;
 mod multiplex;
 mod multiplex_ui;

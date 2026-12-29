@@ -229,7 +229,9 @@ mod tests {
         let broken = std::panic::catch_unwind(|| {
             said(&Progress::new(), || {
                 nap();
-                panic!("the work broke");
+                // Unwinds without printing a backtrace, which on a slow
+                // machine takes most of the second allowed below.
+                std::panic::resume_unwind(Box::new("the work broke"))
             })
         });
         assert!(broken.is_err());

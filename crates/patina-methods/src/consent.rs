@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use patina_core::phi_standing::PhiStanding;
 use serde::{Deserialize, Serialize};
 
-use crate::Method;
+use crate::{Method, load_dir, manifest};
 
 /// Whether a plain command may be given a slide that stands like this with
 /// patient details. Only a slide someone signed off, or one its publisher
@@ -35,12 +35,15 @@ pub fn cleared(standing: PhiStanding) -> Result<(), String> {
     ))
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
     enabled: bool,
     /// The digest agreed to, by method id.
     methods: BTreeMap<String, String>,
+    /// Where the methods are: folders with a `method.toml`, or folders of
+    /// such folders.
+    folders: Vec<PathBuf>,
 }
 
 /// The switch for outside methods, off at first, and the methods a person
@@ -101,12 +104,45 @@ impl Consent {
         })
     }
 
+    pub fn folders(&self) -> &[PathBuf] {
+        &self.saved.folders
+    }
+
+    /// Lists the methods in `dir` from now on. It allows none of them.
+    pub fn add_folder(&mut self, dir: &Path) -> Result<(), String> {
+        if methods_in(dir).is_empty() {
+            return Err(format!(
+                "There is no {} in {} or in a folder inside it.",
+                manifest::FILE,
+                dir.display()
+            ));
+        }
+        self.change(|s| {
+            if !s.folders.iter().any(|f| f == dir) {
+                s.folders.push(dir.to_owned());
+            }
+        })
+    }
+
+    pub fn remove_folder(&mut self, dir: &Path) -> Result<(), String> {
+        self.change(|s| s.folders.retain(|f| f != dir))
+    }
+
+    /// Every method in the folders, each with the folder it was listed by.
+    pub fn listed(&self) -> Vec<(PathBuf, Result<Method, String>)> {
+        let of = |f: &PathBuf| {
+            let mut all = methods_in(f);
+            if all.is_empty() {
+                all.push(Err(format!("{}: no method there any more", f.display())));
+            }
+            all.into_iter().map(|m| (f.clone(), m)).collect::<Vec<_>>()
+        };
+        self.saved.folders.iter().flat_map(of).collect()
+    }
+
     /// Saved first, so that what is on disk and what is in force agree.
     fn change(&mut self, f: impl FnOnce(&mut Saved)) -> Result<(), String> {
-        let mut next = Saved {
-            enabled: self.saved.enabled,
-            methods: self.saved.methods.clone(),
-        };
+        let mut next = self.saved.clone();
         f(&mut next);
         let fail = |e: std::io::Error| format!("{}: {e}", self.path.display());
         let dir = self.path.parent().ok_or("no folder to save in")?;
@@ -118,7 +154,8 @@ impl Consent {
         Ok(())
     }
 
-    pub(crate) fn check(&self, method: &Method) -> Result<(), String> {
+    /// Why `method` may not run, if it may not.
+    pub fn check(&self, method: &Method) -> Result<(), String> {
         if !self.enabled() {
             return Err("Outside methods are switched off in this Patina.".into());
         }
@@ -133,4 +170,11 @@ impl Consent {
         }
         Ok(())
     }
+}
+
+fn methods_in(dir: &Path) -> Vec<Result<Method, String>> {
+    if dir.join(manifest::FILE).is_file() {
+        return vec![Method::load(dir)];
+    }
+    load_dir(dir)
 }

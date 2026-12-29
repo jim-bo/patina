@@ -52,6 +52,7 @@ Some of each is built. The page says what is left.
 | [Radiology and the DICOM archive](radiology.md) | 2026-12-19 | PACS, other planes, PET over CT, structured reports | [design](https://claude.ai/artifact/ViXTtZeeB9Vyu3kijcjiiL) |
 | [Institutional storage and compute](storage-and-studies.md) | 2026-12-19 | Studies with approvals, more storage kinds, outside pipelines | [design](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj) |
 | [One compute layer](compute.md) | 2026-12-22 | Launchers for more clouds and batch systems, more training recipes | [interface](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE), [layer](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV) |
+| [Outside methods](outside-methods.md) | 2026-12-28 | Many slides at once, cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
 | [Several sets of cells on one slide](cell-sets.md) | 2026-12-28 | Cells from an outside method | |
 | [Registration you can trust](registration.md) | 2026-12-22 | An error map, runs on the server, harder pairs | [plan](https://claude.ai/artifact/AnK8jDvhZ96gntXEhvxp5J) |
 | [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Letting others than the owner in | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
