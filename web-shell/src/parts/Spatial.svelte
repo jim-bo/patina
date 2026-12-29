@@ -22,7 +22,8 @@
   let r = $state(null), busy = $state(false), every = $state(null);
   $effect(() => {
     const [c, o] = [classes, outlined];
-    for (const [k, all] of [["from", c], ["to", c], ["within", o], ["border", o]]) if (ask[k] && !all.includes(ask[k])) ask[k] = "";
+    // An empty list may not have been read yet.
+    for (const [k, all] of [["from", c], ["to", c], ["within", o], ["border", o]]) if (all.length && ask[k] && !all.includes(ask[k])) ask[k] = "";
   });
   $effect(() => {
     keys.cells;

@@ -23,7 +23,7 @@ The numbers inside the outlines are only as good as the outlines, so the result 
 
 You can then colour the cells by their distance, save the numbers as CSV with how they were measured, and measure every slide of the project in the same way. The distances are also measurements of each cell, to [plot](explore.md) or to [select by](explore.md#the-cell-selection). Undo takes everything back.
 
-Measuring starts at once and holds the window until it is done: about 4 seconds for a million cells in the Mac app. That is why it has no progress bar.
+Measuring starts at once and holds the window until it is done: about 4 seconds for a million cells in the Mac app, and longer in a browser. That is why it has no progress bar.
 
 ## What the numbers mean
 
