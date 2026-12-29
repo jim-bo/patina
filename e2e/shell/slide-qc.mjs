@@ -145,8 +145,10 @@ try {
     return save && save.bottom <= document.querySelector(".dock").getBoundingClientRect().top;
   }, null, { timeout: 5000 });
   await check.getByRole("button", { name: "Too little tissue" }).click();
+  assert.ok(await inSheet(), "the answer picked stays in view beside the reasons");
+  assert.deepEqual(await covered(), [], "nothing lies over the answer picked");
   await page.screenshot({ path: `${out}/slide-qc-phone-rescan.png` });
-  await check.getByRole("button", { name: "Save and go to the next slide" }).click();
+  await check.getByRole("button", { name: /^Save “(Accept|Rescan)”, then next slide$/ }).click();
   await check.getByText("1 more after this one").waitFor({ timeout: 60000 });
   await page.waitForFunction((s) => location.hash.includes(s), slides["first.svs"]);
   assert.equal((await states())["thin.svs"], "done");
@@ -156,7 +158,7 @@ try {
   await choice("Accept").click();
   assert.equal(await check.getByRole("button", { name: "Pen", exact: true }).count(), 0, "an accepted slide needs no reasons");
   await page.screenshot({ path: `${out}/slide-qc-phone-accept.png` });
-  await check.getByRole("button", { name: "Save and go to the next slide" }).click();
+  await check.getByRole("button", { name: /^Save “(Accept|Rescan)”, then next slide$/ }).click();
   await check.getByText("the last one waiting for you").waitFor({ timeout: 60000 });
   // Back to the one before: its answer is there, and can be changed.
   await check.getByRole("link", { name: "Back to first.svs (Accept)" }).click();
@@ -173,7 +175,7 @@ try {
   await check.getByRole("link", { name: "Next slide to check" }).click();
   await check.getByText("the last one waiting for you").waitFor({ timeout: 60000 });
   await choice("Exclude").click();
-  await check.getByRole("button", { name: "Save", exact: true }).click();
+  await check.getByRole("button", { name: "Save “Exclude”" }).click();
   await check.getByRole("link", { name: "Nothing left here. Back to Work" }).waitFor({ timeout: 20000 });
   await page.screenshot({ path: `${out}/slide-qc-phone-done.png` });
   assert.deepEqual(Object.values(await states()), ["done", "done", "done"]);
@@ -203,6 +205,19 @@ try {
     await who.page.waitForTimeout(2500);
     assert.ok((await zoom()) > 3 * far, "close enough to judge the focus");
     await who.page.screenshot({ path: `${out}/slide-qc-${name}-blur.png` });
+    // The pen stroke is seen from end to end, clear of the cards and the sheet.
+    await it.getByRole("button", { name: "Zoom in on under pen" }).click();
+    await who.page.waitForTimeout(1500);
+    const pen = await who.page.evaluate(() => {
+      const f = window.patinaShell.features.filter((f) => f.properties?.classification?.name === "Pen").sort((a, b) => JSON.stringify(b.geometry).length - JSON.stringify(a.geometry).length)[0];
+      const pts = f.geometry.coordinates.flat(f.geometry.type === "Polygon" ? 1 : 2), { view: [cx, cy, z] } = window.patina.page().place;
+      const [x0, y0, x1, y1] = window.patina.page().parts.slide, at = pts.map(([x, y]) => [(x0 + x1) / 2 + (x - cx) * z, (y0 + y1) / 2 + (y - cy) * z]);
+      const [l, t, r, b] = [Math.min(...at.map((p) => p[0])), Math.min(...at.map((p) => p[1])), Math.max(...at.map((p) => p[0])), Math.max(...at.map((p) => p[1]))];
+      const check = document.querySelector(".sheet, .card.left").getBoundingClientRect();
+      return { l, t, r, b, sheet: check.top, card: check.right, w: innerWidth, h: innerHeight };
+    });
+    assert.ok(pen.t > 0 && pen.r < pen.w && (name === "phone" ? pen.l > 0 && pen.b < pen.sheet : pen.l > pen.card && pen.b < pen.h), JSON.stringify(pen));
+    await who.page.screenshot({ path: `${out}/slide-qc-${name}-pen.png` });
     await it.getByRole("button", { name: "Zoom in on tissue" }).click();
     await who.page.waitForTimeout(2500);
     await who.page.screenshot({ path: `${out}/slide-qc-${name}-tissue.png` });

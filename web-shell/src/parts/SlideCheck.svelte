@@ -5,7 +5,7 @@
   import { tick } from "svelte";
   import { go, href, route } from "../lib/router.svelte.js";
   import { answer, checks, loadChecks, unsaved, waiting, waits } from "../lib/checks.svelte.js";
-  import { act, areaUm2, classColor, featureClass, qcOutlines, say, tell, ui } from "../lib/shell.svelte.js";
+  import { act, areaUm2, bring, classColor, clearSize, featureClass, qcOutlines, say, tell, ui } from "../lib/shell.svelte.js";
   import { isOn, viewer } from "../lib/viewer.svelte.js";
   import { lookAt } from "../lib/spot.js";
   import Icon from "./Icon.svelte";
@@ -79,11 +79,10 @@
     const i = at?.name === name ? (at.i + 1) % list.length : 0;
     // Tissue is shown where nothing was flagged, to compare with.
     const but = c === "Tissue" ? ["Out of focus", "Fold", "Pen"].flatMap((k) => outlines[k] ?? []) : [];
-    const p = viewer.page?.parts?.slide ?? [0, 0, 390, 400];
-    const view = lookAt(list[i], { mpp: viewer.page?.slide?.mpp, size: [p[2] - p[0], p[3] - p[1]], whole: c !== "Tissue" && c !== "Out of focus", but });
+    const view = lookAt(list[i], { mpp: viewer.page?.slide?.mpp, size: clearSize(), whole: c !== "Tissue" && c !== "Out of focus", but });
     if (!isOn("view.annotations")) await act("view.annotations", { on: true });
     if (!isOn("view.qc-outlines")) await act("view.qc-outlines", { on: true });
-    if (view) await act("view.set", view);
+    if (view) await bring(view.center, view.zoom);
     seen = { slide, name, i };
   }
   async function wholeSlide() {
@@ -124,7 +123,7 @@
 </script>
 
 <section class="check" bind:this={root} aria-label={`${step.step_name}: ${step.workflow_name}`}>
-  <p class="top"><b>{step.step_name}</b><small>{step.workflow_name}{#if waits(step)}{" · "}{rest.length ? `${rest.length} more after this one` : "the last one waiting for you"}{/if}</small></p>
+  <p class="top"><b>{step.step_name}</b><small>{step.workflow_name}{#if waits(step)}{" · "}{rest.length ? `${rest.length} more after this one` : "the last one waiting for you"}{/if}</small>{#if at}<button class="quiet" onclick={wholeSlide}>Whole slide</button>{/if}</p>
   {#if step.state === "stale"}<p class="why">Measured again since {by} answered: check it again.</p>
   {:else if step.state === "done"}<p class="done">{answered} by {by}.{step.may_answer ? " You can still change it." : ""}</p>
   {:else if step.note}<p class="why">{step.note}</p>{/if}
@@ -132,8 +131,7 @@
   {#if step.within}<p class="facts">Within this run's limits.</p>{/if}
   {#if facts.length}
     <dl>
-      {#each facts as f, i (i)}{@const [name, value] = parts(f)}{@const list = outlines[CLASS[name]]}{#if value && list}<div class="seen"><dt><i class="dot" style:background={classColor(CLASS[name])}></i>{name}</dt><dd>{value}</dd><button aria-pressed={at?.name === name} aria-label={`Zoom in on ${name.toLowerCase()}`} title={`Outlined in this colour. Zoom in${list.length > 1 ? `, one of ${list.length} at a time` : ""}`} onclick={() => show(name)}><Icon name="search" size={16} /></button></div>{:else if value}<div><dt>{name}</dt><dd>{value}</dd></div>{:else}<div class="wide"><dt>{f}</dt></div>{/if}{/each}
-      {#if at}<div class="seen"><dt>{at.name}{outlines[CLASS[at.name]]?.length > 1 ? `, ${at.i + 1} of ${outlines[CLASS[at.name]].length}` : ""}</dt><dd>Whole slide</dd><button aria-label="Whole slide" onclick={wholeSlide}><Icon name="fit" size={16} /></button></div>{/if}
+      {#each facts as f, i (i)}{@const [name, value] = parts(f)}{@const list = outlines[CLASS[name]]}{#if value && list}<div class="seen"><dt><i class="dot" style:background={classColor(CLASS[name])}></i>{name}{at?.name === name && list.length > 1 ? `, ${at.i + 1} of ${list.length}` : ""}</dt><dd>{value}</dd><button aria-pressed={at?.name === name} aria-label={`Zoom in on ${name.toLowerCase()}`} title={`Outlined in this colour. Zoom in${list.length > 1 ? `, one of ${list.length} at a time` : ""}`} onclick={() => show(name)}><Icon name="search" size={16} /></button></div>{:else if value}<div><dt>{name}</dt><dd>{value}</dd></div>{:else}<div class="wide"><dt>{f}</dt></div>{/if}{/each}
     </dl>
   {/if}
   {#if elsewhere}
@@ -156,7 +154,7 @@
       {/if}
     {/each}
     <div class="line" bind:this={last}>
-      {#if verdict || !choice}<button class="solid" disabled={busy || !ready || (!changed && step.state === "done")} onclick={save}>{rest.length && waits(step) ? "Save and go to the next slide" : "Save"}</button>{/if}
+      {#if verdict || !choice}<button class="solid" disabled={busy || !ready || (!changed && step.state === "done")} onclick={save}>{(verdict ? `Save “${words(verdict)}”` : "Save") + (rest.length && waits(step) ? ", then next slide" : "")}</button>{/if}
       {#if !waits(step) && changed}<span class="why">Not saved yet</span>{:else if !waits(step)}{#if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}{/if}
     </div>
   {/if}
@@ -166,7 +164,8 @@
 </section>
 
 <style>
-  .check { display: grid; gap: 9px; margin-top: -8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .check { display: flex; flex-direction: column; align-items: stretch; gap: 9px; margin-top: -8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .top { position: static; } .top button { margin: -8px 0 -8px auto; flex: none; }
   .top small { display: block; color: var(--soft); overflow-wrap: anywhere; }
   .why { color: #f0d68a; font-size: 13.5px; }
   .done { color: var(--acc); font-size: 13.5px; }
@@ -178,6 +177,9 @@
   .seen button:hover { color: var(--text); } .seen button[aria-pressed="true"] { color: var(--acc); box-shadow: inset 0 0 0 1.5px var(--acc); }
   .wide { grid-column: 1 / -1; }
   .choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  /* The answer stays in sight above what is measured and below, however far
+     the rest is scrolled. */
+  .choices { position: sticky; top: 0; bottom: 0; z-index: 1; padding: 4px 0; margin: -4px 0; background: var(--panel); }
   .choices button { min-height: 44px; background: var(--raise); border-radius: 8px; font-weight: 600; }
   .choices button:hover { background: #373c40; }
   .choices button[aria-pressed="true"] { background: var(--acc); color: #0c1a17; }
@@ -186,6 +188,6 @@
   .ask { margin-bottom: -4px; }
   .line { flex-wrap: wrap; scroll-margin-bottom: 12px; }
   .solid { min-height: 44px; } .solid:disabled { opacity: .5; }
-  .back { justify-self: start; overflow-wrap: anywhere; }
+  .back { align-self: start; overflow-wrap: anywhere; }
   a.quiet { display: inline-flex; align-items: center; }
 </style>
