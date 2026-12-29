@@ -22630,6 +22630,10 @@
             },
             "description": "The limits of the run that this slide is outside of, in words."
           },
+          "within": {
+            "type": "boolean",
+            "description": "The run holds its slides to limits, and this one is inside them all."
+          },
           "facts": {
             "type": "array",
             "items": {

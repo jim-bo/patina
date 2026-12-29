@@ -14108,10 +14108,11 @@ impl State {
         let names: Vec<&str> = fresh.iter().map(|(_, n, _)| n.as_str()).collect();
         let n = names.len();
         self.notice = Some(Notice::news(format!(
-            "{n} slide{} sent back to you by {}, outside its limits: {}. My work lists {}.",
+            "{n} slide{} sent back to you by {}, outside its limits: {}. {} lists {}.",
             if n == 1 { "" } else { "s" },
             fresh[0].2,
             names.join(", "),
+            if self.shell { "Work" } else { "My work" },
             if n == 1 { "it" } else { "them" },
         )));
         self.told_sent_back

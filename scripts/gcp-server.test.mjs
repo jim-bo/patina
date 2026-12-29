@@ -153,7 +153,7 @@ test("with the Google sign-in it is set up once, then brought up to date", inFol
   const first = await runWith({ dir });
   assert.equal(first.status, 0, first.stderr);
   const deploy = first.calls.find((c) => c.startsWith("run deploy patina-server "));
-  for (const flag of ["--max-instances=1", "--min-instances=0", "--no-invoker-iam-check", "--service-account=patina-server@test-project.iam.gserviceaccount.com", "only-dir=shared", "--slides,/shared/slides", "PATINA_STREAM_CACHE_GB=0.25"])
+  for (const flag of ["--max-instances=1", "--min-instances=0", "--no-cpu-throttling", "--no-invoker-iam-check", "--service-account=patina-server@test-project.iam.gserviceaccount.com", "only-dir=shared", "--slides,/shared/slides", "PATINA_STREAM_CACHE_GB=0.25"])
     assert.ok(deploy.includes(flag), deploy);
   assert.ok(first.calls.some((c) => c.startsWith("firestore databases create") && c.includes("--delete-protection")));
   assert.ok(first.calls.some((c) => c.startsWith("storage buckets create") && c.includes("--public-access-prevention")));

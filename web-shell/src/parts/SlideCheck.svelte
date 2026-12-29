@@ -2,8 +2,9 @@
   // One step of a workflow that a person answers about the slide on screen,
   // as the Mac app's window for it: why the slide is here, what was measured,
   // the questions, and on to the next slide that waits.
+  import { tick } from "svelte";
   import { go, href, route } from "../lib/router.svelte.js";
-  import { answer, checks, loadChecks, waiting, waits } from "../lib/checks.svelte.js";
+  import { answer, checks, loadChecks, unsaved, waiting, waits } from "../lib/checks.svelte.js";
   import { say, tell, ui } from "../lib/shell.svelte.js";
   let { project, slide, step } = $props();
 
@@ -17,9 +18,26 @@
   let given = $state({});
   let busy = $state(false);
   // What was measured again is looked at afresh.
+  const kept = $derived(step.state === "stale" ? {} : $state.snapshot(step.answers));
+  const key = $derived([project, slide, step.workflow, step.step].join("/"));
   $effect.pre(() => {
-    given = step.state === "stale" ? {} : structuredClone($state.snapshot(step.answers));
+    given = structuredClone(unsaved.get(key) ?? kept);
   });
+  const said = (a) => JSON.stringify(Object.entries(a).filter(([, v]) => !empty(v)).sort());
+  const changed = $derived(said(given) !== said(kept));
+  /// What is picked but not saved is still there on coming back to the slide.
+  function pick(item, value) {
+    given[item.id] = value;
+    if (said(given) === said(kept)) unsaved.delete(key);
+    else unsaved.set(key, $state.snapshot(given));
+  }
+  // On a phone the reasons and Save open below the edge of the sheet.
+  let last = $state();
+  async function decide(item, value) {
+    pick(item, value);
+    await tick();
+    last?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
 
   const HERE = ["choice", "checklist", "text", "number"];
   const elsewhere = $derived(step.items.some((i) => !HERE.includes(i.type)));
@@ -46,7 +64,7 @@
 
   function flip(item, option) {
     const now = given[item.id] ?? [];
-    given[item.id] = now.includes(option) ? now.filter((o) => o !== option) : [...now, option];
+    pick(item, now.includes(option) ? now.filter((o) => o !== option) : [...now, option]);
   }
   async function save() {
     busy = true;
@@ -54,10 +72,11 @@
     const answers = Object.fromEntries(shown.map((i) => [i.id, given[i.id]]).filter(([, v]) => !empty(v)));
     try {
       await answer(project, at, step, answers);
-      const said = verdict ? words(verdict) : "Saved";
-      checks.last = { project, workflow: step.workflow, slide: at, name, said };
+      unsaved.delete(key);
+      const word = verdict ? words(verdict) : "Saved";
+      checks.last = { project, workflow: step.workflow, slide: at, name, said: word };
       const next = waiting(project, step, at)[0];
-      tell(`${name}: ${said}`);
+      tell(`${name}: ${word}`);
       // Another slide may have been opened meanwhile.
       if (slide === at) {
         if (next) go(href.check(project, next.slide));
@@ -75,7 +94,8 @@
   {#if step.state === "stale"}<p class="why">Measured again since {by} answered: check it again.</p>
   {:else if step.state === "done"}<p class="done">{answered} by {by}.{step.may_answer ? " You can still change it." : ""}</p>
   {:else if step.note}<p class="why">{step.note}</p>{/if}
-  {#if waits(step)}{#each step.outside as o (o)}<p class="why">{o}</p>{/each}{/if}
+  {#each step.outside as o (o)}<p class="why">{o}</p>{/each}
+  {#if step.within}<p class="facts">Within this run's limits.</p>{/if}
   {#if facts.length}
     <dl>
       {#each facts as f, i (i)}{@const [name, value] = parts(f)}{#if value}<div><dt>{name}</dt><dd>{value}</dd></div>{:else}<div class="wide"><dt>{f}</dt></div>{/if}{/each}
@@ -89,19 +109,20 @@
     {#each shown as item (item.id)}
       {#if item.type === "choice"}
         <div class="choices" role="group" aria-label={item.question}>
-          {#each item.options as o (o)}<button aria-pressed={given[item.id] === o} onclick={() => (given[item.id] = o)}>{words(o)}</button>{/each}
+          {#each item.options as o (o)}<button aria-pressed={given[item.id] === o} onclick={() => decide(item, o)}>{words(o)}</button>{/each}
         </div>
       {:else if item.type === "checklist"}
+        <p class="facts ask">{item.question}{item.optional ? " (optional)" : ""}</p>
         <div class="chips" role="group" aria-label={item.question}>
           {#each item.options as o (o)}<button aria-pressed={(given[item.id] ?? []).includes(o)} onclick={() => flip(item, o)}>{words(o)}</button>{/each}
         </div>
       {:else}
-        <label>{item.question ?? words(item.id)}{item.optional ? " (optional)" : ""}<input type={item.type === "number" ? "number" : "text"} bind:value={given[item.id]} /></label>
+        <label>{item.question ?? words(item.id)}{item.optional ? " (optional)" : ""}<input type={item.type === "number" ? "number" : "text"} value={given[item.id] ?? ""} oninput={(e) => pick(item, item.type === "number" && e.target.value !== "" ? +e.target.value : e.target.value)} /></label>
       {/if}
     {/each}
-    <div class="line">
-      {#if verdict || !choice}<button class="solid" disabled={busy || !ready} onclick={save}>{rest.length && waits(step) ? "Save and go to the next slide" : "Save"}</button>{/if}
-      {#if !waits(step)}{#if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}{/if}
+    <div class="line" bind:this={last}>
+      {#if verdict || !choice}<button class="solid" disabled={busy || !ready || (!changed && step.state === "done")} onclick={save}>{rest.length && waits(step) ? "Save and go to the next slide" : "Save"}</button>{/if}
+      {#if !waits(step) && changed}<span class="why">Not saved yet</span>{:else if !waits(step)}{#if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}{/if}
     </div>
   {/if}
   {#if before}<a class="quiet back" href={href.check(project, before.slide)}>Back to {before.name} ({before.said})</a>{/if}
@@ -122,7 +143,8 @@
   .choices button[aria-pressed="true"] { background: var(--acc); color: #0c1a17; }
   label { display: grid; gap: 5px; color: var(--soft); font-size: 13px; }
   input { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 8px; color: var(--text); width: 100%; font-size: 16px; }
-  .line { flex-wrap: wrap; }
+  .ask { margin-bottom: -4px; }
+  .line { flex-wrap: wrap; scroll-margin-bottom: 12px; }
   .solid { min-height: 44px; } .solid:disabled { opacity: .5; }
   .back { justify-self: start; overflow-wrap: anywhere; }
   a.quiet { display: inline-flex; align-items: center; }

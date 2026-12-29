@@ -15,6 +15,10 @@ export const checks = $state({
   last: null,
 });
 
+/// Answers picked and not saved, by project/slide/workflow/step. Only while the
+/// page is open, as with drafts.svelte.js.
+export const unsaved = new Map();
+
 export const waits = (step) => step.state !== "done";
 
 export async function loadChecks(project, slide) {

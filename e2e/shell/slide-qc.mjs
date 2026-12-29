@@ -113,6 +113,9 @@ try {
 
   // ---- the person's part, on a phone ----
   const { page, open } = await as("ann", PHONE);
+  // The server's own first page leads to the check too.
+  await page.goto(`${origin}/home`);
+  assert.match(await page.getByRole("link", { name: "thin" }).first().getAttribute("href"), /\?check$/);
   await open("#/work");
   await page.getByRole("link", { name: /thin/ }).click();
   const check = page.getByRole("region", { name: "QC check: Incoming slides" });
@@ -133,6 +136,11 @@ try {
   assert.equal(await check.getByRole("button", { name: /^Save/ }).count(), 0, "nothing to save yet");
   await page.screenshot({ path: `${out}/slide-qc-phone-sent-back.png` });
   await choice("Rescan").click();
+  // The reasons and Save open below the edge: they come into view.
+  await page.waitForFunction(() => {
+    const save = document.querySelector(".check .solid")?.getBoundingClientRect();
+    return save && save.bottom <= document.querySelector(".dock").getBoundingClientRect().top;
+  }, null, { timeout: 5000 });
   await check.getByRole("button", { name: "Too little tissue" }).click();
   await page.screenshot({ path: `${out}/slide-qc-phone-rescan.png` });
   await check.getByRole("button", { name: "Save and go to the next slide" }).click();
@@ -150,6 +158,15 @@ try {
   // Back to the one before: its answer is there, and can be changed.
   await check.getByRole("link", { name: "Back to first.svs (Accept)" }).click();
   await check.getByText("Accept by ann. You can still change it.").waitFor({ timeout: 60000 });
+  await check.getByText("Within this run's limits.").waitFor();
+  // An answer picked and not saved says so, and is still there on coming back.
+  await choice("Exclude").click();
+  await check.getByText("Not saved yet").waitFor();
+  await page.getByRole("button", { name: "Look", exact: true }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await check.getByText("Not saved yet").waitFor();
+  assert.equal(await choice("Exclude").getAttribute("aria-pressed"), "true");
+  await choice("Accept").click();
   await check.getByRole("link", { name: "Next slide to check" }).click();
   await check.getByText("the last one waiting for you").waitFor({ timeout: 60000 });
   await choice("Exclude").click();

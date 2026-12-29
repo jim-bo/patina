@@ -2330,6 +2330,7 @@ const QC_LINES: [(&str, &str, &str); 7] = [
 fn qc_value(v: &Value, unit: &str) -> String {
     match (v.as_f64(), unit) {
         (None, _) => figure(v),
+        (Some(0.0), "%") => "none found".to_owned(),
         (Some(x), "%") if x > 0.0 && x < 0.001 => "under 0.1%".to_owned(),
         (Some(x), "%") => format!("{}%", (x * 1000.0).round() / 10.0),
         (Some(_), unit) => format!("{}{unit}", figure(v)),
@@ -2388,6 +2389,9 @@ pub struct PersonStep {
     pub note: String,
     /// The limits of the run that this slide is outside of, in words.
     pub outside: Vec<String>,
+    /// The run holds its slides to limits, and this one is inside them all.
+    #[serde(default)]
+    pub within: bool,
     /// What the automatic steps before it found: a step's name with a
     /// colon, then a line for each result ("Tissue: 132 mm²").
     pub facts: Vec<String>,
@@ -2435,10 +2439,17 @@ pub fn person_steps(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<PersonSte
             .flat_map(|x| found(x, wf, slide, &get))
             .collect();
         let back = format!("send_back:{id}");
-        let outside = t
+        let gates: Vec<&Step> = t
             .steps
             .iter()
             .filter(|g| g.kind == StepKind::Gate && g.on_fail.as_deref() == Some(&*back))
+            .collect();
+        let within = !gates.is_empty()
+            && gates
+                .iter()
+                .all(|g| state_of(&g.id) == Some(TaskState::Done));
+        let outside = gates
+            .iter()
             .filter(|g| state_of(&g.id) == Some(TaskState::Failed))
             .map(|g| outside(g, &get))
             .collect();
@@ -2459,6 +2470,7 @@ pub fn person_steps(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<PersonSte
             by: rec.as_ref().map(|r| r.by.clone()).unwrap_or_default(),
             answers: rec.map(|r| r.outputs).unwrap_or_default(),
             outside,
+            within,
             facts,
             due: due.clone(),
         });
@@ -2487,7 +2499,7 @@ fn found(
                 if matches!(*k, "pen_marks" | "ignored_mm2") && v.as_f64() == Some(0.0) {
                     return None;
                 }
-                let of = if *unit == "%" && v.is_number() {
+                let of = if *unit == "%" && v.as_f64().is_some_and(|x| x != 0.0) {
                     " of the tissue"
                 } else {
                     ""

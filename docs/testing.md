@@ -286,12 +286,15 @@ workflow is offered, and again after a large change to it.
 5. **Drive it over MCP only:** make the project, register the slides, create the
    workflow with the person as its reviewer, run the automatic steps, poll the
    jobs and read the results. Note each time a tool's answer leaves you guessing.
-   Try a person's step too: it must be refused.
-6. **Hand over** the address and a login of the person's own, privately, with how
+   Try a person's step too: it must be refused. Leave a job alone for a minute
+   as well: it has to go on while nobody asks after it.
+6. **Walk the person's way in yourself**, at phone size and with their login: sign
+   in, open the first item, and stop before you answer.
+7. **Hand over** the address and a login of the person's own, privately, with how
    many slides wait and how long the server stays. Don't tell them what to
    answer.
-7. **Read their answers over MCP** and compare them with what you expected.
-8. **Remove the server**, look that nothing is left, and file each bug.
+8. **Read their answers over MCP** and compare them with what you expected.
+9. **Remove the server**, look that nothing is left, and file each bug.
 
 Report what ran, how long each step took, what it cost, and where the person or
 the agent got stuck.

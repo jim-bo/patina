@@ -285,6 +285,9 @@ async function run(gcloud, o, settings, work) {
     `--args=${[...settingsFile, "--addr", "0.0.0.0:8080", "--https-proxy", "--slides", "/shared/slides"].join(",")}`,
     // An hour: a window that hears of changes keeps one request open.
     "--min-instances=0", `--max-instances=${o.copies}`, "--concurrency=200", "--timeout=3600", "--cpu-boost",
+    // PHI checks and slide QC go on between requests; without this they stand
+    // still until the next one.
+    "--no-cpu-throttling",
   ]);
   const ask = async (path, { token, body } = {}) => {
     const r = await fetch(`${service.status.url}/api/v1${path}`, {
