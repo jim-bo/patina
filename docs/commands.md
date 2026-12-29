@@ -59,6 +59,19 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `catalog.pause-copy` | Pause a local copy | yes |  |  | Pause the download of a local copy, or carry on with it. What is there stays and is used. Only a person can delete a copy, in the Data catalog. |
 | `catalog.add-layer` | Add annotation layers | yes |  |  | Put a public dataset's annotation layers on the open project's slides from that dataset (matched by source URL). Each layer file is fetched once into the config folder, checked against the lock, and becomes locked annotations credited to their maker, with ids catalog-&lt;dataset&gt;-&lt;layer&gt;-&lt;n&gt;; detection layers (such as IDC's nuclei on TCGA slides) become detections whose parent is &lt;dataset&gt;/&lt;layer&gt;. Adding a layer again replaces its shapes or detections; other annotations and detections stay. |
 
+## `cellsets`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `cellsets.list` | List sets of cells | yes | yes |  | The open slide's current cells and the sets of cells kept beside them, each with its name, number of cells and the model that found it. The other commands on cells (detections.*, multiplex.*, explore.*) work on the current ones. When another model takes the place of the current cells, those are kept as a set by themselves. |
+| `cellsets.keep` | Keep a copy of the cells | yes |  |  | Keep the current cells as they are now, with their classes and measurements, as a set beside the current ones. With Undo. |
+| `cellsets.add` | Add a set of cells | yes |  |  | Add cells found elsewhere as a set of their own, without touching the current ones. With Undo. |
+| `cellsets.use` | Switch to a set of cells | yes |  |  | Make a kept set the current cells, to measure, classify and explore. The cells that were current are kept as a set in turn, so nothing is lost. With Undo. |
+| `cellsets.set` | Show a set of cells | yes |  |  | Show or hide the outlines of a kept set over the current cells, in a colour of its own. Only in this window. |
+| `cellsets.rename` | Rename a set of cells | yes |  |  | Give a set of cells another name. A kept set gets another id with it. With Undo. |
+| `cellsets.remove` | Remove a set of cells | yes |  |  | Remove a kept set of cells from the slide. The current cells stay. With Undo. |
+| `cellsets.compare` | Compare two sets of cells | yes |  |  | Compare the current cells with a kept set: how many cells both have, how many only one has, and how their classes agree on the shared ones. Cells are paired by how close their centres are, only in the area searched for both sets when that is recorded. It says nothing about the outlines, and neither set is the truth. |
+
 ## `channels`
 
 | Command | Label | Args | Read | Notes | What it does |

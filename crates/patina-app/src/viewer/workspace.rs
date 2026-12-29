@@ -684,7 +684,9 @@ impl ViewerApp {
                     self.pending.push(("analysis.detect-dialog", json!({})));
                 }
             });
+            self.kept_cell_sets(ui);
         } else {
+            self.kept_cell_sets(ui);
             ui.weak(
                 "No cells on this slide yet. Detect them in a region you have drawn, or bring them \
                  in from another tool.",

@@ -208,7 +208,14 @@ pub struct DetectorOutput {
 /// whose centroid lies in `region`, and record the run. Returns how many
 /// were added. The desktop app and the server both merge this way.
 pub fn merge_detections(dets: &mut Detections, region: &Region, out: DetectorOutput) -> usize {
+    // Another model's cells don't go by the name of those they replace.
+    let others = dets.explore.name.is_some()
+        && !crate::cell_sets::replaced(dets, region, run_name(&out.run)).is_empty();
     dets.remove_where(|_, c| region.contains([f64::from(c[0]), f64::from(c[1])]));
+    // None are left of the cells that were called this.
+    if others || dets.is_empty() {
+        dets.explore.name = None;
+    }
     let n = out.rows.len();
     dets.append(&out.columns, out.rows);
     // What only the replaced cells were measured in is gone with them: an

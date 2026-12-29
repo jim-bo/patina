@@ -38,7 +38,7 @@ use axum::extract::{FromRequestParts, Path as UrlPath, Query, State};
 use axum::http::request::Parts;
 use axum::routing::post;
 use axum::{Json, Router};
-use patina_core::analysis::{CANCELLED, merge_detections};
+use patina_core::analysis::CANCELLED;
 use patina_core::{Detections, Detector, DetectorOutput, Progress, Region, TileSource, WithInfo};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -347,17 +347,11 @@ pub(crate) async fn detections(
     let out = output_of(found);
     let user = job.spec.user.clone();
     let server = st.clone();
-    let stored = tokio::task::spawn_blocking(move || {
-        server.update_detections(&user, &project, &slide, |d| {
-            let n = merge_detections(d, &region, out);
-            (n, d.len())
-        })
+    let result = tokio::task::spawn_blocking(move || {
+        server.put_cells(&user, &project, &slide, &region, out)
     })
     .await
     .map_err(ApiError::internal)?;
-    let result = stored.map(|((n, total), before_fp)| {
-        json!({ "objects": n, "total": total, "before_fingerprint": before_fp })
-    });
     let end = st.jobs.run(move |jobs| jobs.complete(&id, &name, result));
     Ok(Json(end.await.map_err(conflict)?.status()))
 }

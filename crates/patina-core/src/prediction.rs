@@ -1,6 +1,7 @@
 //! First-class prediction layers: [`PredictionMap`] (tiled/patch score,
-//! probability, attention or feature maps) and [`ScoredPoints`] (scored point
-//! candidates such as mitotic figures or landmarks).
+//! probability, attention or feature maps), [`ScoredPoints`] (scored point
+//! candidates such as mitotic figures or landmarks) and [`KeptCells`] (a set
+//! of cells beside the slide's current one, see [`crate::cell_sets`]).
 //!
 //! Each prediction layer carries its own provenance (`reviewed: false` by
 //! default), lives apart from human annotations and cell detections so running
@@ -10,9 +11,12 @@
 
 use std::collections::HashMap;
 use std::io::{self, Cursor, Read, Write};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+
+use crate::Detections;
 
 /// Compact binary format header magic (`PPRD`) and version.
 const MAGIC: &[u8; 4] = b"PPRD";
@@ -420,11 +424,48 @@ impl ScoredPoints {
     }
 }
 
+/// A set of cells kept beside the slide's current one, with its
+/// measurements and gene counts. Clones share the cells.
+#[derive(Debug, Clone)]
+pub struct KeptCells(pub Arc<Detections>);
+
+impl PartialEq for KeptCells {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.encode() == other.0.encode()
+    }
+}
+
+impl KeptCells {
+    /// The set as [`Detections::encode_into`] writes it, after its length,
+    /// and then its gene counts, unless there are none here.
+    fn write(&self, out: &mut dyn Write) -> io::Result<()> {
+        out.write_all(&(self.0.encoded_len() as u64).to_le_bytes())?;
+        self.0.encode_into(out)?;
+        match self.0.genes().filter(|g| !g.listed_only()) {
+            Some(g) => out.write_all(&g.encode()),
+            None => Ok(()),
+        }
+    }
+
+    fn read(bytes: &[u8]) -> Result<Self, String> {
+        let cut = || "truncated prediction data".to_owned();
+        let (len, rest) = bytes.split_first_chunk::<8>().ok_or_else(cut)?;
+        let len = usize::try_from(u64::from_le_bytes(*len)).map_err(|_| cut())?;
+        let (cells, genes) = rest.split_at_checked(len).ok_or_else(cut)?;
+        let mut cells = Detections::decode(cells)?;
+        if !genes.is_empty() {
+            cells.set_genes(Arc::new(crate::genes::Genes::decode(genes)?));
+        }
+        Ok(KeptCells(Arc::new(cells)))
+    }
+}
+
 /// The payload of a [`PredictionLayer`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum PredictionData {
     Map(PredictionMap),
     Points(ScoredPoints),
+    Cells(KeptCells),
 }
 
 /// A first-class prediction layer attached to a slide.
@@ -443,11 +484,11 @@ pub struct PredictionLayer {
 pub struct PredictionSummary {
     pub id: String,
     pub name: String,
-    /// `"map"` or `"points"`.
+    /// `"map"`, `"points"` or `"cells"`.
     pub kind: String,
-    /// Number of tiles or points.
+    /// Number of tiles, points or cells.
     pub count: usize,
-    /// Channel names (for `"map"`) or empty (for `"points"`).
+    /// Channel names (for `"map"`), otherwise empty.
     pub channels: Vec<String>,
     pub provenance: PredictionProvenance,
     pub display: PredictionDisplay,
@@ -558,7 +599,7 @@ struct WireHeader {
     name: String,
     provenance: PredictionProvenance,
     display: PredictionDisplay,
-    /// `"map"` or `"points"`.
+    /// `"map"`, `"points"` or `"cells"`.
     kind: String,
     count: usize,
     #[serde(default)]
@@ -638,6 +679,7 @@ impl PredictionLayer {
                 let text: usize = p.points.iter().map(|p| p.class.len()).sum();
                 size_of_val(p.points.as_slice()) + text
             }
+            PredictionData::Cells(c) => c.0.encoded_len(),
         }
     }
 
@@ -678,6 +720,11 @@ impl PredictionLayer {
                         "too many scored points ({} > {MAX_ITEMS})",
                         p.points.len()
                     ));
+                }
+            }
+            PredictionData::Cells(c) => {
+                if c.0.len() > MAX_ITEMS {
+                    return Err(format!("too many cells ({} > {MAX_ITEMS})", c.0.len()));
                 }
             }
         }
@@ -740,6 +787,10 @@ impl PredictionLayer {
                 header.point_class_colors.clone_from(&p.class_colors);
                 header.score_range = p.score_range();
             }
+            PredictionData::Cells(c) => {
+                header.kind = "cells".into();
+                header.count = c.0.len();
+            }
         }
         (header, indices)
     }
@@ -768,6 +819,7 @@ impl PredictionLayer {
                     out.write_all(&class.to_le_bytes())?;
                 }
             }
+            PredictionData::Cells(c) => c.write(out)?,
         }
         Ok(())
     }
@@ -856,6 +908,17 @@ impl PredictionLayer {
                 layer.validate()?;
                 Ok(layer)
             }
+            "cells" => {
+                let layer = PredictionLayer {
+                    id: header.id,
+                    name: header.name,
+                    provenance: header.provenance,
+                    display: header.display,
+                    data: PredictionData::Cells(KeptCells::read(&bytes[r.position() as usize..])?),
+                };
+                layer.validate()?;
+                Ok(layer)
+            }
             other => Err(format!("unknown prediction layer kind {other:?}")),
         }
     }
@@ -878,6 +941,10 @@ impl PredictionLayer {
     /// Export to standard GeoJSON (`FeatureCollection`) for external tools.
     pub fn to_geojson(&self) -> Value {
         let features: Vec<Value> = match &self.data {
+            PredictionData::Cells(c) => match c.0.to_geojson(&[])["features"].take() {
+                Value::Array(cells) => cells,
+                _ => Vec::new(),
+            },
             PredictionData::Map(m) => m
                 .tiles
                 .iter()
@@ -949,9 +1016,11 @@ impl PredictionLayer {
     }
 
     /// Export to RFC 4180 CSV (`x,y,w,h,<channels...>` or `x,y,score,class,radius`).
+    /// Cells come with their measurements, in level-0 pixels.
     pub fn to_csv(&self) -> String {
         let mut out = String::new();
         match &self.data {
+            PredictionData::Cells(c) => out = c.0.to_csv(&self.name, None),
             PredictionData::Map(m) => {
                 out.push_str("x,y,w,h");
                 for ch in &m.channels {
@@ -1005,6 +1074,14 @@ impl PredictionLayer {
                 "class_colors": p.class_colors,
                 "points": p.points,
             }),
+            PredictionData::Cells(_) => json!({
+                "id": self.id,
+                "name": self.name,
+                "kind": "cells",
+                "provenance": self.provenance,
+                "display": self.display,
+                "cells": self.to_geojson(),
+            }),
         }
     }
 
@@ -1039,7 +1116,9 @@ impl PredictionLayer {
         } else {
             PredictionDisplay::default()
         };
-        let kind = v["kind"].as_str().unwrap_or(if v.get("points").is_some() {
+        let kind = v["kind"].as_str().unwrap_or(if v.get("cells").is_some() {
+            "cells"
+        } else if v.get("points").is_some() {
             "points"
         } else {
             "map"
@@ -1125,6 +1204,15 @@ impl PredictionLayer {
                     points,
                     class_colors,
                 })
+            }
+            "cells" => {
+                if !v["cells"]["features"].is_array() {
+                    return Err(
+                        "a set of cells requires \"cells\", a GeoJSON FeatureCollection".into(),
+                    );
+                }
+                let (cells, _) = Detections::from_geojson(&v["cells"]);
+                PredictionData::Cells(KeptCells(Arc::new(cells)))
             }
             other => return Err(format!("unknown prediction layer kind {other:?}")),
         };
@@ -1409,6 +1497,7 @@ mod tests {
 
             let mut other = layer.clone();
             match &mut other.data {
+                PredictionData::Cells(_) => unreachable!("not made here"),
                 PredictionData::Map(m) => m.values[0] = 0.123,
                 PredictionData::Points(p) => p.points[0].class = "Other".into(),
             }

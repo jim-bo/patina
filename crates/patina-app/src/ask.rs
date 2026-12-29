@@ -388,6 +388,7 @@ mod tests {
             "population.delete",
             "population.save",
             "predictions.remove",
+            "cellsets.remove",
             "project.delete-dataset",
             "project.delete-tag",
             "project.remove-metadata",
