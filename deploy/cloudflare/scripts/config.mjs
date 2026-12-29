@@ -41,7 +41,9 @@ const domain = opt("--domain");
 const hosts = (domain ?? "").split(",").map((h) => h.trim()).filter(Boolean);
 if (hosts.length) {
   config.routes = hosts.map((pattern) => ({ pattern, custom_domain: true }));
-  config.workers_dev ??= true; // keep the workers.dev address too
+  // One address: what is set up for the domain (HTTPS, rules) would not hold
+  // on a second one.
+  config.workers_dev ??= false;
 }
 if (args.includes("--staging")) config = staging(config, opt("--accounts"));
 writeFileSync(join(here, "wrangler.generated.json"), JSON.stringify(config, null, 2) + "\n");

@@ -57,8 +57,9 @@ image ids.
 ### On your own domain
 
 The **Deploy view-only site** workflow serves the site on `view.patina.bio`
-as well as its `workers.dev` address (the `domain` input; empty for
-`workers.dev` only). Cloudflare creates the DNS record itself, so the zone
+in place of its `workers.dev` address (the `domain` input; empty for
+`workers.dev` only), so that what is set up for the domain holds for every
+way in. Cloudflare creates the DNS record itself, so the zone
 must be in the same account, the hostname must have no CNAME already, and
 the API token needs **Zone: Read**, **Workers Routes: Edit** and
 **DNS: Edit** on that zone. Give several hostnames separated by commas,
@@ -526,6 +527,7 @@ Set in `wrangler.jsonc`:
 | `CLOSEUP_GB` | 100 | The same, for full packs and single tiles |
 | `RENDER_LIMIT` | 600 a minute | A visitor's requests for tiles to be made; more get 429 |
 | `TILE_LIMIT` | 3,000 a minute | The same for all tiles their data centre has not cached |
+| `ASK_LIMIT` | 120 a minute | A visitor's searches of the catalog (more get 429) and usage counts (more are not counted) |
 
 The money limit is the Worker's own arithmetic, not Cloudflare's bill. A
 Durable Object (`src/ledger.js`) charges each slide's tile server from its
