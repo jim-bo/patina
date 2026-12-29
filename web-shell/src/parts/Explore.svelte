@@ -4,7 +4,8 @@
   // the cell selection, which lights up on the slide.
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, classColor, columnName, keys } from "../lib/shell.svelte.js";
+  import { ui, act, classColor, keys } from "../lib/shell.svelte.js";
+  import { plotColumnName } from "../lib/columns.js";
 
   const measurements = $derived(ui.summary?.measurements ?? []);
   const hasStain = $derived(measurements.some((m) => / mean$/.test(m.name)));
@@ -121,7 +122,7 @@
     return [...by].map(([k, c]) => ({ name: pts.classes[k], f: c / n })).sort((a, b) => b.f - a.f).slice(0, 4);
   });
   const selectedCells = $derived(viewer.page?.slide?.cells_selected ?? 0);
-  const short = (n) => n && columnName(n).replace(/ mean$/, "");
+  const short = (n) => plotColumnName(n, measurements);
 </script>
 <div class="explore">
   <div class="axes">
