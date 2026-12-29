@@ -540,6 +540,24 @@ impl State {
         Ok(())
     }
 
+    /// Take away every layer of the run that made `id`, as one step.
+    pub(super) fn remove_run(&mut self, id: &str) -> Result<Value, String> {
+        let s = self.slide.as_ref().ok_or("no slide open")?;
+        let ids = s.predictions.same_run(id);
+        let gone = |id: &String| SetChange {
+            id: id.clone(),
+            to: s.predictions.get(id).map(|e| e.layer.clone()),
+            now: None,
+        };
+        let changes: Vec<SetChange> = ids.iter().map(gone).collect();
+        let name = s.predictions.get(id).map(|e| e.layer.name.clone());
+        self.put_predictions(&changes)?;
+        let label = format!("Remove the run of {}", name.unwrap_or_default());
+        self.remember_predictions(label, changes);
+        self.ctx.request_repaint();
+        Ok(serde_json::json!({ "removed": ids }))
+    }
+
     /// Sets of cells were changed, and with them the open slide's cells if
     /// `cells` says what those were.
     pub(super) fn remember_sets(

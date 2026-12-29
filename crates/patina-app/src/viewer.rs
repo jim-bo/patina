@@ -5571,6 +5571,9 @@ impl Viewer for State {
                 {
                     return Err(format!("no prediction layer {id:?}"));
                 }
+                if args["run"] == true {
+                    return self.remove_run(id);
+                }
                 self.prediction_as_shown(id)?;
                 self.save_prediction_to_store(id, None)?;
                 let before = self
@@ -11418,9 +11421,9 @@ impl ViewerApp {
                         self.pending
                             .push(("predictions.compare", serde_json::json!({ "a": a, "b": b })));
                     }
-                    crate::predictions::PredictionAction::Remove { id } => {
-                        self.pending
-                            .push(("predictions.remove", serde_json::json!({ "id": id })));
+                    crate::predictions::PredictionAction::Remove { id, run } => {
+                        let args = serde_json::json!({ "id": id, "run": run });
+                        self.pending.push(("predictions.remove", args));
                     }
                 }
             }

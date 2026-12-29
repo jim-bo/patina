@@ -29,7 +29,7 @@ use crate::toasts::Notice;
 const FILE: &str = "outside-methods.json";
 /// How often the window reads the methods again: someone may be editing one.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
-const TITLE: &str = "Outside methods";
+const TITLE: &str = "Run method";
 
 /// Where the results of a run go, whatever is open by then.
 struct Place {
@@ -38,6 +38,7 @@ struct Place {
     /// Where the project is, which with its id tells it from others.
     source: String,
     slide: String,
+    slide_name: String,
     standing: PhiStanding,
 }
 
@@ -45,6 +46,7 @@ struct Running {
     run: Run,
     id: String,
     name: String,
+    limits: String,
     place: Place,
     /// Who started it.
     by: String,
@@ -74,6 +76,8 @@ pub(super) struct Methods {
     run: Option<Running>,
     /// How the last run ended.
     last: Value,
+    /// What it was run on.
+    last_on: Option<Place>,
     dialog: Option<Dialog>,
 }
 
@@ -82,6 +86,7 @@ impl Default for Methods {
         Self {
             run: None,
             last: json!({ "state": "idle" }),
+            last_on: None,
             dialog: None,
         }
     }
@@ -229,6 +234,7 @@ impl State {
                     "version": m.version,
                     "licence": m.licence,
                     "description": m.description,
+                    "limits": m.limits,
                     "reads": m.modalities,
                     "scope": m.scope,
                     "outlines": m.annotation_classes(),
@@ -292,6 +298,7 @@ impl State {
             project: p.id.clone(),
             source: p.source.clone(),
             slide: id.clone(),
+            slide_name: slide.name.clone(),
             standing,
         };
         Ok((input, place))
@@ -342,6 +349,7 @@ impl State {
             run,
             id: method.id,
             name: method.name,
+            limits: method.limits,
             place,
             by: self.actor(),
             cancelled: false,
@@ -402,10 +410,16 @@ impl State {
             return;
         };
         let r = self.methods.run.take().expect("checked");
-        let mut last = json!({ "method": r.id, "name": r.name, "slide": r.place.slide });
+        let mut last = json!({
+            "method": r.id,
+            "name": r.name,
+            "slide": r.place.slide,
+            "slide_name": r.place.slide_name,
+        });
         let kept = result.and_then(|out| {
             last["numbers"] = json!(out.summary);
             last["ignored"] = json!(out.ignored);
+            last["limits"] = json!(r.limits);
             self.keep_results(&r, &out).map_err(Failure::Failed)
         });
         match kept {
@@ -417,8 +431,8 @@ impl State {
                     (_, true) => format!("{} is done: see Predictions, on the left", r.name),
                     (_, false) => {
                         format!(
-                            "{} is done. Its results are kept with the slide it ran on",
-                            r.name
+                            "{} is done. Its results are kept with {}",
+                            r.name, r.place.slide_name
                         )
                     }
                 };
@@ -437,6 +451,7 @@ impl State {
             }
         }
         self.methods.last = last;
+        self.methods.last_on = Some(r.place);
         self.log.push(
             self.actor,
             "method.finished",
@@ -459,14 +474,7 @@ impl State {
             layers.push(layer);
         }
         let ids: Vec<String> = layers.iter().map(|l| l.id.clone()).collect();
-        let open = self.project.as_ref().is_some_and(|p| {
-            let slide = p.open.as_ref().map(|o| &o.slide);
-            p.id == r.place.project
-                && p.source == r.place.source
-                && slide == Some(&r.place.slide)
-                && self.slide.is_some()
-        });
-        if !open {
+        if !self.is_open(&r.place) {
             let p = &r.place;
             for l in &layers {
                 block_on(
@@ -490,9 +498,19 @@ impl State {
             self.put_predictions(&changes)
                 .map_err(|e| format!("Could not keep the results: {e}"))?;
             self.hidden.remove(&Layer::Predictions);
+            // Where they are listed, with what they can't say.
+            self.hidden.remove(&Layer::AnnotationPanel);
             self.remember_predictions(format!("Run {}", r.name), changes);
         }
         Ok((ids, true))
+    }
+
+    fn is_open(&self, place: &Place) -> bool {
+        self.slide.is_some()
+            && self.project.as_ref().is_some_and(|p| {
+                let slide = p.open.as_ref().map(|o| &o.slide);
+                p.id == place.project && p.source == place.source && slide == Some(&place.slide)
+            })
     }
 
     /// The window; gives a command to run.
@@ -513,6 +531,8 @@ impl State {
             d.slide = self.method_slide().map(|(s, _)| s.modality);
         }
         ctx.request_repaint_after(LOOK_EVERY);
+        let here = self.methods.last_on.as_ref();
+        let here = here.is_some_and(|on| self.is_open(on));
         let (mut open, mut asked) = (!crate::dialog::escape(ctx), None);
         crate::dialog::window(TITLE, ctx)
             .open(&mut open)
@@ -524,7 +544,7 @@ impl State {
                     .max_height(height)
                     // As tall as what is in it, up to the room there is.
                     .min_scrolled_height(height)
-                    .show(ui, |ui| asked = d.ui(ui, &self.methods));
+                    .show(ui, |ui| asked = d.ui(ui, &self.methods, here));
             });
         if d.dirty {
             ctx.request_repaint();
@@ -573,7 +593,7 @@ fn file_of(uri: &str) -> Option<PathBuf> {
 // ---- the window ----
 
 impl Dialog {
-    fn ui(&mut self, ui: &mut egui::Ui, methods: &Methods) -> Option<Edit> {
+    fn ui(&mut self, ui: &mut egui::Ui, methods: &Methods, here: bool) -> Option<Edit> {
         let consent = match &mut self.consent {
             Ok(c) => c,
             Err(e) => {
@@ -619,7 +639,7 @@ impl Dialog {
         }
         self.form(ui, &m);
         let asked = self.start(ui, &m, methods);
-        last_run(ui, &m, methods);
+        last_run(ui, &m, methods, here);
         asked
     }
 
@@ -666,6 +686,9 @@ impl Dialog {
         ui.strong(&m.name);
         if !m.description.is_empty() {
             ui.label(&m.description);
+        }
+        if !m.limits.is_empty() {
+            ui.label(&m.limits);
         }
         let licence = match &*m.licence {
             "" => "Licence not stated".to_owned(),
@@ -761,25 +784,35 @@ impl Dialog {
     }
 }
 
-/// How this method's last run ended.
-fn last_run(ui: &mut egui::Ui, m: &Method, methods: &Methods) {
+/// How this method's last run ended, `here` if on the open slide.
+fn last_run(ui: &mut egui::Ui, m: &Method, methods: &Methods, here: bool) {
     let last = &methods.last;
     if methods.running() || last["method"] != m.id.as_str() {
         return;
     }
+    let name = last["slide_name"].as_str().unwrap_or_default();
     ui.add_space(6.0);
     if let Some(e) = last["error"].as_str() {
-        ui.colored_label(tokens::ERROR, e);
+        ui.colored_label(tokens::ERROR, format!("On {name}: {e}"));
         return;
     }
     if last["state"] != "done" {
         return;
     }
-    ui.label("Done. Unreviewed model output:");
+    let layers = last["layers"].as_array().map_or(0, Vec::len);
+    if !here && layers > 0 {
+        ui.weak(format!(
+            "The last run was on {name}, and its results are kept with that slide."
+        ));
+        return;
+    }
+    ui.label(format!("Done on {name}. Unreviewed model output:"));
     for n in last["numbers"].as_array().into_iter().flatten() {
         ui.label(crate::predictions::number_words(n));
     }
-    let layers = last["layers"].as_array().map_or(0, Vec::len);
+    if let Some(l) = last["limits"].as_str().filter(|l| !l.is_empty()) {
+        ui.label(l);
+    }
     match layers {
         0 => ui
             .weak("These numbers are only shown here: the method made no layer to keep them with."),

@@ -10,7 +10,7 @@ An outside method is a program of your own, in Python or anything else, that Pat
 4. Read the command it will run, and choose **Allow this method** if you trust who wrote it.
 5. Fill in the form and choose **Run**. You can go on working, and cancel at the bottom of the window. The first run can take minutes, because the method may install its packages.
 
-What it found appears under **Predictions**, on the left, marked **Unreviewed model output**, and is kept with the slide. **Numbers and settings** there lists the numbers it gave and what it was run with. One Undo takes the whole run back. If you open another slide meanwhile, the results still go to the slide the run was started on; **Remove** takes them away there.
+What it found appears under **Predictions**, on the left, marked **Unreviewed model output**, and is kept with the slide. Each layer repeats what the method says it can't tell you. **Numbers and settings** lists the numbers it gave and what it was run with, and a layer's name says which settings were changed. One Undo takes the whole run back; **Remove** takes away one layer or the whole run. If you open another slide meanwhile, the results still go to the slide the run was started on.
 
 Numbers from a method that makes no layer are only shown in the window.
 
@@ -48,6 +48,7 @@ name = "Mitosis finder"
 version = "0.4.1"
 licence = "Apache-2.0"
 description = "Finds candidate mitotic figures on H&E slides."
+limits = "It can't give a mitotic count: nobody has checked the candidates."   # shown with every result
 modalities = ["brightfield"]         # brightfield, multiplex, xenium, ct, mri, pet
 scope = "slide"                      # slide, or roi for an outlined area
 

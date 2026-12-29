@@ -60,6 +60,7 @@ name = "Test method"
 version = "2"
 licence = "MIT"
 description = "Marks one place."
+limits = "It can't tell whether anything is there."
 modalities = ["brightfield"]
 scope = "slide"
 inputs = { slide = "file_ro", annotations = ["Tumor"] }
@@ -219,6 +220,13 @@ fn a_person_allows_it_and_one_undo_takes_its_results_back() {
     assert_eq!(st["state"], "done", "{st}");
     shot(&mut h, "done");
     assert!(h.query_by_label("Places: 1 places").is_some());
+    assert!(
+        h.query_by_label("Done on plain.tif. Unreviewed model output:")
+            .is_some()
+    );
+    // In the window twice, and on both cards of the panel, which opened.
+    let limits = h.query_all_by_label("It can't tell whether anything is there.");
+    assert_eq!(limits.count(), 4);
 
     let seen: Value =
         serde_json::from_slice(&std::fs::read(dir.path().join("method/seen.json")).unwrap())
@@ -246,6 +254,26 @@ fn a_person_allows_it_and_one_undo_takes_its_results_back() {
     run(&mut h, "edit.redo", json!({}));
     assert_eq!(layers(&mut h).len(), 2);
 
+    // Another setting gives layers of its own, which say what was changed.
+    let other = json!({ "id": "lab.test", "params": { "threshold": 0.7 } });
+    run(&mut h, "method.run", other);
+    settle(&mut h);
+    let both = layers(&mut h);
+    let named = |n: &str| both.iter().filter(|l| l["name"] == n).count();
+    assert_eq!(named("Test method: map"), 1, "{both:?}");
+    assert_eq!(named("Test method: map (Lowest score 0.7)"), 1, "{both:?}");
+    shot(&mut h, "two");
+    // One command and one step of Undo for a whole run.
+    let second = both
+        .iter()
+        .find(|l| l["name"] == "Test method: map (Lowest score 0.7)");
+    let whole = json!({ "id": second.unwrap()["id"], "run": true });
+    run(&mut h, "predictions.remove", whole.clone());
+    assert_eq!(layers(&mut h).len(), 2);
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(layers(&mut h).len(), 4);
+    run(&mut h, "predictions.remove", whole);
+
     // Kept with the slide.
     run(&mut h, "project.close", json!({}));
     run(&mut h, "project.open", json!({ "path": "Methods" }));
@@ -257,7 +285,7 @@ fn a_person_allows_it_and_one_undo_takes_its_results_back() {
     settle(&mut h);
     let again = layers(&mut h);
     assert_eq!(again.len(), 2);
-    assert_eq!(again[0]["provenance"], all[0]["provenance"]);
+    assert_eq!(again[0]["provenance"]["run"], all[0]["provenance"]["run"]);
 
     // A changed script has to be allowed again.
     write_method(&dir.path().join("method"), "echo changed");
@@ -344,6 +372,13 @@ fn results_stay_with_the_slide_they_are_of() {
     let st = run(&mut h, "method.status", json!({}));
     assert_eq!(st["state"], "done", "{st}");
     assert!(layers(&mut h).is_empty());
+    // The window doesn't show its numbers as if they were this slide's.
+    h.run_steps(4);
+    assert!(h.query_by_label("Places: 1 places").is_none());
+    assert!(
+        h.query_by_label_contains("The last run was on plain.tif")
+            .is_some()
+    );
     run(
         &mut h,
         "project.open-slide",

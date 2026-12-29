@@ -339,7 +339,8 @@ impl PredictionMap {
             }
         }
         if tiles.is_empty() {
-            return Err("the two prediction maps have no matching tiles to compare".into());
+            return Err("the two maps have no tiles in the same places, so they can't be compared tile by tile"
+                .into());
         }
         Ok(PredictionMap {
             channels: vec![channel_name],

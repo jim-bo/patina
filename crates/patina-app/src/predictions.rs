@@ -26,6 +26,8 @@ const COMPARE: &str = "compare";
 pub struct PredictionEntry {
     pub layer: PredictionLayer,
     pub visible: bool,
+    /// Hidden because another map took its place, not by a person.
+    made_way: bool,
     /// Which of the "Top tiles" / "Top points" was gone to last, from 0.
     pub top_index: Option<usize>,
     /// The fingerprint of the layer as stored, once it has been read back.
@@ -53,6 +55,7 @@ impl PredictionEntry {
             grid,
             layer,
             visible: true,
+            made_way: false,
             top_index: None,
             stored: None,
             texture: None,
@@ -162,6 +165,7 @@ impl PredictionState {
         if let Some(slot) = self.entries.iter_mut().find(|e| e.layer.id == layer.id) {
             let new = PredictionEntry {
                 visible: slot.visible,
+                made_way: slot.made_way,
                 ..PredictionEntry::new(layer)
             };
             Some(std::mem::replace(slot, new).layer)
@@ -169,8 +173,9 @@ impl PredictionState {
             let new = PredictionEntry::new(layer);
             // Two maps on top of each other have colours that neither has.
             if new.is_map() {
-                for e in self.entries.iter_mut().filter(|e| e.is_map()) {
+                for e in self.entries.iter_mut().filter(|e| e.is_map() && e.visible) {
                     e.visible = false;
+                    e.made_way = true;
                 }
             }
             self.entries.push(new);
@@ -190,15 +195,32 @@ impl PredictionState {
         Some(gone.layer)
     }
 
-    /// Show the first map if none is showing.
+    /// Show a map that had made way for the one that is gone, if none is
+    /// showing. One that a person hid stays hidden.
     fn show_a_map(&mut self) {
         let mut maps = self.entries.iter_mut().filter(|e| e.is_map());
-        if let Some(first) = maps.next()
-            && !first.visible
-            && !maps.any(|e| e.visible)
-        {
-            first.visible = true;
+        if maps.any(|e| e.visible) {
+            return;
         }
+        let mut maps = self.entries.iter_mut().filter(|e| e.is_map());
+        if let Some(e) = maps.find(|e| e.made_way) {
+            e.visible = true;
+            e.made_way = false;
+        }
+    }
+
+    /// The layers of the run of an outside method that made `id`, `id` among
+    /// them. Only itself for any other layer.
+    pub fn same_run(&self, id: &str) -> Vec<String> {
+        let run = |id: &str| {
+            let (run, _) = id.strip_prefix("method:")?.rsplit_once('.')?;
+            Some(run.to_owned())
+        };
+        let one = run(id);
+        let all = self.entries.iter().map(|e| &e.layer.id);
+        all.filter(|x| *x == id || (one.is_some() && run(x) == one))
+            .cloned()
+            .collect()
     }
 
     pub fn bump(&mut self) {
@@ -221,6 +243,7 @@ impl PredictionState {
             if !showing.is_empty() {
                 for e in self.entries.iter_mut().filter(|e| e.is_map()) {
                     e.visible = showing.contains(&e.layer.id);
+                    e.made_way = !e.visible && (e.made_way || e.layer.id == id);
                 }
             }
         } else if let Some(e) = self.get_mut(&id) {
@@ -271,7 +294,7 @@ pub enum PredictionAction {
     Set { id: String, args: Value },
     JumpTop { id: String, index: usize },
     Compare { a: String, b: String },
-    Remove { id: String },
+    Remove { id: String, run: bool },
 }
 
 // ---- GPU & canvas rendering ----
@@ -723,9 +746,12 @@ fn fmt_val(v: f32) -> String {
 
 /// What an outside method was run with, and the numbers it gave.
 fn run_details(ui: &mut egui::Ui, id: &str, run: &Value) {
-    let numbers = run["numbers"].as_array().map_or(&[][..], Vec::as_slice);
-    let params = run["params"].as_object();
-    if numbers.is_empty() && params.is_none_or(|p| p.is_empty()) {
+    let list = |key: &str| run[key].as_array().map_or(&[][..], Vec::as_slice);
+    let (numbers, settings) = (list("numbers"), list("settings"));
+    if let Some(l) = run["limits"].as_str().filter(|l| !l.is_empty()) {
+        ui.label(l);
+    }
+    if numbers.is_empty() && settings.is_empty() {
         return;
     }
     egui::CollapsingHeader::new("Numbers and settings")
@@ -734,11 +760,8 @@ fn run_details(ui: &mut egui::Ui, id: &str, run: &Value) {
             for n in numbers {
                 ui.label(number_words(n));
             }
-            for (name, v) in params.into_iter().flatten() {
-                ui.weak(format!(
-                    "{name}: {}",
-                    v.as_str().map_or(v.to_string(), str::to_owned)
-                ));
+            for s in settings.iter().filter_map(Value::as_str) {
+                ui.weak(s);
             }
             if run["area"].is_array() {
                 ui.weak("On one outlined area");
@@ -925,14 +948,19 @@ pub fn panel_section(
                 // Threshold cut-off slider.
                 let range = layer.display.range.unwrap_or(entry.value_range());
                 if range[1] > range[0] {
-                    let mut th = layer.display.threshold.unwrap_or(range[0]);
+                    // Finer than the steps of the slider, which rounds: the
+                    // lowest value has to stay the lowest.
+                    let span = f64::from(range[1] - range[0]);
+                    let decimals = (3.0 - span.log10().floor()).clamp(0.0, 9.0) as usize;
+                    let least = 10f32.powi(-(decimals as i32));
+                    let was = layer.display.threshold.unwrap_or(range[0]);
+                    let mut th = was;
                     ui.horizontal(|ui| {
                         ui.label("Cut-off");
-                        if ui
-                            .add(egui::Slider::new(&mut th, range[0]..=range[1]).max_decimals(3))
-                            .changed()
-                        {
-                            let val = if (th - range[0]).abs() < 1e-6 {
+                        let slider = egui::Slider::new(&mut th, range[0]..=range[1]);
+                        let moved = ui.add(slider.max_decimals(decimals)).changed();
+                        if moved && (th - was).abs() >= least {
+                            let val = if (th - range[0]).abs() < least {
                                 Value::Null
                             } else {
                                 json!(th)
@@ -974,9 +1002,26 @@ pub fn panel_section(
                     }
                     if editable {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Remove").clicked() {
-                                actions.push(PredictionAction::Remove { id: id.clone() });
+                            let mut remove = |run| {
+                                let id = id.clone();
+                                actions.push(PredictionAction::Remove { id, run });
+                            };
+                            let of_run = state.same_run(id).len();
+                            if of_run < 2 {
+                                if ui.small_button("Remove").clicked() {
+                                    remove(false);
+                                }
+                                return;
                             }
+                            ui.menu_button("Remove", |ui| {
+                                if ui.button("This layer").clicked() {
+                                    remove(false);
+                                }
+                                let all = format!("The whole run ({of_run} layers)");
+                                if ui.button(all).clicked() {
+                                    remove(true);
+                                }
+                            });
                         });
                     }
                 });
@@ -988,9 +1033,13 @@ pub fn panel_section(
         ui.horizontal(|ui| {
             let (id_a, name_a) = &map_ids[0];
             let (id_b, name_b) = &map_ids[1];
+            // Cut short, or a long name makes the whole panel wider.
+            let button = egui::Button::new(format!("Compare {name_a} − {name_b}"));
             if ui
-                .small_button(format!("Compare {name_a} − {name_b}"))
-                .on_hover_text("Create a diverging difference map (A − B) across matching tiles")
+                .add(button.small().truncate())
+                .on_hover_text(format!(
+                    "Make a map of the differences, {name_a} − {name_b}, where both have a tile"
+                ))
                 .clicked()
             {
                 actions.push(PredictionAction::Compare {
@@ -1017,6 +1066,7 @@ pub fn apply_set(entry: &mut PredictionEntry, args: &Value) -> Result<(), String
     }
     if let Some(v) = args["visible"].as_bool() {
         entry.visible = v;
+        entry.made_way = false;
     }
     if let Some(op) = args["opacity"].as_f64() {
         entry.layer.display.opacity = (op as f32).clamp(0.0, 1.0);
@@ -1182,7 +1232,8 @@ impl Extension for PredictionsCommands {
                     "type": "object",
                     "required": ["id"],
                     "properties": {
-                        "id": { "type": "string", "description": "Prediction layer id to remove" }
+                        "id": { "type": "string", "description": "Prediction layer id to remove" },
+                        "run": { "type": "boolean", "description": "Also remove the other layers of the same run of an outside method, as one step of Undo" }
                     }
                 }),
                 |v: &mut dyn Viewer, args: &Value| -> CommandResult {
@@ -1286,5 +1337,50 @@ impl Extension for PredictionsCommands {
             .hidden()
             .describe("Export a prediction layer as GeoJSON, CSV or JSON (returned directly or saved to a file on desktop)."),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(id: &str) -> PredictionLayer {
+        let v = json!({
+            "id": id, "name": id, "kind": "map",
+            "tiles": [[0, 0, 10, 10]], "values": [0.5],
+        });
+        PredictionLayer::from_json(&v, None).unwrap()
+    }
+
+    #[test]
+    fn removing_a_map_shows_the_one_it_replaced_but_not_one_a_person_hid() {
+        let mut s = PredictionState::default();
+        s.upsert(map("a"));
+        s.upsert(map("b"));
+        assert!(!s.get("a").unwrap().visible);
+        s.remove("b");
+        assert!(s.get("a").unwrap().visible);
+
+        s.upsert(map("b"));
+        apply_set(s.get_mut("a").unwrap(), &json!({ "visible": false })).unwrap();
+        s.remove("b");
+        assert!(!s.get("a").unwrap().visible);
+    }
+
+    #[test]
+    fn a_run_is_its_own_layers_only() {
+        let mut s = PredictionState::default();
+        for id in [
+            "method:x.y:1.map",
+            "method:x.y:1.points",
+            "method:x.y:2.map",
+            "a.map",
+            "a.b",
+        ] {
+            s.upsert(map(id));
+        }
+        assert_eq!(s.same_run("method:x.y:1.map").len(), 2);
+        assert_eq!(s.same_run("method:x.y:2.map").len(), 1);
+        assert_eq!(s.same_run("a.map"), ["a.map"]);
     }
 }

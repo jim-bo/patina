@@ -45,6 +45,8 @@ struct File {
     licence: String,
     #[serde(default)]
     description: String,
+    #[serde(default)]
+    limits: String,
     modalities: Vec<Modality>,
     scope: String,
     runtime: Runtime,
@@ -136,6 +138,9 @@ pub struct Resources {
     pub max_wall_minutes: Option<f64>,
 }
 
+/// `limits` is kept with every layer.
+const MAX_LIMITS: usize = 1000;
+
 /// An installed method, read and checked. Nothing has run yet.
 #[derive(Debug, Clone)]
 pub struct Method {
@@ -144,6 +149,8 @@ pub struct Method {
     pub version: String,
     pub licence: String,
     pub description: String,
+    /// What its results can't say, shown beside each of them.
+    pub limits: String,
     pub modalities: Vec<Modality>,
     pub scope: Scope,
     /// The command, as the person should see it before agreeing to it.
@@ -185,6 +192,9 @@ impl Method {
             if value.trim().is_empty() {
                 return Err(format!("`{what}` is empty"));
             }
+        }
+        if f.limits.len() > MAX_LIMITS {
+            return Err(format!("`limits` is longer than {MAX_LIMITS} letters"));
         }
         if f.modalities.is_empty() {
             return Err("`modalities` is empty".into());
@@ -255,6 +265,7 @@ impl Method {
             version: f.version.trim().to_owned(),
             licence: f.licence,
             description: f.description,
+            limits: f.limits.trim().to_owned(),
             modalities: f.modalities,
             scope,
             argv: f.runtime.argv,

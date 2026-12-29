@@ -127,7 +127,7 @@ def main():
     mm2 = (step * um / 1000) ** 2
     area = len(tiles) * mm2
     numbers = [
-        {"name": "Patches at or above the cut-off", "value": len(high),
+        {"name": f"Patches scored {cut:g} or more", "value": len(high),
          "denominator": f"of {len(tiles)} patches of tissue", "area_mm2": area},
         {"name": "Their area", "value": len(high) * mm2, "unit": "mm²"},
         {"name": "Highest score", "value": max(scores)},
