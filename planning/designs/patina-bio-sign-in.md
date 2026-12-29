@@ -1,7 +1,6 @@
 # Signing in on patina.bio
 
-**First part built and tried on the test copy; not on patina.bio yet.** Designed
-2026-12-23.
+**First part built, and on patina.bio for its owner only.** Designed 2026-12-23.
 How it works: [accounts on a view-only site](../../docs/view-only.md#accounts)
 and [a server open to the public](../../docs/server.md#a-server-open-to-the-public).
 Work: [#408](https://github.com/jim-bo/patina/pull/408),
@@ -37,5 +36,7 @@ duration, with limits for each person and for the site.
 
 ## Left
 
-- Turning it on for patina.bio, which is the owner's decision.
+- Letting other people in, which is the owner's decision, and Google keys of its
+  own at the sign-in provider before that.
+- Cell detection on patina.bio, once its usage limits are settled.
 - Later: other workflows, and a person's own AI agent on their projects.
