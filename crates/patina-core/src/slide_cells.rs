@@ -21,6 +21,7 @@ use crate::detection::Detections;
 use crate::multiplex::{RegionCounts, region_counts};
 use crate::project::Slide;
 use crate::setup::CASE_KEY;
+use crate::spatial::groups::{self, Mixes, Model};
 use crate::spatial::{self, Settings, Spatial};
 
 const SLIDE: &str = "Slide";
@@ -338,13 +339,24 @@ fn numbers_of(
     out
 }
 
-/// The table of distances, with the slides that were measured now beside
-/// those it has of other slides. As in [`table`].
-fn distances_table(
+/// The numbers of one slide.
+struct Numbered {
+    patient: String,
+    slide: String,
+    found_by: String,
+    checked: String,
+    /// Each with its column and unit.
+    values: Vec<(String, &'static str, Option<f64>)>,
+}
+
+/// A table of measured numbers, with the slides that were measured now
+/// beside those it has of other slides. As in [`table`].
+fn joined(
     old: Option<&Table>,
-    s: &Settings,
     asked: &BTreeSet<String>,
-    measured: &[(String, String, Spatial)],
+    measured: Vec<Numbered>,
+    (id, name): (String, String),
+    from: &str,
 ) -> Table {
     let mut headers = [SLIDE, BY, CHECKED].map(str::to_owned).to_vec();
     let mut units: BTreeMap<String, String> = BTreeMap::new();
@@ -362,24 +374,20 @@ fn distances_table(
             }
         }
     }
-    let known: BTreeSet<(&str, &str)> = measured
-        .iter()
-        .flat_map(|(_, _, r)| r.classes.keys().map(|c| (r.found_by.as_str(), c.as_str())))
-        .collect();
-    for (patient, slide, r) in measured {
+    for m in measured {
         let mut v = BTreeMap::from([
-            (SLIDE.to_owned(), slide.clone()),
-            (BY.to_owned(), r.found_by.clone()),
-            (CHECKED.to_owned(), r.checked.clone()),
+            (SLIDE.to_owned(), m.slide),
+            (BY.to_owned(), m.found_by),
+            (CHECKED.to_owned(), m.checked),
         ]);
-        for (name, unit, value) in numbers_of(r, &known) {
+        for (name, unit, value) in m.values {
             if !headers.contains(&name) {
                 headers.push(name.clone());
             }
             units.insert(name.clone(), unit.to_owned());
             v.insert(name, value.map(number).unwrap_or_default());
         }
-        lines.push((patient.clone(), v));
+        lines.push((m.patient, v));
     }
     lines.sort_by(|a, b| (&a.0, &a.1[SLIDE]).cmp(&(&b.0, &b.1[SLIDE])));
     let rows = lines.into_iter().map(|(patient, mut v)| Row {
@@ -390,12 +398,11 @@ fn distances_table(
             .map(|h| v.remove(h).unwrap_or_default())
             .collect(),
     });
-    let (id, name) = distances_name(s);
     Table {
         id,
         name,
         origin: Origin {
-            from: "Measured by Patina on the project's slides, between the centres of cells".into(),
+            from: from.into(),
             ..Origin::default()
         },
         rows: rows.collect(),
@@ -407,9 +414,108 @@ fn distances_table(
             outlines_column: BY.into(),
             checked_column: CHECKED.into(),
             units,
+            groups: None,
         }),
         ..Table::default()
     }
+}
+
+/// The table of distances.
+fn distances_table(
+    old: Option<&Table>,
+    s: &Settings,
+    asked: &BTreeSet<String>,
+    measured: &[(String, String, Spatial)],
+) -> Table {
+    let known: BTreeSet<(&str, &str)> = measured
+        .iter()
+        .flat_map(|(_, _, r)| r.classes.keys().map(|c| (r.found_by.as_str(), c.as_str())))
+        .collect();
+    let numbered = measured.iter().map(|(patient, slide, r)| Numbered {
+        patient: patient.clone(),
+        slide: slide.clone(),
+        found_by: r.found_by.clone(),
+        checked: r.checked.clone(),
+        values: numbers_of(r, &known),
+    });
+    let from = "Measured by Patina on the project's slides, between the centres of cells";
+    joined(old, asked, numbered.collect(), distances_name(s), from)
+}
+
+/// The id and name of the table that cells grouped this way go in.
+pub fn groups_name(s: &groups::Settings) -> (String, String) {
+    let s = &s.settled();
+    let text = serde_json::to_string(s).unwrap_or_default();
+    let hash = Detections::fingerprint(text.as_bytes());
+    let (near, n) = match &s.like {
+        Some(m) => (m.near, m.centres.len()),
+        None => (s.near, s.groups),
+    };
+    let mut name = format!("Neighbourhoods: {n} groups by the {near} nearest cells");
+    if !s.within.is_empty() {
+        name.push_str(&format!(", in outlines of {}", s.within));
+    }
+    if let Some(m) = s.like.as_ref().filter(|m| !m.learned_on.is_empty()) {
+        name.push_str(&format!(", as learned on {}", m.learned_on));
+    }
+    (format!("neighbourhoods-{hash}"), name)
+}
+
+/// A slide's cells, to be put in groups once every slide was looked at.
+#[derive(Debug, Clone)]
+struct Around {
+    patient: String,
+    name: String,
+    slide: String,
+    found_by: String,
+    checked: &'static str,
+    classless: f64,
+    mixes: Mixes,
+}
+
+/// The table of the share of cells in each group. Groups that are learned
+/// on the slides change with them, so a table of those starts anew.
+fn groups_table(
+    had: &[Table],
+    s: &groups::Settings,
+    asked: &BTreeSet<String>,
+    around: &[Around],
+) -> Result<(Table, Model), String> {
+    let named = groups_name(s);
+    let (model, old) = match &s.like {
+        Some(m) => (m.clone(), had.iter().find(|t| t.id == named.0)),
+        None => {
+            let all: Vec<&Mixes> = around.iter().map(|a| &a.mixes).collect();
+            let mut m = groups::fit(&all, s)?;
+            let n = all.len();
+            m.learned_on = match n {
+                1 => "1 slide".into(),
+                _ => format!("{n} slides together"),
+            };
+            (m, None)
+        }
+    };
+    let numbered = around.iter().map(|a| {
+        let mut values = vec![(CELLS.to_owned(), "", Some(a.mixes.cells as f64))];
+        let shares = groups::shares(&a.mixes, &model);
+        values.extend(shares.into_iter().enumerate().map(|(g, share)| {
+            let name = format!("Group {} ({}){SHARE}", g + 1, model.name(g));
+            (name, "%", Some(share))
+        }));
+        Numbered {
+            patient: a.patient.clone(),
+            slide: a.slide.clone(),
+            found_by: a.found_by.clone(),
+            checked: a.checked.into(),
+            values,
+        }
+    });
+    let from = "Measured by Patina on the project's slides: cells in groups by the classes of the cells nearest to them. The percent beside a class is its share among those";
+    let mut t = joined(old, asked, numbered.collect(), named, from);
+    if let Some(m) = &mut t.measured {
+        m.groups = Some(serde_json::to_value(&model).map_err(|e| e.to_string())?);
+    }
+    Ok((t, model))
 }
 
 /// The table with the slides that were counted now, beside those it has of
@@ -505,6 +611,7 @@ pub fn table(
             outlines_column: BY.into(),
             checked_column: CHECKED.into(),
             units,
+            groups: None,
         }),
         ..Table::default()
     }
@@ -525,6 +632,134 @@ pub struct Report {
     /// Slides counted without cells for each mm², likewise.
     pub no_density: Vec<Left>,
     pub no_density_count: usize,
+    /// The groups that the cells were put in, to find them on a slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Model>,
+    /// The share of each of them on each slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared: Option<Compared>,
+}
+
+/// The groups that a project's slides were put in, from its tables.
+pub fn models(tables: &[Table]) -> Vec<Model> {
+    let all = tables
+        .iter()
+        .filter_map(|t| t.measured.as_ref()?.groups.clone());
+    all.filter_map(|m| serde_json::from_value(m).ok()).collect()
+}
+
+/// The same groups on several slides.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Compared {
+    /// What is most common around the cells of each group, and its colour.
+    pub groups: Vec<(String, [u8; 3])>,
+    /// The first of the slides.
+    pub slides: Vec<Shares>,
+    /// What makes the slides hard to compare.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caution: Option<String>,
+}
+
+/// One slide's cells in groups.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Shares {
+    pub slide: String,
+    pub name: String,
+    pub patient: String,
+    pub cells: usize,
+    /// The percent of them in each group.
+    pub percent: Vec<f64>,
+    /// The percent that have no class.
+    pub no_class: f64,
+}
+
+impl Compared {
+    fn of(around: &[Around], model: &Model) -> Self {
+        let groups = groups::COLORS.iter().take(model.centres.len());
+        let groups = groups.enumerate().map(|(g, c)| (model.name(g), *c));
+        let slides = around.iter().map(|a| Shares {
+            slide: a.slide.clone(),
+            name: a.name.clone(),
+            patient: a.patient.clone(),
+            cells: a.mixes.cells,
+            percent: groups::shares(&a.mixes, model),
+            no_class: a.classless,
+        });
+        let mut slides: Vec<Shares> = slides.collect();
+        let by = |a: &&Shares, b: &&Shares| a.no_class.total_cmp(&b.no_class);
+        let ends = slides.iter().min_by(by).zip(slides.iter().max_by(by));
+        let far = ends.filter(|(a, b)| b.no_class - a.no_class >= groups::MANY_UNKNOWN);
+        let caution = far.map(|(a, b)| {
+            format!(
+                "The slides differ in how many cells have no class: {:.0}% on {}, {:.0}% on {}. Where there are more, the other groups come out smaller than they are.",
+                a.no_class, a.name, b.no_class, b.name
+            )
+        });
+        slides.truncate(NAMED);
+        Self {
+            groups: groups.collect(),
+            slides,
+            caution,
+        }
+    }
+}
+
+/// What to put into the patient data.
+#[derive(Debug, Clone, PartialEq)]
+pub enum What {
+    /// How many cells there are, of the class of outline named or, where it
+    /// is empty, everywhere.
+    Counts(String),
+    /// How near they lie to each other or to a border.
+    Distances(Settings),
+    /// The share in each group by neighbourhood.
+    Groups(groups::Settings),
+}
+
+impl Default for What {
+    fn default() -> Self {
+        Self::Counts(String::new())
+    }
+}
+
+impl What {
+    /// From what was asked: at most one of them, or a count.
+    pub fn of(
+        within: &str,
+        distances: Option<Settings>,
+        groups: Option<groups::Settings>,
+    ) -> Result<Self, String> {
+        let one = match (distances, groups) {
+            (None, None) => return Ok(Self::Counts(within.trim().to_owned())),
+            (Some(_), Some(_)) => {
+                return Err("ask for distances or for groups, not for both at once".into());
+            }
+            (Some(d), None) => {
+                d.check()?;
+                if d.from.is_empty() && d.border.is_empty() {
+                    return Err("name two classes of cells, a border, or both".into());
+                }
+                Self::Distances(d)
+            }
+            (None, Some(g)) => {
+                g.check()?;
+                Self::Groups(g)
+            }
+        };
+        if !within.trim().is_empty() {
+            return Err("give within with the distances or groups, not beside them".into());
+        }
+        Ok(one)
+    }
+
+    /// The id and name of the table that it goes in.
+    pub fn table_name(&self) -> (String, String) {
+        match self {
+            Self::Counts(within) => table_name(within),
+            Self::Distances(s) => distances_name(s),
+            Self::Groups(s) => groups_name(s),
+        }
+    }
 }
 
 /// What is on a slide.
@@ -539,35 +774,18 @@ pub fn pixel_size(s: &Slide) -> Option<f64> {
     s.pixel_size.map(|[x, y]| (x + y) / 2.0)
 }
 
-/// Count slide after slide, then make the table: the cells `within`
-/// outlines, or their distances where `distances` says which. `read` gives
+/// Look at slide after slide, then make the table of `what`. `read` gives
 /// what is on a slide; `step` is called after each and stops the work
 /// with an error.
-pub fn run<R, S>(
-    slides: &[Slide],
-    within: &str,
-    distances: Option<&Settings>,
-    mut read: R,
-    mut step: S,
-) -> Result<Work, String>
+pub fn run<R, S>(slides: &[Slide], what: &What, mut read: R, mut step: S) -> Result<Work, String>
 where
     R: FnMut(&Slide) -> Result<OnSlide, String>,
     S: FnMut(&Slide) -> Result<(), String>,
 {
-    if let Some(d) = distances {
-        d.check()?;
-        if d.from.is_empty() && d.border.is_empty() {
-            return Err("name two classes of cells, a border, or both".into());
-        }
-        if !within.is_empty() {
-            return Err("give within with the distances, not beside them".into());
-        }
-    }
     let mut out = Work {
-        within: within.to_owned(),
-        distances: distances.cloned(),
+        what: what.clone(),
         report: Report {
-            name: distances.map_or_else(|| table_name(within).1, |d| distances_name(d).1),
+            name: what.table_name().1,
             ..Report::default()
         },
         ..Work::default()
@@ -581,12 +799,27 @@ where
         let one = patient(s).map_err(str::to_owned).and_then(|p| {
             let on = read(s)?;
             let mpp = on.microns_per_pixel;
-            Ok(match distances {
-                None => (
+            Ok(match what {
+                What::Counts(within) => (
                     p,
                     Numbers::Counted(Box::new(count(&on.cells, &on.drawn, within, mpp)?)),
                 ),
-                Some(d) => {
+                What::Groups(g) => {
+                    let mixes = groups::mixes(&on.cells, &on.drawn, g)?;
+                    let classless = mixes.classless(&on.cells);
+                    let (found_by, checked) = found_by(&on.cells.runs);
+                    let around = Around {
+                        patient: p.to_owned(),
+                        name: s.name.clone(),
+                        slide: s.id.clone(),
+                        found_by,
+                        checked,
+                        classless,
+                        mixes: mixes.counts_only(),
+                    };
+                    (p, Numbers::Groups(Box::new(around)))
+                }
+                What::Distances(d) => {
                     let r = spatial::measure(&on.cells, &on.drawn, mpp, d)?.result;
                     if r.pair.is_none() && r.bands.is_empty() {
                         return Err(r.notes.join(" "));
@@ -596,6 +829,7 @@ where
             })
         });
         match one {
+            Ok((_, Numbers::Groups(a))) => out.around.push(*a),
             Ok((p, Numbers::Distances(r))) => {
                 if !r.bands.is_empty() && r.bands.iter().any(|b| b.area_mm2.is_none()) {
                     out.report.no_density.push(left(&r.notes.join(" ")));
@@ -613,7 +847,7 @@ where
         out.asked.insert(s.id.clone());
         step(s)?;
     }
-    out.report.slides = out.counted.len() + out.measured.len();
+    out.report.slides = out.counted.len() + out.measured.len() + out.around.len();
     Ok(out)
 }
 
@@ -621,17 +855,17 @@ where
 enum Numbers {
     Counted(Box<Counted>),
     Distances(Box<Spatial>),
+    Groups(Box<Around>),
 }
 
 /// Slides counted and not stored yet.
 #[derive(Debug, Clone, Default)]
 pub struct Work {
-    within: String,
+    what: What,
     asked: BTreeSet<String>,
     counted: Vec<(String, String, Counted)>,
-    /// In place of counting: what was measured, and on which slides.
-    distances: Option<Settings>,
     measured: Vec<(String, String, Spatial)>,
+    around: Vec<Around>,
     pub report: Report,
 }
 
@@ -650,12 +884,19 @@ impl Work {
                 false => format!("no slide could be counted: {}", why.join("; ")),
             });
         }
-        let t = if let Some(s) = &self.distances {
-            let id = distances_name(s).0;
-            let old = had.iter().find(|t| t.id == id);
-            distances_table(old, s, &self.asked, &self.measured)
-        } else {
-            self.counts_table(had)
+        let t = match &self.what {
+            What::Counts(within) => self.counts_table(within, had),
+            What::Distances(s) => {
+                let id = distances_name(s).0;
+                let old = had.iter().find(|t| t.id == id);
+                distances_table(old, s, &self.asked, &self.measured)
+            }
+            What::Groups(s) => {
+                let (t, model) = groups_table(had, s, &self.asked, &self.around)?;
+                self.report.compared = Some(Compared::of(&self.around, &model));
+                self.report.groups = Some(model);
+                t
+            }
         };
         self.report.table = Some(t.id.clone());
         for (list, n) in [
@@ -671,15 +912,15 @@ impl Work {
         Ok((t, self.report))
     }
 
-    fn counts_table(&self, had: &[Table]) -> Table {
-        let id = table_name(&self.within).0;
+    fn counts_table(&self, within: &str, had: &[Table]) -> Table {
+        let id = table_name(within).0;
         let asked = self.asked.iter().map(String::as_str).collect();
         let refs: Vec<(&str, &str, Counted)> = self
             .counted
             .iter()
             .map(|(p, s, c)| (p.as_str(), s.as_str(), c.clone()))
             .collect();
-        table(had.iter().find(|t| t.id == id), &self.within, &asked, &refs)
+        table(had.iter().find(|t| t.id == id), within, &asked, &refs)
     }
 }
 
@@ -888,6 +1129,84 @@ mod tests {
         };
         assert_ne!(distances_name(&wider).0, t.id);
         assert_ne!(t.id, table_name("Tumor").0);
+    }
+
+    #[test]
+    fn groups_are_learned_on_all_slides_or_found_again() {
+        let on = |slide: &str, classes: [&str; 2]| {
+            // Two fields far apart, one of each class.
+            let at: Vec<(f32, f32, &str)> = (0..200)
+                .map(|i| {
+                    let far = if i < 100 { 0.0 } else { 5000.0 };
+                    let (x, y) = ((i % 10) as f32 * 9.0, (i % 100 / 10) as f32 * 9.0);
+                    (x + far, y, classes[i / 100])
+                })
+                .collect();
+            let s = groups::Settings::default();
+            Around {
+                patient: format!("P{slide}"),
+                name: format!("Slide {slide}"),
+                slide: slide.into(),
+                found_by: "Net".into(),
+                checked: "no",
+                classless: if slide == "s1" { 4.0 } else { 19.0 },
+                mixes: groups::mixes(&cells(&at, whole()), &[], &s)
+                    .unwrap()
+                    .counts_only(),
+            }
+        };
+        let s = groups::Settings {
+            groups: 2,
+            ..groups::Settings::default()
+        };
+        let around = [on("s1", ["Tumor", "Stroma"]), on("s2", ["Tumor", "Tumor"])];
+        let asked = ["s1", "s2"].map(str::to_owned).into();
+        let (t, model) = groups_table(&[], &s, &asked, &around).unwrap();
+        t.check().unwrap();
+        assert_eq!(model.learned_on, "2 slides together");
+        let (tumour, stroma) = (
+            "Group 1 (Tumor 100%): share of cells",
+            "Group 2 (Stroma 100%): share of cells",
+        );
+        assert_eq!(
+            (get(&t, "s1", tumour), get(&t, "s2", tumour)),
+            ("50", "100")
+        );
+        assert_eq!((get(&t, "s1", stroma), get(&t, "s2", stroma)), ("50", "0"));
+        let side_by_side = Compared::of(&around, &model);
+        let percent = side_by_side.slides.iter().map(|s| s.percent.clone());
+        assert_eq!(percent.collect::<Vec<_>>(), [[50.0, 50.0], [100.0, 0.0]]);
+        assert_eq!(side_by_side.groups[1].0, "Stroma 100%");
+        let caution = side_by_side.caution.unwrap();
+        assert!(
+            caution.contains("4% on Slide s1, 19% on Slide s2"),
+            "{caution}"
+        );
+        assert_eq!(Compared::of(&around[..1], &model).caution, None);
+        let m = t.measured.as_ref().unwrap();
+        assert_eq!(m.units[tumour], "%");
+        let kept: Model = serde_json::from_value(m.groups.clone().unwrap()).unwrap();
+        assert_eq!(kept, model);
+        // Learned anew, the groups are others: no row of the old ones stays.
+        let one = ["s1".to_owned()].into();
+        let had = [t];
+        let (t, _) = groups_table(&had, &s, &one, &around[..1]).unwrap();
+        assert_eq!((t.rows.len(), &t.id), (1, &had[0].id));
+        // Found again, they are the same, so the other slides stay.
+        let like = groups::Settings {
+            like: Some(model),
+            ..s
+        };
+        let (t, _) = groups_table(&[], &like, &asked, &around).unwrap();
+        let (t, _) = groups_table(&[t], &like, &one, &around[..1]).unwrap();
+        assert_eq!(t.rows.len(), 2);
+        assert!(
+            t.name.ends_with("as learned on 2 slides together"),
+            "{}",
+            t.name
+        );
+        assert!(What::of("Tumor", None, Some(like.clone())).is_err());
+        assert!(What::of("", Some(Settings::default()), Some(like)).is_err());
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 use patina_core::annotation::{Annotation, Shape};
 use patina_core::detection::{Detection, Detections};
+use patina_core::spatial::groups;
 use patina_core::spatial::{Curves, Measured, Settings, keep, measure, remove};
 use serde_json::{Value, json};
 
@@ -385,6 +386,9 @@ fn a_million_cells() {
             r.pair.unwrap().mean_count
         );
     }
+    let t = std::time::Instant::now();
+    let r = groups::group(&d, &drawn, Some(0.5), &groups::Settings::default());
+    println!("groups: {:?}, {:?}", t.elapsed(), r.unwrap().0.reach_um);
 }
 
 fn curves(f: &Value, from: usize, to: usize) -> (Curves, Vec<String>) {
@@ -517,4 +521,139 @@ fn a_k_needs_to_know_where_the_tissue_ends() {
     let none = Settings { curve_um: 0.0, ..s };
     let r = measure(&d, &[], Some(0.5), &none).unwrap().result;
     assert!(r.curves.is_none() && r.notes.is_empty());
+}
+
+#[test]
+fn groups_agree_with_scikit_learn() {
+    let f = fixture();
+    let (d, _) = slide(&f);
+    let want = &f["groups"];
+    let names: Vec<&str> = f["names"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_str().unwrap())
+        .collect();
+    let centres: Vec<Vec<f64>> = want["centres"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(numbers)
+        .collect();
+    let s = groups::Settings {
+        groups: centres.len(),
+        ..groups::Settings::default()
+    };
+    // The same cells are around the same cells.
+    let m = groups::mixes(&d, &[], &s).unwrap();
+    assert_eq!(m.kinds.len() as u64, want["different"].as_u64().unwrap());
+    for (k, class) in m.classes.iter().enumerate() {
+        let at = names.iter().position(|n| n == class).unwrap();
+        let around: usize = m.kinds.iter().map(|(mix, n)| usize::from(mix[k]) * n).sum();
+        assert_eq!(around as f64, numbers(&want["around"])[at], "{class}");
+    }
+    // The groups are as tight as the best of its twenty tries.
+    let model = groups::fit(&[&m], &s).unwrap();
+    let cost: f64 = m
+        .kinds
+        .iter()
+        .map(|(mix, n)| {
+            let far = |c: &Vec<f64>| -> f64 {
+                let x = mix.iter().map(|v| f64::from(*v) / 10.0);
+                x.zip(c).map(|(x, c)| (x - c) * (x - c)).sum()
+            };
+            let least = model.centres.iter().map(far).fold(f64::MAX, f64::min);
+            least * *n as f64 / d.len() as f64
+        })
+        .sum();
+    let best = want["cost"].as_f64().unwrap();
+    eprintln!("cost {cost}, scikit-learn {best}");
+    assert!(cost < best * 1.01, "{cost} against {best}");
+    if std::env::var_os("PATINA_SPATIAL_REFERENCE").is_some() {
+        return;
+    }
+    // On a small slide they are the same groups.
+    let shares = groups::shares(&m, &model);
+    for (g, centre) in centres.iter().enumerate() {
+        for (k, class) in model.classes.iter().enumerate() {
+            let at = names.iter().position(|n| n == class).unwrap();
+            close(model.centres[g][k], centre[at], 1e-3, "a centre");
+        }
+        let share = 100.0 * numbers(&want["cells"])[g] / d.len() as f64;
+        close(shares[g], share, 0.1, "a share");
+    }
+}
+
+#[test]
+fn a_group_is_the_same_on_another_slide() {
+    // Two kinds of tissue side by side on one slide, one of them on the other.
+    let field = |x0: usize, class: [&'static str; 2]| {
+        (0..400).map(move |i| {
+            let at = [(x0 + i % 20) as f64 * 20.0, (i / 20) as f64 * 20.0];
+            (at, class[usize::from(i % 7 == 0)].to_owned())
+        })
+    };
+    let both = field(0, ["Tumor", "Stroma"]).chain(field(40, ["Lymphocyte", "Stroma"]));
+    let (both, one) = (cells(both), cells(field(0, ["Lymphocyte", "Stroma"])));
+    let s = groups::Settings {
+        groups: 2,
+        ..groups::Settings::default()
+    };
+    let group = |d, like| {
+        let s = groups::Settings { like, ..s.clone() };
+        groups::group(d, &[], Some(0.5), &s).unwrap()
+    };
+    let (r, each) = group(&both, None);
+    assert_eq!(r.groups.iter().map(|g| g.cells).sum::<usize>(), 800);
+    let of = |class: &str| {
+        let at = r.groups.iter().position(|g| g.name.starts_with(class));
+        at.unwrap()
+    };
+    assert_eq!(each[0], of("Tumor") as f32 + 1.0);
+    let (then, _) = group(&one, Some(r.model.clone()));
+    assert_eq!(then.groups[of("Lymphocyte")].cells, 400);
+    assert_eq!(then.groups[of("Tumor")].cells, 0);
+    // Learned from both, however many cells each has.
+    let all = [&both, &one].map(|d| groups::mixes(d, &[], &s).unwrap());
+    let model = groups::fit(&[&all[0], &all[1]], &s).unwrap();
+    assert!(model.name(0).starts_with("Lymphocyte"), "{}", model.name(0));
+    let shares = [&all[0], &all[1]].map(|m| groups::shares(m, &model));
+    assert_eq!(shares, [vec![50.0, 50.0], vec![100.0, 0.0]]);
+    // A class that the groups were not learned with is told.
+    let (odd, _) = group(&cells(field(0, ["Tumor", "Mast cells"])), Some(r.model));
+    assert!(odd.notes[0].contains("Mast cells"), "{:?}", odd.notes);
+}
+
+#[test]
+fn groups_colour_the_cells_and_go_with_them() {
+    let f = fixture();
+    let (mut d, drawn) = slide(&f);
+    let s = groups::Settings::default();
+    let r = groups::group(&d, &drawn, None, &s).unwrap();
+    assert!(r.0.reach_um.is_none());
+    groups::keep(&mut d, r);
+    let (by, column) = d.colored_by().unwrap();
+    assert_eq!(by.groups.len(), 6);
+    let v = d.value(0, column);
+    assert_eq!(by.group(v), Some(groups::COLORS[v as usize - 1]));
+    assert_eq!(by.group(f32::NAN), None);
+    let kept = d.explore.groups.as_ref().unwrap();
+    assert!(kept.is_current(&d, &drawn));
+    let csv = kept.csv(true);
+    assert!(csv.contains("Group 6,Around its cells,Tumor,"), "{csv}");
+    let text = serde_json::to_string(&d.explore).unwrap();
+    let back: patina_core::explore::ExploreData = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, d.explore);
+    let columns = d.columns().len();
+    assert!(groups::remove(&mut d));
+    assert!(d.colored_by().is_none() && d.columns().len() == columns - 1);
+    assert!(!groups::remove(&mut d));
+    for (near, k, why) in [(2, 6, "near"), (10, 1, "groups"), (10, 13, "groups")] {
+        let s = groups::Settings {
+            near,
+            groups: k,
+            ..groups::Settings::default()
+        };
+        assert!(s.check().unwrap_err().contains(why));
+    }
 }

@@ -32,7 +32,7 @@
   });
   const setColumn = (i, name) => { const c = [...columns]; c[i] = name; columns = c; };
   const selectCell = (row) => act("detections.select", { index: row.index, center: true });
-  const num = (x) => (x == null ? "" : Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
+  const num = (x) => (x == null ? "" : Number.isInteger(x) || Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
 </script>
 <details class="fold-sec" bind:open>
   <summary>Table <small>{(s?.detections ?? 0).toLocaleString()} rows</small></summary>

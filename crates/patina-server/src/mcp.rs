@@ -1081,6 +1081,7 @@ const TOOLS: &[Tool] = &[
                     "project": { "type": "string", "description": "Project id, from list_projects." },
                     "within": { "type": "string", "description": "An annotation class, exactly as it is on the slides, such as Tumor." },
                     "distances": { "type": "object", "properties": patina_core::spatial::schema(), "description": "In place of counting, measure how the cells are arranged on each slide: two classes (from and to), a border, or both. within then goes in here. Each set of settings gets its own table." },
+                    "groups": { "type": "object", "properties": patina_core::spatial::groups::schema(), "description": "In place of counting, put the cells in groups by the classes of the cells nearest to them (cellular neighbourhoods), and give the share of each group on each slide. The groups are learned on all the slides together, each slide counting the same. The job's result has them as groups: give them as like to find the same ones on other slides, or on an open slide." },
                     "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids (default: every slide of the project)." }
                 }),
                 &["project"],

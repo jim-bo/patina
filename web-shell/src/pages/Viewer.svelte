@@ -40,6 +40,7 @@
   import Slides from "../parts/Slides.svelte";
   import Compare from "../parts/Compare.svelte";
   import Explore from "../parts/Explore.svelte";
+  import Neighbourhoods from "../parts/Neighbourhoods.svelte";
   import Spatial from "../parts/Spatial.svelte";
   import Gating from "../parts/Gating.svelte";
   import CellCard from "../parts/CellCard.svelte";
@@ -734,6 +735,7 @@
           <h3>Plot two measurements</h3>
           <Explore />
           <Spatial />
+          <Neighbourhoods />
           <CellTable />
           <Classify />
           {#if canDetect()}

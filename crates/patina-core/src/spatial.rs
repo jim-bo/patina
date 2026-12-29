@@ -26,6 +26,7 @@ use crate::phi_triage::csv_cell;
 use crate::slide_cells::{areas, found_by, searched};
 
 mod curves;
+pub mod groups;
 pub use curves::{Around, Curves, Line as CurveLine, Ripley, View};
 
 /// The class that slide QC outlines the tissue with.
@@ -77,6 +78,13 @@ impl Default for Settings {
 impl Settings {
     fn has_curves(&self) -> bool {
         self.curve_um > 0.0 && !self.from.is_empty()
+    }
+
+    /// Whether the outlines of this class matter to the numbers.
+    fn uses(&self, class: &str) -> bool {
+        class == self.within
+            || class == self.border
+            || (class == TISSUE && (!self.border.is_empty() || self.has_curves()))
     }
 
     /// Why these can't be used, if they can't.
@@ -461,7 +469,7 @@ fn contacts(names: &[String], sizes: &[usize], found: &[u64], degrees: &[u32]) -
 
 /// An FNV-1a hash of the places and classes of the cells and of the outlines
 /// that were used.
-fn fingerprint(d: &Detections, drawn: &[Annotation], s: &Settings) -> String {
+fn fingerprint(d: &Detections, drawn: &[Annotation], used: impl Fn(&str) -> bool) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut add = |x: u64| {
         h ^= x;
@@ -477,15 +485,13 @@ fn fingerprint(d: &Detections, drawn: &[Annotation], s: &Settings) -> String {
         add((u64::from(c[0].to_bits()) << 32) | u64::from(c[1].to_bits()));
         add(cell.class.as_deref().map_or(0, text));
     }
-    let used = |c: &str| {
-        !c.is_empty()
-            && (c == s.within
-                || c == s.border
-                || (c == TISSUE && (!s.border.is_empty() || s.has_curves())))
-    };
     for a in drawn.iter().filter(|a| a.shape.is_area()) {
         let class = a.class.as_deref().unwrap_or_default();
-        let Some(mp) = a.shape.to_multi_polygon().filter(|_| used(class)) else {
+        let Some(mp) = a
+            .shape
+            .to_multi_polygon()
+            .filter(|_| !class.is_empty() && used(class))
+        else {
             continue;
         };
         add(text(class));
@@ -523,7 +529,7 @@ impl Spatial {
     /// Whether the cells, their classes and the outlines are still those
     /// that were measured.
     pub fn is_current(&self, d: &Detections, drawn: &[Annotation]) -> bool {
-        self.of == fingerprint(d, drawn, &self.settings)
+        self.of == fingerprint(d, drawn, |c| self.settings.uses(c))
     }
 
     /// The plots of the curves over distance.
@@ -981,7 +987,7 @@ pub fn measure(
             version: env!("CARGO_PKG_VERSION").into(),
             author: None,
             created: None,
-            of: fingerprint(d, drawn, s),
+            of: fingerprint(d, drawn, |c| s.uses(c)),
         },
         values,
     })

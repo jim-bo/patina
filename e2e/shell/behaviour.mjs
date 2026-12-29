@@ -1161,6 +1161,59 @@ const BEHAVIOURS = [
       await t.page.getByRole("heading", { name: "Along the border of Tumor" }).waitFor();
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `cells are grouped by their neighbourhood, coloured, selected by group and ungrouped, on ${on}`,
+    slide: "Multiplex",
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
+      const colour = async () => (await t.page.evaluate(() => window.patina.page())).slide?.color_by;
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [10000, 5000, 2000, 1500] });
+      await t.until("there are cells", async () => (await t.page.evaluate(() => window.patina.page())).slide?.detections > 0, 60000);
+      await act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 40, above: "Large", below: "Small" });
+      await t.task("Cells");
+      await t.page.getByText("Neighbourhoods", { exact: true }).click({ timeout: 15000 });
+      await t.page.getByLabel("Groups (2 to 12)").fill("3");
+      await t.button("Group cells").click();
+      await t.page.getByRole("heading", { name: "Groups learned on this slide" }).waitFor({ timeout: 10000 });
+      check((await colour())?.groups?.length === 3, "the cells have the colours of three groups");
+      await t.page.getByText(/^The 10 nearest cells lie within \d+ µm for half of the cells/).waitFor();
+      await t.until("the page is no wider than the window", () => t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.page.screenshot({ path: `${out}/groups-${size.width}.png` });
+      await t.button("Select the cells of group 1").click();
+      const got = await t.run("spatial.groups");
+      await t.until("its cells are selected", async () => (await t.run("selection.get")).count === got.groups[0].cells);
+      check(got.model.learned_on === "Multiplex", `named after its slide, not ${got.model.learned_on}`);
+      const saved = t.page.waitForEvent("download");
+      await t.button("Save groups as CSV").click();
+      const csv = readFileSync(await (await saved).path(), "utf8");
+      check(csv.includes("Group 3,Around its cells,Small,"), csv.slice(0, 600));
+      await t.button("Colour cells by class").click();
+      await t.until("the classes have their colours again", async () => !(await colour()));
+      await t.button("Colour cells by group").click();
+      await t.button("Remove groups").click();
+      await t.page.getByRole("heading", { name: "Groups learned on this slide" }).waitFor({ state: "detached" });
+      await act("edit.undo");
+      await t.page.getByRole("heading", { name: "Groups learned on this slide" }).waitFor();
+      // Every slide, with what the form says now, not with what the open
+      // slide was grouped by.
+      await t.run("project.set-metadata", { slides: [String(t.project.slides["Multiplex"])], pairs: { Case: "Grouped" } });
+      await t.page.getByLabel("Groups (2 to 12)").fill("2");
+      await t.button("Group every slide…").click();
+      const box = t.page.getByRole("dialog");
+      await box.getByText("The 3 groups (10 nearest cells) learned on Multiplex").waitFor();
+      await box.getByRole("button", { name: "Group", exact: true }).click();
+      await box.getByRole("heading", { name: "Neighbourhoods: 2 groups by the 10 nearest cells" }).waitFor({ timeout: 60000 });
+      check((await box.locator("tbody tr").count()) === 2 && (await box.getByRole("columnheader", { name: "Multiplex" }).count()) === 1, "the slides stand side by side");
+      await t.page.screenshot({ path: `${out}/groups-every-${size.width}.png` });
+      await box.getByRole("button", { name: "Show these groups on this slide" }).click();
+      await t.page.getByRole("heading", { name: "Groups as learned on 1 slide" }).waitFor({ timeout: 20000 });
+      check((await colour())?.groups?.length === 2, "the open slide shows them");
+      await box.waitFor({ state: "detached" });
+    },
+  })),
   {
     rule: "DLG-2",
     title: "finding cells says first that the slide is too coarse or an immunostain, and so does the record",

@@ -28,6 +28,7 @@ copy for its own version at `/docs/`.
 | Check and correct what Trident found | [Trident folders](trident.md) |
 | Colour cells by a gene, from a Xenium run | [Xenium runs](xenium.md) |
 | Measure how near immune cells lie to tumour | [Distances between cells](spatial.md) |
+| Group cells by the mix of cells around them | [Cellular neighbourhoods](neighbourhoods.md) |
 | Work with multiplexed images | [Multiplex](multiplex.md) |
 | Run a server for a lab or a hospital | [Patina on your own hardware](on-premise.md), then [The Patina server](server.md) for groups and settings |
 | Try a server on Google Cloud | [Trying a server on Google Cloud](google-cloud.md) |

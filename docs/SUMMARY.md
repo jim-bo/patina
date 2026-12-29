@@ -27,6 +27,7 @@
 - [Compare mode: comparing slides](compare.md)
 - [Explore mode](explore.md)
 - [Distances between cells](spatial.md)
+- [Cellular neighbourhoods](neighbourhoods.md)
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)

@@ -15972,7 +15972,7 @@
           "clinical"
         ],
         "summary": "Count the cells of slides into the patient data",
-        "description": "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. With `distances`, measures instead how near the cells of one class lie to those of another, how often they are neighbours against chance, and densities in bands along a border. The numbers go into the project's patient data, one table for each `within` or set of `distances` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
+        "description": "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. With `distances`, measures instead how near the cells of one class lie to those of another, how often they are neighbours against chance, and densities in bands along a border. With `groups`, puts the cells of all the slides in groups by the classes of the cells nearest to them, and gives the share of each group on each slide; the job's `result` then has the groups too. The numbers go into the project's patient data, one table for each `within` or set of `distances` or `groups` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
         "operationId": "start",
         "parameters": [
           {
@@ -19092,6 +19092,13 @@
             ],
             "description": "In place of counting: measure how near the cells lie to each other or\nto a border. `from` and `to` name two classes of cells, `radius_um` how\nnear neighbours are, `border` an annotation class and `band_um` how\nwide the bands along it are. `within` goes in here then."
           },
+          "groups": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "In place of counting: put the cells in groups by the classes of the\ncells nearest to them, and give the share of each group. The groups are\nlearned on all the slides together, or are those of `like`, the `model`\nof an earlier result."
+          },
           "slides": {
             "type": "array",
             "items": {
@@ -21853,6 +21860,13 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "groups": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The groups of cells that the columns count, for finding the same ones\non a slide ([`crate::spatial::groups::Model`])."
           }
         }
       },

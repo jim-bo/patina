@@ -151,6 +151,8 @@ pub fn det_color(dets: &Detections, classes: &[PathClass], class: Option<&str>) 
 
 /// How strongly a cell is filled in its class colour.
 const FILL: f32 = 0.3;
+/// And in the colour of its group.
+const GROUPED: f32 = 0.6;
 
 /// How one cell is drawn: its colour, and how strongly it is filled. By a
 /// measurement if the person chose one, else by its class.
@@ -163,7 +165,11 @@ pub fn cell_look(dets: &Detections, classes: &[PathClass], i: usize) -> ([u8; 3]
         let (rgb, _) = genes_look(dets, by, i);
         return (rgb, crate::genes::TOGETHER_FILL);
     }
-    measured_look(by.place(dets.value(i, column)))
+    let v = dets.value(i, column);
+    if !by.groups.is_empty() {
+        return by.group(v).map_or((UNTYPED_COLOR, 0.15), |c| (c, GROUPED));
+    }
+    measured_look(by.place(v))
 }
 
 /// The colour of a cell in which several genes are shown, and whether it

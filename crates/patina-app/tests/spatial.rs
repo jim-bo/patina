@@ -268,3 +268,97 @@ fn a_person_measures_a_slide_and_then_the_project() {
     let t = run(&mut h, "clinical.tables", json!({}));
     assert_eq!(t, json!([]), "undone");
 }
+
+#[test]
+fn cells_are_grouped_by_their_neighbourhood() {
+    let dir = temp_dir("spatial-groups");
+    let mut h = project(&dir);
+    assert_eq!(
+        run(&mut h, "spatial.groups", json!({})),
+        json!({"grouped": false})
+    );
+    let why = fails(&mut h, "spatial.group", json!({ "groups": 40 }));
+    assert!(why.contains("2 to 12"), "{why}");
+    run(&mut h, "explore.panel", json!({}));
+    settle(&mut h);
+    let click = |h: &mut Harness<'_, ViewerApp>, label: &str| {
+        h.get_by_role_and_label(Role::Button, label).scroll_to_me();
+        settle(h);
+        h.get_by_role_and_label(Role::Button, label).click();
+        settle(h);
+    };
+    h.get_by_label("Neighbourhoods").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Neighbourhoods").click();
+    settle(&mut h);
+    h.get_by_label("Groups").scroll_to_me();
+    settle(&mut h);
+    click(&mut h, "Group cells");
+    let r = run(&mut h, "spatial.groups", json!({}));
+    assert_eq!((&r["cells"], &r["current"]), (&json!(601), &json!(true)));
+    assert_eq!(r["groups"].as_array().unwrap().len(), 6, "{r}");
+    assert_eq!(r["model"]["learned_on"], "P0 H&E", "{r}");
+
+    // Of three groups, one is all tumour. A person sees and selects it.
+    run(&mut h, "spatial.group", json!({ "groups": 3 }));
+    settle(&mut h);
+    let r = run(&mut h, "spatial.groups", json!({}));
+    let first = &r["groups"][0];
+    assert!(first["name"].as_str().unwrap().starts_with("Tumor"), "{r}");
+    h.get_by_label("Remove groups").scroll_to_me();
+    settle(&mut h);
+    if cfg!(target_os = "linux") && std::env::var_os("PATINA_SKIP_SNAPSHOTS").is_none() {
+        let opts = SnapshotOptions::new()
+            .threshold(2.0)
+            .max_failed_pixels(2560);
+        h.snapshot_options("spatial_groups", &opts);
+    }
+    click(&mut h, "1");
+    let n = run(&mut h, "selection.get", json!({}))["count"].clone();
+    assert_eq!(n, first["cells"], "{r}");
+    let csv = run(&mut h, "spatial.groups", json!({ "csv": true }));
+    let csv = csv["csv"].as_str().unwrap();
+    assert!(csv.contains("Method,Surroundings of a cell,"), "{csv}");
+
+    // Undone and redone, and gone with the colours when removed.
+    click(&mut h, "Remove groups");
+    assert_eq!(
+        run(&mut h, "spatial.groups", json!({})),
+        json!({"grouped": false})
+    );
+    run(&mut h, "edit.undo", json!({}));
+    settle(&mut h);
+    assert_eq!(run(&mut h, "spatial.groups", json!({}))["current"], true);
+
+    // Every slide of the project, in new groups that all of them taught.
+    click(&mut h, "Group every slide…");
+    h.get_by_label("The 3 groups (10 nearest cells) learned on P0 H&E");
+    h.get_by_label("New groups, learned on all slides together")
+        .click();
+    settle(&mut h);
+    click(&mut h, "Measure");
+    for _ in 0..400 {
+        h.run_steps(1);
+        if h.query_by_label("Measured 2 slides.").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    h.get_by_label("Measured 2 slides.");
+    // The slides side by side, and the same groups on the open one.
+    h.get_by_label("Mostly around the cells");
+    click(&mut h, "Show these groups on this slide");
+    let r = run(&mut h, "spatial.groups", json!({}));
+    assert_eq!(r["learned_on"], "2 slides together", "{r}");
+    h.get_by_label("Close").click();
+    settle(&mut h);
+    let t = run(&mut h, "clinical.tables", json!({}));
+    let t = t.as_array().unwrap().last().unwrap().clone();
+    let model = &t["measured"]["groups"];
+    assert_eq!(model["learned_on"], "2 slides together", "{t}");
+    // An agent finds those on the open slide.
+    let r = run(&mut h, "spatial.group", json!({ "like": model }));
+    assert_eq!(r["learned_on"], "2 slides together", "{r}");
+    let share = r["groups"][0]["percent"].as_f64().unwrap();
+    assert!(share > 0.0, "{r}");
+}

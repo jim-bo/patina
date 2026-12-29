@@ -565,6 +565,7 @@ mod tests {
                 version: "1.0".into(),
                 scan_column: "Scan".into(),
                 outlines_column: "Outlined by".into(),
+                groups: None,
                 checked_column: "Outline checked by a person".into(),
                 units: [("shape_volume", "mm³"), ("intensity_mean", "HU")]
                     .map(|(a, b)| (a.to_owned(), b.to_owned()))

@@ -8,7 +8,8 @@ use egui::{Color32, RichText};
 use patina_api::json;
 use patina_core::Detections;
 use patina_core::annotation::Annotations;
-use patina_core::spatial::{Settings, Spatial, UNCLASSIFIED, View};
+use patina_core::slide_cells::What;
+use patina_core::spatial::{Spatial, UNCLASSIFIED, View};
 
 use crate::annotate::Edit;
 use crate::spatial::{MEASURE, REMOVE};
@@ -58,7 +59,7 @@ fn look(d: &Detections, anns: &Annotations) -> Seen {
     }
 }
 
-fn choose(
+pub(crate) fn choose(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
@@ -93,7 +94,7 @@ pub fn section(
     d: &Detections,
     anns: &Annotations,
     may: bool,
-    every: &mut Option<Settings>,
+    every: &mut Option<Option<What>>,
     st: &mut SpatialUi,
 ) -> Vec<Edit> {
     let mut edits = Vec::new();
@@ -133,7 +134,9 @@ pub fn section(
                             "The other slides of the project, with the same settings, into the \
                              patient data",
                         );
-                        *every = b.clicked().then(|| r.settings.clone());
+                        if b.clicked() {
+                            *every = Some(Some(What::Distances(r.settings.clone())));
+                        }
                     }
                 }
                 None if !may => _ = ui.weak("Nothing has been measured on this slide."),

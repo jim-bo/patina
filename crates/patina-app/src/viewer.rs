@@ -1234,6 +1234,7 @@ pub(crate) struct State {
     gating_ui: crate::multiplex_ui::GatingUi,
     explore_ui: crate::explore_ui::ExploreUi,
     spatial_ui: crate::spatial_ui::SpatialUi,
+    groups_ui: crate::groups_ui::GroupsUi,
     /// The channel lens.
     lens: crate::lens::Lens,
     /// Viewer choices kept between sessions (the overview's corner).
@@ -4698,6 +4699,10 @@ impl Viewer for State {
         self.on_canvas(self.target()).map(OpenSlide::info)
     }
 
+    fn slide_name(&self) -> Option<String> {
+        self.open_slide_name()
+    }
+
     fn slide_stain(&self) -> Option<patina_core::stain::Stain> {
         use patina_core::stain::Stain;
         if !self.brightfield() {
@@ -7378,6 +7383,7 @@ impl ViewerApp {
                 gating_ui: Default::default(),
                 explore_ui: Default::default(),
                 spatial_ui: Default::default(),
+                groups_ui: Default::default(),
                 lens: crate::lens::Lens::new(cc.wgpu_render_state.as_ref().map(TileRenderer::new)),
                 prefs,
                 toasts: crate::toasts::Toasts::default(),
@@ -7720,7 +7726,8 @@ impl ViewerApp {
             .then(|| self.state.cell_marks())
             .flatten();
         // Every cell has its distances: the cells as they were come back.
-        let swapped = matches!(id, crate::spatial::MEASURE | crate::spatial::REMOVE)
+        let swapped = crate::spatial::KEEPS
+            .contains(&id)
             .then(|| self.state.detections().cloned())
             .flatten();
         let finding = (id == "notes.review")
@@ -11478,6 +11485,7 @@ impl ViewerApp {
 
     /// Selections, populations and plots, in the Cells card.
     fn explore_section(&mut self, ui: &mut egui::Ui) {
+        let name = self.state.open_slide_name().unwrap_or_default();
         let st = &mut self.state;
         let Some(s) = &st.slide else { return };
         let view_rect = s.viewport.map(|vp| {
@@ -11504,15 +11512,24 @@ impl ViewerApp {
             && p.access.allows(patina_core::Action::Organise)
             && p.slides.len() > 1
         {
-            every = Some(patina_core::spatial::Settings::default());
+            every = Some(None);
         }
         let edits = crate::spatial_ui::section(ui, d, anns, may, &mut every, &mut st.spatial_ui);
         self.pending.extend(edits);
         #[cfg(not(target_arch = "wasm32"))]
-        if let (Some(p), Some(s)) = (&mut st.project, every)
-            && !(s.from.is_empty() && s.border.is_empty())
+        if let Some(p) = &st.project
+            && !d.is_empty()
+            && st.groups_ui.wants_shared(&name)
         {
-            p.ui.cell_count = Some(crate::slide_cells_ui::CellCount::of_distances(s));
+            let models = crate::clinical_cmds::group_models(p);
+            st.groups_ui.share(&name, models);
+        }
+        let edits =
+            crate::groups_ui::section(ui, d, anns, &name, may, &mut every, &mut st.groups_ui);
+        self.pending.extend(edits);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Some(p), Some(Some(what))) = (&mut st.project, every) {
+            p.ui.cell_count = Some(crate::slide_cells_ui::CellCount::of(what));
         }
     }
 
@@ -11651,6 +11668,11 @@ impl ViewerApp {
                     .set_file_name(format!("{stem}-distances.csv"))
                     .save_file()
                     .map(|p| ("spatial.export", p)),
+                "export-groups" => rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name(format!("{stem}-neighbourhoods.csv"))
+                    .save_file()
+                    .map(|p| ("spatial.export-groups", p)),
                 "save-gating" => rfd::FileDialog::new()
                     .add_filter("Gating", &["json"])
                     .set_file_name(format!("{stem}.gating.json"))
@@ -13024,11 +13046,18 @@ impl ViewerApp {
         let Some(p) = &mut self.state.project else {
             return;
         };
-        crate::slide_cells_ui::dialog(ctx, p);
+        if let Some(m) = crate::slide_cells_ui::dialog(ctx, p) {
+            let like = serde_json::json!({ "like": m });
+            self.pending.push(("spatial.group", like));
+        }
+        let Some(p) = &mut self.state.project else {
+            return;
+        };
         let Some(work) = p.ui.cell_count.as_mut().and_then(|c| c.finished()) else {
             return;
         };
         let outcome = crate::clinical_cmds::keep_cells(&mut self.state, work);
+        self.state.groups_ui.reread();
         if let Some(c) = self
             .state
             .project
@@ -15153,7 +15182,7 @@ fn reads_measurements(id: &str) -> bool {
     ["detections.", "explore.", "multiplex.", "cells."]
         .iter()
         .any(|p| id.starts_with(p))
-        || matches!(id, crate::spatial::MEASURE | crate::spatial::REMOVE)
+        || crate::spatial::KEEPS.contains(&id)
         || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
 }
 

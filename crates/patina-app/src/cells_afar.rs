@@ -158,6 +158,9 @@ struct Counted {
     w: usize,
     /// Cells in each square.
     n: Vec<f32>,
+    /// Cells in each square by group, those in none first. Empty when the
+    /// cells are not coloured by group.
+    groups: Vec<Vec<f32>>,
     /// Their summed colour, by class.
     rgb: Option<[Vec<f32>; 3]>,
     /// For each measurement shown, how many of them have a value, and the
@@ -193,7 +196,10 @@ impl Map {
             return None;
         }
         let mut side = (key.side_log2 as f32).exp2();
-        let columns: Vec<usize> = dets.colored_by().map_or_else(Vec::new, |(by, column)| {
+        // Groups have colours and no average.
+        let grouped = dets.colored_by().filter(|(by, _)| !by.groups.is_empty());
+        let scaled = dets.colored_by().filter(|_| grouped.is_none());
+        let columns: Vec<usize> = scaled.map_or_else(Vec::new, |(by, column)| {
             let more = by.with.iter().filter_map(|g| dets.column_index(&g.column));
             std::iter::once(column).chain(more).collect()
         });
@@ -229,7 +235,10 @@ impl Map {
         let mut c = Counted {
             w,
             n: zeros(),
-            rgb: columns.is_empty().then(|| [zeros(), zeros(), zeros()]),
+            groups: grouped.map_or_else(Vec::new, |(by, _)| {
+                (0..=by.groups.len()).map(|_| zeros()).collect()
+            }),
+            rgb: (columns.is_empty() && grouped.is_none()).then(|| [zeros(), zeros(), zeros()]),
             values: columns.iter().map(|_| [zeros(), zeros()]).collect(),
         };
         // Cells of one class tend to come together, so its colour is
@@ -244,6 +253,14 @@ impl Map {
             let colour = *colours
                 .entry(class)
                 .or_insert_with(|| det_color(dets, classes, class));
+            if let Some((_, column)) = grouped {
+                // Those in no group come first.
+                let v = dets.value(i, column);
+                let g = if v.is_finite() { v as usize } else { 0 };
+                if let Some(n) = c.groups.get_mut(g) {
+                    n[at] += 1.0;
+                }
+            }
             if let Some(rgb) = &mut c.rgb {
                 for k in 0..3 {
                     rgb[k][at] += f32::from(colour[k]);
@@ -317,6 +334,27 @@ impl Counted {
                 // Square root, so sparse areas still show against dense ones.
                 let a = (0.1 + 0.45 * (n[at] / max).sqrt()) * alone(n[at]);
                 pixel([0, 1, 2].map(|k| (rgb[k][at] / n[at]).round() as u8), a)
+            };
+            return (0..n.len()).map(colour).collect();
+        }
+        // A place has the colour of the group that most of its cells are in:
+        // mixed colours would be of no group at all.
+        if let Some((by, _)) = dets.colored_by().filter(|_| !self.groups.is_empty()) {
+            let groups: Vec<Vec<f32>> = self.groups.iter().map(|g| spread(g, self.w)).collect();
+            let peopled = (0..n.len()).filter(|at| self.n[*at] > 0.0);
+            let usual = quantile(peopled.map(|at| n[at]).collect(), 0.5);
+            let enough = usual.unwrap_or(1.0) * 0.5;
+            let colour = |at: usize| {
+                if n[at] <= 0.0 {
+                    return Color32::TRANSPARENT;
+                }
+                let most =
+                    (0..groups.len()).max_by(|a, b| groups[*a][at].total_cmp(&groups[*b][at]));
+                let sure = (n[at] / enough).min(1.0).max(0.2 * alone(n[at]));
+                match most.and_then(|g| by.group(g as f32)) {
+                    Some(c) => pixel(c, 0.75 * sure),
+                    None => pixel(UNTYPED_COLOR, 0.15 * sure),
+                }
             };
             return (0..n.len()).map(colour).collect();
         }
@@ -509,6 +547,38 @@ mod tests {
         assert!(middle > 100, "{row:?}");
         let step = row.windows(2).map(|w| (w[0] - w[1]).abs()).max().unwrap();
         assert!(step < middle * 2 / 3, "a hard edge: {row:?}");
+    }
+
+    #[test]
+    fn a_place_has_the_colour_of_the_group_most_of_its_cells_are_in() {
+        use patina_core::spatial::groups;
+        // Mostly places of A on the left and of B on the right, with one in
+        // four of the other among them.
+        let class = |(i, (p, _, v)): (usize, ([f32; 2], Option<&'static str>, f32))| {
+            let [across, down] = [i / 4 % 40, i / 160];
+            let other = (across + 2 * down).is_multiple_of(4);
+            (p, Some(if (across < 20) == other { "B" } else { "A" }), v)
+        };
+        let all: Vec<_> = tissue().into_iter().enumerate().map(class).collect();
+        let mut dets = cells(&all);
+        let two = groups::Settings {
+            near: 4,
+            groups: 2,
+            ..Default::default()
+        };
+        let found = groups::group(&dets, &[], None, &two).unwrap();
+        let color = |class: &str| {
+            let most = |g: &&groups::Group| g.around.get(class).is_some_and(|p| *p > 50.0);
+            found.0.groups.iter().find(most).unwrap().color
+        };
+        let want = [color("A"), color("B")];
+        groups::keep(&mut dets, found);
+        let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
+        for (x, want) in [(500.0, want[0]), (1500.0, want[1])] {
+            let got = at(&m, [x, 1000.0]).to_srgba_unmultiplied();
+            let near = (0..3).all(|k| got[k].abs_diff(want[k]) < 4);
+            assert!(near && got[3] > 150, "{got:?} for {want:?}");
+        }
     }
 
     #[test]

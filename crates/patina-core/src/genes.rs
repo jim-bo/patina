@@ -435,6 +435,10 @@ pub struct ColorBy {
     /// any, the colours go from dark to bright.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with: Vec<GeneColor>,
+    /// For a measurement that numbers groups, 1 for the first: the name and
+    /// the colour of each. There is no scale then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<(String, [u8; 3])>,
 }
 
 /// A gene that is shown at the same time as another.
@@ -466,6 +470,12 @@ impl ColorBy {
             .map(|g| (g.column.as_str(), g.max, g.color));
         let one = self.with.is_empty();
         std::iter::once(first).chain(more).skip(usize::from(one))
+    }
+
+    /// The colour of the group numbered `v`; none for a cell without one.
+    pub fn group(&self, v: f32) -> Option<[u8; 3]> {
+        let at = v.is_finite().then(|| (v as usize).checked_sub(1))??;
+        self.groups.get(at).map(|g| g.1)
     }
 
     /// Where `v` is on the scale, 0 to 1; none for a cell without a value.
@@ -553,6 +563,20 @@ impl Detections {
     ) -> Result<(), String> {
         let new = match column {
             None => None,
+            Some(name)
+                if name == crate::spatial::groups::COLUMN && self.explore.groups.is_some() =>
+            {
+                let all = self.explore.groups.iter().flat_map(|g| &g.groups);
+                let groups: Vec<_> = all.map(|g| (g.here(), g.color)).collect();
+                Some(ColorBy {
+                    column: name.to_owned(),
+                    min: 1.0,
+                    max: groups.len() as f32,
+                    color: 0,
+                    with: Vec::new(),
+                    groups,
+                })
+            }
             Some(name) => {
                 let c = self
                     .column_index(name)
@@ -574,6 +598,7 @@ impl Detections {
                     max,
                     color: 0,
                     with: Vec::new(),
+                    groups: Vec::new(),
                 })
             }
         };
@@ -668,6 +693,7 @@ impl Detections {
             max: first.max,
             color: first.color,
             with: genes,
+            groups: Vec::new(),
         });
         if self.explore.color_by != new {
             self.explore.color_by = new;
