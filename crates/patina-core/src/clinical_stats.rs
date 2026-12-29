@@ -17,6 +17,7 @@ use crate::clinical::{
     self, Choice, Field, Kind, Level, Origin, Patient, Row, Table, Value, fields, same,
 };
 use crate::measured::{self, Measures};
+use crate::terms;
 
 /// The fields survival is worked out from.
 const TIME: &str = "survival-days";
@@ -100,6 +101,46 @@ pub struct Who {
     pub text: String,
 }
 
+/// The shared terms of a field that takes a study's own words. "Upper lobe,
+/// lung" is charted as lung.
+fn shared(f: &Field, value: &str) -> Vec<String> {
+    let kind = match f.id.as_str() {
+        "site" | "sample-site" => terms::Kind::Organ,
+        "diagnosis" => terms::Kind::Diagnosis,
+        _ => return Vec::new(),
+    };
+    let mut found = terms::known(kind, value);
+    // Tables write "Leiomyosarcoma, NOS" with and without the comma.
+    if found.is_empty()
+        && kind == terms::Kind::Diagnosis
+        && let Some(v) = value.strip_suffix(" NOS")
+    {
+        found.push(format!("{}, NOS", v.trim_end_matches(',')));
+    }
+    found
+        .into_iter()
+        .map(|t| {
+            let mut c = t.chars();
+            let first = c.next().map(|c| c.to_uppercase().collect::<String>());
+            first.unwrap_or_default() + c.as_str()
+        })
+        .collect()
+}
+
+/// What a value is charted under: the whole it is a part of. A place that is
+/// in two organs is under both.
+fn tops(f: &Field, value: &str) -> Vec<String> {
+    let found = shared(f, value);
+    if found.is_empty() {
+        return line(f, value)
+            .last()
+            .map(|v| (*v).to_owned())
+            .into_iter()
+            .collect();
+    }
+    found
+}
+
 /// The choices from `id` up to the one it is a part of last.
 fn line<'a>(f: &'a Field, id: &'a str) -> Vec<&'a str> {
     let mut out = vec![id];
@@ -164,8 +205,10 @@ impl Filter {
         let ranged = self.from.is_some() || self.to.is_some();
         has.iter().any(|v| {
             line(&f, v)
-                .iter()
-                .any(|id| self.any.iter().any(|a| a.eq_ignore_ascii_case(id)))
+                .into_iter()
+                .map(str::to_owned)
+                .chain(shared(&f, v))
+                .any(|id| self.any.iter().any(|a| a.eq_ignore_ascii_case(&id)))
                 || ranged
                     && v.parse::<f64>().is_ok_and(|n| {
                         self.from.is_none_or(|a| n >= a) && self.to.is_none_or(|b| n < b)
@@ -429,14 +472,12 @@ fn chart(f: &Field, people: &[&Patient], who: &Who) -> Option<Chart> {
     } else {
         let mut by: BTreeMap<String, Count> = BTreeMap::new();
         for (p, fit) in with() {
-            let mut tops: Vec<&str> = values(p, &f.id)
-                .into_iter()
-                .map(|v| *line(f, v).last().unwrap_or(&v))
-                .collect();
+            let all = values(p, &f.id).into_iter();
+            let mut tops: Vec<String> = all.flat_map(|v| tops(f, v)).collect();
             tops.sort_unstable();
             tops.dedup();
             for v in tops {
-                let c = by.entry(v.to_owned()).or_default();
+                let c = by.entry(v).or_default();
                 c.all += 1;
                 c.fit += usize::from(fit);
             }
@@ -607,7 +648,7 @@ fn survival(people: &[&Patient], who: &Who, by: &str, charts: &[Chart]) -> Optio
                 // Someone with several values is in no one group.
                 let only = |p: &&&Patient| {
                     let v = values(p, by);
-                    v.len() == 1 && line(&f, v[0]).last() == Some(&b.value.as_str())
+                    v.len() == 1 && tops(&f, v[0]) == [b.value.as_str()]
                 };
                 groups.push((
                     (b.label.clone(), b.value.clone()),
@@ -1134,5 +1175,57 @@ mod tests {
             got.iter().map(|t| &*t.sample).collect::<Vec<_>>(),
             ["A", "B"]
         );
+    }
+
+    #[test]
+    fn studies_words_for_a_site_and_a_diagnosis_are_charted_together() {
+        let all = [
+            person(
+                "a",
+                &[
+                    ("site", "Upper lobe, lung"),
+                    ("diagnosis", "Adenocarcinoma, NOS"),
+                ],
+            ),
+            person(
+                "b",
+                &[("site", "Lung, NOS"), ("diagnosis", "Adenocarcinoma NOS")],
+            ),
+            person(
+                "c",
+                &[
+                    ("site", "Rectosigmoid junction"),
+                    ("diagnosis", "Leiomyosarcoma NOS"),
+                ],
+            ),
+            person(
+                "d",
+                &[
+                    ("site", "A new place"),
+                    ("diagnosis", "Leiomyosarcoma, NOS"),
+                ],
+            ),
+        ];
+        let people: Vec<&Patient> = all.iter().collect();
+        let bars = |id: &str| -> Vec<(String, usize)> {
+            let c = chart(&field(id).unwrap(), &people, &Who::default()).unwrap();
+            let mut b: Vec<_> = c.bars.into_iter().map(|b| (b.value, b.count.all)).collect();
+            b.sort();
+            b
+        };
+        let want = [("A new place", 1), ("Colon", 1), ("Lung", 2), ("Rectum", 1)];
+        assert_eq!(bars("site"), want.map(|(v, n)| (v.to_owned(), n)));
+        let want = [("Adenocarcinoma, NOS", 2), ("Leiomyosarcoma, NOS", 2)];
+        assert_eq!(bars("diagnosis"), want.map(|(v, n)| (v.to_owned(), n)));
+        // By the shared term or by the study's own words.
+        let fit = |v: &str| {
+            let f = Filter {
+                field: "site".into(),
+                any: vec![v.into()],
+                ..Filter::default()
+            };
+            people.iter().filter(|p| f.passes(p)).count()
+        };
+        assert_eq!((fit("lung"), fit("Lung, NOS"), fit("Rectum")), (2, 1, 1));
     }
 }

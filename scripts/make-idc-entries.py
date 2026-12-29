@@ -39,6 +39,8 @@ import duckdb
 import idc_index_data
 import urllib3
 
+from filter_terms import known
+
 VERSION = idc_index_data.__version__
 RELEASE = "idc-v" + VERSION.split(".")[0]
 ARTIFACTS = f"https://storage.googleapis.com/idc-index-data-artifacts/{VERSION}/release_artifacts"
@@ -201,26 +203,6 @@ SCANS = {
     "vestibular_schwannoma_mc_rc": ("Vestibular schwannoma MRI, several centres", ["brain"], ""),
     "vestibular_schwannoma_seg": ("Vestibular schwannoma MRI", ["brain"], ""),
 }
-# Anatomy in IDC's words -> the catalog's organ, first match wins.
-ORGANS = [
-    (r"lymph|spleen|tonsil", "lymph node"), (r"bone marrow|hematopoietic", "bone marrow"),
-    (r"blood", "blood"), (r"cerebr|cerebell|brain|occipital|frontal|parietal|temporal lobe|ventricle|meninges|spinal|pituitary|cauda|mening", "brain"),
-    (r"adrenal", "adrenal gland"), (r"mammary|breast", "breast"),
-    (r"bronch|lung|lower respiratory", "lung"), (r"pleura", "pleura"),
-    (r"esophag|gastroesoph", "esophagus"), (r"stomach", "stomach"),
-    (r"small intestine|ileum|jejun|duoden", "small intestine"), (r"rect", "rectum"),
-    (r"colon|cecum|appendix", "colon"), (r"liver|hepat", "liver"),
-    (r"bile|gallbladder|vater", "bile duct"), (r"pancrea", "pancreas"),
-    (r"kidney|renal", "kidney"), (r"bladder", "bladder"), (r"prostat", "prostate"),
-    (r"testis|testic", "testis"), (r"cervix", "cervix"),
-    (r"uter|endometr", "uterus"), (r"ovary|adnexa", "ovary"), (r"fallopian", "fallopian tube"),
-    (r"vagina", "vagina"), (r"thyroid", "thyroid"), (r"thymus", "thymus"),
-    (r"skin", "skin"), (r"eye|orbit|uvea", "eye"), (r"heart|atrial|atrium|ventric", "heart"),
-    (r"artery|aorta|vein", "blood vessel"), (r"nerve", "nerve"),
-    (r"salivary|parotid|head and neck|tongue|mouth|larynx|pharynx|gum|palate|oral", "head and neck"),
-    (r"soft tissue|muscle|adipose|connective|sarcoma|peritone|omentum|musculoskel", "soft tissue"),
-    (r"bone|femur|rib|vertebra|skull|mandible", "bone"),
-]
 SPDX = {"CC BY 3.0": "CC-BY-3.0", "CC BY 4.0": "CC-BY-4.0", "CC BY-NC 3.0": "CC-BY-NC-3.0", "CC BY-NC 4.0": "CC-BY-NC-4.0"}
 CLEAR = ["Ag Immune stain", "Immune stain", "nuclear", "protein", "anti-"]
 # Slides whose published files name a stain the image does not show, by series:
@@ -361,12 +343,15 @@ def family(stain):
 
 
 def organs_of(counts):
+    """Anatomy in IDC's words as the catalog's organs, the most slides first.
+    A word that is not in catalog/lists/filters.toml has to be added there."""
     out = {}
     for name, n in counts.items():
-        for pat, organ in ORGANS:
-            if re.search(pat, name):
-                out[organ] = out.get(organ, 0) + n
-                break
+        if name and not known("organs", name):
+            raise SystemExit(f"catalog/lists/filters.toml has no organ for {name!r}")
+        for organ in known("organs", name):
+            out[organ] = out.get(organ, 0) + n
+    out.pop("site not specific", None)
     return [o for o, _ in sorted(out.items(), key=lambda x: (-x[1], x[0]))]
 
 

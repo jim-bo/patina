@@ -21,7 +21,7 @@
   const dataset = $derived(data?.datasets.find((d) => d.id === route.dataset));
 
   // ---- the filters, kept in the address ----
-  const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex", "spatial transcriptomics": "Spatial transcriptomics" };
+  const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex", "spatial transcriptomics": "Spatial transcriptomics", "electron microscopy": "Electron microscopy" };
   const MARKS = { "region-annotations": "Outlined regions", masks: "Masks", "slide-labels": "Slide-level labels", "gene-counts": "Cells and genes" };
   const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
   const DATASET_GROUPS = $derived([
@@ -72,7 +72,7 @@
       type: d.modalities.map((m) => TYPES[m]).filter(Boolean),
       scans: d.modalities.map((m) => SCANS[m]).filter(Boolean),
       marks: d.contents.map((c) => MARKS[c]).filter(Boolean),
-      stain: d.stains,
+      stain: d.methods,
       organ: d.organs,
     },
   })));
@@ -114,13 +114,16 @@
           image: s.image,
           name: s.slide || s.case,
           page: Math.floor(i / data.page) + 1,
-          text: `${s.case} ${s.slide} ${s.stain} ${s.organ}`,
+          text: [s.case, s.slide, s.stain, s.organ, s.stains, s.organs].filter(Boolean).join(" "),
           note: [s.organ, s.stain].filter(Boolean).join(", "),
           scans: said(s.scans?.split(",").filter(Boolean) ?? []),
           has: {
-            ...Object.fromEntries(["marks", "stain", "organ"].map((key) => [key, s[key] ? [s[key]] : []])),
+            marks: s.marks ? [s.marks] : [],
+            stain: s.stains ? s.stains.split("|") : [],
+            organ: s.organs ? s.organs.split("|") : [],
             scans: said(s.scans?.split(",").filter(Boolean) ?? []),
           },
+          published: { stain: s.stain, organ: s.organ },
         }));
       })
       .catch((e) => (error = e.message));

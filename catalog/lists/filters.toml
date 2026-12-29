@@ -1,0 +1,967 @@
+# The values people filter slides, scans and patients by, whichever dataset
+# they come from.
+#
+# Publishers name one thing in many ways: "head of pancreas", "Pancreas, NOS"
+# and "tail of pancreas" are all found under "pancreas". A `term` is what a
+# filter offers; `also` are published values it covers. Letter case,
+# punctuation and a closing "NOS" make no difference. A value listed under two
+# terms is found under both: a scan of "chest and abdomen" is one of each.
+# A value that is a term needs no line of its own under `also`.
+#
+# The published value stays on the slide and is still shown and searched. A
+# typed filter takes it too: `"organ:head of pancreas"` finds only those.
+#
+# Rules the code adds (crates/patina-core/src/terms.rs and
+# scripts/filter_terms.py, which must agree):
+#   - "Multiplex IF: 9 markers" is "Multiplex IF", whatever the number;
+#   - "IHC: CD20" is also offered as "IHC", and "ISH: EBER" as "ISH".
+#
+# A test fails when a dataset brings an organ or stain that is not here, so a
+# new dataset's own words never become filters unnoticed. "site not specific"
+# is for values that name no organ.
+#
+# No pathologist or radiologist has checked this list.
+schema = 1
+
+# ---- Organs and parts of the body ----
+[[organs]]
+term = "abdomen"
+also = [
+    "abdomen proper",
+    "abdominal wall",
+    "soft tissue of abdomen",
+    "abdominal",
+    "connective, subcutaneous and other soft tissues of abdomen",
+    "abdomen and pelvis",
+    "chest and abdomen",
+    "chest, abdomen and pelvis",
+    "neck to abdomen",
+    "neck to pelvis",
+]
+
+[[organs]]
+term = "adrenal gland"
+also = ["adrenal cortex", "adrenal medulla", "cortex of adrenal gland", "medulla of adrenal gland"]
+
+[[organs]]
+term = "anus"
+also = ["anorectal structure", "perianal region"]
+
+[[organs]]
+term = "bile duct"
+also = [
+    "extrahepatic bile duct",
+    "intrahepatic bile duct",
+    "ampulla of vater",
+    "bilary tract",
+    "biliary tract",
+]
+
+[[organs]]
+term = "bladder"
+also = [
+    "urinary bladder",
+    "lateral wall of bladder",
+    "anterior wall of bladder",
+    "posterior wall of bladder",
+    "dome of bladder",
+    "trigone of bladder",
+    "bladder neck",
+    "neck of urinary bladder",
+    "ureteric orifice",
+    "urachus",
+]
+
+[[organs]]
+term = "blood"
+also = ["whole blood"]
+
+[[organs]]
+term = "blood vessel"
+also = ["aorta", "tibial artery", "coronary artery"]
+
+[[organs]]
+term = "bone"
+also = [
+    "femur",
+    "tibia",
+    "cranium",
+    "base of skull",
+    "mandible",
+    "cranial and/or facial bone",
+    "bones of skull and face and associated joints",
+    "bone of pelvis",
+    "pelvic bones, sacrum, coccyx and associated joints",
+    "innominate bone and/or sacrum and/or coccyx",
+    "rib, sternum and/or clavicle",
+    "rib, sternum, clavicle and associated joints",
+    "vertebral column",
+    "long bone of lower limb",
+    "long bones of lower limb and associated joints",
+    "long bone of upper limb",
+    "long bones of upper limb, scapula and associated joints",
+    "short bone of lower limb",
+    "short bones of lower limb and associated joints",
+    "short bone of upper limb",
+]
+
+[[organs]]
+term = "bone marrow"
+
+[[organs]]
+term = "brain"
+also = [
+    "brain stem",
+    "cerebellum",
+    "cerebral cortex",
+    "cerebral ventricle",
+    "cerebrum",
+    "frontal lobe",
+    "occipital lobe",
+    "parietal lobe",
+    "temporal lobe",
+    "pineal gland",
+    "overlapping lesion of brain",
+    "overlapping lesion of brain and central nervous system",
+    "ventricle",
+    "central nervous system",
+]
+
+[[organs]]
+term = "breast"
+also = [
+    "upper-inner quadrant of breast",
+    "upper-outer quadrant of breast",
+    "lower-inner quadrant of breast",
+    "lower-outer quadrant of breast",
+    "overlapping lesion of breast",
+]
+
+[[organs]]
+term = "cervix"
+also = ["cervix uteri", "endocervix", "exocervix"]
+
+[[organs]]
+term = "chest"
+also = [
+    "thorax",
+    "axilla",
+    "soft tissue of thorax",
+    "connective, subcutaneous and other soft tissues of thorax",
+    "respiratory and/or intrathoracic structure",
+    "chest and abdomen",
+    "chest, abdomen and pelvis",
+    "neck and chest",
+    "neck to abdomen",
+    "neck to pelvis",
+]
+
+[[organs]]
+term = "colon"
+also = [
+    "ascending colon",
+    "transverse colon",
+    "descending colon",
+    "sigmoid colon",
+    "hepatic flexure of colon",
+    "splenic flexure of colon",
+    "cecum",
+    "caecum",
+    "appendix",
+    "rectosigmoid junction",
+]
+
+[[organs]]
+term = "esophagus"
+also = [
+    "abdominal esophagus",
+    "thoracic esophagus",
+    "upper third of esophagus",
+    "middle third of esophagus",
+    "lower third of esophagus",
+    "esophageal mucous membrane",
+    "esophageal muscle",
+    "gastroesophageal junction",
+]
+
+[[organs]]
+term = "eye"
+also = [
+    "choroid",
+    "choroid of eye",
+    "ciliary body",
+    "conjunctiva",
+    "eyelid",
+    "lacrimal gland",
+    "orbit",
+    "retina",
+    "overlapping lesion of eye and adnexa",
+]
+
+[[organs]]
+term = "fallopian tube"
+also = ["uterine adnexa"]
+
+[[organs]]
+term = "gallbladder"
+
+[[organs]]
+term = "head"
+
+[[organs]]
+term = "head and neck"
+also = [
+    "anterior floor of mouth",
+    "anterior wall of nasopharynx",
+    "base of skull",
+    "base of tongue",
+    "bones of skull and face and associated joints",
+    "border of tongue",
+    "buccal mucosa",
+    "cheek",
+    "cheek mucosa",
+    "chin",
+    "commissure of lip",
+    "connective, subcutaneous and other soft tissues of head, face, and neck",
+    "cranial and/or facial bone",
+    "ear",
+    "ethmoid sinus",
+    "external auditory canal",
+    "external ear",
+    "floor of mouth",
+    "gum",
+    "gum of mandible",
+    "hard palate",
+    "head, face or neck",
+    "hypopharynx",
+    "iac",
+    "infratemporal fossa",
+    "larynx",
+    "lateral wall of nasopharynx",
+    "lip",
+    "lower gum",
+    "major salivary gland",
+    "mandible",
+    "maxillary sinus",
+    "middle ear",
+    "minor salivary gland",
+    "mouth",
+    "mouth and/or pharynx",
+    "mucosa of lip",
+    "nasal cavity",
+    "nasal sinus",
+    "nasopharynx",
+    "neck",
+    "neck and chest",
+    "neck to abdomen",
+    "neck to pelvis",
+    "nose",
+    "external upper lip",
+    "overlapping lesion of nasopharynx",
+    "opticcanal",
+    "oral soft tissue",
+    "oropharyngeal tonsil",
+    "oropharynx",
+    "overlapping lesion of lip, oral cavity and pharynx",
+    "palate",
+    "parotid",
+    "parotid gland",
+    "pharynx",
+    "pinna",
+    "posterior wall of oropharynx",
+    "pterygoid muscle",
+    "pterygoid region",
+    "retromolar area",
+    "retropharyngeal space",
+    "root of tongue",
+    "soft palate",
+    "soft tissue of head and neck",
+    "soft tissues of head and neck",
+    "sphenoid sinus",
+    "submandibular gland",
+    "superior wall of nasopharynx",
+    "supraglottis",
+    "temporal region",
+    "tongue",
+    "tonsil",
+    "upper gum",
+    "uvula",
+    "ventral surface of tongue",
+    "vestibule of mouth",
+]
+
+[[organs]]
+term = "heart"
+also = ["auricular appendage"]
+
+[[organs]]
+term = "hematopoietic system"
+also = ["hematopoietic and reticuloendothelial systems"]
+
+[[organs]]
+term = "kidney"
+also = ["renal cortex", "renal medulla", "renal pelvis"]
+
+[[organs]]
+term = "limbs"
+also = [
+    "ankle",
+    "buttock",
+    "calf",
+    "elbow",
+    "elbow joint",
+    "extremity",
+    "foot",
+    "forearm",
+    "hand",
+    "hip",
+    "knee",
+    "leg",
+    "lower leg",
+    "lower limb",
+    "shoulder",
+    "thigh",
+    "upper arm",
+    "upper limb",
+    "wrist joint",
+    "femorala",
+    "soft tissue of lower extremity",
+    "soft tissue of upper extremity",
+    "connective, subcutaneous and other soft tissues of lower limb and hip",
+    "connective, subcutaneous and other soft tissues of upper limb and shoulder",
+]
+
+[[organs]]
+term = "liver"
+
+[[organs]]
+term = "lung"
+also = [
+    "upper lobe of left lung",
+    "upper lobe of right lung",
+    "middle lobe of right lung",
+    "lower lobe of left lung",
+    "lower lobe of right lung",
+    "upper lobe of lung",
+    "lower lobe of lung",
+    "upper lobe, lung",
+    "middle lobe, lung",
+    "lower lobe, lung",
+    "overlapping lesion of lung",
+    "bronchus and lung",
+    "main bronchus",
+    "lower respiratory tract",
+]
+
+[[organs]]
+term = "lymph node"
+also = [
+    "abdominal lymph node",
+    "thoracic lymph node",
+    "head and neck lymph node",
+    "lymph node of head and neck",
+    "lower limb lymph node",
+    "upper limb lymph node",
+    "pelvic lymph nodes",
+    "intra-abdominal lymph nodes",
+    "intrathoracic lymph nodes",
+    "lymph nodes of axilla or arm",
+    "lymph nodes of head, face and neck",
+    "lymph nodes of inguinal region or leg",
+    "lymph nodes of multiple regions",
+]
+
+[[organs]]
+term = "male genital organs"
+also = ["epididymis", "male genital organ", "penis", "scrotum", "spermatic cord"]
+
+[[organs]]
+term = "mediastinum"
+also = ["anterior mediastinum", "posterior mediastinum"]
+
+[[organs]]
+term = "meninges"
+also = ["cerebral meninges", "spinal meninges"]
+
+[[organs]]
+term = "nerve"
+also = [
+    "autonomic nervous system",
+    "peripheral nerves and autonomic nervous system of head, face, and neck",
+    "peripheral nerves and autonomic nervous system of thorax",
+    "peripheral nerves and autonomic nervous system of abdomen",
+    "peripheral nerves and autonomic nervous system of trunk",
+    "cranial nerve",
+    "lower limb nerve",
+    "nerve of pelvis",
+    "nerve of thorax",
+    "nerve of trunk",
+    "optic nerve",
+    "peripheral nervous system",
+    "tibial nerve",
+    "peripheral nerves and autonomic nervous system of upper limb and shoulder",
+]
+
+[[organs]]
+term = "ovary"
+also = ["uterine adnexa"]
+
+[[organs]]
+term = "pancreas"
+also = [
+    "head of pancreas",
+    "neck of pancreas",
+    "body of pancreas",
+    "tail of pancreas",
+    "pancreatic duct",
+    "overlapping lesion of pancreas",
+]
+
+[[organs]]
+term = "paraganglia"
+also = ["carotid body", "aortic body and other paraganglia"]
+
+[[organs]]
+term = "pelvis"
+also = [
+    "inguinal region",
+    "perineum",
+    "perirectal region",
+    "soft tissue of pelvis",
+    "connective, subcutaneous and other soft tissues of pelvis",
+    "abdomen and pelvis",
+    "chest, abdomen and pelvis",
+    "neck to pelvis",
+]
+
+[[organs]]
+term = "peritoneum"
+also = [
+    "omentum",
+    "overlapping lesion of retroperitoneum and peritoneum",
+    "specified parts of peritoneum",
+]
+
+[[organs]]
+term = "pituitary gland"
+also = ["pituitary", "craniopharyngeal duct"]
+
+[[organs]]
+term = "pleura"
+also = ["mesothelium"]
+
+[[organs]]
+term = "prostate"
+also = ["prostate gland", "periprostatic tissue"]
+
+[[organs]]
+term = "rectum"
+also = ["anorectal structure", "rectosigmoid junction"]
+
+[[organs]]
+term = "retroperitoneum"
+also = ["overlapping lesion of retroperitoneum and peritoneum"]
+
+[[organs]]
+term = "skin"
+also = [
+    "scalp",
+    "skin of lower leg",
+    "skin of lower limb",
+    "skin of lower limb and hip",
+    "skin of upper limb",
+    "skin of upper limb and shoulder",
+    "skin of scalp and neck",
+    "skin of suprapubic region",
+    "skin of trunk",
+    "skin of lip",
+    "skin of other and unspecified parts of face",
+]
+
+[[organs]]
+term = "small intestine"
+also = ["duodenum", "jejunum", "ileum"]
+
+[[organs]]
+term = "soft tissue"
+also = [
+    "adipose tissue",
+    "skeletal muscle",
+    "paraspinal",
+    "pterygoid muscle",
+    "oral soft tissue",
+    "soft tissue of abdomen",
+    "soft tissue of head and neck",
+    "soft tissues of head and neck",
+    "soft tissue of lower extremity",
+    "soft tissue of pelvis",
+    "soft tissue of thorax",
+    "soft tissue of trunk",
+    "soft tissue of upper extremity",
+    "connective, subcutaneous and other soft tissues",
+    "connective, subcutaneous and other soft tissues of abdomen",
+    "connective, subcutaneous and other soft tissues of head, face, and neck",
+    "connective, subcutaneous and other soft tissues of lower limb and hip",
+    "connective, subcutaneous and other soft tissues of pelvis",
+    "connective, subcutaneous and other soft tissues of thorax",
+    "connective, subcutaneous and other soft tissues of trunk",
+    "connective, subcutaneous and other soft tissues of upper limb and shoulder",
+    "overlapping lesion of connective, subcutaneous and other soft tissues",
+]
+
+[[organs]]
+term = "spinal cord"
+also = ["cauda equina", "central nervous system"]
+
+[[organs]]
+term = "spine"
+also = [
+    "cervical spine",
+    "thoracic spine",
+    "lumbar spine",
+    "thoracic and lumbar spine",
+    "lumbar and sacral spine",
+    "vertebral column",
+]
+
+[[organs]]
+term = "spleen"
+
+[[organs]]
+term = "stomach"
+also = [
+    "body of stomach",
+    "cardia",
+    "fundus of stomach",
+    "gastric antrum",
+    "pyloric antrum",
+    "greater curvature of stomach",
+    "lesser curvature of stomach",
+    "gastroesophageal junction",
+]
+
+[[organs]]
+term = "testis"
+also = ["descended testis"]
+
+[[organs]]
+term = "thymus"
+
+[[organs]]
+term = "thyroid"
+also = ["thyroid gland"]
+
+[[organs]]
+term = "trachea"
+
+[[organs]]
+term = "ureter"
+
+[[organs]]
+term = "urethra"
+
+[[organs]]
+term = "uterus"
+also = [
+    "body of uterus",
+    "corpus uteri",
+    "endometrium",
+    "fundus uteri",
+    "uterine fundus",
+    "isthmus of uterus",
+    "isthmus uteri",
+    "myometrium",
+]
+
+[[organs]]
+term = "vagina"
+
+[[organs]]
+term = "vulva"
+also = ["labium majus"]
+
+[[organs]]
+term = "whole body"
+
+[[organs]]
+term = "site not specific"
+also = [
+    "unspecified",
+    "endocrine",
+    "endocrine gland",
+    "female genital tract",
+    "female genitalia",
+    "gastrointestinal tract",
+    "genitourinary tract",
+    "intestinal tract",
+    "intestine",
+    "malignant neoplasm of unknown origin",
+    "musculoskeletal",
+    "nervous system",
+    "neuroendocrine system",
+    "back",
+    "soft tissue of trunk",
+    "connective, subcutaneous and other soft tissues of trunk",
+    "upper respiratory tract",
+    "urinary system",
+    "other ill-defined sites",
+    "unknown primary site",
+]
+
+
+# ---- Stains ----
+[[stains]]
+term = "H&E"
+
+[[stains]]
+term = "Giemsa"
+
+[[stains]]
+term = "PAS"
+
+[[stains]]
+term = "Unstained"
+
+[[stains]]
+term = "Not stated"
+
+[[stains]]
+term = "IHC"
+
+[[stains]]
+term = "ISH"
+
+[[stains]]
+term = "ISH: EBER"
+
+[[stains]]
+term = "Multiplex IF"
+also = ["Orion 19-channel IF", "DAPI + cell segmentation stains + 27 proteins"]
+
+[[stains]]
+term = "Multiplex IHC"
+
+[[stains]]
+term = "Multiplex, method not stated"
+also = ["Multiplex (markers not stated)"]
+
+[[stains]]
+term = "DAPI"
+also = ["DAPI + cell segmentation stains", "DAPI + cell segmentation stains + 27 proteins"]
+
+[[stains]]
+term = "Cell segmentation stains"
+also = ["DAPI + cell segmentation stains", "DAPI + cell segmentation stains + 27 proteins"]
+
+[[stains]]
+term = "Iodonitrotetrazolium"
+
+[[stains]]
+term = "IHC: CEA"
+also = ["IHC: Carcinoembryonic"]
+
+[[stains]]
+term = "IHC: Chromogranin A"
+also = ["IHC: CHGA", "IHC: Chromogranin"]
+
+[[stains]]
+term = "IHC: EpCAM (Ber-EP4)"
+also = ["IHC: Ber-EP4"]
+
+[[stains]]
+term = "IHC: EpCAM (MOC-31)"
+also = ["IHC: MOC-31 EpCAM"]
+
+[[stains]]
+term = "IHC: Estrogen receptor"
+also = ["IHC: ER"]
+
+[[stains]]
+term = "IHC: p16"
+also = ["IHC: p16INK4a"]
+
+[[stains]]
+term = "IHC: p53"
+
+[[stains]]
+term = "IHC: p63"
+
+[[stains]]
+term = "IHC: Progesterone receptor"
+also = ["IHC: PR"]
+
+[[stains]]
+term = "IHC: Synaptophysin"
+also = ["IHC: SYP"]
+
+[[stains]]
+term = "IHC: TTF-1"
+also = ["IHC: Thyroid transcription factor 1"]
+
+
+# ---- Groups of slides, the label a study gives a slide ----
+[[labels]]
+term = "Primary tumour"
+also = ["Primary", "Primary tumor"]
+
+[[labels]]
+term = "Metastasis"
+also = ["Metastatic tumor"]
+
+[[labels]]
+term = "Recurrence"
+also = ["Recurrent tumour"]
+
+[[labels]]
+term = "Brain metastasis"
+
+[[labels]]
+term = "Lymph node"
+
+[[labels]]
+term = "Tumour core"
+also = ["Tumor core"]
+
+[[labels]]
+term = "Invasive front"
+also = ["Invasive margin"]
+
+[[labels]]
+term = "Tissue beside the tumour"
+also = ["adjacent normal", "tumor-adjacent normal", "Peritumoral tissue"]
+
+[[labels]]
+term = "Tissue beside a metastasis"
+also = ["PM-adjacent tissue"]
+
+[[labels]]
+term = "Liver beside the tumour"
+also = ["Adjacent liver"]
+
+[[labels]]
+term = "Lung beside the tumour"
+also = ["Adjacent lung"]
+
+[[labels]]
+term = "Control"
+also = ["Ctrl", "CBM"]
+
+[[labels]]
+term = "Healthy tissue"
+also = ["healthy"]
+
+[[labels]]
+term = "Before treatment"
+also = ["Pre-treatment"]
+
+[[labels]]
+term = "Remission, on treatment"
+
+[[labels]]
+term = "Relapse, on treatment"
+
+[[labels]]
+term = "Complete response"
+also = ["pathologic complete response (pCR)"]
+
+[[labels]]
+term = "Residual disease"
+also = ["residual disease (RD)"]
+
+[[labels]]
+term = "No response"
+also = ["Non-Responder"]
+
+[[labels]]
+term = "Response"
+also = ["Responder"]
+
+[[labels]]
+term = "Training"
+also = ["train"]
+
+[[labels]]
+term = "Test"
+
+[[labels]]
+term = "Multiple myeloma"
+also = ["MM"]
+
+[[labels]]
+term = "Newly diagnosed multiple myeloma"
+also = ["NDMM"]
+
+[[labels]]
+term = "Smouldering multiple myeloma"
+also = ["SMM", "SM"]
+
+[[labels]]
+term = "Relapsed multiple myeloma"
+also = ["RRMM", "RM"]
+
+[[labels]]
+term = "Monoclonal gammopathy (MGUS)"
+also = ["MGUS"]
+
+[[labels]]
+term = "Myelodysplastic syndrome"
+also = ["MDS"]
+
+[[labels]]
+term = "Acute myeloid leukaemia"
+also = ["AML"]
+
+[[labels]]
+term = "AML and tissue without leukaemia"
+also = ["AML and non-leukemic"]
+
+[[labels]]
+term = "Non-small cell lung cancer"
+also = ["NSCLC"]
+
+[[labels]]
+term = "Small cell lung cancer"
+also = ["SCLC"]
+
+[[labels]]
+term = "Large cell neuroendocrine carcinoma"
+also = ["LCNEC"]
+
+[[labels]]
+term = "High-grade serous ovarian carcinoma"
+also = ["HGSOC"]
+
+[[labels]]
+term = "Muscle-invasive bladder cancer"
+also = ["MIBC"]
+
+[[labels]]
+term = "Pancreatic ductal adenocarcinoma"
+also = ["PDAC"]
+
+[[labels]]
+term = "Ductal carcinoma in situ"
+also = ["DCIS"]
+
+[[labels]]
+term = "Ductal carcinoma in situ with microinvasion"
+also = ["DCISM"]
+
+[[labels]]
+term = "Invasive ductal carcinoma"
+also = ["IDC"]
+
+[[labels]]
+term = "Microsatellite instability-high"
+also = ["MSI-H"]
+
+[[labels]]
+term = "Microsatellite stable"
+also = ["MSS"]
+
+[[labels]]
+term = "Basal cell and squamous cell carcinoma, both patient groups"
+also = ["SCC/BCC, IC/IS"]
+
+[[labels]]
+term = "Basal cell and squamous cell carcinoma, immunosuppressed"
+also = ["SCC/BCC, immunosuppressed"]
+
+[[labels]]
+term = "Basal cell carcinoma, immunocompetent"
+also = ["BCC, immunocompetent"]
+
+[[labels]]
+term = "Basal cell carcinoma, immunosuppressed"
+also = ["BCC, immunosuppressed"]
+
+[[labels]]
+term = "Squamous cell carcinoma, immunocompetent"
+also = ["SCC, immunocompetent"]
+
+[[labels]]
+term = "Squamous cell carcinoma, immunosuppressed"
+also = ["SCC, immunosuppressed"]
+
+[[labels]]
+term = "Glioma, IDH1 mutant, grade 2"
+also = ["IDH1 Mut grade 2"]
+
+[[labels]]
+term = "Glioma, IDH1 mutant, grade 3"
+also = ["IDH1 Mut grade 3"]
+
+[[labels]]
+term = "Glioblastoma, IDH1 wild type"
+also = ["IDH1 WT glioblastoma"]
+
+[[labels]]
+term = "Glioblastoma, IDH wild type"
+
+[[labels]]
+term = "NF1 wild type"
+
+[[labels]]
+term = "Diffuse high-grade glioma, H3 K27M"
+also = ["Diffuse High Grade Glioma, H3K27M"]
+
+[[labels]]
+term = "Diffuse high-grade glioma, H3 wild type"
+also = ["Diffuse High Grade Glioma, H3WT"]
+
+[[labels]]
+term = "Ependymoma, posterior fossa A"
+
+[[labels]]
+term = "Discovery cohort, progressors"
+
+[[labels]]
+term = "Discovery cohort, no progression"
+also = ["Discovery Cohort, Nonprogressors"]
+
+[[labels]]
+term = "Validation cohort, progressors"
+
+[[labels]]
+term = "Validation cohort, no progression"
+also = ["Validation Cohort, Nonprogressors"]
+
+[[labels]]
+term = "Tissue microarray"
+also = ["Tissue array"]
+
+[[labels]]
+term = "Platinum refractory"
+also = ["refractory"]
+
+[[labels]]
+term = "Platinum sensitive"
+also = ["sensitive"]
+
+[[labels]]
+term = "Bevacizumab effective"
+also = ["effective"]
+
+[[labels]]
+term = "Bevacizumab resistant"
+also = ["invalid"]
+
+
+# ---- Diagnoses that ICD-O-3 gives one code, written in two ways ----
+[[diagnoses]]
+term = "Adenocarcinoma, NOS"
+
+[[diagnoses]]
+term = "Infiltrating duct carcinoma, NOS"
+also = ["Duct carcinoma"]
+
+[[diagnoses]]
+term = "Squamous cell carcinoma, NOS"
+
+[[diagnoses]]
+term = "Large cell carcinoma, NOS"
+also = ["large cell"]
+
+[[diagnoses]]
+term = "Mucinous adenocarcinoma"
+also = ["Mucous adenocarcinoma"]

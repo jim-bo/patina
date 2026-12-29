@@ -10,6 +10,7 @@ app and the server.
 | --- | --- |
 | `<id>.toml` | A dataset: where it is published, its licence and citation, and how its files map to cases and slides |
 | `tables/` | The slide and scan lists of the Imaging Data Commons datasets |
+| `lists/` | What is shared by all: the terms filters offer (`filters.toml`), patient fields, annotation labels, markers |
 | `locks/` | Saved file lists (address, size, checksum) of some of the others |
 
 `scripts/make-idc-entries.py` writes the Imaging Data Commons entries and their

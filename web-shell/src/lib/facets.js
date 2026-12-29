@@ -9,9 +9,11 @@ export function matches(text, words) {
 }
 
 const holds = (item, picked, except) =>
-  Object.entries(picked).every(([key, values]) => key === except || !values.length || values.some((v) => item.has[key]?.includes(v)));
+  Object.entries(picked).every(([key, values]) => key === except || !values.length || values.some((v) => item.has[key]?.includes(v) || item.published?.[key] === v));
 
-/// The `items` ({ text, has: { key: [values] } }) that fit.
+/// The `items` ({ text, has: { key: [values] }, published? }) that fit. The
+/// `published` word of a key fits too: links made before the filters had shared
+/// terms name it.
 export const filtered = (items, words, picked) => items.filter((i) => holds(i, picked) && matches(i.text, words));
 
 /// For each group key, `[value, count]`, most first: how many items would
