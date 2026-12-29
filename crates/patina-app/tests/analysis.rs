@@ -449,3 +449,96 @@ fn models_download_into_the_chosen_data_folder() {
     run(&mut h, "settings.data-folder", json!({ "reset": true }));
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Issue #836: "Classify cells by markers…" and Analyze > Gating panel only
+/// apply to multiplex slides with marker channels, not brightfield slides.
+#[test]
+fn gating_offer_and_menu_are_off_on_brightfield_slides() {
+    use egui_kittest::kittest::NodeT;
+
+    let dir = temp_dir("brightfield-gating");
+    let geo = dir.join("measured-cells.geojson");
+    std::fs::write(
+        &geo,
+        serde_json::to_string(&json!({
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[100.0, 100.0], [112.0, 100.0], [112.0, 112.0], [100.0, 112.0], [100.0, 100.0]]]
+                },
+                "properties": {
+                    "objectType": "cell",
+                    "measurements": { "Nucleus: Area µm^2": 32.0 }
+                }
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 1. Brightfield demo slide with unclassified, measured cells.
+    let mut h = harness(StartOptions {
+        demo: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "detections.import-geojson",
+        json!({ "path": geo.to_str().unwrap() }),
+    );
+    run(&mut h, "view.mode", json!({ "mode": "cells" }));
+    h.run_steps(4);
+
+    assert!(
+        h.query_by_label("Classify cells by markers…").is_none(),
+        "brightfield Cells card should not offer marker gating"
+    );
+    assert!(h.query_by_label("Select and plot").is_some());
+
+    // Analyze > Gating panel is disabled with a reason and invoking it fails
+    // without silently ticking GatingPanel.
+    let err = h
+        .state_mut()
+        .invoke("multiplex.panel", &json!({}), Source::Agent)
+        .unwrap_err();
+    assert!(
+        err.contains("multiplex") && err.contains("brightfield"),
+        "{err}"
+    );
+    assert!(
+        h.state().state_json()["hidden_layers"]
+            .to_string()
+            .contains("GatingPanel")
+    );
+    h.get_by_label("Analyze").click();
+    h.run_steps(2);
+    let menu_item = h.get_by_label_contains("Gating panel");
+    assert!(
+        menu_item.accesskit_node().is_disabled(),
+        "Analyze > Gating panel should be disabled on a brightfield slide"
+    );
+
+    // 2. Multiplex slide: the offer appears and opens the gating panel.
+    run(&mut h, "file.demo-multiplex", json!({}));
+    settle(&mut h);
+    run(
+        &mut h,
+        "detections.import-geojson",
+        json!({ "path": geo.to_str().unwrap() }),
+    );
+    run(&mut h, "view.mode", json!({ "mode": "cells" }));
+    h.run_steps(4);
+    h.get_by_label("Classify cells by markers…").click();
+    h.run_steps(4);
+    assert!(
+        !h.state().state_json()["hidden_layers"]
+            .to_string()
+            .contains("GatingPanel")
+    );
+    assert!(h.query_by_label("Markers and gates").is_some());
+
+    std::fs::remove_dir_all(dir).ok();
+}

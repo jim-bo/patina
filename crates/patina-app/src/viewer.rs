@@ -2033,6 +2033,21 @@ impl State {
         c.disabled_reason(self)
     }
 
+    /// Why the gating panel cannot open on the current slide (only multiplex
+    /// slides have marker channels to gate).
+    fn why_no_gating_panel(&self) -> Option<String> {
+        let Some(s) = &self.slide else {
+            return Some("Gating panel needs an open multiplex slide".into());
+        };
+        if s.info().channels.is_rgb() {
+            return Some(
+                "Gating panel works on multiplex slides with marker channels, not brightfield slides"
+                    .into(),
+            );
+        }
+        None
+    }
+
     /// The open series' name, for navigation.
     fn series_label(&self) -> Option<String> {
         self.series.as_ref().map(|v| v.series().label())
@@ -4593,16 +4608,26 @@ impl Viewer for State {
         Some(self)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn why_not(&self, id: &str) -> Option<String> {
-        match id {
-            "catalog.next-section" => return self.why_no_section(true),
-            "catalog.previous-section" => return self.why_no_section(false),
-            _ => {}
+        if id == "multiplex.panel" {
+            return self.why_no_gating_panel();
         }
-        match id.strip_prefix("features.") {
-            Some(op) => self.why_no_features(op),
-            None => self.why_no_anatomy(id.strip_prefix("anatomy.")?),
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            match id {
+                "catalog.next-section" => return self.why_no_section(true),
+                "catalog.previous-section" => return self.why_no_section(false),
+                _ => {}
+            }
+            match id.strip_prefix("features.") {
+                Some(op) => self.why_no_features(op),
+                None => self.why_no_anatomy(id.strip_prefix("anatomy.")?),
+            }
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = id;
+            None
         }
     }
 
@@ -10769,6 +10794,9 @@ impl ViewerApp {
     /// Whether a toggle command is on: a layer shown or a tool picked.
     /// `None` for commands that are not toggles.
     fn command_on(&self, id: &str) -> Option<bool> {
+        if id == "multiplex.panel" && self.state.why_no_gating_panel().is_some() {
+            return Some(false);
+        }
         toggled_layer(id)
             .map(|layer| self.state.layer_visible(layer))
             .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
@@ -11427,6 +11455,7 @@ impl ViewerApp {
             differ,
             detections,
             has_measurements: !s.detections.columns().is_empty() || pending_values,
+            multiplex: !s.info().channels.is_rgb(),
             info,
             #[cfg(not(target_arch = "wasm32"))]
             patches: st.trident.card(),

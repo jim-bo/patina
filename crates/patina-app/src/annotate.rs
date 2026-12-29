@@ -1415,6 +1415,9 @@ pub struct LayerList<'a> {
     /// The detections carry measurements (marker intensities, say), so they
     /// can be classified with gates.
     pub has_measurements: bool,
+    /// The open slide has marker channels (multiplex/fluorescence), so the
+    /// gating panel applies.
+    pub multiplex: bool,
     /// The record of the layer whose details are open, if any.
     pub info: Option<Value>,
     /// The patches of an open Trident folder.
@@ -1650,8 +1653,10 @@ fn detection_card(
             }
         }
         let untyped = d.classes.iter().any(|c| c.0.is_empty());
-        let offer =
-            untyped && layers.has_measurements && layers.hidden.contains(&Layer::GatingPanel);
+        let offer = untyped
+            && layers.has_measurements
+            && layers.multiplex
+            && layers.hidden.contains(&Layer::GatingPanel);
         if offer
             && ui
                 .button("Classify cells by markers…")
