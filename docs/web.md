@@ -118,8 +118,9 @@ Patina app only, not in the browser build.
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
 [web-shell/README.md](https://github.com/jim-bo/patina/blob/main/web-shell/README.md) for working on the shell and
-`e2e/shell/shell.mjs`, `e2e/shell/sign-in.mjs` and
-`e2e/shell/view-only.mjs` for its end-to-end checks.
+`e2e/shell/shell.mjs`, `e2e/shell/sign-in.mjs`,
+`e2e/shell/view-only.mjs` and `e2e/shell/unstyled.mjs` (a missing stylesheet, a
+very wide window) for its end-to-end checks.
 
 ## Signing in
 

@@ -3,7 +3,7 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, goTo, draw, drawOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, goTo, draw, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
@@ -71,7 +71,7 @@
         {#if on && f.editable}
           <div class="edit">
             <div class="line"><input aria-label="Finding's name" maxlength="200" value={f.name} onchange={(e) => rename(f, e)} /><button class="icon" aria-label="Delete {f.name}" title="Delete the finding" onclick={() => ask(f)}><Icon name="trash" /></button></div>
-            {#each without(f) as { label, image } (label)}<button class="add" onclick={() => drawOn(image, f.id)}><Icon name="pen" size={15} />Outline it on the {label}</button>{/each}
+            {#each without(f) as k (k.label)}<button class="add" onclick={() => outlineOn(k, f)}><Icon name="pen" size={15} />Outline it on the {k.label}</button>{/each}
           </div>
         {/if}
       </li>

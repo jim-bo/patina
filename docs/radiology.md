@@ -61,6 +61,11 @@ tasks, card, strip of images and zoom buttons around them.
 - The switch beside the name (above the tasks on a phone) goes between the
   patient's kinds of image, **CT | H&E** say. Both stay open, so each comes back at
   the slice, zoom and contrast it was left at. **X** goes to the next kind.
+- From one scan to another the switch stays in the examination: from the
+  second of two CTs, **PET** opens the PET of that examination. Patina takes two
+  scans to be of one examination when their files name the same study or the same
+  frame of reference. Where none does, it asks which one you mean or, with only
+  one to open, opens it and says so.
 - The last button of the switch, or **\\**, shows a scan and a slide side by side (one above
   the other on a phone), at `#/projects/P/slides/S?with=study:UID` or
   `?with=idc:UUID`. Each moves on its own: Patina does not know where on the
@@ -84,7 +89,10 @@ When a patient has a scan, **Look** starts with their findings.
 - Pick a shape (ellipse, box, freehand or ruler) and press **New finding on
   the CT** or **on the H&E**, then drag over the image. Esc stops.
 - The open finding offers **Outline it on the H&E** (or the CT) until it has
-  an outline there.
+  an outline there. On a scan it opens the one of the same examination, as above,
+  and asks before it uses any other, even the only one. If the two share a frame
+  of reference and the outline is on the scan you are looking at, the other opens
+  at the outline's level.
 - Each outline is a button that goes to it: the right slice of the scan, or
   the place on the slide. A click on either outline picks both.
 - Where the patient has several scans of one kind, each outline says which it is
@@ -307,6 +315,8 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
 - `node e2e/radiology/scan-display.mjs` opens public PET, with and without
   attenuation correction, at several slices and checks its window, unit and
   picture, and measures on one of two CT series with the same name, at both sizes.
+- `node e2e/radiology/same-exam.mjs` goes between the CTs and PETs of a patient with
+  two examinations, and outlines a finding on the PET of its own, at both sizes.
 - `node e2e/radiology/zoom-in.mjs` puts a slide's box on a real CT, and zooms
   into the slide and back out with the buttons, the wheel and a pinch.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,

@@ -53,12 +53,13 @@
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
-  import { flip, remember, next, sideBySide, dropped } from "../lib/flip.svelte.js";
+  import { flip, remember, readExams, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { onScreen, offScreen } from "../lib/news.svelte.js";
   import { places } from "../lib/places.svelte.js";
   import Tour from "../parts/Tour.svelte";
+  import WhichScan from "../parts/WhichScan.svelte";
   import { tour, isGuide } from "../lib/tour.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
   import Share from "../parts/Share.svelte";
@@ -323,7 +324,7 @@
   });
   $effect(() => {
     images.patients, route.slide, route.scan;
-    untrack(remember);
+    untrack(() => { remember(); readExams(); });
     ui.hint = null;
   });
   // What this browser chose for scrolling and dragging before.
@@ -874,6 +875,7 @@
       </nav>
     {/if}
     <Tour />
+    <WhichScan />
     {#if ui.palette}<Palette />{/if}
     {#if sharingNow && project}<Share {project} view onclose={() => (sharingNow = false)} />{/if}
     {#if adding}<AddTo slides={[{ image: adding, name: ui.slides.find((s) => s.key === String(route.slide))?.name ?? "Slide" }]} onclose={() => (adding = null)} />{/if}

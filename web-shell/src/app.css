@@ -5,6 +5,8 @@
   --bg: #1b1b1b; --panel: #202226; --raised: #2b2e34; --line: #3c414a;
   --text: #e6e6e6; --muted: #a8adb5; --accent: #3d6fbd; --accent-bg: #2d5a9e;
   --top: 48px;
+  /* main.js looks for this to know that the styles arrived. */
+  --styled: 1;
   /* What the rail takes on the left and, on a phone, along the bottom. */
   --rail: 0px; --tabs: 0px;
   /* A phone is a narrow window, or a short one when it is held sideways:

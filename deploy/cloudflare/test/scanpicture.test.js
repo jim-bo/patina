@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { greys, nearestMiddle, readSlice } from "../../../web-shell/src/lib/scanpicture.js";
+import { sameExam, sameLevels } from "../../../web-shell/src/lib/exam.js";
 import { dicom } from "./fixtures/dicom.js";
 
 const bytes = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -41,4 +42,21 @@ test("the slice shown is from the middle of the scan, wherever most of those rea
   assert.equal(nearestMiddle(at).along, -1155);
   assert.equal(nearestMiddle([{ along: null, name: "a" }]).name, "a");
   assert.equal(nearestMiddle([]), null);
+});
+
+test("scans are of one examination by study or frame of reference, never by guess", () => {
+  const axial = [0, 0, 1];
+  const ct = { study: "1.1", frame: "9.1", normal: axial };
+  assert.ok(sameExam(ct, { study: "1.1", frame: "9.2" }));
+  // A PET/CT kept as two studies.
+  assert.ok(sameExam(ct, { study: "1.2", frame: "9.1" }));
+  assert.ok(!sameExam(ct, { study: "1.2", frame: "9.2" }));
+  for (const nothing of [null, {}, { study: "", frame: "" }]) {
+    assert.ok(!sameExam(ct, nothing));
+    assert.ok(!sameExam(nothing, nothing));
+  }
+  assert.ok(sameLevels(ct, { study: "1.2", frame: "9.1", normal: axial }));
+  assert.ok(!sameLevels(ct, { study: "1.1", frame: "9.2", normal: axial }), "another frame");
+  assert.ok(!sameLevels(ct, { ...ct, normal: [0, 1, 0] }), "coronal");
+  assert.ok(!sameLevels(ct, { ...ct, normal: null }));
 });

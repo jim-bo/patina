@@ -112,6 +112,7 @@ pub fn start() {
         // `<canvas data-shell="html">`: the page draws the menus and panels.
         let shell = canvas.get_attribute("data-shell").as_deref() == Some("html");
         keep_the_cursor(&canvas);
+        keep_in_bounds(&canvas);
         let result = eframe::WebRunner::new()
             .start(
                 canvas,
@@ -150,6 +151,38 @@ pub fn start() {
             }
         }
     });
+}
+
+/// The largest side of a picture the viewer asks the graphics card for
+/// (wgpu's default limit). A larger canvas is an error that ends the viewer.
+const LARGEST: f64 = 8192.0;
+
+/// The most a canvas may measure, in CSS pixels, at this pixel ratio.
+fn largest_css(dpr: f64) -> f64 {
+    // A pixel less, for sizes that are rounded up.
+    ((LARGEST - 1.0) / dpr.max(0.1)).floor()
+}
+
+/// Keep the canvas within its window and within what can be drawn, whatever
+/// the page's styles say. A canvas no style sizes is as large as its pixels,
+/// so each time they are fitted to it on a dense screen it would grow.
+fn keep_in_bounds(canvas: &web_sys::HtmlCanvasElement) {
+    use wasm_bindgen::JsCast;
+    let bound = |canvas: &web_sys::HtmlCanvasElement| {
+        let Some(w) = web_sys::window() else { return };
+        let most = largest_css(w.device_pixel_ratio());
+        let style = canvas.style();
+        let _ = style.set_property("max-width", &format!("min(100vw, {most}px)"));
+        let _ = style.set_property("max-height", &format!("min(100vh, {most}px)"));
+    };
+    bound(canvas);
+    // The pixel ratio changes with the browser's zoom and the screen.
+    let canvas = canvas.clone();
+    let on_resize = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || bound(&canvas));
+    if let Some(w) = web_sys::window() {
+        let _ = w.add_event_listener_with_callback("resize", on_resize.as_ref().unchecked_ref());
+    }
+    on_resize.forget();
 }
 
 /// eframe takes the focus as it starts. Whoever is typing in the page around

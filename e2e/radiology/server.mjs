@@ -9,6 +9,7 @@
 // /app/ and pull RAD_STUDY (default below: COVID-19-NY-SBU, 6 CT series,
 // 583 images, 309 MB, CC BY 4.0) from IDC. The first pull downloads IDC's
 // index (78 MB) from Google Cloud Storage; a reused RAD_DATA skips both.
+// RAD_WEB is another folder to serve as /app/, such as an older build.
 // RAD_FILES, a folder of .dcm files, is stored instead of pulling (give its
 // Study Instance UID as RAD_STUDY).
 import { spawn } from "node:child_process";
@@ -18,7 +19,7 @@ import { join } from "node:path";
 
 export const DEFAULT_STUDY = "1.3.6.1.4.1.14519.5.2.1.99.1071.83650989815800322384988554552731";
 
-export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "target/debug/patina-server", web = "crates/patina-app/dist", fill = null } = {}) {
+export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "target/debug/patina-server", web = process.env.RAD_WEB || "crates/patina-app/dist", fill = null } = {}) {
   const study = process.env.RAD_STUDY || DEFAULT_STUDY;
   if (process.env.RAD_URL) {
     return {

@@ -18,10 +18,12 @@ const LONG = new Set(["OB", "OD", "OF", "OL", "OV", "OW", "SQ", "SV", "UC", "UN"
 const UNDEFINED = 0xffffffff;
 const PIXELS = 0x7fe00010;
 const TAGS = {
+  0x0020000d: "study", 0x00200052: "frame",
   0x00080060: "modality", 0x00200032: "position", 0x00200037: "orientation", 0x00280002: "samples",
   0x00280004: "photometric", 0x00280010: "rows", 0x00280011: "columns", 0x00280030: "pixel", 0x00280100: "bits",
   0x00280101: "stored", 0x00280103: "signed", 0x00281050: "center", 0x00281051: "width", 0x00281052: "intercept", 0x00281053: "slope",
 };
+const WORDS = new Set(["study", "frame", "modality", "photometric"]);
 const NUMBERS = new Set([0x00280002, 0x00280010, 0x00280011, 0x00280100, 0x00280101, 0x00280103]);
 
 /// What a DICOM file (or the start of one) says of its image: the fields of
@@ -72,7 +74,7 @@ export function readSlice(buffer) {
       }
       if (e.at + e.n > v.byteLength) break;
       const name = TAGS[e.tag];
-      if (name && e.n) found[name] = NUMBERS.has(e.tag) ? v.getUint16(e.at, little) : name === "modality" || name === "photometric" ? text(e.at, e.n) : text(e.at, e.n).split("\\").map(Number);
+      if (name && e.n) found[name] = NUMBERS.has(e.tag) ? v.getUint16(e.at, little) : WORDS.has(name) ? text(e.at, e.n) : text(e.at, e.n).split("\\").map(Number);
       p = e.at + e.n;
     }
   } catch (e) {
@@ -132,6 +134,17 @@ export function nearestMiddle(slices) {
   const places = placed.map((s) => s.along);
   const middle = (Math.min(...places) + Math.max(...places)) / 2;
   return placed.reduce((a, b) => (Math.abs(b.along - middle) < Math.abs(a.along - middle) ? b : a));
+}
+
+/// The header of one of a series' files, whichever is listed first: what it
+/// says of the series, not of a slice. Null where it can't be read.
+export async function firstHead(key) {
+  const [kind, uuid] = key.split(":");
+  const bucket = BUCKETS[kind];
+  if (!bucket) return null;
+  const listed = await (await read(`${bucket}?prefix=${encodeURIComponent(uuid)}/&max-keys=1`)).text();
+  const name = listed.match(/<Key>([^<]+)<\/Key>/)?.[1];
+  return name ? readSlice(await (await read(`${bucket}/${name}`, HEADER_BYTES)).arrayBuffer()) : null;
 }
 
 async function middle(key) {
