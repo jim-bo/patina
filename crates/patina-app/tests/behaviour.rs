@@ -67,6 +67,8 @@ enum Start {
     /// A slide file is open whose tiles are damaged: the file opens, but
     /// none of its picture can be read.
     DamagedSlide,
+    /// A synthetic CT scan is open, with no slide.
+    Scan,
     /// The multiplex slide is open.
     Multiplex,
     /// Compare, with the multiplex slide on the left and nothing beside it.
@@ -253,6 +255,22 @@ fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
         let path = dir.join("damaged.svs");
         damaged_slide(&path);
         run(&mut h, "file.open-path", json!({ "target": path }));
+        settle(&mut h);
+        return h;
+    }
+    if start == Start::Scan {
+        let scan = dir.join("scan");
+        std::fs::create_dir_all(&scan).unwrap();
+        patina_radiology::testing::write_phantom(
+            &scan,
+            &patina_radiology::testing::Phantom {
+                slices: 8,
+                size: 64,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        run(&mut h, "series.open", json!({ "path": scan }));
         settle(&mut h);
         return h;
     }
@@ -723,6 +741,7 @@ behaviours! {
     project_remove_slides_asks_first
     review_decision_opens_the_next_case
     message_tile_error_goes_with_the_slide
+    scan_zoom_keys_work
 }
 
 /// Every file is played, and names a rule of the manual.

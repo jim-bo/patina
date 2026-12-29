@@ -1,0 +1,36 @@
+rule = "PANE-1"
+title = "Plus, minus and Fit zoom an open scan"
+issue = 735
+start = "scan"
+
+[[steps]]
+key = "Plus"
+expect = { "series.zoom" = 1.25 }
+not_see = ["needs an open slide"]
+
+[[steps]]
+key = "Minus"
+expect = { "series.zoom" = 1.0 }
+not_see = ["needs an open slide"]
+
+[[steps]]
+key = "Equals"
+expect = { "series.zoom" = 1.25 }
+not_see = ["needs an open slide"]
+
+[[steps]]
+key = "0"
+expect = { "series.zoom" = 1.0 }
+not_see = ["needs an open slide"]
+
+[[steps]]
+click = "View"
+
+[[steps]]
+click = "Zoom in Plus"
+expect = { "series.zoom" = 1.25 }
+
+[[steps]]
+key = "Cmd+0"
+see = ["needs an open slide"]
+
