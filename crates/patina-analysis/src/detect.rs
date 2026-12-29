@@ -22,9 +22,9 @@ use crate::stardist_net::StarDistNet;
 /// Default cell expansion around each nucleus, as QuPath's.
 pub const DEFAULT_CELL_EXPANSION_UM: f64 = 5.0;
 
-/// How many times coarser than its training images a slide may be before
+/// Pixels coarser than this, in µm, and than twice the model's own, and
 /// StarDist misses many of the nuclei (docs/analysis.md).
-const COARSEST: f64 = 2.0;
+const COARSEST_UM: f64 = 1.0;
 
 /// Largest side, in pixels, of the image percentiles are computed from.
 const NORMALISE_MAX_SIDE: usize = 2048;
@@ -458,13 +458,13 @@ impl Detector for StarDistDetector {
     fn made_for(&self) -> MadeFor {
         let mut stains = std::collections::BTreeMap::new();
         if self.card.input == InputKind::Rgb {
-            let text = "This model was trained on H&E, not on immunostains. It misses many nuclei, \
-                        and most of the blue, negative ones, so a percentage of positive cells \
-                        comes out too high.";
+            let text = "This model was trained on H&E, not on immunostains. It leaves out some \
+                        nuclei, brown and blue. Check the outlines before you use a count or a \
+                        percentage of positive cells.";
             stains.insert(Stain::HDab.id().to_owned(), text.to_owned());
         }
         MadeFor {
-            coarsest_um: Some(self.card.pixel_size_um * COARSEST),
+            coarsest_um: Some((self.card.pixel_size_um * 2.0).max(COARSEST_UM)),
             stains,
         }
     }
