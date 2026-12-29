@@ -1,8 +1,9 @@
 //! Learning a study's outcome, and trying what was learned on the test set.
 //!
 //! A network is taught for each fold on the patients of the others, and
-//! scores the patients it has not seen. Those scores set the cut-off. The
-//! test set is opened by itself, scored by the mean of all networks, and
+//! scores the patients it has not seen. Those scores bring the networks to one
+//! scale and set the cut-off. The
+//! test set is opened by itself, scored by all networks together, and
 //! every look at it is written down.
 
 use std::collections::BTreeMap;
@@ -18,7 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::lock::Locked;
 use crate::logistic::{Coding, Fit};
-use crate::model::{Attention, Tiles};
+use crate::model::{Attention, Tiles, logistic};
+use crate::scale::Scale;
 use crate::study::{Patient, Patients, Recipe};
 use crate::train::{Learning, teach};
 
@@ -37,7 +39,7 @@ pub struct Score {
     /// The fold they were scored in; `None` in the test set.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub fold: Option<usize>,
-    /// The attention network.
+    /// The attention network, on the scale all folds share.
     pub attention: f64,
     /// A regression on the plain average of all tiles.
     pub average: f64,
@@ -64,6 +66,9 @@ pub struct Trained {
     pub cut_off: f64,
     /// What the slowest fold took.
     pub seconds: f64,
+    /// Whether the networks were brought to one scale: always, but a record
+    /// from before that can't be read.
+    pub one_scale: bool,
     /// Every training patient, scored by the models that never saw them.
     pub scores: Vec<Score>,
 }
@@ -97,8 +102,26 @@ struct Fold {
     clinical: Vec<String>,
     seconds: f64,
     baselines: Baselines,
-    /// Its own patients, whom its models have not seen.
+    /// Its own patients, whom its models have not seen. The network's scores
+    /// are as they came, before they are brought to the common scale.
     scores: Vec<Score>,
+}
+
+impl Fold {
+    fn scale(&self) -> Scale {
+        let pairs = self.scores.iter().map(|s| (s.attention, s.positive));
+        Scale::of(&pairs.collect::<Vec<_>>())
+    }
+
+    /// Its scores on the scale all folds share.
+    fn scaled(self) -> Vec<Score> {
+        let scale = self.scale();
+        let one = |s: Score| Score {
+            attention: scale.score(s.attention),
+            ..s
+        };
+        self.scores.into_iter().map(one).collect()
+    }
 }
 
 /// All slides of a patient, one after another.
@@ -161,9 +184,16 @@ impl Baselines {
     }
 }
 
+/// The score of a patient whom every network has scored: the mean of their
+/// log-odds on the common scale.
+fn together(scores: &[(Scale, f64)]) -> f64 {
+    let sum: f64 = scores.iter().map(|(scale, s)| scale.odds(*s)).sum();
+    logistic(sum / scores.len() as f64)
+}
+
 /// The highest score that still finds `share` of the positive patients.
-fn cut_off(scores: &[Score], share: f64) -> f64 {
-    let positive = scores.iter().filter(|s| s.positive);
+pub(crate) fn cut_off<'a>(scores: impl IntoIterator<Item = &'a Score>, share: f64) -> f64 {
+    let positive = scores.into_iter().filter(|s| s.positive);
     let mut found: Vec<f64> = positive.map(|s| s.attention).collect();
     found.sort_by(|a, b| b.total_cmp(a));
     // 0.9 of 10 is 9, whatever the last digit of the product says.
@@ -222,8 +252,19 @@ pub fn train(
     say: &mut dyn FnMut(String),
 ) -> Result<Trained> {
     let before = trained(folder)?;
+    // Another sensitivity moves only the cut-off, so the models stay. Not once
+    // the test set has been opened: the cut-off could be chosen by it.
+    let moved = before.as_ref().is_some_and(|t| {
+        t.sensitivity != recipe.sensitivity
+            && t.learning == recipe.learning
+            && t.clinical == recipe.clinical
+    });
+    let looked = opened(folder)?;
+    let keeps = |t: &Trained| moved && !again && looked.iter().all(|l| l.times_trained != t.times);
+    let kept = before.as_ref().filter(|t| keeps(t)).map(|t| t.times);
     if let Some(t) = &before
         && !again
+        && kept.is_none()
     {
         return Err(format!(
             "this study was trained on {}. To train it anew, add --again: it is counted, and the \
@@ -231,7 +272,7 @@ pub fn train(
             t.trained
         ));
     }
-    let times = before.map_or(0, |t| t.times) + 1;
+    let times = kept.unwrap_or(before.map_or(0, |t| t.times) + 1);
     let device = patina_analysis::device::device();
     let keep = models(folder, times);
     std::fs::create_dir_all(&keep).map_err(at(&keep))?;
@@ -315,7 +356,8 @@ pub fn train(
             scores,
         };
         save(&record(fold), &done)?;
-        Ok(done)
+        // As it will be read later: a number can change in its last digit.
+        load(&record(fold))?.ok_or_else(|| format!("fold {fold} was not kept"))
     };
 
     // Much of a step runs on one core, so folds are taught side by side. A
@@ -352,7 +394,7 @@ pub fn train(
     let seconds = finished.iter().map(|f| f.seconds).fold(0.0, f64::max);
     let mut of: BTreeMap<String, Score> = finished
         .into_iter()
-        .flat_map(|f| f.scores)
+        .flat_map(Fold::scaled)
         .map(|s| (s.patient.clone(), s))
         .collect();
     let scores: Vec<Score> = all.iter().filter_map(|p| of.remove(&p.name)).collect();
@@ -370,6 +412,7 @@ pub fn train(
         sensitivity: recipe.sensitivity,
         cut_off: cut_off(&scores, recipe.sensitivity),
         seconds,
+        one_scale: true,
         scores,
     };
     save(&folder.join(TRAINED), &done)?;
@@ -395,30 +438,28 @@ pub fn test(patients: &Patients, folds: usize, made: &About, folder: &Path) -> R
         let baselines = from.join(format!("fold-{fold}.json"));
         let missing = || format!("{} is missing", baselines.display());
         let net = Attention::load(&from.join(format!("fold-{fold}.safetensors")), &device)?;
-        nets.push((
-            net,
-            load::<Fold>(&baselines)?.ok_or_else(missing)?.baselines,
-        ));
+        let fold = load::<Fold>(&baselines)?.ok_or_else(missing)?;
+        nets.push((net, fold.scale(), fold.baselines));
     }
     let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
     let mut scores = Vec::new();
     for p in patients.all.iter().filter(|p| p.test) {
         let tiles = tiles_of(p, made.dim)?;
         let middle = average(&tiles);
-        let attention: Vec<f64> = nets
+        let attention: Vec<(Scale, f64)> = nets
             .iter()
-            .map(|(n, _)| Ok(n.predict(&tiles)?.0))
+            .map(|(n, scale, _)| Ok((*scale, n.predict(&tiles)?.0)))
             .collect::<Result<_>>()?;
-        let clinical: Option<Vec<f64>> = nets.iter().map(|(_, b)| b.clinical(p)).collect();
+        let clinical: Option<Vec<f64>> = nets.iter().map(|(_, _, b)| b.clinical(p)).collect();
         scores.push(Score {
             patient: p.name.clone(),
             positive: p.positive,
             hospital: p.hospital.clone(),
             fold: None,
-            attention: mean(attention),
+            attention: together(&attention),
             average: mean(
                 nets.iter()
-                    .map(|(_, b)| b.average.predict(&middle))
+                    .map(|(_, _, b)| b.average.predict(&middle))
                     .collect(),
             ),
             clinical: clinical.map(mean),
@@ -438,7 +479,86 @@ pub fn test(patients: &Patients, folds: usize, made: &About, folder: &Path) -> R
 
 #[cfg(test)]
 mod tests {
+    use patina_stats::Rng;
+
     use super::*;
+    use crate::model::share;
+
+    /// Five networks that see the same signs, each through its own noise and
+    /// each sure of itself in its own way.
+    #[test]
+    fn a_cut_off_holds_on_new_patients_though_each_fold_has_its_own_scale() {
+        let sure = [
+            (1.0, -3.0),
+            (4.0, -8.0),
+            (2.0, 0.0),
+            (6.0, -5.0),
+            (3.0, -12.0),
+        ];
+        let mut rng = Rng::new(3);
+        let mut bell = move || (0..12).map(|_| share(&mut rng)).sum::<f64>() - 6.0;
+        let mut seen = move |positive: bool| {
+            let sign = if positive { 1.5 } else { -1.5 } + bell();
+            sure.map(|(by, add)| logistic(by * (sign + 0.5 * bell()) + add))
+        };
+        let score = |attention, positive| Score {
+            patient: String::new(),
+            positive,
+            hospital: None,
+            fold: None,
+            attention,
+            average: 0.0,
+            clinical: None,
+        };
+        let mut raw: Vec<Vec<Score>> = Vec::new();
+        for fold in 0..5 {
+            let one = |i| score(seen(i % 4 == 0)[fold], i % 4 == 0);
+            raw.push((0..100).map(one).collect());
+        }
+        let new: Vec<_> = (0..1000).map(|i| (seen(i % 4 == 0), i % 4 == 0)).collect();
+        let shares = |scores: &[Score], cut: f64| {
+            [true, false].map(|positive| {
+                let mine = scores.iter().filter(|s| s.positive == positive);
+                let right = |s: &&Score| (s.attention >= cut) == positive;
+                mine.clone().filter(right).count() as f64 / mine.count() as f64
+            })
+        };
+
+        let scales: Vec<Scale> = raw
+            .iter()
+            .map(|f| {
+                Scale::of(
+                    &f.iter()
+                        .map(|s| (s.attention, s.positive))
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        let scaled: Vec<Score> = (raw.iter().zip(&scales))
+            .flat_map(|(f, scale)| {
+                f.iter()
+                    .map(|s| score(scale.score(s.attention), s.positive))
+            })
+            .collect();
+        let cut = cut_off(&scaled, 0.9);
+        let held: Vec<Score> = (new.iter())
+            .map(|(s, y)| {
+                let all: Vec<_> = scales.iter().copied().zip(*s).collect();
+                score(together(&all), *y)
+            })
+            .collect();
+        let (before, after) = (shares(&scaled, cut), shares(&held, cut));
+        assert!(before[1] > 0.85, "{before:?}");
+        assert!(after[0] > 0.85 && after[1] > 0.85, "{after:?}");
+
+        // Without a common scale, the same patients were called wrongly.
+        let raw = raw.concat();
+        let cut = cut_off(&raw, 0.9);
+        let mean = |s: &[f64; 5]| s.iter().sum::<f64>() / 5.0;
+        let as_it_was: Vec<Score> = new.iter().map(|(s, y)| score(mean(s), *y)).collect();
+        let was = shares(&as_it_was, cut);
+        assert!(was[1] < 0.5, "{was:?}");
+    }
 
     #[test]
     fn the_cut_off_finds_the_share_asked_for() {

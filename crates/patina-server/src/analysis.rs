@@ -804,15 +804,17 @@ pub(crate) async fn start_analysis(
     };
     let job = match work {
         Some(work) => st.jobs.submit(spec, work),
-        None if on_cloud => match start_machines(&st, spec, whole.map(|w| w.machines)).await {
-            Ok(job) => job,
-            Err(e) => {
-                if let Some((runs, ids)) = &counted {
-                    st.give_run_back(*runs, ids).await;
+        None if on_cloud => {
+            match start_machines(&st, spec, whole.map(|w| (w.machines, w.plan.tiles))).await {
+                Ok(job) => job,
+                Err(e) => {
+                    if let Some((runs, ids)) = &counted {
+                        st.give_run_back(*runs, ids).await;
+                    }
+                    return Err(e);
                 }
-                return Err(e);
             }
-        },
+        }
         None => st.jobs.submit_remote(spec),
     };
     let mut detail = detail;
@@ -959,7 +961,7 @@ pub(crate) async fn estimate_analysis(
 async fn start_machines(
     st: &Arc<Server>,
     spec: JobSpec,
-    share: Option<usize>,
+    share: Option<(usize, usize)>,
 ) -> ApiResult<Arc<Job>> {
     use crate::cloud_run::{LOGIN, NAME, START};
     let run = st.config().jobs.cloud_run.clone();
