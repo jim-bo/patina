@@ -741,6 +741,7 @@ fn chosen_id() -> egui::Id {
 }
 
 /// The template chosen in the open dialog, for the guided demos.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn setup_choice(ctx: &egui::Context) -> Option<String> {
     ctx.data(|d| d.get_temp::<Option<String>>(chosen_id()))
         .flatten()
