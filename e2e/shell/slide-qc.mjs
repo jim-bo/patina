@@ -95,15 +95,18 @@ try {
   }
   // thin.svs has 11 mm² of tissue, the others 20 or more.
   const w = (await mcp("create_workflow", { project: p, name: "Incoming slides", template: "slide-qc", settings: { min_tissue_mm2: LIMIT }, reviewers: ["ann"] })).id;
-  const { jobs } = await mcp("run_workflow_steps", { project: p, workflow: w });
-  for (const job of jobs) {
-    for (let state; state !== "done"; await new Promise((r) => setTimeout(r, 300))) {
-      const now = await mcp("job_status", { job: job.id });
-      state = now.state;
-      if (process.env.VERBOSE) console.log(JSON.stringify(now).slice(0, 600));
-      assert.notEqual(state, "failed");
+  const measure = async (project, workflow) => {
+    const { jobs } = await mcp("run_workflow_steps", { project, workflow });
+    for (const job of jobs) {
+      for (let state; state !== "done"; await new Promise((r) => setTimeout(r, 300))) {
+        const now = await mcp("job_status", { job: job.id });
+        state = now.state;
+        if (process.env.VERBOSE) console.log(JSON.stringify(now).slice(0, 600));
+        assert.notEqual(state, "failed");
+      }
     }
-  }
+  };
+  await measure(p, w);
   const states = async () => {
     const { grid } = await mcp("workflow_status", { project: p, workflow: w });
     return Object.fromEntries(grid.cases.flatMap((c) => c.slides.map((s) => [s.name, s.states.at(-1)])));
@@ -178,13 +181,45 @@ try {
   await page.getByText("Every case handed to you is done.").waitFor();
   step("each answer goes on to the next slide, an earlier one can be changed, and Work is empty at the end");
 
+  // ---- a slide with blur, folds and pen: which outline is which, and up close ----
+  const q = (await mcp("create_project", { name: "Damaged", group: "lab" })).id;
+  const bad = (await mcp("register_slides", { project: q, slides: [{ path: resolve("guides/slides/muscle-he-damaged.ome.tif"), name: "muscle", case: "muscle" }] })).slides[0].id;
+  const v = (await mcp("create_workflow", { project: q, name: "Damaged slides", template: "slide-qc", reviewers: ["ann"] })).id;
+  await measure(q, v);
+  for (const [name, who] of [["phone", { page, open }], ["laptop", await as("ann", LAPTOP)]]) {
+    await who.open(`#/projects/${q}/slides/${bad}?check`);
+    const it = who.page.getByRole("region", { name: "QC check: Damaged slides" });
+    const blur = it.getByRole("button", { name: "Zoom in on out of focus" });
+    await blur.waitFor({ timeout: 60000 });
+    await who.page.locator(".busy, .loading").waitFor({ state: "detached", timeout: 60000 });
+    const dots = await it.locator(".seen .dot").evaluateAll((d) => d.map((x) => getComputedStyle(x).backgroundColor));
+    assert.ok(dots.length >= 3 && new Set(dots).size === dots.length, `a colour for each kind of outline: ${dots}`);
+    assert.ok(dots.includes("rgb(163, 113, 247)"), `out of focus has the colour of its outline: ${dots}`);
+    const zoom = () => who.page.evaluate(() => window.patina.page().place.view[2]);
+    const far = await zoom();
+    await who.page.screenshot({ path: `${out}/slide-qc-${name}-flagged.png` });
+    await blur.click();
+    await it.getByText(/^Out of focus(, 1 of \d+)?$/).last().waitFor();
+    await who.page.waitForTimeout(2500);
+    assert.ok((await zoom()) > 3 * far, "close enough to judge the focus");
+    await who.page.screenshot({ path: `${out}/slide-qc-${name}-blur.png` });
+    await it.getByRole("button", { name: "Zoom in on tissue" }).click();
+    await who.page.waitForTimeout(2500);
+    await who.page.screenshot({ path: `${out}/slide-qc-${name}-tissue.png` });
+    await it.getByRole("button", { name: "Whole slide" }).click();
+    await it.getByRole("button", { name: "Whole slide" }).waitFor({ state: "detached" });
+    await who.page.waitForTimeout(1000);
+    assert.ok((await zoom()) < 1.2 * far, "back to the whole slide");
+  }
+  step("the check says which colour each outline is, and shows a flagged area up close");
+
   // ---- a laptop, for someone who isn't one of the reviewers ----
   const ben = await as("ben", LAPTOP);
   await ben.open(`#/projects/${p}/slides/${slides["thin.svs"]}?check`);
   const his = ben.page.getByRole("region", { name: "QC check: Incoming slides" });
   await his.getByText("Rescan by ann.").waitFor({ timeout: 60000 });
   await his.getByText("Only this workflow's reviewers can answer.").waitFor();
-  assert.equal(await his.getByRole("button").count(), 0);
+  assert.equal(await his.getByRole("button", { name: /^(Accept|Rescan|Exclude|Save)/ }).count(), 0);
   await ben.page.screenshot({ path: `${out}/slide-qc-laptop.png` });
   step("someone who isn't a reviewer reads the answer and can't change it");
   assert.deepEqual(errors, []);

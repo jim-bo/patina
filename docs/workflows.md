@@ -315,7 +315,10 @@ the measurements as a server job (`workflow.run`, MCP
 beside it; **Save** keeps the answers (`workflow.answer`, a person only).
 The check says which limit the slide is outside of and lists what was measured.
 In the browser, on a phone too, **Work** opens the slide with the same check
-under **Review**. Saving it goes on to the next slide of the run that waits for
+under **Review**. The dot beside a measurement is the colour of its outlines on the
+slide. Press the measurement to zoom in on the largest of them, close enough to
+judge the focus, and again for the next; pressing **Tissue** shows a place where
+nothing was flagged, to compare with. Saving the check goes on to the next slide of the run that waits for
 you, and **Back to** the one before lets you change that answer. Setting a run up
 and starting its measurements is done in the Mac app or by an agent.
 On a library project, **Set up workflow…** starts the same run (see
