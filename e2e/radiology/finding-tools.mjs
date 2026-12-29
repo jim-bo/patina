@@ -15,18 +15,24 @@ import { launchArgs, radiologyServer, signedIn, until } from "./server.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 mkdirSync("e2e-out", { recursive: true });
 const failures = [];
+let nameless;
 const check = (ok, what) => {
   if (!ok) failures.push(what);
   console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
 };
 const CT = { key: "idc:e6a8f997-9c5e-4147-baff-72b7930cfcb4", case: "TCGA-50-5072", name: "Recon 2:", modality: "CT", images: 65 };
 const OTHER = { key: "idc:5de6ba40-cc12-46e0-a41c-eefe47f2a1f4", case: "TCGA-50-5946", name: "Recon 2:", modality: "CT", images: 66 };
+// Without a patient's name, as a scan of patient data is.
+const NAMELESS = { key: "idc:e6a8f997-9c5e-4147-baff-72b7930cfcb4", case: "", name: "Study", modality: "CT", images: 65 };
 const srv = await radiologyServer({
   fill: async (api) => {
     const p = await api("POST", "/projects", { name: "Finding tools", description: "Public scans of two patients." });
     const id = p.id ?? p.info.id;
     await api("PUT", `/projects/${id}/scans/tcga-luad`, { catalog: "tcga-luad", title: "TCGA-LUAD", scans: [CT, OTHER] });
     await api("POST", `/projects/${id}/slides`, { name: "TCGA-50-5072 H&E", uri: "patina:demo" });
+    const q = await api("POST", "/projects", { name: "Follow-up", description: "One public scan." });
+    await api("PUT", `/projects/${q.id ?? q.info.id}/scans/tcga-luad`, { catalog: "tcga-luad", title: "TCGA-LUAD", scans: [NAMELESS] });
+    nameless = q.id ?? q.info.id;
     return id;
   },
 });
@@ -107,6 +113,30 @@ try {
   await go(`scans/${CT.key.slice(4)}`, () => location.hash.includes("e6a8f997") && window.patina?.page?.()?.series?.shown && !document.querySelector(".busy"));
   await page.waitForTimeout(300);
   check((await toast.count()) === 1 && !(await toast.innerText()).includes("About"), "and back on its own it is as it was, until it is closed");
+
+  // One whose patient has no name to show is told apart by its project.
+  await toast.getByRole("button", { name: "Close message" }).click();
+  await page.evaluate((h) => (location.hash = h), `#/projects/${nameless}/scans/${CT.key.slice(4)}`);
+  await page.locator(".slidename", { hasText: "Follow-up" }).waitFor();
+  await page.waitForFunction(scanUp, null, { timeout: 60000 });
+  await shape("Ruler");
+  await page.getByRole("button", { name: "New finding on the CT" }).click();
+  await page.waitForTimeout(300);
+  await page.route("**/findings", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 400, json: { error: "bad_request", message: said } }) : r.continue()));
+  await page.route("**/findings/*", (r) => (r.request().method() === "PUT" ? r.fulfill({ status: 400, json: { error: "bad_request", message: said } }) : r.continue()));
+  await drag("series");
+  await toast.waitFor({ timeout: 10000 });
+  await page.evaluate((h) => (location.hash = h), `#/projects/${srv.project}/scans/${OTHER.key.slice(4)}`);
+  await page.locator(".slidename", { hasText: "Finding tools" }).waitFor();
+  await page.waitForTimeout(500);
+  check((await toast.innerText()).includes("“Study” in Follow-up"), `a scan without a patient's name is told by its project: ${await toast.innerText()}`);
+
+  // Escape closes the list of images.
+  await page.locator(".slidename").click();
+  await page.locator(".slidemenu").waitFor();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  check((await page.locator(".slidemenu").count()) === 0, "Escape closes the list of images");
   check(!errors.length, `no page errors (${errors.join("; ")})`);
 } catch (e) {
   check(false, String(e.stack ?? e));

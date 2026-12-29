@@ -347,7 +347,9 @@
     const image = [flip.scan, flip.slide].filter(Boolean);
     const who = flip.patient?.name;
     const name = image.map(nameOf).join(" and ") || slideName;
-    ui.image = name ? { scan: route.scan, slide: route.slide, name: who && !name.includes(who) ? `“${name}” of ${who}` : `“${name}”` } : null;
+    // Some patients' names aren't shown: the project tells those apart.
+    const of = who && who !== name ? (name.includes(who) ? "" : ` of ${who}`) : project ? ` in ${project.name}` : "";
+    ui.image = name ? { scan: route.scan, slide: route.slide, name: `“${name}”${of}` } : null;
     return () => (ui.image = null);
   });
   $effect(() => {
@@ -509,6 +511,12 @@
       e.preventDefault();
       e.stopPropagation();
       ui.palette = !ui.palette;
+      return;
+    }
+    if (e.key === "Escape" && slideMenu && !ui.palette && !e.target.closest?.("dialog")) {
+      slideMenu = false;
+      e.stopPropagation();
+      e.preventDefault();
       return;
     }
     if (e.key === "Escape" && ui.hint && !ui.palette && !e.target.closest?.("input, select, textarea, dialog, [contenteditable]")) {
