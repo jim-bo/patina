@@ -3322,6 +3322,10 @@ pub(crate) async fn set_metadata(
     not_by_agent(&headers, patina_core::mapping_draft::reserved(&b.source))?;
     not_data_tags(crate::governance::reserved(&b.source))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    if review_source(&b.source) {
+        let pairs: Vec<_> = b.pairs.iter().map(|(k, v)| (&**k, Some(&**v))).collect();
+        not_review_records(&h, &c.user, &headers, &b.slides, &pairs).await?;
+    }
     h.store
         .set_metadata(&p_id(&h), &b.slides, &b.source, &b.pairs)
         .await?;
@@ -3342,6 +3346,33 @@ fn not_by_agent(headers: &axum::http::HeaderMap, names: bool) -> ApiResult<()> {
         return Err(ApiError::bad(
             "clean channel names are drafted with mapping.draft and approved by a person",
         ));
+    }
+    Ok(())
+}
+
+fn review_source(source: &str) -> bool {
+    source.eq_ignore_ascii_case(patina_core::review::SOURCE)
+}
+
+/// Who signed what in a PHI review changes through the review's own calls
+/// ([`patina_core::review_sheet::plain_change`]).
+async fn not_review_records(
+    h: &Handle,
+    user: &User,
+    headers: &axum::http::HeaderMap,
+    slides: &[String],
+    changes: &[(&str, Option<&str>)],
+) -> ApiResult<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let by_agent = headers.contains_key(AGENT_HEADER);
+    for id in slides {
+        let s = h.store.get_slide(&p_id(h), id).await?;
+        for (key, value) in changes {
+            patina_core::review_sheet::plain_change(&s, key, *value, &user.login, by_agent)
+                .map_err(ApiError::bad)?;
+        }
     }
     Ok(())
 }
@@ -3387,6 +3418,12 @@ pub(crate) async fn remove_metadata(
     not_by_agent(&headers, names)?;
     not_data_tags(b.keys.iter().any(|k| crate::governance::reserved_key(k)))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    if b.source.as_deref().is_none_or(review_source) {
+        // With no source named, a key goes from every source it is under.
+        let ours = |k: &&String| b.source.is_some() || k.to_lowercase().starts_with("review.");
+        let keys: Vec<_> = b.keys.iter().filter(ours).map(|k| (&**k, None)).collect();
+        not_review_records(&h, &c.user, &headers, &b.slides, &keys).await?;
+    }
     let count = h
         .store
         .remove_metadata(&p_id(&h), &b.slides, b.source.as_deref(), &b.keys)
@@ -3425,6 +3462,11 @@ pub(crate) async fn replace_metadata_source(
     Json(b): Json<ReplaceSource>,
 ) -> ApiResult<StatusCode> {
     not_data_tags(crate::governance::reserved(&source))?;
+    if review_source(&source) {
+        return Err(ApiError::bad(
+            "a slide's PHI review is not replaced as key-value pairs",
+        ));
+    }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     h.store
         .replace_metadata_source(&p_id(&h), &source, &b.rows)

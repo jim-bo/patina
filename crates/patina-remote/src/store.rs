@@ -1350,6 +1350,23 @@ impl ProjectStore for ServerStore {
         Ok(serde_json::from_value(v["values"].clone()).unwrap_or_default())
     }
 
+    async fn answer_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        key: &str,
+        answer: Option<patina_core::review_sheet::Answer>,
+    ) -> Result<bool> {
+        let _: serde_json::Value = self
+            .req_a(
+                "POST",
+                &format!("{}/review/answer", Self::p(project)),
+                Some(json!({ "slide": slide, "key": key, "answer": answer.map(|a| a.id()) })),
+            )
+            .await?;
+        Ok(true)
+    }
+
     async fn second_check_phi(
         &self,
         project: &ProjectId,

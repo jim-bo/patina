@@ -1721,6 +1721,19 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("reading a slide's metadata values")
     }
 
+    /// Answer one item of a slide's PHI review, or clear it, as the person
+    /// signed in. True when the store recorded it; false when it leaves
+    /// that to the caller, as a project on this computer does.
+    async fn answer_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _key: &str,
+        _answer: Option<crate::review_sheet::Answer>,
+    ) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Record a second check of a signed-off slide by someone other than
     /// its signer ([`crate::review_sheet::second_check`]). Sending it back
     /// withdraws the sign-off and returns the PHI status to `flagged`;

@@ -282,7 +282,14 @@ fn a_second_reviewer_sends_back_then_confirms() {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect();
-        pollster::block_on(owner.set_metadata(&project, std::slice::from_ref(id), source, &pairs))
+        // In the server's own file: over its API only the review writes these.
+        let file = std::fs::read_dir(data.path().join("projects")).unwrap();
+        let file = file
+            .map(|f| f.unwrap().path())
+            .find(|f| f.extension().is_some_and(|x| x == "patina"))
+            .unwrap();
+        let store = patina_project::LocalStore::open(file, "alice").unwrap();
+        pollster::block_on(store.set_metadata(&project, std::slice::from_ref(id), source, &pairs))
             .unwrap();
     };
     let clean = json!({"schema": 1, "status": "no_findings", "checked_at": "2026-12-14T10:00:00Z", "findings": [], "regions": []}).to_string();

@@ -1502,6 +1502,37 @@ pub fn second_check(
     })
 }
 
+/// Whether the general key-value calls of a server may change a pair of
+/// `slide` under the review's source: `value` is what they would set, None
+/// to remove it. Only the pairs a queue needs, never the record of who
+/// signed what: that changes through the review, which checks who may.
+/// `by` is the person signed in. A key not named here is refused.
+pub fn plain_change(
+    slide: &Slide,
+    key: &str,
+    value: Option<&str>,
+    by: &str,
+    by_agent: bool,
+) -> Result<(), String> {
+    use crate::review_triage::{KEY_CASE_TRIAGE, KEY_TRIAGE};
+    let open = || review::pair(slide, KEY_OUTCOME).is_none();
+    let fine = match key {
+        review::KEY_ORDER | review::KEY_NOTE | KEY_SUGGESTIONS | KEY_TRIAGE | KEY_CASE_TRIAGE => {
+            true
+        }
+        review::KEY_BY => open() && value.is_none_or(|v| v == by),
+        review::KEY_DECISION | review::KEY_AT => open(),
+        KEY_ITEMS => open() && !by_agent,
+        _ => false,
+    };
+    if fine {
+        return Ok(());
+    }
+    Err(format!(
+        "{key} is part of a slide's PHI review, which changes only when a person answers, signs off or checks its sheet"
+    ))
+}
+
 /// Record a second check on `store`: the pairs, and the removal of the
 /// sign-off when it sends the slide back. Returns the PHI status to set,
 /// if any (the caller sets it, as each store keeps status its own way).

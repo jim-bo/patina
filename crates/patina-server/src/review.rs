@@ -71,6 +71,16 @@ fn tag_or_default(tag: Option<String>) -> String {
         .unwrap_or_else(|| DEFAULT_TAG.to_owned())
 }
 
+/// Refuses an agent what only a person does in a PHI review.
+fn person_only(headers: &axum::http::HeaderMap, what: &str) -> ApiResult<()> {
+    if headers.contains_key(crate::server::AGENT_HEADER) {
+        return Err(ApiError::forbidden(format!(
+            "{what} is a person's step; an agent may suggest answers (suggest_answers)"
+        )));
+    }
+    Ok(())
+}
+
 /// The project's slides with `tag`, with their URIs pointing at this server
 /// (file paths stay private).
 async fn tagged(h: &Handle, project: &str, tag: &str) -> ApiResult<Vec<Slide>> {
@@ -248,6 +258,12 @@ pub(crate) async fn decide(
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let slides = tagged(&h, &p, &tag).await?;
     let s = find(&slides, &tag, &b.slide)?.clone();
+    // Its name and time are the sign-off's once there is one.
+    if rv::pair(&s, sheet::KEY_OUTCOME).is_some() {
+        return Err(ApiError::bad(
+            "this slide's PHI review is signed off; a second check can send it back",
+        ));
+    }
     let pairs = rv::decision_pairs(d, &c.user.login, Some(db::now()), b.note.clone());
     h.store
         .set_metadata(&p_id(&h), std::slice::from_ref(&s.id), SOURCE, &pairs)
@@ -548,9 +564,11 @@ pub(crate) struct AnswerBody {
 pub(crate) async fn answer(
     State(st): St,
     c: Caller,
+    headers: axum::http::HeaderMap,
     UrlPath(p): UrlPath<String>,
     Json(b): Json<AnswerBody>,
 ) -> ApiResult<Json<Value>> {
+    person_only(&headers, "answering a PHI review")?;
     let a = match b.answer.as_deref() {
         None => None,
         Some(id) => Some(sheet::Answer::parse(id).ok_or_else(|| {
@@ -965,9 +983,11 @@ pub(crate) struct SignOffBody {
 pub(crate) async fn sign_off(
     State(st): St,
     c: Caller,
+    headers: axum::http::HeaderMap,
     UrlPath(p): UrlPath<String>,
     Json(b): Json<SignOffBody>,
 ) -> ApiResult<Json<Value>> {
+    person_only(&headers, "signing off")?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
     let (_, built) = sheet::load(&*h.store, &p_id(&h), &s.id).await?;
@@ -1026,9 +1046,11 @@ pub(crate) struct SecondCheckBody {
 pub(crate) async fn second_check(
     State(st): St,
     c: Caller,
+    headers: axum::http::HeaderMap,
     UrlPath(p): UrlPath<String>,
     Json(b): Json<SecondCheckBody>,
 ) -> ApiResult<Json<Value>> {
+    person_only(&headers, "a second check")?;
     let verdict = sheet::Verdict::parse(&b.verdict)
         .ok_or_else(|| ApiError::bad("verdict is confirm or send_back"))?;
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;

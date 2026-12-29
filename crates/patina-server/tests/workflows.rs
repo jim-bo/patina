@@ -239,13 +239,15 @@ fn an_agent_sets_up_a_workflow_and_reviewers_see_their_cases() {
         ],
     ))
     .unwrap();
+    let clean = json!({"checked_at": "2026-12-14T10:00:00Z", "findings": [], "regions": []});
     pollster::block_on(alice.set_metadata(
         &p,
         std::slice::from_ref(&ids[3]),
-        "review",
-        &[("review.outcome".to_owned(), "deidentified".to_owned())],
+        "phi",
+        &[("PHI report".to_owned(), clean.to_string())],
     ))
     .unwrap();
+    pollster::block_on(alice.sign_off_phi(&p, &ids[3], None)).unwrap();
     let mine = ok(&call(&t, bob.token(), "my_work", json!({}))).clone();
     assert_eq!(mine["login"], "bob");
     assert_eq!(mine["counts"]["to_review"], 1, "{mine}");

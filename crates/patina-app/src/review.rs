@@ -462,13 +462,16 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     };
     let (ctx, s, built) = sheet_of(v, args)?;
     let new = sheet::answer(&built, &sheet::answers(&s), key, a)?;
-    block_on(ctx.0.set_metadata(
-        &ctx.1,
-        std::slice::from_ref(&s.id),
-        SOURCE,
-        &sheet::person_answers(&s, &new, &[key]),
-    ))
-    .map_err(e)?;
+    // A server records its own, with who answered.
+    if !block_on(ctx.0.answer_phi(&ctx.1, &s.id, key, a)).map_err(e)? {
+        block_on(ctx.0.set_metadata(
+            &ctx.1,
+            std::slice::from_ref(&s.id),
+            SOURCE,
+            &sheet::person_answers(&s, &new, &[key]),
+        ))
+        .map_err(e)?;
+    }
     v.slides_changed(std::slice::from_ref(&s.id));
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
@@ -570,8 +573,16 @@ fn accept_suggestions(v: &mut dyn Viewer, args: &Value) -> Result<Value, String>
     if built.signed_off.is_some() {
         return Err("this slide is signed off already".into());
     }
-    let (new, n) = sheet::accept_suggestions(&built, &sheet::answers(&s), keys.as_deref());
-    if n > 0 {
+    let had = sheet::answers(&s);
+    let (new, n) = sheet::accept_suggestions(&built, &had, keys.as_deref());
+    let mut kept = false;
+    for (key, a) in new.iter().filter(|(k, a)| had.get(*k) != Some(*a)) {
+        kept = block_on(ctx.0.answer_phi(&ctx.1, &s.id, key, Some(*a))).map_err(e)?;
+        if !kept {
+            break;
+        }
+    }
+    if n > 0 && !kept {
         block_on(ctx.0.set_metadata(
             &ctx.1,
             std::slice::from_ref(&s.id),
@@ -579,6 +590,8 @@ fn accept_suggestions(v: &mut dyn Viewer, args: &Value) -> Result<Value, String>
             &sheet::person_answers(&s, &new, &[]),
         ))
         .map_err(e)?;
+    }
+    if n > 0 {
         v.slides_changed(std::slice::from_ref(&s.id));
     }
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;

@@ -974,3 +974,184 @@ fn agents_suggest_and_a_person_signs_off_clean_slides_together() {
         .unwrap();
     assert_eq!(row["file_changed"], "its size changed", "{row}");
 }
+
+/// The record of a PHI review changes only through the review itself: the
+/// general key-value calls can't write, change or remove who signed what.
+#[test]
+fn sign_off_records_change_only_through_the_review() {
+    use patina_core::project::ProjectStore;
+    use patina_core::review_sheet::{Answer, Verdict, answers_pair};
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let paths = ["S1.ome.zarr", "S2.ome.zarr"].map(|n| tiny_zarr(&root, n));
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: vec![root],
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    });
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &opts).unwrap();
+    let g = admin
+        .create_group("lab", PermissionLevel::ReadAnnotate)
+        .unwrap();
+    let [alice, sam] = ["alice", "sam"].map(|who| {
+        admin.create_user(who, PASSWORD, false).unwrap();
+        admin.set_member(g.id, who, GroupRole::Member).unwrap();
+        ServerStore::login(&t.url, who, PASSWORD, &opts).unwrap()
+    });
+    let made = call(
+        &t,
+        alice.token(),
+        "create_project",
+        json!({"name": "PHI", "group": "lab"}),
+    );
+    let p = ok(&made)["id"].as_str().unwrap().to_owned();
+    let slides = paths.map(|path| json!({"path": path}));
+    let r = call(
+        &t,
+        alice.token(),
+        "register_slides",
+        json!({"project": p, "slides": slides, "tags": ["needs-review"]}),
+    );
+    let [signed, open] = [0, 1].map(|i| ok(&r)["slides"][i]["id"].as_str().unwrap().to_owned());
+    let place = "zarr/.zattrs/omero/name";
+    let key = format!("field:{place}");
+    let report = json!({
+        "checked_at": "2026-12-14T10:00:00Z",
+        "findings": [{"location": place, "kind": "unclassified", "severity": "low", "excerpt": "S1"}],
+        "regions": []
+    });
+    let set = |who: &ServerStore, id: &String, source: &str, pairs: &[(&str, &str)]| {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        pollster::block_on(who.set_metadata(&p, std::slice::from_ref(id), source, &pairs))
+    };
+    let kept = |id: &String| {
+        let mut m = pollster::block_on(sam.get_slide(&p, id)).unwrap().metadata;
+        m.retain(|kv| kv.source == "review");
+        m.sort_by(|a, b| a.key.cmp(&b.key));
+        m.into_iter()
+            .map(|kv| (kv.key, kv.value))
+            .collect::<Vec<_>>()
+    };
+    for id in [&signed, &open] {
+        set(&alice, id, "phi", &[("PHI report", &report.to_string())]).unwrap();
+    }
+
+    // The desktop app's way: the server writes the answer, for its person.
+    let answered = pollster::block_on(alice.answer_phi(&p, &signed, &key, Some(Answer::Keep)));
+    assert!(answered.unwrap(), "a server keeps answers itself");
+    pollster::block_on(alice.sign_off_phi(&p, &signed, None)).unwrap();
+    let before = kept(&signed);
+    assert!(before.contains(&("review.by".to_owned(), "alice".to_owned())));
+
+    // Nobody changes the record from outside, not even the project's owner.
+    let strip = [(key.clone(), Answer::Strip)].into();
+    let forged = answers_pair(&strip);
+    let mut accepted = Vec::new();
+    for who in [&sam, &alice] {
+        for (k, v) in [
+            ("review.outcome", "deidentified"),
+            ("review.by", "alice"),
+            ("review.by", "sam"),
+            ("review.at", "2020-01-01T00:00:00Z"),
+            ("review.decision", "clear"),
+            ("review.second_check", "confirmed"),
+            ("review.second_by", "alice"),
+            ("review.copy_profile", "patina-basic-1"),
+            ("review.case_approval", "C-1"),
+            ("Review.Outcome", "contains_phi"),
+            ("review.not_known_yet", "x"),
+            forged_pair(&forged),
+        ] {
+            match set(who, &signed, "review", &[("review.note", "n"), (k, v)]) {
+                Ok(()) => accepted.push((who.login_name().to_owned(), "set", k)),
+                Err(e) => assert!(e.to_string().contains("PHI review"), "{k}: {e}"),
+            }
+        }
+        for source in [None, Some("review")] {
+            for k in ["review.outcome", "review.by", "review.items"] {
+                let ids = std::slice::from_ref(&signed);
+                let keys = [k.to_owned()];
+                let gone = who.remove_metadata(&p, ids, source, &keys);
+                if pollster::block_on(gone).is_ok() {
+                    accepted.push((who.login_name().to_owned(), "remove", k));
+                }
+            }
+        }
+        assert_eq!(accepted, []);
+        let rows = [(signed.clone(), vec![])];
+        assert!(pollster::block_on(who.replace_metadata_source(&p, "review", &rows)).is_err());
+    }
+    assert_eq!(kept(&signed), before);
+
+    // Nor makes one up on a slide nobody signed off, or in another's name.
+    for (k, v) in [
+        ("review.outcome", "deidentified"),
+        ("review.second_check", "confirmed"),
+        ("review.by", "alice"),
+    ] {
+        assert!(set(&sam, &open, "review", &[(k, v)]).is_err(), "{k}");
+    }
+    assert_eq!(kept(&open), []);
+
+    // What the app keeps this way still works: notes, and a queue decision
+    // under one's own name while the slide is not signed off.
+    set(&sam, &signed, "review", &[("review.note", "look again")]).unwrap();
+    let mine = [("review.decision", "unsure"), ("review.by", "sam")];
+    set(&sam, &open, "review", &mine).unwrap();
+    // One signed-off slide in the list refuses the whole call.
+    let both = [open.clone(), signed.clone()];
+    let mine = mine.map(|(k, v)| (k.to_owned(), v.to_owned()));
+    assert!(pollster::block_on(sam.set_metadata(&p, &both, "review", &mine)).is_err());
+
+    // An agent answers nothing and signs nothing off, whatever the call.
+    let agent = |path: &str, body: Value| -> u16 {
+        let a: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let req = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!("{}/api/v1/projects/{p}/{path}", t.url))
+            .header("authorization", format!("Bearer {}", sam.token()))
+            .header("content-type", "application/json")
+            .header("x-patina-agent", "1")
+            .body(body.to_string())
+            .unwrap();
+        a.run(req).unwrap().status().as_u16()
+    };
+    let items = json!({"slides": [open], "source": "review", "pairs": [forged]});
+    assert_eq!(agent("metadata/set", items), 400);
+    let body = json!({"slide": open, "key": key, "answer": "keep"});
+    assert_eq!(agent("review/answer", body), 403);
+    assert_eq!(agent("review/sign-off", json!({"slide": open})), 403);
+    let body = json!({"slide": signed, "verdict": "confirm"});
+    assert_eq!(agent("review/second-check", body), 403);
+
+    // A queue decision can't put another name on a signed-off slide.
+    let r = call(
+        &t,
+        sam.token(),
+        "review_decide",
+        json!({"project": p, "slide": signed, "decision": "clear"}),
+    );
+    assert_eq!(r["isError"], true, "{r}");
+
+    // The review itself goes on: a second person confirms.
+    let done = sam.second_check_phi(&p, &signed, Verdict::Confirm, None);
+    pollster::block_on(done).unwrap();
+    assert!(kept(&signed).contains(&("review.second_by".to_owned(), "sam".to_owned())));
+    assert!(kept(&signed).contains(&("review.by".to_owned(), "alice".to_owned())));
+}
+
+fn forged_pair(p: &(String, String)) -> (&str, &str) {
+    (&p.0, &p.1)
+}

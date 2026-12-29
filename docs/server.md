@@ -620,7 +620,7 @@ must send an `x-patina-csrf` header on anything that changes data (see
 | `GET .../slides/{s}/display`, `PUT /projects/{p}/display`, `GET, PUT .../slides/{s}/thumbnail` | display settings and thumbnails |
 | `GET, POST /projects/{p}/datasets`, `PATCH, DELETE .../datasets/{d}`, `POST .../datasets/{d}/link`, `.../unlink` | datasets |
 | `GET /projects/{p}/tags`, `POST .../tags/apply`, `PATCH, DELETE .../tags/{tag}` | tags |
-| `POST /projects/{p}/metadata/set`, `.../remove`, `PUT .../metadata/sources/{source}` | key-value pairs |
+| `POST /projects/{p}/metadata/set`, `.../remove`, `PUT .../metadata/sources/{source}` | key-value pairs; who signed what in a PHI review (`review.*`) changes only through the review calls |
 | `GET /projects/{p}/clinical`, `PUT, DELETE .../clinical/{id}` | tables of patients and samples ([format](reference/clinical.md)); changing them needs the right to organise |
 | `GET /projects/{p}/review?tag=`, `POST .../review/start`, `.../review/decide`, `GET .../review/export`, `POST .../review/candidates` | review queues: status, order, decisions, CSV and Redact export, candidate boxes ([review.md](review.md#on-a-patina-server)) |
 | `GET /news`, `POST .../slides/{s}/opened`, `POST .../slides/{s}/left` | what others changed since you last had each slide open ([notes.md](notes.md#talking-about-a-slide)) |

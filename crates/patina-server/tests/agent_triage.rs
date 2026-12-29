@@ -718,13 +718,15 @@ fn an_agent_triages_a_case_and_approves_nothing() {
     assert!(work.contains(r#""risk":"#), "{work}");
 
     // Once a person has signed a slide off, its triage stands.
+    let clean = json!({"checked_at": "2026-12-14T10:00:00Z", "findings": [], "regions": []});
     pollster::block_on(alice.set_metadata(
         &p,
         std::slice::from_ref(&ids[0]),
-        "review",
-        &[("review.outcome".to_owned(), "deidentified".to_owned())],
+        "phi",
+        &[("PHI report".to_owned(), clean.to_string())],
     ))
     .unwrap();
+    pollster::block_on(alice.sign_off_phi(&p, &ids[0], None)).unwrap();
     let r = triage(json!({"slides": [{"slide": ids[0], "tier": "none", "why": "never mind"}]}));
     assert_eq!(r["isError"], true, "{r}");
     assert_eq!(sheet(&ids[0])["triage"]["tier"], "text");
