@@ -9,6 +9,7 @@
 //                                       the catalog dataset, if there is one
 //   #/projects/P/slides/S[?view=x,y,z]  the viewer
 //          [?note=ID]                 with this note shown
+//          [?check]                   with what a workflow asks about it
 //          [?gene=NAME]               with its cells coloured by this gene,
 //                                       on a view-only site
 //          [?with=SCAN]               with a scan beside it: study:ST or
@@ -36,6 +37,8 @@ export const route = $state({
   view: null,
   /// The note asked for, on the slide.
   note: null,
+  /// Whether to show what a workflow asks a person about the slide.
+  check: false,
   /// The gene to colour the cells by.
   gene: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
@@ -135,6 +138,7 @@ function parse() {
   // A demo's slides are a project too, whose page is the demo.
   route.tour = parts[0] === "tours" ? (parts[1] ?? null) : route.project && !parts[2] ? (route.project.match(/^guide\.(.+)$/)?.[1] ?? null) : null;
   route.note = route.slide ? q.get("note") : null;
+  route.check = !!route.slide && q.has("check");
   route.gene = route.slide ? q.get("gene") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
@@ -167,6 +171,9 @@ export const href = {
   patient: (p, { id, study }) => `${href.tab(p, "patients")}/${encodeURIComponent(id)}${study ? `?study=${encodeURIComponent(study)}` : ""}`,
   slide: (p, s) => `#/projects/${encodeURIComponent(p)}/slides/${encodeURIComponent(s)}`,
   note: (p, s, n) => `${href.slide(p, s)}?note=${encodeURIComponent(n)}`,
+  /// A slide with what a workflow asks about it, or a scan, which shows that
+  /// by itself.
+  check: (p, id) => (id.startsWith("study:") ? href.unit(p, id) : `${href.slide(p, id)}?check`),
   /// A scan by its key: study:<UID>, idc:<UUID>, or idc-nc: and idc-2: for
   /// the Imaging Data Commons' other buckets.
   scan: (p, key) => {

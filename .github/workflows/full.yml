@@ -403,6 +403,10 @@ jobs:
       - name: Independent reading in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/reading.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # A person's part of slide QC: Work, the check, on to the next slide.
+      - name: Slide QC's check in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/slide-qc.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
       # Faces of who is on a slide, their pointers, and following one.
       - name: Who is on a slide in the browser
         if: matrix.part == 'app and browser'

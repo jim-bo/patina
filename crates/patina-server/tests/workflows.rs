@@ -460,6 +460,23 @@ needs = ["zzz"]
     assert_eq!(e["isError"], true, "{e}");
 }
 
+fn get(t: &T, token: &str, path: &str) -> (u16, Value) {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut resp = agent
+        .get(format!("{}{path}", t.url))
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .unwrap();
+    let bytes = resp.body_mut().read_to_vec().unwrap();
+    (
+        resp.status().as_u16(),
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
 fn post(t: &T, token: &str, path: &str, body: Value) -> (u16, Value) {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -657,6 +674,18 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
         "{mine:?}"
     );
     assert_eq!(mine.counts.sent_back, 1);
+
+    // What the sheet beside a slide shows, to a reviewer and to someone else.
+    let steps = format!("/api/v1/projects/{p}/slides/{}/person-steps", ids[1]);
+    let (code, r) = get(&t, at, &steps);
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r[0]["state"], "sent_back", "{r}");
+    assert_eq!(r[0]["may_answer"], true, "{r}");
+    assert_eq!(r[0]["items"][0]["id"], "verdict", "{r}");
+    let why = r[0]["outside"][0].as_str().unwrap();
+    assert!(why.ends_with("This run asks for at least 1 mm²."), "{why}");
+    let (_, r) = get(&t, admin.token(), &steps);
+    assert_eq!(r[0]["may_answer"], false, "{r}");
 
     // The reviewer answers: a wrong answer is refused, then a rescan.
     let path = format!("/api/v1/projects/{p}/workflows/{wid}/answer");

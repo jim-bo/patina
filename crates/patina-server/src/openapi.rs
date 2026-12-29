@@ -169,6 +169,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::workflows::assign,
         crate::workflows::run,
         crate::workflows::answer,
+        crate::workflows::person_steps,
         crate::workflows::distribute,
         crate::figures::list,
         crate::figures::create,

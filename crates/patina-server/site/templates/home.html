@@ -29,12 +29,13 @@
   {%- if home.work["items"] %}
   <p class="muted">{{ home.work.counts.open_cases }} open case{{ "" if home.work.counts.open_cases == 1 else "s" }}
     {%- if home.work.counts.to_review %} · {{ home.work.counts.to_review }} to review{% endif %}
+    {%- if home.work.counts.sent_back %} · {{ home.work.counts.sent_back }} sent back{% endif %}
     {%- if home.work.counts.to_check %} · {{ home.work.counts.to_check }} to check{% endif %}
     {%- if home.work.counts.second_look %} · {{ home.work.counts.second_look }} second look{{ "" if home.work.counts.second_look == 1 else "s" }}{% endif %}</p>
   <ul class="rows">
     {%- for it in home.work["items"][:8] %}
     <li>
-      {%- if it.next %}<a href="{{ slide_link(it.project, it.next.id) }}">{{ it.case }}</a>{% else %}<a href="{{ app or "/app/" }}#project={{ it.project|urlencode }}">{{ it.case }}</a>{% endif %}
+      {%- if it.next %}<a href="{% if it.template %}{{ app or "/app/" }}#/projects/{{ it.project|urlencode }}/slides/{{ it.next.id|urlencode }}?check{% else %}{{ slide_link(it.project, it.next.id) }}{% endif %}">{{ it.case }}</a>{% else %}<a href="{{ app or "/app/" }}#project={{ it.project|urlencode }}">{{ it.case }}</a>{% endif %}
       <span class="muted">{{ it.workflow_name }} · {{ it.project_name }} · {{ it.done }}/{{ it.total }} done{% if it.due %} · due {{ it.due }}{% endif %}</span>
     </li>
     {%- endfor %}
