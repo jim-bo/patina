@@ -10,6 +10,7 @@ import numpy as np
 from scipy import ndimage as nd
 
 warnings.filterwarnings("ignore", "Mean of empty slice")
+GLASS = 0.25  # a block darker than this share of ordinary tissue may be glass
 CELL = 37  # blocks of 37 µm, 9 x 9 in an area
 RULES = {
     "blur": "less fine detail than elsewhere in the area, in the nuclear stain and autofluorescence",
@@ -42,6 +43,10 @@ def measure(px, levels):
     a = a.reshape(8, 333, 2, 333, 2).mean((2, 4))  # 1 µm a pixel
     out = {}
     d = a[0]
+    m = np.maximum(blocks(a).mean(-1) / unit[:, :, 0][:, :, None], 0)
+    # Glass, and the blocks beside it, are neither dim nor out of focus.
+    lit = np.pad((m[0] > GLASS) | (m[7] > GLASS), 1, constant_values=True)
+    inside = lit[1:-1, 1:-1] & lit[:-2, 1:-1] & lit[2:, 1:-1] & lit[1:-1, :-2] & lit[1:-1, 2:]
     sharp = []
     for b in (0, 7):
         x = nd.gaussian_filter(a[b], 0.6)
@@ -49,9 +54,9 @@ def measure(px, levels):
         coarse = blocks(nd.gaussian_filter(x, 2) - nd.gaussian_filter(x, 8)).std(-1)
         v = np.log(fine + 0.02) - np.log(coarse + 0.1)
         v[coarse < 0.06 * bright[b]] = np.nan
+        v[~inside] = np.nan
         sharp.append(v - np.nanmedian(v) if np.isfinite(v).any() else v)
     out["blur"] = top(-np.nanmean(sharp, axis=0), 5)
-    m = np.maximum(blocks(a).mean(-1) / unit[:, :, 0][:, :, None], 0)
     here = np.log(m + 0.1)
     step = here - np.median(here, axis=(1, 2), keepdims=True)
     out["fold"] = top(np.minimum(step[0], step[7]))
@@ -66,7 +71,7 @@ def measure(px, levels):
         alone = np.delete(s, b, 0)[:, peak].max(0) < 0.3 * s[b][peak]  # in no other band
         spots.append(alone.sum())
     out["specks"] = float(np.log1p(max(spots)))
-    out["dim"] = top(-np.sort(step, 0)[-2], 5)
+    out["dim"] = top(np.where(inside, -np.sort(step, 0)[-2], np.nan), 5)
     out["lost"] = top(-here[7])
     low = np.log(np.maximum(np.percentile(blocks(a), 25, axis=-1) / unit, 0) + 0.1)
     low -= np.median(low, axis=(1, 2), keepdims=True)

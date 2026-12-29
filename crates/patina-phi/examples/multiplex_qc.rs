@@ -8,11 +8,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let slide = patina_slide::open(std::path::Path::new(&args[1]))?;
     let given: serde_json::Value = serde_json::from_str(args.get(2).map_or("{}", String::as_str))?;
     let start = std::time::Instant::now();
-    let r = patina_phi::multiplex_qc::check(
-        slide.as_ref(),
-        &Settings::from_value(&given)?,
-        &|_| true,
-    )?;
+    let r =
+        patina_phi::multiplex_qc::check(slide.as_ref(), &Settings::from_value(&given)?, &|_| true)?;
     eprintln!("{:.0} s", start.elapsed().as_secs_f64());
     println!("{}", serde_json::to_string(&r)?);
     Ok(())

@@ -523,7 +523,9 @@ pub(crate) async fn lock(
     let t =
         wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
     if w.template != wft::MULTIPLEX_CHECK {
-        return Err(ApiError::bad("only a check of the multiplex QC is signed here"));
+        return Err(ApiError::bad(
+            "only a check of the multiplex QC is signed here",
+        ));
     }
     if let Some(l) = &w.lock {
         return Err(ApiError::bad(format!(
@@ -1026,10 +1028,7 @@ pub(crate) async fn run(
         });
         step.params[crate::steps::FOR_RUN] =
             json!({ "workflow": w.id, "step": s.id, "template": t.key() });
-        jobs.extend(
-            st.start_step(&c.user, &p, step, multiplex.clone())
-                .await,
-        );
+        jobs.extend(st.start_step(&c.user, &p, step, multiplex.clone()).await);
     }
     if !qc.is_empty() {
         let options = patina_phi::qc::Options::from_value(&wft::setting(&t, &w, "min_part_mm2"))
@@ -1191,6 +1190,12 @@ pub(crate) async fn answer(
             "this check is signed: its answers can't change. Start another check",
         ));
     }
+    // Once saved, the person sees what the rules said of the slide.
+    if judged_already(&t, &w, s) {
+        return Err(ApiError::bad(
+            "this slide's areas are judged, and its outlines were shown since: the answers can't change",
+        ));
+    }
     // Counts the slide answers itself are counted here, not taken on
     // trust.
     let mut answers = b.answers.clone();
@@ -1247,13 +1252,21 @@ pub(crate) async fn answer(
     ))
 }
 
+/// Whether the areas of this slide in a lab's check have been judged.
+fn judged_already(t: &wft::Template, w: &Workflow, s: &Slide) -> bool {
+    w.template == wft::MULTIPLEX_CHECK
+        && wft::slide_states(t, w, s)
+            .iter()
+            .any(|(i, x)| i == "judge" && *x == wft::TaskState::Done)
+}
+
 /// A person's step, and whether the caller may answer it.
 #[derive(serde::Serialize, utoipa::ToSchema)]
 pub(crate) struct StepForMe {
     #[serde(flatten)]
     step: wft::PersonStep,
     /// The caller may annotate the project and is one of the run's
-    /// reviewers.
+    /// reviewers. False for a lab's check once its areas are judged.
     may_answer: bool,
 }
 
@@ -1288,7 +1301,8 @@ pub(crate) async fn person_steps(
             continue;
         }
         let may_answer = access.allows(Action::Annotate)
-            && (w.reviewers.is_empty() || w.reviewers.contains(&c.user.login));
+            && (w.reviewers.is_empty() || w.reviewers.contains(&c.user.login))
+            && !judged_already(&t, &w, &slide);
         out.extend(
             wft::person_steps(&t, &w, &slide)
                 .into_iter()

@@ -1225,6 +1225,9 @@ struct Qptiff {
     levels: Vec<Vec<u64>>,
 }
 
+/// An image, its associated images, and the sizes of its levels when it has any.
+type Pyramid = (OmeImage, Vec<(String, usize)>, Option<Vec<(u64, f64)>>);
+
 /// The images of a fluorescence QPTIFF, all in the main chain: one a channel
 /// at full resolution, the same channels again at each smaller size, and
 /// between them a thumbnail, an overview and a label.
@@ -1250,7 +1253,8 @@ fn parse_qptiff(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Qptiff> {
                 channels.push(ChannelInfo {
                     name: name.map_or_else(|| format!("Channel {}", full.len() + 1), str::to_owned),
                     color: says("Color").and_then(|c| {
-                        let v: Vec<u8> = c.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                        let v: Vec<u8> =
+                            c.split(',').filter_map(|v| v.trim().parse().ok()).collect();
                         // Black, which the scanner gives autofluorescence,
                         // would show nothing.
                         <[u8; 3]>::try_from(v).ok().filter(|c| *c != [0; 3])
@@ -1273,7 +1277,9 @@ fn parse_qptiff(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Qptiff> {
             _ => {}
         }
     }
-    let first = *full.first().ok_or_else(|| bad("the QPTIFF has no full-resolution image"))?;
+    let first = *full
+        .first()
+        .ok_or_else(|| bad("the QPTIFF has no full-resolution image"))?;
     let base = tiff.image(ifds[first])?;
     let mut chain = Vec::new();
     let mut levels = vec![Vec::new(); full.len()];
@@ -1307,11 +1313,7 @@ fn parse_qptiff(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Qptiff> {
     })
 }
 
-fn plain_pyramid(
-    tiff: &Tiff,
-    ifds: &[u64],
-    file_name: &str,
-) -> Result<(OmeImage, Vec<(String, usize)>, Option<Vec<(u64, f64)>>)> {
+fn plain_pyramid(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Pyramid> {
     let base = tiff.image(ifds[0])?;
     let spp = base.samples_per_pixel;
     let rgb = spp == 3 && base.sample == SampleKind::U8;
@@ -2040,7 +2042,10 @@ mod tests {
         let Channels::Multi { channels, .. } = &info.channels else {
             panic!("a multiplex slide")
         };
-        let names: Vec<_> = channels.iter().map(|c| (c.name.as_str(), c.color)).collect();
+        let names: Vec<_> = channels
+            .iter()
+            .map(|c| (c.name.as_str(), c.color))
+            .collect();
         let want = [
             ("DAPI", Some([0, 0, 255])),
             ("Opal 570", Some([255, 255, 0])),

@@ -375,11 +375,26 @@ impl Extension for PhiCommands {
         let mut qc_args = slides.clone();
         qc_args["min_part_mm2"] = json!({"type": "number", "description": MIN_PART_HELP});
         for (k, help) in [
-            ("faults", "Multiplex slides: the faults that matter (blur, fold, debris, glow, specks, dim, lost, weak-stain; default all), a list or text with commas; \"fold: strict\" sets one apart"),
-            ("strictness", "Multiplex slides: lenient, standard (default) or strict"),
-            ("markers", "Multiplex slides: the markers that matter, by channel name (default all)"),
-            ("nuclear", "Multiplex slides: the nuclear stain's channel, if not recognised"),
-            ("autofluorescence", "Multiplex slides: the autofluorescence channel, if not recognised"),
+            (
+                "faults",
+                "Multiplex slides: the faults that matter (blur, fold, debris, glow, specks, dim, lost, weak-stain; default all), a list or text with commas; \"fold: strict\" sets one apart",
+            ),
+            (
+                "strictness",
+                "Multiplex slides: lenient, standard (default) or strict",
+            ),
+            (
+                "markers",
+                "Multiplex slides: the markers that matter, by channel name (default all)",
+            ),
+            (
+                "nuclear",
+                "Multiplex slides: the nuclear stain's channel, if not recognised",
+            ),
+            (
+                "autofluorescence",
+                "Multiplex slides: the autofluorescence channel, if not recognised",
+            ),
         ] {
             qc_args[k] = if matches!(k, "faults" | "markers") {
                 json!({"type": ["array", "string"], "items": {"type": "string"}, "description": help})

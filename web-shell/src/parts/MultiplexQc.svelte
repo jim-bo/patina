@@ -6,11 +6,12 @@
   import { href } from "../lib/router.svelte.js";
   import { ui } from "../lib/shell.svelte.js";
   import { runsAt, scansOf } from "../lib/scanruns.svelte.js";
-  import { CHECK, FAULTS, USE, isMultiplex, jobsOf, percent, rate, readQcRuns } from "../lib/multiplexqc.svelte.js";
+  import { CHECK, FAULTS, USE, answersOf, isMultiplex, jobsOf, percent, rate, readQcRuns } from "../lib/multiplexqc.svelte.js";
   import { projects } from "../lib/projects.svelte.js";
   import { me } from "../lib/sharing.svelte.js";
   import Dialog from "./Dialog.svelte";
   let { project, may } = $props();
+  const MANUAL = "https://jim-bo.github.io/patina/multiplex-qc.html";
 
   let runs = $state(null);
   let jobs = $state([]);
@@ -67,7 +68,9 @@
   const remove = (r) => work(() => api(at(r), { method: "DELETE" }));
 
   // ---- setting up ----
-  const CUT = [["lenient", "Lenient: flags about 3% of ordinary tissue"], ["standard", "Standard: about 7%"], ["strict", "Strict: about 14%"]];
+  const CUT = [["lenient", "Lenient: flags about 2% of ordinary tissue"], ["standard", "Standard: flags about 5% of ordinary tissue"], ["strict", "Strict: flags about 10% of ordinary tissue"]];
+  // Neither the nuclear stain nor autofluorescence is a marker to pick.
+  const DENSE = /dapi|hoechst|\bdna|autofluor|\baf\d*\b/i;
   let form = $state({});
   let signed = $state([]);
   const channels = $derived([...new Set(ui.slides.filter(isMultiplex).flatMap((s) => s.channel_names))]);
@@ -76,7 +79,7 @@
     form = {
       name: kind === CHECK ? "Check of the multiplex QC" : "Multiplex slide QC",
       use: "", who: me() ?? "", strictness: "standard", faults: FAULTS.map(([k]) => k), markers: [], nuclear: "", autofluorescence: "",
-      areas: 20, slides: Math.min(10, ui.slides.filter(isMultiplex).length), caught: 80, alarms: 10, flagged: 20, usable: 80, from: "",
+      areas: 20, slides: 10, caught: 80, alarms: 10, flagged: 20, usable: 80, from: "",
     };
     making = kind;
     if (kind !== USE) return;
@@ -108,6 +111,18 @@
   let scope = $state("");
   const sign = () => work(() => api(`${at(signing)}/lock`, { method: "POST", body: { scope } }));
 
+  /// Every judged area with its place, the answer and what Patina had flagged.
+  async function save(r) {
+    try {
+      const text = await answersOf(project, r);
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/csv" })), download: `${r.name}.csv` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+      error = e.message;
+    }
+  }
+
   const how = (n, what) => `${n.toLocaleString()} ${what}${n === 1 ? "" : "s"}`;
   const WAITS = ["ready", "stale", "sent_back"];
   function sum(run) {
@@ -131,26 +146,30 @@
     <dl>
       <div><dt>Bad areas that the checks catch</dt><dd>{rate(t.caught)}</dd><small>You asked for at least {percent(q.limits.min_caught)}</small></div>
       <div><dt>Good areas flagged by mistake</dt><dd>{rate(t.false_alarms)}</dd><small>You asked for at most {percent(q.limits.max_false_alarms)}</small></div>
+      <div><dt>Flagged areas that people would leave out</dt><dd>{t.flagged_bad} of {t.flagged}</dd><small>The rest were flagged for nothing</small></div>
       <div><dt>Slides judged</dt><dd>{t.slides} of {t.of_slides}</dd><small>You asked for at least {q.limits.min_slides}</small></div>
     </dl>
-    <p class="small">People judged {how(t.areas, "area")}. Of the {t.flagged} that the checks had flagged they would leave out {t.flagged_bad}. Of the {t.passed} that it had let pass they would leave out {t.passed_bad}{t.cannot_tell ? `. They couldn't tell for ${t.cannot_tell}` : ""}. The shares above are worked out from these for all the tissue on the slides.{t.caught.low == null && t.slides ? " With fewer than 5 slides there is no range to give." : ""}</p>
+    {#if t.caught_one_worse != null && t.caught.share}<p class="small why">This rests on {how(t.flagged_bad + t.passed_bad, "area")} that people would leave out. Had they left out one more that Patina let pass, it would have caught {percent(t.caught_one_worse)}, not {percent(t.caught.share)}.</p>{/if}
+    <p class="small">People judged {how(t.areas, "area")}{t.cannot_tell ? ` and couldn't tell for ${t.cannot_tell}` : ""}. Of the {t.flagged} that Patina had flagged they would leave out {t.flagged_bad}, wholly or for some markers. Of the {t.passed} that it had let pass they would leave out {t.passed_bad}. The percentages are worked out from these for all the tissue on the slides.{t.caught.low == null && t.slides ? " With fewer than 5 slides there is no range to give." : ""}</p>
+    <p class="small">Folds, dim patches, antibody specks and a failed stain are often missed. <a href={MANUAL} target="_blank" rel="noopener">What the checks miss</a></p>
     {#if Object.keys(t.faults).length || Object.keys(t.markers).length}
       <details>
         <summary>By fault and by marker</summary>
         {#if Object.keys(t.faults).length}
           <table>
-            <thead><tr><th>Fault</th><th>Flagged for it, and people agreed the area is bad</th><th>Named by people, and the area was flagged</th></tr></thead>
+            <thead><tr><th>Fault</th><th>Flagged for it: people would leave out</th><th>Named by people: flagged for that</th></tr></thead>
             <tbody>{#each Object.entries(t.faults) as [k, [f, fb, n, nf]] (k)}<tr><th>{q.fault_names[k] ?? k}</th><td>{f ? `${fb} of ${f}` : "none flagged"}</td><td>{n ? `${nf} of ${n}` : "not named"}</td></tr>{/each}</tbody>
           </table>
         {/if}
         {#if Object.keys(t.markers).length}
           <table>
-            <thead><tr><th>Marker</th><th>People couldn't use it, and the checks had said so</th></tr></thead>
+            <thead><tr><th>Marker</th><th>People couldn't use it: flagged for that marker</th></tr></thead>
             <tbody>{#each Object.entries(t.markers) as [k, [n, c]] (k)}<tr><th>{k}</th><td>{c} of {n}</td></tr>{/each}</tbody>
           </table>
         {/if}
       </details>
     {/if}
+    {#if t.areas}<button class="ghost" onclick={() => save(r)}>Download the answers (CSV)</button>{/if}
     {#if q.lock}
       <p class="ok">Signed by {who(q.lock.by)} on {day(q.lock.at)}, for: {q.lock.scope}. Set up a slide QC from it with “Check slides…”. Other settings need a check of their own.</p>
     {:else if q.unmet.length}
@@ -167,7 +186,7 @@
     <header>
       <div class="grow">
         <h2 id="mxqc-h">Quality of the multiplex slides</h2>
-        {#if !runs.length}<p class="muted small">Patina flags areas with blur, folds, debris, antibody specks or a weak stain, marker by marker, and a person decides. Its settings are a starting point. Check them on your own slides before you rely on them.</p>{/if}
+        {#if !runs.length}<p class="muted small">Patina flags areas with blur, folds, debris, antibody specks or a weak stain, marker by marker, and a person decides. Its settings are a starting point. Check them on your own slides before you rely on them. <a href={MANUAL} target="_blank" rel="noopener">How it works</a></p>{/if}
       </div>
       {#if may}
         <button onclick={() => open(USE)}>Check slides…</button>
@@ -206,7 +225,7 @@
 {#if making}
   {@const from = making === USE && signed.find((l) => l.workflow === form.from)}
   <Dialog wide title={making === CHECK ? "Test the settings on our slides" : "Check multiplex slides"} action="Set up" ready={!!form.name.trim() && (!!from || form.faults.length > 0) && (making === USE || !!form.use.trim())} onsubmit={make} onclose={() => (making = null)}>
-    {#if making === CHECK}<p class="small">Your people judge a sample of areas on every multiplex slide of this project, without being told what Patina flagged. Use slides from your own lab, and make sure that some have faults. Then you see what was caught and missed, and can sign the version.</p>{/if}
+    {#if making === CHECK}<p class="small">Your people judge a sample of areas on every multiplex slide of this project, without being told what Patina flagged. Use slides from your own lab, and make sure that some have faults. Then you see what was caught and missed, and can sign the version. For a clinical test, set these numbers by your lab's own validation rules. <a href={MANUAL} target="_blank" rel="noopener">How it works</a></p>{/if}
     <label>Name<input bind:value={form.name} /></label>
     {#if making === CHECK}<label>What will the slides be used for?<input bind:value={form.use} placeholder="Such as: research counts of T cells in lung" /></label>{/if}
     <label>{making === CHECK ? "Who judges the areas" : "Who decides about the slides"}<input bind:value={form.who} placeholder="Login names, with commas between" /></label>
@@ -219,7 +238,7 @@
     {#if !from}
       <fieldset><legend>Faults that matter</legend>{#each FAULTS as [k, n] (k)}<label class="tick"><input type="checkbox" checked={form.faults.includes(k)} onchange={() => flip("faults", k)} />{n}</label>{/each}</fieldset>
       <label>How strict<select bind:value={form.strictness}>{#each CUT as [k, n] (k)}<option value={k}>{n}</option>{/each}</select></label>
-      <fieldset><legend>Markers that matter (none ticked: all of them)</legend>{#each channels as m (m)}<label class="tick"><input type="checkbox" checked={form.markers.includes(m)} onchange={() => flip("markers", m)} />{m}</label>{/each}</fieldset>
+      <fieldset><legend>Markers that matter (none ticked: all of them)</legend>{#each channels.filter((m) => !DENSE.test(m)) as m (m)}<label class="tick"><input type="checkbox" checked={form.markers.includes(m)} onchange={() => flip("markers", m)} />{m}</label>{/each}</fieldset>
       <details><summary>Channels that Patina doesn't recognise</summary>
         <label>Nuclear stain<select bind:value={form.nuclear}><option value="">Recognised by its name</option>{#each channels as m (m)}<option>{m}</option>{/each}</select></label>
         <label>Autofluorescence<select bind:value={form.autofluorescence}><option value="">Recognised by its name, if there is one</option>{#each channels as m (m)}<option>{m}</option>{/each}</select></label>
@@ -229,7 +248,7 @@
       <fieldset class="num"><legend>What it must reach before you can sign it. Decide this now, for that use</legend>
         <label>Bad areas caught, at least %<input type="number" min="0" max="100" bind:value={form.caught} /></label>
         <label>Good areas flagged, at most %<input type="number" min="0" max="100" bind:value={form.alarms} /></label>
-        <label>Slides, at least<input type="number" min="1" bind:value={form.slides} /></label>
+        <label>Slides, at least (5 or more)<input type="number" min="5" bind:value={form.slides} /></label>
         <label>Areas to judge on each slide<input type="number" min="2" max="40" bind:value={form.areas} /></label>
       </fieldset>
     {:else}
@@ -243,7 +262,8 @@
 {/if}
 {#if signing}
   <Dialog title="Sign this version" action="Sign" ready={!!scope.trim()} onsubmit={sign} onclose={() => (signing = null)}>
-    <p>You say that these settings are good enough for the use below. Your name, the settings, the version of the checks and this report are kept together and can't be changed afterwards. Patina doesn't certify it: that is up to your lab and its rules.</p>
+    <p>You say that these settings are good enough for the use below. Your name, the settings, the version of the checks and this report are kept together, and none of it can be edited afterwards. Folds, dim patches, antibody specks and a failed stain are often missed, and a fault over the whole slide always is.</p>
+    <p>Patina doesn't certify it. For a clinical test your lab's own rules say what else is needed, such as more slides, known faults and a second reader.</p>
     <label>Good enough for<input bind:value={scope} /></label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </Dialog>
@@ -272,6 +292,6 @@
   .set, .unmet { margin: 0 0 8px; padding-left: 20px; font-size: 13.5px; }
   fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 12px; padding: 8px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 12px; }
   .num { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 14px; } legend { font-size: 13px; padding: 0 4px; }
-  .tick { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; } .tick input { width: auto; }
+  fieldset .tick.tick { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 32px; margin: 0; } .tick.tick input { width: auto; margin: 0; }
   @media (max-width: 720px) { .runs :is(button, .button, summary, .slides a), .tick { min-height: 44px; } }
 </style>

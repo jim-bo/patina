@@ -51,10 +51,17 @@
   const judged = (i) => (i.areas ?? []).every((a) => given[i.id]?.some((j) => j.area === a.area && (j.verdict !== "some" || j.markers?.length)));
   const ready = $derived(shown.every((i) => i.optional || (!empty(given[i.id]) && (i.type !== "areas" || judged(i)))));
 
+  // Judged areas are folded away, so that they cover neither the slide nor
+  // what the checks found on it.
+  let reopened = $state(false);
+  const folded = $derived(step.state === "done" && !changed && !reopened && step.items.some((i) => i.type === "areas"));
+
   // A step's name ends in a colon; with one step there is nothing to tell apart.
   const names = $derived(step.facts.filter((f) => f.endsWith(":")));
   const facts = $derived(step.facts.filter((f) => names.length > 1 || !f.endsWith(":")));
   const parts = (f) => {
+    // A signer's own words may hold a colon.
+    if (/^(Checked|Not checked|Changed since)\b/.test(f)) return [f, ""];
     const at = f.indexOf(": ");
     return at < 0 ? [f, ""] : [f.slice(0, at), f.slice(at + 2)];
   };
@@ -68,13 +75,16 @@
     const now = given[item.id] ?? [];
     pick(item, now.includes(option) ? now.filter((o) => o !== option) : [...now, option]);
   }
+  let areas = $state();
   async function save() {
     busy = true;
+    areas?.restore();
     const [at, name] = [slide, ui.slides.find((s) => String(s.id) === slide)?.name ?? "The slide"];
     const answers = Object.fromEntries(shown.map((i) => [i.id, given[i.id]]).filter(([, v]) => !empty(v)));
     try {
       await answer(project, at, step, answers);
       forget(key);
+      reopened = false;
       const word = verdict ? words(verdict) : "Saved";
       checks.last = { project, workflow: step.workflow, slide: at, name, said: word };
       const next = waiting(project, step, at)[0];
@@ -91,6 +101,11 @@
   }
 </script>
 
+{#snippet onward()}
+  {#if waits(step)}{:else if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}
+  {#if !waits(step) && !rest.length && step.items.some((i) => i.type === "areas")}<a class="quiet" href={href.project(project)}>See what the check says</a>{/if}
+{/snippet}
+
 <section class="check" bind:this={root} aria-label={`${step.step_name}: ${step.workflow_name}`}>
   <p class="top"><b>{step.step_name}</b><small>{step.workflow_name}{#if waits(step)}{" · "}{rest.length ? `${rest.length} more after this one` : "the last one waiting for you"}{/if}</small></p>
   {#if step.state === "stale"}<p class="why">Measured again since {by} answered: check it again.</p>
@@ -103,7 +118,13 @@
       {#each facts as f, i (i)}{@const [name, value] = parts(f)}{#if value}<div><dt>{name}</dt><dd>{value}</dd></div>{:else}<div class="wide"><dt>{f}</dt></div>{/if}{/each}
     </dl>
   {/if}
-  {#if elsewhere}
+  {#if folded}
+    <button class="quiet back" onclick={() => (reopened = true)}>Look at the areas again</button>
+    {@render onward()}
+  {:else if reopened && !step.may_answer}
+    {#each step.items.filter((i) => i.type === "areas") as item (item.id)}<JudgeAreas {item} {slide} value={given[item.id]} locked />{/each}
+    {@render onward()}
+  {:else if elsewhere}
     <p class="facts">This step is answered in the Mac app, connected to this server.</p>
   {:else if !step.may_answer}
     <p class="facts">Only this workflow's reviewers can answer.</p>
@@ -114,7 +135,7 @@
           {#each item.options as o (o)}<button aria-pressed={given[item.id] === o} onclick={() => decide(item, o)}>{words(o)}</button>{/each}
         </div>
       {:else if item.type === "areas"}
-        {#key key}<JudgeAreas {item} {slide} value={given[item.id]} pick={(v) => pick(item, v)} />{/key}
+        {#key key}<JudgeAreas bind:this={areas} {item} {slide} value={given[item.id]} pick={(v) => pick(item, v)} />{/key}
       {:else if item.type === "checklist"}
         <p class="facts ask">{item.question}{item.optional ? " (optional)" : ""}</p>
         <div class="chips" role="group" aria-label={item.question}>
@@ -125,8 +146,9 @@
       {/if}
     {/each}
     <div class="line" bind:this={last}>
+      {#if shown.some((i) => i.type === "areas") && ready}<p class="facts">Saving is final: Patina then shows what it had flagged on this slide.</p>{/if}
       {#if verdict || !choice}<button class="solid" disabled={busy || !ready || (!changed && step.state === "done")} onclick={save}>{rest.length && waits(step) ? "Save and go to the next slide" : "Save"}</button>{/if}
-      {#if !waits(step) && changed}<span class="why">Not saved yet</span>{:else if !waits(step)}{#if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}{/if}
+      {#if !waits(step) && changed}<span class="why">Not saved yet</span>{:else}{@render onward()}{/if}
     </div>
   {/if}
   {#if before}<a class="quiet back" href={href.check(project, before.slide)}>Back to {before.name} ({before.said})</a>{/if}

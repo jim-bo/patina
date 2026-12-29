@@ -9,7 +9,7 @@
 // Writes screenshots to e2e-out/multiplex-qc-*.png.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -63,7 +63,15 @@ try {
   const laptop = await as({ width: 1280, height: 800 });
   const { page } = laptop;
   const p = (await laptop.send("/projects", { name: "Lung panel" })).id;
-  for (const n of [1, 2]) await laptop.send(`/projects/${p}/slides`, { uri: join(files, `lung-${n}.ome.tif`), name: `lung-${n}`, metadata: [["Case", `L${n}`]] });
+  // As an agent adds them, so that the server reads the channels' names.
+  const { token } = await laptop.send("/auth/login", { login: "ann", password: PASSWORD, client: "agent" });
+  const slides = [1, 2].map((n) => ({ path: join(files, `lung-${n}.ome.tif`), name: `lung-${n}`, case: `L${n}` }));
+  const added = await fetch(`${origin}/mcp`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "register_slides", arguments: { project: p, slides } } }),
+  });
+  assert.ok(!(await added.json()).result?.isError);
 
   // ---- set up and run ----
   await laptop.open(`#/projects/${p}`);
@@ -73,7 +81,7 @@ try {
   await form.getByLabel("Name", { exact: true }).fill("Lung panel, first check");
   await form.getByLabel("What will the slides be used for?").fill("research counts of T cells");
   await form.getByLabel("Areas to judge on each slide").fill("6");
-  await form.getByLabel("Slides, at least").fill("2");
+  await form.getByLabel(/^Slides, at least/).fill("5");
   await page.screenshot({ path: `${out}/multiplex-qc-set-up.png` });
   await form.getByRole("button", { name: "Set up" }).click();
   const check = box.getByRole("article", { name: "Lung panel, first check" });
@@ -84,7 +92,7 @@ try {
   // ---- judged on a phone ----
   const phone = await as({ width: 390, height: 844 }, true);
   await phone.open("#/work");
-  await phone.page.getByRole("link", { name: /lung-1/ }).click(T);
+  await phone.page.getByRole("link", { name: /L1/ }).click(T);
   const said = [];
   for (const slide of ["lung-1", "lung-2"]) {
     const sheet = phone.page.getByRole("region", { name: /first check/ });
@@ -102,6 +110,11 @@ try {
         await sheet.getByRole("button", { name: "Out of focus" }).click();
         await sheet.getByRole("button", { name: "Next area", exact: true }).last().click();
       } else if (i === 2) {
+        // One marker by itself, dimmed, then all together again.
+        const see = sheet.getByRole("group", { name: "Look at one channel" });
+        await see.getByRole("button", { name: "CD3" }).click();
+        await sheet.getByRole("button", { name: "Dimmer" }).click();
+        await see.getByRole("button", { name: "Together" }).click();
         await sheet.getByRole("button", { name: "Not for some markers" }).click();
         await sheet.getByRole("group", { name: "Markers that can't be used here" }).getByRole("button", { name: "CD3" }).click();
         await sheet.getByRole("button", { name: "Next area", exact: true }).last().click();
@@ -125,6 +138,11 @@ try {
   // These made-up answers don't match what is wrong with the slides, so the
   // limits are missed and there is nothing to sign.
   await check.getByText("Before it can be signed:").waitFor();
+  await check.getByText("at least 5 slides, so that the shares can have a range").waitFor();
+  const [csv] = await Promise.all([page.waitForEvent("download"), check.getByRole("button", { name: "Download the answers (CSV)" }).click()]);
+  const table = readFileSync(await csv.path(), "utf8").trim().split("\r\n");
+  assert.equal(table.length, 13, "a heading and 12 answers");
+  assert.match(table[1], /^"lung-1","1",.*"leave-out","","blur",.*"ann"/);
   assert.equal(await check.getByRole("button", { name: "Sign this version…" }).count(), 0);
   step("the report says what was missed, and a version below the limits can't be signed");
 
@@ -136,11 +154,14 @@ try {
   await use.getByRole("button", { name: "Check 2 slides" }).click();
   await use.getByRole("link", { name: "Look at 2 slides" }).click({ timeout: 120000 });
   const sheet = page.getByRole("region", { name: /QC check: Multiplex slide QC/ });
-  await sheet.getByText(/Areas flagged: \d+ of 20/).waitFor(T);
+  await sheet.getByText(/^\d+ of 20$/).waitFor(T);
   await page.locator(".busy, .loading").waitFor({ state: "detached", timeout: 60000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/multiplex-qc-laptop.png` });
   await sheet.getByText(/Not checked by your lab/).waitFor();
+  // What was judged can be looked at beside what was flagged, not changed.
+  await page.getByRole("button", { name: "Look at the areas again" }).click();
+  assert.ok(await page.getByRole("button", { name: "Can be used" }).isDisabled());
   step("the everyday QC says that nobody has checked its settings, and what it found");
   assert.deepEqual(errors, []);
 } catch (e) {

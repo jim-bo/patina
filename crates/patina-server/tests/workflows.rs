@@ -804,7 +804,9 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
 fn a_lab_checks_and_signs_the_multiplex_qc() {
     let files = tempfile::tempdir().unwrap();
     let root = files.path().to_path_buf();
-    let paths: Vec<_> = (1..=2).map(|i| root.join(format!("s{i}.ome.tif"))).collect();
+    let paths: Vec<_> = (1..=5)
+        .map(|i| root.join(format!("s{i}.ome.tif")))
+        .collect();
     for (i, path) in paths.iter().enumerate() {
         patina_phi::synth::multiplex_qc_slide(path, i as u64 + 1).unwrap();
     }
@@ -820,7 +822,12 @@ fn a_lab_checks_and_signs_the_multiplex_qc() {
     });
     let admin = ServerStore::login(&t.url, "admin", PASSWORD, &ConnectOptions::default()).unwrap();
     let at = admin.token();
-    let p = ok(&call(&t, at, "create_project", json!({"name": "Panel check"})))["id"]
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "Panel check"}),
+    ))["id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -829,13 +836,28 @@ fn a_lab_checks_and_signs_the_multiplex_qc() {
         .enumerate()
         .map(|(i, f)| json!({"path": f.to_string_lossy(), "case": format!("C{i}")}))
         .collect();
-    let r = call(&t, at, "register_slides", json!({"project": p, "slides": entries}));
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": entries}),
+    );
     let ids: Vec<String> = ok(&r)["slides"]
         .as_array()
         .unwrap()
         .iter()
         .map(|s| s["id"].as_str().unwrap().to_owned())
         .collect();
+    // The project knows their channels (#884), which the browser goes by.
+    let (_, r) = get(&t, at, &format!("/api/v1/projects/{p}/slides/query"));
+    let channels = json!(patina_phi::synth::MULTIPLEX_QC_CHANNELS);
+    assert!(
+        r.as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["channel_names"] == channels),
+        "{r}"
+    );
     let runs = format!("/api/v1/projects/{p}/workflows");
     let new = |body: Value| post(&t, at, &runs, body);
     let run = |w: &str| {
@@ -866,27 +888,37 @@ fn a_lab_checks_and_signs_the_multiplex_qc() {
     };
 
     // A setting that means nothing is refused when the run is set up.
-    let (code, e) = new(json!({"name": "x", "template": "mxif-qc", "settings": {"strictness": "very"}}));
+    let (code, e) =
+        new(json!({"name": "x", "template": "mxif-qc", "settings": {"strictness": "very"}}));
     assert_eq!(code, 400, "{e}");
 
     let (code, w) = new(json!({
         "name": "Panel 1", "template": "mxif-qc-check", "reviewers": ["admin"],
-        "settings": {"areas_per_slide": 10, "min_slides": 2, "min_caught": 0.5, "strictness": "standard"},
+        "settings": {"areas_per_slide": 10, "min_slides": 5, "min_caught": 0.5, "strictness": "standard"},
     }));
     assert_eq!(code, 200, "{w}");
     let check = w["id"].as_str().unwrap().to_owned();
-    assert_eq!(run(&check), 2);
-    assert_eq!(states(&check), ["ready", "ready"]);
+    assert_eq!(run(&check), 5);
+    assert_eq!(states(&check), ["ready"; 5]);
     let lock = format!("{runs}/{check}/lock");
     let (code, e) = post(&t, at, &lock, json!({"scope": "research"}));
     assert_eq!(code, 400);
-    assert!(e.to_string().contains("2 slides still to judge"), "{e}");
+    assert!(e.to_string().contains("5 slides still to judge"), "{e}");
 
     // The judge isn't told what the rules said.
     let mut judged = Vec::new();
     for slide in &ids {
-        let (_, r) = get(&t, at, &format!("/api/v1/projects/{p}/slides/{slide}/person-steps"));
-        let step = r.as_array().unwrap().iter().find(|s| s["step"] == "judge").unwrap();
+        let (_, r) = get(
+            &t,
+            at,
+            &format!("/api/v1/projects/{p}/slides/{slide}/person-steps"),
+        );
+        let step = r
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == "judge")
+            .unwrap();
         assert!(!step.to_string().contains("blur 1"), "{step}");
         let areas = step["items"][0]["areas"].as_array().unwrap().clone();
         assert_eq!(areas.len(), 10, "{step}");
@@ -909,7 +941,12 @@ fn a_lab_checks_and_signs_the_multiplex_qc() {
     }
     let answer = format!("{runs}/{check}/answer");
     let send = |slide: &str, areas: &[Value]| {
-        post(&t, at, &answer, json!({"slide": slide, "step": "judge", "answers": {"areas": areas}}))
+        post(
+            &t,
+            at,
+            &answer,
+            json!({"slide": slide, "step": "judge", "answers": {"areas": areas}}),
+        )
     };
     let (code, e) = send(&judged[0].0, &judged[0].1[1..]);
     assert_eq!(code, 400, "one area is missing: {e}");
@@ -917,13 +954,29 @@ fn a_lab_checks_and_signs_the_multiplex_qc() {
         let (code, r) = send(slide, areas);
         assert_eq!(code, 200, "{r}");
     }
+    // The outlines are shown once a slide is saved, so that is the last word.
+    let (code, e) = send(&judged[0].0, &judged[0].1);
+    assert!(code == 400 && e.to_string().contains("can't change"), "{e}");
+    let (_, r) = get(
+        &t,
+        at,
+        &format!("/api/v1/projects/{p}/slides/{}/person-steps", ids[0]),
+    );
+    assert_eq!(r[0]["may_answer"], false, "{r}");
     let (_, r) = get(&t, at, &format!("{runs}/{check}"));
     let q = &r["multiplex_qc"];
-    assert_eq!(q["tally"]["slides"], 2, "{q}");
+    assert_eq!(q["tally"]["slides"], 5, "{q}");
     assert_eq!(q["tally"]["flagged"], q["tally"]["flagged_bad"], "{q}");
     assert_eq!(q["tally"]["passed_bad"], 0, "{q}");
     assert_eq!(q["tally"]["caught"]["share"], 1.0, "{q}");
-    assert_eq!(q["tally"]["caught"]["low"], Value::Null, "too few slides for a range: {q}");
+    assert_eq!(
+        q["tally"]["caught"]["low"], 1.0,
+        "five slides give a range: {q}"
+    );
+    assert!(
+        q["tally"]["caught_one_worse"].as_f64().unwrap() < 1.0,
+        "{q}"
+    );
     assert_eq!(q["unmet"], json!([]), "{q}");
 
     // Not before it is signed, and never without saying what for.
@@ -946,7 +999,7 @@ fn a_lab_checks_and_signs_the_multiplex_qc() {
     let id = w["id"].as_str().unwrap();
     run(id);
     // 3 of 20 areas flagged is within the limits; CD3 usable in 17 of 20.
-    assert_eq!(states(id), ["ready", "ready"]);
+    assert_eq!(states(id), ["ready"; 5]);
     // Another strictness is another version.
     let mut other = routine;
     other["settings"] = json!({"strictness": "strict"});

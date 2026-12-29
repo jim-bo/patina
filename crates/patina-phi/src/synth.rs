@@ -303,13 +303,16 @@ pub fn multiplex_qc_slide(path: &Path, seed: u64) -> std::io::Result<()> {
     let mut px: Vec<Vec<f32>> = vec![vec![8.0; W * H]; 4];
     let inside = |x: usize, y: usize| (A..W - A).contains(&x) && (A..H - A).contains(&y);
     // Under half of area (3, 1): rules of one marker compare an area with itself.
-    let lost = |x: usize, y: usize| (x.abs_diff(9 * A / 2)).pow(2) + (y.abs_diff(5 * A / 2)).pow(2) < 220 * 220;
+    let lost = |x: usize, y: usize| {
+        (x.abs_diff(9 * A / 2)).pow(2) + (y.abs_diff(5 * A / 2)).pow(2) < 220 * 220
+    };
     // Background: a wavy texture in every channel, less on CD3 where its
     // stain is lost.
     for y in A..H - A {
         for x in A..W - A {
             let (u, v) = (x as f32, y as f32);
-            let wave = 1.0 + 0.2 * (u / 9.0).sin() * (v / 7.0).cos() + 0.1 * (u / 3.0 + v / 4.0).sin();
+            let wave =
+                1.0 + 0.2 * (u / 9.0).sin() * (v / 7.0).cos() + 0.1 * (u / 3.0 + v / 4.0).sin();
             let lost = lost(x, y);
             for (c, level) in [14.0, 24.0, 20.0, 40.0].into_iter().enumerate() {
                 px[c][y * W + x] += level * wave * if c == 1 && lost { 0.0 } else { 1.0 };

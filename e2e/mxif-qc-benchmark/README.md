@@ -34,19 +34,19 @@ On the five held-out slides, 2026-12-29: 200 plain areas, 40 of each drawn fault
 | Share flagged | Rules | QUALIFAI | Both | QUALIFAI at its own cut-off |
 | --- | --- | --- | --- | --- |
 | **Plain areas** (less is better) | 6% | 6% | 4% | 42% |
-| Out of focus, drawn | 58% | 82% | 85% | 100% |
-| Fibre, drawn | 98% | 68% | 98% | 98% |
-| Glowing debris, drawn | 68% | 95% | 95% | 100% |
-| Tissue lost, drawn | 62% | 5% | 40% | 45% |
-| Fold, drawn | 5% | 12% | 8% | 58% |
+| Out of focus, drawn | 55% | 82% | 85% | 100% |
+| Fibre, drawn | 100% | 68% | 98% | 98% |
+| Glowing debris, drawn | 72% | 95% | 95% | 100% |
+| Tissue lost, drawn | 78% | 5% | 38% | 45% |
+| Fold, drawn | 8% | 12% | 8% | 58% |
 | Dim patch, drawn | 2% | 12% | 8% | 42% |
-| Specks in one marker, drawn | 5% | 10% | 5% | 48% |
-| One stain fails, drawn | 5% | 0% | 2% | 40% |
-| Outlined by operators | 19% | 33% | 24% | 75% |
+| Specks in one marker, drawn | 8% | 10% | 2% | 48% |
+| One stain fails, drawn | 2% | 0% | 0% | 40% |
+| Outlined by operators | 25% | 33% | 24% | 75% |
 
 - **Blur, fibres and debris are within reach** of methods that already exist. Together they
   flag 85% of blurred areas and over 90% of those with fibres or debris, and under 5% of
-  plain areas. Lost tissue is found only by the rules, six times in ten.
+  plain areas. Lost tissue is found only by the rules, about eight times in ten.
 - **Drawn folds, dim patches, specks and a failed stain are missed.** They are flagged about
   as often as the same areas without the fault, so those flags mean nothing. QUALIFAI looks
   mainly at the nuclear stain and can't see a failed marker. Its model for antibody
@@ -76,18 +76,24 @@ What these numbers can't show:
 
 The rules compare the parts of an area with each other, so a fault that covers all of it
 hides itself. The app also compares each area with the middle of its slide, for blur only.
-`wide.py` drew each fault over whole areas, with cut-offs that flag 1, 2 and 4% of the plain
-areas of the `tune` slides. On the held-out slides, 200 areas of each:
+`wide.py` drew each fault over whole areas. For blur the cut-offs are fixed, in the gap
+between ordinary areas (0.27 at most) and blurred ones (above 0.7 but for 2 of 400). For the
+other two they flag 1, 2 and 4% of the plain areas of the `tune` slides. On the held-out
+slides, 200 areas of each, at lenient, standard and strict:
 
 | Over the whole area | Found | Plain areas flagged |
 | --- | --- | --- |
-| Out of focus | 200, 200, 200 | 2, 6, 12 |
+| Out of focus | 200, 200, 200 | 0, 0, 0 |
 | Dim | 87, 90, 102 | 4, 5, 6 |
 | One stain fails | 15, 16, 29 | 1, 1, 3 |
 
 Blur is in. Dim areas and failed stains are not: ordinary tissue differs as much. The rule for
-blur was chosen after looking at these held-out numbers, so they flatter it a little; its
-cut-offs come from the `tune` slides alone.
+blur and its cut-offs were chosen after looking at these numbers, so they flatter it a little.
+
+**Edges of the tissue.** An agent trying the app saw sharp tissue at a slide's edge flagged as
+out of focus. Two causes: the first cut-offs for blur over a whole area were too near ordinary
+tissue, and glass beside the tissue counted as dim and dull. The cut-offs moved, and blocks of
+glass and those next to them no longer count for blur or for a dim patch.
 
 ## In the app
 

@@ -15,7 +15,7 @@
   import { untrack } from "svelte";
   import { route, href, replaceView, replaceGene, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
-  import { checks as slideChecks, loadChecks, waits } from "../lib/checks.svelte.js";
+  import { checks as slideChecks, isBlind, loadChecks, waits } from "../lib/checks.svelte.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
@@ -173,6 +173,21 @@
   // What workflows ask a person about the slide.
   $effect(() => {
     if (route.name === "viewer") void [route.project, route.slide, untrack(() => loadChecks(route.project, route.slide))];
+  });
+  // While someone judges areas, what slide QC outlined would give them away.
+  let kept = false;
+  $effect(() => {
+    if (route.name !== "viewer" || viewer.page?.place?.slide !== route.slide || !viewer.page?.place?.view) return;
+    const blind = isBlind(slideChecks.list);
+    untrack(() => {
+      if (blind && isOn("view.qc-outlines")) {
+        kept = true;
+        void act("view.qc-outlines", { on: false });
+      } else if (!blind && kept && slideChecks.of === `${route.project}/${route.slide}`) {
+        kept = false;
+        void act("view.qc-outlines", { on: true });
+      }
+    });
   });
   const toAnswer = $derived(slideChecks.list.filter((c) => c.may_answer && waits(c)).length);
 
@@ -644,7 +659,7 @@
     const preds = s?.predictions ?? [];
     return [
       ["ann", "Annotations", `${drawn().length}`, "view.annotations"],
-      ...(qcOutlines().length ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
+      ...(qcOutlines().length && !isBlind(slideChecks.list) ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
       ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
       ...(preds.length ? [["pred", "Predictions", `${preds.length}`, "view.predictions"]] : []),
       ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
@@ -707,7 +722,7 @@
         </div>
         <div class="sechead drawn"><h3>Drawn so far <small>{drawn().length}</small></h3><Eye on={isOn("view.annotations")} label="annotations" flip={() => act("view.annotations")} /></div>
         <Annotations done={() => ui.phone && (ui.sheet = false)} />
-        {#if qcOutlines().length}<div class="sechead drawn"><h3>Slide QC</h3><Eye on={isOn("view.qc-outlines")} label="slide QC outlines" flip={() => act("view.qc-outlines")} /></div><SlideQc />{/if}
+        {#if qcOutlines().length && !isBlind(slideChecks.list)}<div class="sechead drawn"><h3>Slide QC</h3><Eye on={isOn("view.qc-outlines")} label="slide QC outlines" flip={() => act("view.qc-outlines")} /></div><SlideQc />{/if}
       {:else if now === "cells"}
         {#if hasCells()}
           <ColorBy done={() => ui.phone && (ui.sheet = false)} />

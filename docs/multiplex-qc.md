@@ -25,7 +25,7 @@ A whole slide of eight channels took under a minute on a computer with 4 process
 | Debris | A place bright in every channel at once |
 | Glow | Nuclear stain very bright over tens of µm, wider than a nucleus |
 | Antibody specks | Many small bright spots in one marker and no other |
-| Dim patch | All channels but one darker than around it |
+| Dim patch | All channels but one darker than around it, away from the tissue's edge |
 | Lost tissue | Autofluorescence down to the level of empty glass |
 | Weak stain | One marker's background gone while autofluorescence stays |
 
@@ -35,9 +35,9 @@ Specks and a weak stain spoil an area for that marker only. The others spoil it 
 
 1. On the project's page on the server, choose **Test the settings on our slides…**. Say what the slides will be used for and who judges. Pick the faults and markers that matter and how strict to be. **Decide now what the check must reach**, before anyone has seen a result.
 2. Press **Check slides**. Patina picks up to 40 areas on each slide, half of them flagged if there are enough, and asks for as many as you set.
-3. Each person opens the slides from **Work**, on a computer or a phone, and says of each area: can be used, not for some markers, leave it out, or can't tell. They are not told what was flagged, and the outlines are hidden meanwhile.
-4. The report on the project's page says what share of the bad areas was caught and what share of the good ones was flagged by mistake. Both are worked out for all the tissue on the slides, not only for the areas that were judged. With 5 slides or more each has a range, from resampling the slides.
-5. When every slide is judged and your limits are met, **Sign this version…** keeps the settings, the version of the rules, the report, the use and your name together.
+3. Each person opens the slides from **Work**, on a computer or a phone, and says of each area: can be used, not for some markers, leave it out, or can't tell. The panel shows one channel at a time and makes it dimmer or brighter, since a blurred stain can't be seen while it fills the range. They are not told what was flagged: outlines and other checks of the slide are hidden. Saving a slide is final, because Patina then shows what it had flagged.
+4. The report on the project's page says what share of the bad areas was caught and what share of the good ones was flagged by mistake. Both are worked out for all the tissue on the slides, not only for the areas that were judged. The range beside each comes from resampling the slides. The report also says what the first share would fall to if one more missed area had been bad: with few bad areas, one answer can move it by a third. Download the answers to see each area, what people said and what was flagged.
+5. When every slide is judged, there are 5 slides or more, and your limits are met, **Sign this version…** keeps the settings, the version of the rules, the report, the use and your name together.
 
 **Check slides…** then sets up the everyday QC from the signed version, and each run says **Checked by your lab**. Change a setting, or update Patina to other rules, and it says **Changed since your lab's check** until someone tests and signs again.
 
@@ -50,7 +50,7 @@ Choose slides like the ones you will meet, and make sure that some have faults. 
 | Setting | First value | What it does |
 | --- | --- | --- |
 | `faults` | All eight | The faults that matter. `fold: strict` sets one apart from the rest |
-| `strictness` | `standard` | `lenient`, `standard` or `strict`: flags up to about 3, 7 or 14% of ordinary areas |
+| `strictness` | `standard` | `lenient`, `standard` or `strict`: flags about 2, 5 or 10% of ordinary areas |
 | `markers` | All | The markers that matter, by channel name |
 | `nuclear`, `autofluorescence` | By name | The channel, if Patina doesn't recognise its name |
 | `max_flagged`, `min_usable`, `min_tissue_mm2` (everyday QC) | 20%, 80%, 1 mm² | A slide outside these goes to the top of the list |
@@ -66,17 +66,17 @@ The first settings were chosen on five [public whole slides](https://zenodo.org/
 
 | | Lenient | Standard | Strict |
 | --- | --- | --- | --- |
-| **Ordinary areas flagged** (less is better) | 3 of 200 | 11 of 200 | 24 of 200 |
-| Out of focus in part of the area | 23 | 23 | 24 |
-| Fibre | 39 | 39 | 40 |
-| Glowing debris | 24 | 27 | 31 |
-| Tissue lost | 9 | 25 | 38 |
-| Fold | 0 | 2 | 7 |
+| **Ordinary areas flagged** (less is better) | 2 of 200 | 11 of 200 | 15 of 200 |
+| Out of focus in part of the area | 22 | 22 | 23 |
+| Fibre | 39 | 40 | 40 |
+| Glowing debris | 24 | 29 | 31 |
+| Tissue lost | 10 | 31 | 37 |
+| Fold | 0 | 3 | 5 |
 | Dim patch | 1 | 1 | 3 |
-| Specks in one marker | 0 | 2 | 6 |
-| One stain fails | 1 | 2 | 3 |
+| Specks in one marker | 0 | 3 | 3 |
+| One stain fails | 0 | 1 | 1 |
 
-An area that is out of focus all over is compared with the rest of its slide. That found all 200 of the areas it was tried on, at each strictness, and flags 2, 6 or 12 of 200 ordinary ones.
+An area that is out of focus all over is compared with the rest of its slide. That found all 200 of the areas it was tried on, at each strictness, and flagged none of 200 ordinary ones. The blur drawn was strong, so a slight one can be missed.
 
 **So look for these yourself:**
 

@@ -25,9 +25,11 @@ fn main() {
             ..*l
         })
         .collect();
-    for a in raw.chunks_exact(8 * 666 * 666) {
+    for a in raw.as_chunks::<{ 8 * 666 * 666 }>().0 {
         let px: Vec<Vec<f32>> = a
-            .chunks_exact(666 * 666)
+            .as_chunks::<{ 666 * 666 }>()
+            .0
+            .iter()
             .map(|b| b.iter().map(|v| f32::from(*v)).collect())
             .collect();
         let r = measure(&px, &levels, &bands, &[true; 81]);

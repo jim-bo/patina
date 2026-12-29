@@ -120,6 +120,10 @@ some of them, end the command with a pattern of their titles:
 node e2e/shell/behaviour.mjs target/debug/patina crates/patina-app/dist web-shell/dist "Undo|Esc"
 ```
 
+`e2e/shell/multiplex-qc.mjs` does the same against `patina-server` for a lab's
+[check of the multiplex QC](multiplex-qc.md), from setting it up to the everyday run,
+on two made-up slides.
+
 ## 3. End to end with `--automation`
 
 The release binary takes scripted commands, either from a file or a local

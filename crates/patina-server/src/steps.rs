@@ -892,9 +892,7 @@ impl Server {
                     r
                 })
             }
-            Outcome::Qc(r) => {
-                self.keep_qc(login, project, slide, &r, &task["params"][FOR_RUN])
-            }
+            Outcome::Qc(r) => self.keep_qc(login, project, slide, &r, &task["params"][FOR_RUN]),
             Outcome::Phi(r) => self.keep_phi(login, project, slide, &r),
             Outcome::Embedded(f) => self.keep_embedding(login, project, slide, task, &f),
         };
@@ -1193,9 +1191,9 @@ pub(crate) async fn start_run(
     let params = body.params.unwrap_or_else(|| json!({}));
     let step = match kind {
         PHI_CHECK => Step::phi_check(),
-        SLIDE_QC => Step::slide_qc(
-            &patina_phi::qc::Options::from_params(&params).map_err(ApiError::bad)?,
-        ),
+        SLIDE_QC => {
+            Step::slide_qc(&patina_phi::qc::Options::from_params(&params).map_err(ApiError::bad)?)
+        }
         EMBED => {
             let id = body
                 .detector

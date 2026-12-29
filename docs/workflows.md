@@ -189,6 +189,7 @@ What was run in December 2026, with the person's steps answered by a test
 | `he-tumour` | The same 6 regions, with the classifier just taught | Tumour outlined and its nuclei counted; 3 regions with little tumour were sent to a person, as they should be |
 | `mif-immunoprofile` | 1 region of a colorectal cancer slide (Orion, 8 channels) | Cells counted in 3 ROIs, thresholds, estimates and the case report |
 | `debris-cleanup`, then `cyclic-multiplex` | 1 region of a colorectal cancer slide (CyCIF, 9 rounds, 36 channels) | 280 of 1,510 cells flagged and removed; four phenotypes called |
+| `mxif-qc-check`, then `mxif-qc` | 3 whole slides of breast and head and neck cancer ([IMMUcan](https://zenodo.org/records/12699335), QPTIFF, 8 channels), on a server | Two AI agents, not specialists, judged areas on a laptop and a phone; blur flagged at sharp tissue edges, since fixed; folds missed |
 
 A run of `cyclic-multiplex` detects cells afresh, so cells that a
 `debris-cleanup` run removed come back.

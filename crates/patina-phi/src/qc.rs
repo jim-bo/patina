@@ -141,8 +141,8 @@ impl Options {
     /// those of [`patina_core::multiplex_qc::SETTINGS`], unless `multiplex`
     /// is false.
     pub fn from_params(v: &Value) -> Result<Self, String> {
-        let multiplex = (v["multiplex"] != false)
-            .then(|| patina_core::multiplex_qc::Settings::from_value(v));
+        let multiplex =
+            (v["multiplex"] != false).then(|| patina_core::multiplex_qc::Settings::from_value(v));
         Ok(Self {
             multiplex: multiplex.transpose()?,
             ..Self::from_value(&v["min_part_mm2"])?
@@ -283,7 +283,13 @@ pub(crate) fn parts(mask: &[bool], width: usize) -> Vec<Vec<usize>> {
 
 /// A mask's outlines with their holes, one polygon per piece, with a mask
 /// pixel `scale` units wide. Holes under `min_hole` mask pixels are closed.
-pub(crate) fn outlines(mask: &[bool], width: usize, height: usize, scale: f64, min_hole: f64) -> Vec<Rings> {
+pub(crate) fn outlines(
+    mask: &[bool],
+    width: usize,
+    height: usize,
+    scale: f64,
+    min_hole: f64,
+) -> Vec<Rings> {
     let ring = |l: &geo::LineString<f64>| l.0.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>();
     patina_core::wand::mask_to_polygons(mask, width, height)
         .simplify(1.0)
@@ -679,7 +685,10 @@ pub fn check_source(
 ) -> Result<QcReport, String> {
     let Some((img, down, unread)) = images::overview(src) else {
         let Some(settings) = &options.multiplex else {
-            return Err("this slide QC reads H&E slides; use Multiplex slide QC for a multiplex slide".into());
+            return Err(
+                "this slide QC reads H&E slides; use Multiplex slide QC for a multiplex slide"
+                    .into(),
+            );
         };
         return multiplex_qc::check(src, settings, progress).map(of_multiplex);
     };

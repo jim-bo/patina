@@ -50,7 +50,10 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
 - **Limits come before results.** A lab sets what its check must reach when it sets the
   check up, and can't sign below that.
 - **The judges are not told what was flagged.** Half of the areas they see are flagged,
-  half are not, and the outlines are hidden.
+  half are not, and the outlines are hidden wherever the slide is opened. Saving a slide is
+  final, since the outlines are shown then.
+- **At least five slides, and the report says how much hangs on one answer.** In a trial
+  on three slides one changed answer took the share caught from 100% to 56%.
 - **Rules first, QUALIFAI later.** QUALIFAI finds more blur and debris, but needs 2.4 GB of
   weights and minutes a slide. It fits better as an
   [outside method](../../docs/outside-methods.md), which the workflow could then name.

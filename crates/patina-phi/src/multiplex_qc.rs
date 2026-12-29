@@ -16,7 +16,9 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use patina_core::multiplex_qc::{AREA_UM, FAULTS, Found, Picked, SAMPLE, Settings, Summary, WIDE_BLUR, next};
+use patina_core::multiplex_qc::{
+    AREA_UM, FAULTS, Found, Picked, SAMPLE, Settings, Summary, WIDE_BLUR, next,
+};
 use patina_core::{Channels, TileData, TileKey, TileSource, markers};
 use serde::{Deserialize, Serialize};
 
@@ -47,13 +49,13 @@ pub struct Bands {
 fn is_autofluorescence(name: &str) -> bool {
     let name = name.to_lowercase();
     // "Sample AF", as Akoya's scanners name it.
-    if name.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "af") {
+    if name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w == "af")
+    {
         return true;
     }
-    let n: String = name
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
+    let n: String = name.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     n.contains("autofluor") || (n.starts_with("af") && n[2..].parse::<u32>().is_ok())
 }
 
@@ -73,10 +75,7 @@ impl Bands {
         };
         let nuclear = if s.nuclear.is_empty() {
             let i = markers::nuclear_channel(names);
-            if !names
-                .get(i)
-                .is_some_and(|n| markers::parse_name(n).nuclear)
-            {
+            if !names.get(i).is_some_and(|n| markers::parse_name(n).nuclear) {
                 return Err(format!(
                     "no nuclear channel found among {}: name it in the settings",
                     names.join(", ")
@@ -271,6 +270,10 @@ fn less_median(v: &mut [f32], on: &[bool]) -> f32 {
     m
 }
 
+/// A block darker than this share of ordinary tissue, in the nuclear stain and
+/// autofluorescence both, may be glass.
+const GLASS: f32 = 0.25;
+
 /// The eight rules on one area: every channel, [`SIDE`] pixels square at 0.5 µm.
 /// `on` says which blocks are tissue.
 pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) -> Numbers {
@@ -284,9 +287,9 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
         .iter()
         .map(|p| {
             let mut out = vec![0f32; HALF * HALF];
-            for (y, row) in p.chunks_exact(SIDE).enumerate() {
+            for (y, row) in p.as_chunks::<SIDE>().0.iter().enumerate() {
                 let line = &mut out[y / 2 * HALF..][..HALF];
-                for (o, two) in line.iter_mut().zip(row.chunks_exact(2)) {
+                for (o, two) in line.iter_mut().zip(row.as_chunks::<2>().0) {
                     *o += (two[0] + two[1]) / 4.0;
                 }
             }
@@ -295,11 +298,33 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
         .collect();
     let mut r = Numbers::default();
     let d = bands.nuclear;
+    let dense: Vec<usize> = std::iter::once(d).chain(bands.autofluorescence).collect();
+    // Each channel's brightness in a block.
+    let here: Vec<Vec<f32>> = a
+        .iter()
+        .zip(levels)
+        .map(|(p, l)| blocks(p, &mut |v| ((mean(v) / l.middle).max(0.0) + 0.1).ln()))
+        .collect();
+    // Glass beside the tissue is neither dim nor out of focus, and the tissue's
+    // edge has a coarse step without fine detail. Both are left out of those two.
+    let lit: Vec<bool> = (0..BLOCKS * BLOCKS)
+        .map(|i| on[i] && dense.iter().any(|b| here[*b][i] > (GLASS + 0.1).ln()))
+        .collect();
+    let inside: Vec<bool> = (0..BLOCKS * BLOCKS)
+        .map(|i| {
+            let (x, y) = (i % BLOCKS, i / BLOCKS);
+            lit[i]
+                && (x == 0 || lit[i - 1])
+                && (x + 1 == BLOCKS || lit[i + 1])
+                && (y == 0 || lit[i - BLOCKS])
+                && (y + 1 == BLOCKS || lit[i + BLOCKS])
+        })
+        .collect();
 
     // Blur: fine detail against coarse, where there is any detail.
     let mut sharp: Vec<Vec<f32>> = Vec::new();
     let mut whole: Vec<f64> = Vec::new();
-    for b in std::iter::once(d).chain(bands.autofluorescence) {
+    for &b in &dense {
         let x = gauss(&a[b], HALF, 0.6);
         let fine = blocks(&minus(&x, &gauss(&x, HALF, 1.2)), &mut spread);
         let coarse = blocks(
@@ -317,7 +342,7 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
                 }
             })
             .collect();
-        let m = less_median(&mut v, on);
+        let m = less_median(&mut v, &inside);
         if m.is_finite() {
             whole.push(f64::from(m));
         }
@@ -333,15 +358,10 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
             -v.iter().sum::<f32>() / v.len() as f32
         })
         .collect();
-    r.all[0] = top(&dull, on, 5);
+    r.all[0] = top(&dull, &inside, 5);
     r.dull = -whole.iter().sum::<f64>() / whole.len() as f64;
 
-    // Each channel's brightness in a block, and against the area's middle.
-    let here: Vec<Vec<f32>> = a
-        .iter()
-        .zip(levels)
-        .map(|(p, l)| blocks(p, &mut |v| ((mean(v) / l.middle).max(0.0) + 0.1).ln()))
-        .collect();
+    // Brightness against the area's middle.
     let step: Vec<Vec<f32>> = here
         .iter()
         .map(|h| {
@@ -350,7 +370,8 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
             s
         })
         .collect();
-    let per_block = |f: &dyn Fn(usize) -> f32| -> Vec<f32> { (0..BLOCKS * BLOCKS).map(f).collect() };
+    let per_block =
+        |f: &dyn Fn(usize) -> f32| -> Vec<f32> { (0..BLOCKS * BLOCKS).map(f).collect() };
     if let Some(af) = bands.autofluorescence {
         r.all[1] = top(&per_block(&|i| step[d][i].min(step[af][i])), on, 3);
         r.all[6] = top(&per_block(&|i| -here[af][i]), on, 3);
@@ -392,7 +413,8 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
                 if v <= 0.1 || v <= large[b][i] {
                     continue;
                 }
-                let block = (y / 2 / CELL).min(BLOCKS - 1) * BLOCKS + (x / 2 / CELL).min(BLOCKS - 1);
+                let block =
+                    (y / 2 / CELL).min(BLOCKS - 1) * BLOCKS + (x / 2 / CELL).min(BLOCKS - 1);
                 if !on[block] {
                     continue;
                 }
@@ -417,7 +439,7 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
             v.sort_by(f32::total_cmp);
             -v[n - 2]
         });
-        r.all[5] = top(&dim, on, 5);
+        r.all[5] = top(&dim, &inside, 5);
     }
 
     // Weak stain: a marker's background falls and the autofluorescence doesn't.
@@ -459,11 +481,16 @@ fn grow_or_shrink(m: &[bool], w: usize, times: usize, grow: bool) -> Vec<bool> {
         let was = m.clone();
         // Outside the image counts as empty, as in SciPy.
         let at = |x: isize, y: isize| {
-            x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h && was[y as usize * w + x as usize]
+            x >= 0
+                && y >= 0
+                && (x as usize) < w
+                && (y as usize) < h
+                && was[y as usize * w + x as usize]
         };
         for y in 0..h as isize {
             for x in 0..w as isize {
-                let five = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].map(|(a, b)| at(x + a, y + b));
+                let five =
+                    [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].map(|(a, b)| at(x + a, y + b));
                 m[y as usize * w + x as usize] = if grow {
                     five.contains(&true)
                 } else {
@@ -518,7 +545,11 @@ fn um(src: &dyn TileSource) -> Result<f64, String> {
 }
 
 /// One tile's planes, by channel, as numbers.
-fn tile(src: &dyn TileSource, key: TileKey, channels: usize) -> Result<(usize, Vec<Vec<f32>>), String> {
+fn tile(
+    src: &dyn TileSource,
+    key: TileKey,
+    channels: usize,
+) -> Result<(usize, Vec<Vec<f32>>), String> {
     let t = pollster::block_on(src.tile(key)).map_err(|e| e.to_string())?;
     let TileData::Channels {
         pixel_type,
@@ -581,7 +612,10 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
     let (info, um) = (src.info(), um(src)?);
     let n = bands.names.len();
     let level = info.best_level_for_downsample(LOW_UM / um);
-    let lv = info.levels.get(level as usize).ok_or("a slide with no pixels")?;
+    let lv = info
+        .levels
+        .get(level as usize)
+        .ok_or("a slide with no pixels")?;
     let k = ((LOW_UM / um / lv.downsample).round() as usize).max(1);
     let (w, h) = (lv.width as usize / k, lv.height as usize / k);
     let (tw, th) = (w.div_ceil(THIN), h.div_ceil(THIN));
@@ -608,7 +642,7 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
                 let full = keep.iter().position(|q| *q == b);
                 for (ty, line) in p.chunks_exact(*wide).enumerate() {
                     let y = (y0 as usize + ty) / k;
-                    if y >= h || (full.is_none() && y % THIN != 0) {
+                    if y >= h || (full.is_none() && !y.is_multiple_of(THIN)) {
                         continue;
                     }
                     for (tx, v) in line.iter().enumerate() {
@@ -619,7 +653,7 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
                         if let Some(f) = full {
                             whole[f][y * w + x] += v / area;
                         }
-                        if y % THIN == 0 && x % THIN == 0 {
+                        if y.is_multiple_of(THIN) && x.is_multiple_of(THIN) {
                             thin[b][y / THIN * tw + x / THIN] += v / area;
                         }
                     }
@@ -649,7 +683,12 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
         }
     }
     sum.iter_mut().for_each(|v| *v = v.sqrt());
-    let inside: Vec<f32> = sum.iter().zip(&scan).filter(|x| *x.1).map(|x| *x.0).collect();
+    let inside: Vec<f32> = sum
+        .iter()
+        .zip(&scan)
+        .filter(|x| *x.1)
+        .map(|x| *x.0)
+        .collect();
     let cut = otsu(&inside);
     let m: Vec<bool> = sum.iter().zip(&scan).map(|(v, s)| *s && *v > cut).collect();
     let tissue = opened(&m, tw, 3);
@@ -657,14 +696,23 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
         .iter()
         .map(|p| {
             let mut seen: Vec<f32> = p.iter().copied().filter(|v| *v > 0.0).collect();
-            let mut t: Vec<f32> = p.iter().zip(&tissue).filter(|x| *x.1).map(|x| *x.0).collect();
+            let mut t: Vec<f32> = p
+                .iter()
+                .zip(&tissue)
+                .filter(|x| *x.1)
+                .map(|x| *x.0)
+                .collect();
             let glass = percentile(&mut seen, 5.0);
             let bright = percentile(&mut t, 99.0);
             // On 8-bit slides the least differences are 1 and 5 grey levels.
             Level {
                 glass,
-                middle: (percentile(&mut t, 50.0) - glass).max(bright / 255.0).max(f32::MIN_POSITIVE),
-                bright: (bright - glass).max(bright * 5.0 / 255.0).max(f32::MIN_POSITIVE),
+                middle: (percentile(&mut t, 50.0) - glass)
+                    .max(bright / 255.0)
+                    .max(f32::MIN_POSITIVE),
+                bright: (bright - glass)
+                    .max(bright * 5.0 / 255.0)
+                    .max(f32::MIN_POSITIVE),
             }
         })
         .collect();
@@ -682,7 +730,11 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
 fn area(src: &dyn TileSource, n: usize, x: f64, y: f64) -> Result<Vec<Vec<f32>>, String> {
     let (info, um) = (src.info(), um(src)?);
     let level = info.best_level_for_downsample(FINE_UM / um);
-    let down = info.levels.get(level as usize).ok_or("no level")?.downsample;
+    let down = info
+        .levels
+        .get(level as usize)
+        .ok_or("no level")?
+        .downsample;
     // Level pixels to a pixel of the area.
     let f = FINE_UM / um / down;
     let (x, y) = (x / down, y / down);
@@ -863,9 +915,7 @@ pub fn check(
                 f.markers.iter().map(|m| Some(m.as_str())).collect()
             };
             for m in of {
-                let mask = masks
-                    .entry((i, m))
-                    .or_insert_with(|| vec![false; gw * gh]);
+                let mask = masks.entry((i, m)).or_insert_with(|| vec![false; gw * gh]);
                 for y in row * 4..row * 4 + 4 {
                     mask[y * gw + col * 4..][..4].fill(true);
                 }
@@ -925,8 +975,7 @@ fn judge(numbers: &[Numbers], bands: &Bands, settings: &Settings) -> Vec<Vec<Fou
                 if if f.one_marker {
                     !markers.is_empty()
                 } else {
-                    n.all[k] > over
-                        || (f.key == "blur" && n.dull - dull > WIDE_BLUR[*how as usize])
+                    n.all[k] > over || (f.key == "blur" && n.dull - dull > WIDE_BLUR[*how as usize])
                 } {
                     out.push(Found {
                         fault: f.key.to_owned(),

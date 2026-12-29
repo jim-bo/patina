@@ -19,19 +19,20 @@ fn planted_faults_are_found_where_they_are() {
     let r = on(slide.as_ref(), &all);
     let s = &r.summary;
     // (column, row) of each fault's areas, counted from the tissue's corner.
-    let places = |r: &patina_phi::multiplex_qc::Report, fault: &str| -> Vec<(i64, i64, Vec<String>)> {
-        r.summary
-            .sample
-            .iter()
-            .flat_map(|p| {
-                let at = |v: f64| (v / r.summary.side).round() as i64 - 1;
-                p.found
-                    .iter()
-                    .filter(|f| f.fault == fault)
-                    .map(move |f| (at(p.x), at(p.y), f.markers.clone()))
-            })
-            .collect()
-    };
+    let places =
+        |r: &patina_phi::multiplex_qc::Report, fault: &str| -> Vec<(i64, i64, Vec<String>)> {
+            r.summary
+                .sample
+                .iter()
+                .flat_map(|p| {
+                    let at = |v: f64| (v / r.summary.side).round() as i64 - 1;
+                    p.found
+                        .iter()
+                        .filter(|f| f.fault == fault)
+                        .map(move |f| (at(p.x), at(p.y), f.markers.clone()))
+                })
+                .collect()
+        };
     let cd3 = || vec!["CD3".to_owned()];
     assert_eq!(s.areas, 20, "{s:?}");
     assert_eq!(places(&r, "blur"), [(1, 1, vec![])], "{s:?}");
@@ -83,7 +84,10 @@ fn planted_faults_are_found_where_they_are() {
     assert_eq!(r.multiplex.unwrap().summary.usable["CD3e"], 17);
 
     // Stopped half-way.
-    assert_eq!(check(slide.as_ref(), &all, &|p| p < 0.5).unwrap_err(), "stopped");
+    assert_eq!(
+        check(slide.as_ref(), &all, &|p| p < 0.5).unwrap_err(),
+        "stopped"
+    );
     // The ordinary slide QC says that it needs these settings.
     assert!(qc::check_path(&path, &Default::default()).is_err());
 }

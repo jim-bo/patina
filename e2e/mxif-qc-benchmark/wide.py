@@ -3,10 +3,10 @@
 Those compare the blocks of an area with each other, so a fault over all of it
 hides itself. Here each plain area is compared with the middle of its slide's
 plain areas instead, before and after a fault is drawn over all of it: out of
-focus, dim, or one marker's stain gone. Prints the cut-offs that flag 1, 2 and 4%
-of the plain areas of the `tune` slides, and what they flag on `held-out`.
+focus, dim, or one marker's stain gone. Prints what is flagged on `held-out`, with
+cut-offs that flag 1, 2 and 4% of the plain areas of the `tune` slides.
 
-Only blur separates. Its cut-offs are WIDE_BLUR in crates/patina-core/src/multiplex_qc.rs.
+Only blur separates, so well that its cut-offs are fixed in the gap: WIDE_BLUR in crates/patina-core/src/multiplex_qc.rs.
 Takes about two minutes on four processors.
 """
 import json
@@ -76,8 +76,8 @@ def main():
         found = dict(e.map(one, [s["slide"] for s in SLIDES]))
     of = lambda split, kind, j: np.concatenate([found[s["slide"]][kind][:, j] for s in SLIDES if s["split"] == split])
     for j, rule in enumerate(RULES):
-        for share in (0.01, 0.02, 0.04):
-            cut = np.quantile(of("tune", "plain", j), 1 - share)
+        for share, fixed in ((0.01, 0.6), (0.02, 0.45), (0.04, 0.3)):
+            cut = fixed if rule == "blur" else np.quantile(of("tune", "plain", j), 1 - share)
             plain, bad = of("held-out", "plain", j) > cut, of("held-out", rule, j) > cut
             print(f"{rule:16} cut {cut:.4f}: held-out plain {plain.sum()}/{len(plain)}, over the whole area {bad.sum()}/{len(bad)}")
 

@@ -43,9 +43,9 @@ pub struct Fault {
 }
 
 /// The limits, by strictness, for an area that is dull as a whole against the
-/// middle of its slide. `e2e/mxif-qc-benchmark/wide.py` set them where they
-/// flag 1, 2 and 4% of ordinary areas.
-pub const WIDE_BLUR: [f64; 3] = [0.2251, 0.1745, 0.1484];
+/// middle of its slide. In `e2e/mxif-qc-benchmark/wide.py` ordinary areas stay
+/// under 0.27, and nearly all with blur drawn over them are above 0.7.
+pub const WIDE_BLUR: [f64; 3] = [0.6, 0.45, 0.3];
 
 pub const FAULTS: [Fault; 8] = [
     Fault {
@@ -54,7 +54,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "less fine detail than elsewhere in the area or on the slide",
         one_marker: false,
         needs_autofluorescence: false,
-        cuts: [0.4124, 0.3589, 0.28],
+        cuts: [0.394, 0.3035, 0.2692],
         color: [163, 113, 247],
     },
     Fault {
@@ -63,7 +63,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "nuclear stain and autofluorescence both brighter than around them",
         one_marker: false,
         needs_autofluorescence: true,
-        cuts: [0.7922, 0.6895, 0.5379],
+        cuts: [0.7873, 0.6064, 0.5379],
         color: [248, 81, 73],
     },
     Fault {
@@ -72,7 +72,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "a place bright in every channel at once",
         one_marker: false,
         needs_autofluorescence: false,
-        cuts: [0.1564, 0.1361, 0.1062],
+        cuts: [0.1554, 0.1197, 0.1062],
         color: [219, 97, 162],
     },
     Fault {
@@ -81,7 +81,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "nuclear stain very bright over tens of µm, wider than a nucleus",
         one_marker: false,
         needs_autofluorescence: false,
-        cuts: [0.9796, 0.8527, 0.6652],
+        cuts: [0.9736, 0.7499, 0.6652],
         color: [242, 204, 96],
     },
     Fault {
@@ -90,7 +90,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "many small bright spots in one marker and no other",
         one_marker: true,
         needs_autofluorescence: false,
-        cuts: [2.4556, 2.1373, 1.6674],
+        cuts: [2.4404, 1.8796, 1.6674],
         color: [121, 192, 255],
     },
     Fault {
@@ -99,7 +99,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "all channels but one darker than around it",
         one_marker: false,
         needs_autofluorescence: false,
-        cuts: [2.0041, 1.7443, 1.3608],
+        cuts: [1.5411, 1.1869, 1.0529],
         color: [110, 118, 129],
     },
     Fault {
@@ -108,7 +108,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "autofluorescence down to the level of empty glass",
         one_marker: false,
         needs_autofluorescence: true,
-        cuts: [1.9218, 1.6727, 1.3049],
+        cuts: [1.91, 1.471, 1.3049],
         color: [240, 136, 62],
     },
     Fault {
@@ -117,7 +117,7 @@ pub const FAULTS: [Fault; 8] = [
         looks_for: "one marker's background gone while autofluorescence stays",
         one_marker: true,
         needs_autofluorescence: true,
-        cuts: [2.5098, 2.1845, 1.7042],
+        cuts: [2.4943, 1.9211, 1.7042],
         color: [86, 211, 100],
     },
 ];
@@ -551,11 +551,15 @@ pub struct Tally {
     /// Of all the tissue areas that people would leave out, the share the
     /// rules flag: worked out from the sample for whole slides.
     pub caught: Rate,
+    /// What `caught` would be if one more of the areas that the rules let pass
+    /// had been bad, where that costs most: how much hangs on one answer.
+    #[serde(default)]
+    pub caught_one_worse: Option<f64>,
     /// Of all the areas that people would use, the share the rules flag.
     pub false_alarms: Rate,
     /// For each fault: judged areas the rules flagged for it, and how many of
     /// them people would leave out; then areas people named it on, and how
-    /// many of those the rules flagged for anything.
+    /// many of those the rules flagged for that same fault.
     pub faults: BTreeMap<String, [usize; 4]>,
     /// For each marker: judged areas in which people could not use it, and
     /// how many of those the rules had marked as not usable for it.
@@ -644,7 +648,7 @@ pub fn tally(slides: &[(Summary, Vec<Judged>, String)], of_slides: usize) -> Tal
                 for w in &j.why {
                     let row = t.faults.entry(w.clone()).or_default();
                     row[2] += 1;
-                    row[3] += usize::from(flagged);
+                    row[3] += usize::from(p.found.iter().any(|f| f.fault == *w));
                 }
                 for m in s.usable.keys() {
                     if j.verdict == "leave-out" || j.markers.contains(m) {
@@ -666,6 +670,15 @@ pub fn tally(slides: &[(Summary, Vec<Judged>, String)], of_slides: usize) -> Tal
     let (caught, alarms) = rates(&all);
     t.caught.share = caught.map(|v| round(v, 3));
     t.false_alarms.share = alarms.map(|v| round(v, 3));
+    t.caught_one_worse = (0..sums.len())
+        .filter(|i| sums[*i][5] < sums[*i][4])
+        .filter_map(|i| {
+            let mut worse = sums.clone();
+            worse[i][5] += 1.0;
+            rates(&worse.iter().collect::<Vec<_>>()).0
+        })
+        .min_by(f64::total_cmp)
+        .map(|v| round(v, 3));
     if sums.len() >= RANGE_SLIDES {
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
         let mut draws = (Vec::new(), Vec::new());
@@ -721,6 +734,12 @@ impl Limits {
                 if n == 1 { "" } else { "s" }
             ));
         }
+        // Without a range nobody can say how far the shares can be trusted.
+        if t.of_slides < RANGE_SLIDES {
+            out.push(format!(
+                "at least {RANGE_SLIDES} slides, so that the shares can have a range"
+            ));
+        }
         if t.of_slides < self.min_slides {
             out.push(format!(
                 "{} slides in the check; you asked for at least {}",
@@ -774,19 +793,19 @@ pub fn standing(settings: &Settings, lock: Option<&Lock>) -> (bool, String) {
     match lock {
         None => (
             false,
-            "Not checked by your lab: these settings are a starting point".into(),
+            "Not checked by your lab. These settings are a starting point".into(),
         ),
         Some(l) if l.made_with != settings.fingerprint() => (
             false,
             format!(
-                "Changed since your lab's check \u{201c}{}\u{201d}: check it again",
+                "Changed since your lab's check \u{201c}{}\u{201d}. Check it again",
                 l.name
             ),
         ),
         Some(l) => (
             true,
             format!(
-                "Checked by your lab: \u{201c}{}\u{201d}, signed by {} on {}, for {}",
+                "Checked by your lab in \u{201c}{}\u{201d}, signed by {} on {}, for {}",
                 l.name,
                 l.by,
                 l.at.get(..10).unwrap_or(&l.at),
@@ -870,7 +889,10 @@ mod tests {
         let mut s = slide(100, 10);
         let n = |s: &Summary| {
             let j = s.to_judge(10);
-            (j.len(), j.iter().filter(|(_, p)| !p.found.is_empty()).count())
+            (
+                j.len(),
+                j.iter().filter(|(_, p)| !p.found.is_empty()).count(),
+            )
         };
         assert_eq!(n(&s), (10, 5));
         s.sample.retain(|p| p.found.is_empty() || p.x < 2.0);
@@ -914,9 +936,14 @@ mod tests {
         let first_passed = ask.iter().position(|(_, p)| p.found.is_empty()).unwrap();
         let j = judge(&s, &|n| !ask[n].1.found.is_empty() || n == first_passed);
         let t = tally(&[(s.clone(), j, "ann".into())], 1);
-        assert_eq!((t.flagged, t.flagged_bad, t.passed, t.passed_bad), (5, 5, 5, 1));
+        assert_eq!(
+            (t.flagged, t.flagged_bad, t.passed, t.passed_bad),
+            (5, 5, 5, 1)
+        );
         assert_eq!(t.caught.share, Some(0.357));
         assert_eq!(t.false_alarms.share, Some(0.0));
+        // One more: 10 + 90 * 2/5 = 46 bad.
+        assert_eq!(t.caught_one_worse, Some(0.217));
         assert_eq!(t.caught.low, None, "one slide gives no range");
         // The rules said that only CD8 was spoilt in the flagged areas.
         assert_eq!(t.markers["CD8"], [6, 5]);
@@ -945,18 +972,18 @@ mod tests {
     #[test]
     fn limits_say_what_is_missing() {
         let limits = Limits {
-            min_slides: 2,
+            min_slides: 6,
             min_caught: 0.8,
             max_false_alarms: 0.1,
         };
         let s = slide(100, 10);
         let none = tally(&[(s.clone(), judge(&s, &|_| false), "ann".into())], 1);
         let said = limits.unmet(&none).join("; ");
-        assert!(said.contains("at least 2"), "{said}");
+        assert!(said.contains("at least 6"), "{said}");
         assert!(said.contains("nobody left an area out"), "{said}");
         let good = Tally {
-            slides: 2,
-            of_slides: 2,
+            slides: 6,
+            of_slides: 6,
             caught: Rate {
                 share: Some(0.9),
                 ..Rate::default()
@@ -968,5 +995,16 @@ mod tests {
             ..Tally::default()
         };
         assert_eq!(limits.unmet(&good), Vec::<String>::new());
+        let few = Tally {
+            slides: 4,
+            of_slides: 4,
+            ..good
+        };
+        let said = Limits {
+            min_slides: 3,
+            ..limits
+        }
+        .unmet(&few);
+        assert!(said.len() == 1 && said[0].contains("a range"), "{said:?}");
     }
 }

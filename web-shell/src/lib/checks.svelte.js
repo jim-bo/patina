@@ -44,6 +44,10 @@ export function forget(key) {
 
 export const waits = (step) => step.state !== "done";
 
+/// The person has areas of the slide to judge without knowing what the checks
+/// said of them.
+export const isBlind = (list) => list.some((c) => c.may_answer && waits(c) && c.items.some((i) => i.type === "areas"));
+
 export async function loadChecks(project, slide) {
   const of = `${project}/${slide}`;
   if (checks.of !== of) Object.assign(checks, { of, list: [], error: null });
