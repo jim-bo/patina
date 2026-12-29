@@ -20,7 +20,7 @@ use egui_wgpu::wgpu::util::DeviceExt;
 use patina_api::{Detections, PathClass};
 use patina_core::{Rect, Viewport};
 
-use crate::analysis::{DetectionFilter, bent_fill, cell_look, det_color, detection_sources};
+use crate::analysis::{ClassColors, DetectionFilter, bent_fill, cell_look, detection_sources};
 
 /// Side of a square of the slide whose outlines are built together.
 const CHUNK: f32 = 1024.0;
@@ -398,10 +398,11 @@ impl OutlineGpu {
             }
         };
         let set = &mut self.sets[i];
+        let palette = ClassColors::of(dets, classes);
         let recoloured = set
             .colours
             .iter()
-            .any(|(c, rgb)| det_color(dets, classes, c.as_deref()) != *rgb);
+            .any(|(c, rgb)| palette.color(c.as_deref()) != *rgb);
         if set.key != *key || recoloured {
             set.key = key.clone();
             set.chunks.clear();
@@ -480,6 +481,7 @@ fn chunk_geometry(
     let (x1, y1) = (x0 + CHUNK, y0 + CHUNK);
     let measured = dets.colored_by().is_some();
     let together = dets.colored_by().is_some_and(|(by, _)| !by.with.is_empty());
+    let palette = ClassColors::of(dets, classes);
     let mut segs = Vec::new();
     let mut fills = Vec::new();
     for i in dets.in_rect([x0, y0, x1, y1]) {
@@ -498,14 +500,14 @@ fn chunk_geometry(
         let rgb = if measured {
             // A change of the scale is a change of the detections, which
             // builds the squares again.
-            let (rgb, f) = cell_look(dets, classes, i);
+            let (rgb, f) = cell_look(dets, &palette, i);
             filled = f;
             rgb
         } else {
             match colours.iter().find(|(n, _)| n.as_deref() == class) {
                 Some((_, rgb)) => *rgb,
                 None => {
-                    let rgb = det_color(dets, classes, class);
+                    let rgb = palette.color(class);
                     colours.push((d.class.clone(), rgb));
                     rgb
                 }

@@ -449,3 +449,87 @@ fn models_download_into_the_chosen_data_folder() {
     run(&mut h, "settings.data-folder", json!({ "reset": true }));
     std::fs::remove_dir_all(dir).ok();
 }
+
+/// Issue #896: classes without an explicit colour each get a distinct colour
+/// in `detections.summary` (which drives the Look card legend) and on the
+/// slide, while cells without a class stay grey.
+#[test]
+fn unnamed_cell_classes_get_distinct_colours_in_legend_and_slide() {
+    let dir = temp_dir("class-colours");
+    let geo = dir.join("lung-cells.geojson");
+    let four = [
+        "Epithelial cells",
+        "Macrophages",
+        "Endothelial cells",
+        "Unclassified cells",
+    ];
+    let cell = |x: f64, class: Option<&str>| {
+        let mut props = json!({ "objectType": "cell" });
+        if let Some(name) = class {
+            props["classification"] = json!({ "name": name });
+        }
+        json!({
+            "type": "Feature",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[x, 100.0], [x + 10.0, 100.0], [x + 10.0, 110.0], [x, 110.0], [x, 100.0]]]
+            },
+            "properties": props
+        })
+    };
+    let features: Vec<Value> = four
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| cell(100.0 + i as f64 * 20.0, Some(c)))
+        .chain([cell(200.0, None)])
+        .collect();
+    std::fs::write(
+        &geo,
+        serde_json::to_string(&json!({ "type": "FeatureCollection", "features": features }))
+            .unwrap(),
+    )
+    .unwrap();
+
+    let mut h = harness(StartOptions {
+        demo_multiplex: true,
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "detections.import-geojson",
+        json!({ "path": geo.to_str().unwrap() }),
+    );
+    h.run_steps(3);
+
+    let summary = run(&mut h, "detections.summary", json!({}));
+    assert_eq!(summary["count"], 5, "{summary}");
+    let colors = summary["colors"].as_object().unwrap();
+    // Cells without a class must be neutral grey (#a8aab2), never green.
+    assert_eq!(colors[""], "#a8aab2", "{summary}");
+    // Every one of the four unnamed classes gets its own distinct, non-grey colour.
+    let mut seen = std::collections::HashSet::new();
+    for name in four {
+        let hex = colors[name]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing colour for {name}: {summary}"));
+        assert!(hex.starts_with('#') && hex.len() == 7, "{name}: {hex}");
+        assert_ne!(hex, "#a8aab2", "{name} should not be untyped grey");
+        assert!(
+            seen.insert(hex.to_owned()),
+            "duplicate colour {hex} among {colors:?}"
+        );
+    }
+
+    // Colours stay unchanged while the slide is open (including after toggling
+    // a class off and back on).
+    run(
+        &mut h,
+        "detections.show-class",
+        json!({ "class": "Macrophages", "shown": false }),
+    );
+    let after = run(&mut h, "detections.summary", json!({}));
+    assert_eq!(after["colors"], summary["colors"]);
+
+    std::fs::remove_dir_all(dir).ok();
+}
