@@ -200,14 +200,15 @@ impl Server {
 
     /// Change a slide's stored detections with `f`, as `user`, under the
     /// project's write lock. Access is checked again here: it may have
-    /// been taken away while the job ran.
+    /// been taken away while the job ran. Returns the fingerprints of the
+    /// set before and after it, too.
     pub(crate) fn update_detections<R>(
         &self,
         user: &str,
         project: &str,
         slide: &str,
         f: impl FnOnce(&mut Detections) -> R,
-    ) -> Result<(R, Option<String>), String> {
+    ) -> Result<(R, [Option<String>; 2]), String> {
         self.change_detections(user, project, slide, |on| {
             let raw = on.detections()?;
             let before_fp = raw.as_deref().map(Detections::fingerprint);
@@ -216,7 +217,9 @@ impl Server {
                 None => Detections::new(),
             };
             let r = f(&mut dets);
-            Ok(((r, before_fp), (!dets.is_empty()).then(|| dets.encode())))
+            let data = (!dets.is_empty()).then(|| dets.encode());
+            let after_fp = data.as_deref().map(Detections::fingerprint);
+            Ok(((r, [before_fp, after_fp]), data))
         })
     }
 
@@ -231,7 +234,7 @@ impl Server {
         region: &Region,
         out: patina_core::analysis::DetectorOutput,
     ) -> Result<Value, String> {
-        let (objects, total, before_fp, kept) =
+        let (objects, total, before_fp, after_fp, kept) =
             self.change_detections(user, project, slide, |on| {
                 let raw = on.detections()?;
                 let before_fp = raw.as_deref().map(Detections::fingerprint);
@@ -241,14 +244,16 @@ impl Server {
                 };
                 let kept = on.keep_before(&d, region, &out.run, user)?;
                 let n = merge_detections(&mut d, region, out);
-                let r = (n, d.len(), before_fp, kept);
-                Ok((r, (!d.is_empty()).then(|| d.encode())))
+                let data = (!d.is_empty()).then(|| d.encode());
+                let after_fp = data.as_deref().map(Detections::fingerprint);
+                Ok(((n, d.len(), before_fp, after_fp, kept), data))
             })?;
         if let Some(l) = &kept {
             self.kept_cells(project, slide, l);
         }
         let mut r = json!({
-            "objects": objects, "total": total, "before_fingerprint": before_fp,
+            "objects": objects, "total": total,
+            "before_fingerprint": before_fp, "after_fingerprint": after_fp,
         });
         if let Some(l) = kept {
             r["kept"] = json!({ "id": l.id, "name": l.name });
@@ -765,7 +770,7 @@ pub(crate) async fn start_analysis(
                     pr,
                 )?;
                 pr.set_message("Storing measurements");
-                let ((cells, cols, gating), before_fp) =
+                let ((cells, cols, gating), [before_fp, after_fp]) =
                     server.update_detections(&user.login, &proj, &slide, |d| {
                         merge_measurements(d, &ids, &columns, rows)
                     })?;
@@ -773,6 +778,7 @@ pub(crate) async fn start_analysis(
                     "cells": cells,
                     "columns": cols,
                     "before_fingerprint": before_fp,
+                    "after_fingerprint": after_fp,
                 });
                 if let Some(g) = gating {
                     r["gating_error"] = json!(g);

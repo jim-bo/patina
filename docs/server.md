@@ -256,6 +256,9 @@ keeps up with the others:
   tells the open desktop windows of everyone who can see the project, over
   the viewer relay, and they fetch the new version straight away. Windows
   not in a relay, and the browser build, check every 10 seconds.
+- Saved cells and measurements show within seconds in every window that has the
+  slide open, also in the browser and outside a relay, over the connection that
+  shows who is here. A word on screen says that they changed.
 - A window with no unsaved changes simply takes the new version in. One
   with changes of its own merges by shape: changes on either side are kept.
 - A shape changed in two places at once keeps both versions. Yours keeps

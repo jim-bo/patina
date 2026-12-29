@@ -116,9 +116,7 @@ pub fn start_screen(
             let size = egui::vec2(grid.card, cover_height(grid.card) + 52.0);
             grid.rows(ui, recent_slides, |ui, path| {
                 let p = std::path::Path::new(path);
-                let name = p
-                    .file_name()
-                    .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+                let name = crate::project::recent_name(library, path);
                 let there = p.exists() || crate::project::is_stream_url(path);
                 let folder = p
                     .parent()

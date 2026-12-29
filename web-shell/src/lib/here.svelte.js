@@ -11,6 +11,8 @@ const HIDE = "patina-hide-my-pointer";
 const EVERY = 100;
 /// A pointer that rests this long is no longer shown.
 const RESTS = 10_000;
+/// Cells saved this soon after a slide was opened were read with it.
+const JUST_READ = 5000;
 
 const hidden = () => {
   try {
@@ -60,6 +62,8 @@ let pointer = null;
 let resting = null;
 let sent = "";
 let due = null;
+/// The slide joined last, which the viewer still holds when it is joined again.
+let last = null;
 
 /// The slide's place on the canvas: its rectangle, middle and zoom.
 export function place() {
@@ -112,6 +116,12 @@ export function join(project, slide) {
   let left = false;
   let again = null;
   let wait = 1000;
+  // Nobody tells a window what was saved while it was away: it looks then.
+  const key = `${project}/${slide}`;
+  let missed = key === last;
+  last = key;
+  const began = Date.now();
+  const saved = (what, fingerprint) => window.wasmBindings?.patina_saved_elsewhere(project, slide, what, fingerprint ?? undefined);
   const url = new URL(`/api/v1/projects/${encodeURIComponent(project)}/slides/${encodeURIComponent(slide)}/here`, location.href);
   url.protocol = url.protocol.replace("http", "ws");
   function open() {
@@ -120,11 +130,14 @@ export function join(project, slide) {
     ws.onopen = () => {
       sent = "";
       tellThem();
+      if (missed || Date.now() - began > JUST_READ) saved("check-detections");
+      missed = true;
     };
     ws.onmessage = (e) => {
       if (left) return;
       wait = 1000;
-      const { you, windows } = JSON.parse(e.data);
+      const { you, windows, changed } = JSON.parse(e.data);
+      if (changed) return saved(changed.what, changed.fingerprint);
       Object.assign(here, { you, windows });
       keepUp();
     };

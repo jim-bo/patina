@@ -102,6 +102,7 @@ mod server_analysis;
 mod server_cmds;
 mod servers;
 mod share_ui;
+mod short_names;
 #[cfg(not(target_arch = "wasm32"))]
 mod slide_cells_ui;
 pub mod spatial;

@@ -46,7 +46,7 @@ ones.
 | --- | --- | --- |
 | NAV-1 | The rail is always there and switches places. Switching closes nothing. On a phone the places are a bar along the bottom; over a slide, which needs the room, they are in the menu under the slide's name. | |
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
-| NAV-3 | Opening a slide never adds it to a project unless you asked. A catalog slide opens by itself, with an **Add to** button for the open project. | A file opened from disk still joins the open library project. The button is missing while a server's project is open |
+| NAV-3 | Opening a slide never adds it to a project unless you asked. A slide from the catalog or from a file opens by itself, with an **Add to** button for the open project. | The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
 | NAV-5 | Back undoes a move between places or tasks, never a change to your data. | |
 | NAV-6 | Home's title says where your projects are, this computer or a server, and is the menu that switches between them. In the browser, whose page belongs to one server, it is only a title. | |

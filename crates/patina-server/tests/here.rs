@@ -213,3 +213,60 @@ fn windows_on_two_copies_of_the_server_see_each_other() {
     drop(one);
     other.sees(&[]);
 }
+
+fn some_cells(n: u64) -> Vec<u8> {
+    let mut d = patina_core::Detections::new();
+    let cell = |id: u64| {
+        let x = id as f32 * 30.0;
+        let cell = patina_core::Detection {
+            id,
+            nucleus: vec![[x, 10.0], [x + 10.0, 10.0], [x + 10.0, 20.0]],
+            ..Default::default()
+        };
+        (cell, Vec::new())
+    };
+    d.append(&[], (1..=n).map(cell).collect());
+    d.encode()
+}
+
+/// #814: whoever has the slide open is told when its cells are saved, also
+/// through another copy of the server.
+#[test]
+fn windows_are_told_when_the_cells_were_saved() {
+    let t = two();
+    let opts = ConnectOptions::default();
+    let a = ServerStore::login(&t.at[0].url, "alice", "a good password", &opts).unwrap();
+    let p = a.create_project("Biopsies", "", Some("lab")).unwrap();
+    let p = p.info.id;
+    let new = NewSlide {
+        name: "Demo slide".into(),
+        uri: "patina:demo".into(),
+        ..Default::default()
+    };
+    let slide = wait(a.add_slide(&p, new)).unwrap();
+    let db = &t.servers[0].db;
+    let alice = wait(db.user_by_login("alice")).unwrap();
+    wait(db.add_token(alice.id, &auth::token_hash("hers"), "test")).unwrap();
+    let path = format!("/projects/{p}/slides/{slide}/here");
+    let mut windows =
+        [0, 1].map(|i| open(&t.at[i].url, &path, &[("authorization", "Bearer hers")]).unwrap());
+    for w in &mut windows {
+        w.until("here", |v| v["windows"].is_array());
+    }
+    for n in [2, 3] {
+        let cells = some_cells(n);
+        wait(a.save_detections(&p, &slide, Some(cells.clone()))).unwrap();
+        let print = patina_core::Detections::fingerprint(&cells);
+        for w in &mut windows {
+            w.until("told of the cells", |v| {
+                v["changed"] == json!({ "what": "detections", "fingerprint": print })
+            });
+        }
+    }
+    wait(a.save_detections(&p, &slide, None)).unwrap();
+    for w in &mut windows {
+        w.until("told that they are gone", |v| {
+            v["changed"] == json!({ "what": "detections", "fingerprint": null })
+        });
+    }
+}

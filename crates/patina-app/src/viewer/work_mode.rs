@@ -431,6 +431,27 @@ impl State {
         self.my_work(true)
     }
 
+    /// Go from the review to another task on the same slide, which stays
+    /// open. What was answered is kept with the slide.
+    pub(super) fn put_review_away(&mut self) {
+        self.case_view = None;
+        self.review_mode = None;
+    }
+
+    /// What Review starts with from the slide that is open: that slide, if
+    /// it is in one of the person's cases, else the first that needs them.
+    pub(super) fn review_from_here(&self) -> Value {
+        let server = self.project.as_ref().and_then(|p| p.server_url.clone());
+        let mut args = json!({ "server": server.as_deref().unwrap_or("local") });
+        if self.open_work_item().is_some()
+            && let Some((project, slide)) = self.open_pair()
+        {
+            args["project"] = project.into();
+            args["slide"] = slide.into();
+        }
+        args
+    }
+
     /// The guidance of the workflow the open slide is reviewed in, as
     /// (workflow name, protocol), from review mode or My work.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -466,7 +487,6 @@ impl State {
     }
 
     /// The My work item (review mode's first) holding the open slide.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_work_item(&self) -> Option<patina_core::work::WorkItem> {
         let (project, slide) = self.open_pair()?;
         let server = self.project.as_ref()?.server_url.clone();

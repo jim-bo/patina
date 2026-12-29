@@ -13,10 +13,13 @@ use patina_remote::{Person, ServerStore};
 use serde::{Deserialize, Serialize};
 use tungstenite::Message;
 
+use crate::project::{CHECK_CELLS, Changed};
 use crate::relay;
 
 /// At most this often is where the person looks sent.
 const EVERY: Duration = Duration::from_millis(80);
+/// Cells saved this soon after a slide was opened were read with it.
+const JUST_READ: Duration = Duration::from_secs(5);
 /// A pointer that rests this long is no longer shown, in seconds.
 const RESTS: f64 = 10.0;
 
@@ -57,6 +60,14 @@ struct Wire {
     stop: AtomicBool,
     look: Mutex<Look>,
     told: Mutex<Told>,
+    /// What was saved on the slide, not taken yet.
+    saved: Mutex<Vec<Changed>>,
+}
+
+impl Wire {
+    fn note(&self, c: Changed) {
+        self.saved.lock().expect("saved").push(c);
+    }
 }
 
 /// What a followed window asks of this one.
@@ -90,12 +101,21 @@ impl Drop for Here {
 }
 
 impl Here {
-    pub fn join(ctx: &egui::Context, server: &ServerStore, project: &str, slide: &str) -> Self {
+    /// Be on `slide`. When that is `again`, without having read the slide's
+    /// cells anew, they may have changed meanwhile, which [`Self::saved`]
+    /// then says.
+    pub fn join(
+        ctx: &egui::Context,
+        server: &ServerStore,
+        project: &str,
+        slide: &str,
+        again: bool,
+    ) -> Self {
         let wire = Arc::new(Wire::default());
         let (w, ctx) = (wire.clone(), ctx.clone());
         let (url, token) = (server.url().to_owned(), server.token().to_owned());
-        let path = format!("/api/v1/projects/{project}/slides/{slide}/here");
-        std::thread::spawn(move || run(&w, &url, &token, &path, &ctx));
+        let on = (project.to_owned(), slide.to_owned());
+        std::thread::spawn(move || run(&w, &url, &token, &on, again, &ctx));
         Self {
             project: project.to_owned(),
             slide: slide.to_owned(),
@@ -110,6 +130,11 @@ impl Here {
 
     pub fn is_on(&self, project: &str, slide: &str) -> bool {
         self.project == project && self.slide == slide
+    }
+
+    /// What was saved on the slide since the last call, by any window.
+    pub fn saved(&self) -> Vec<Changed> {
+        std::mem::take(&mut self.wire.saved.lock().expect("saved"))
     }
 
     /// Take in what the server said since the last frame.
@@ -208,11 +233,20 @@ impl Here {
 
 // ---- the socket ----
 
-fn run(w: &Wire, url: &str, token: &str, path: &str, ctx: &egui::Context) {
+fn run(w: &Wire, url: &str, token: &str, on: &(String, String), again: bool, ctx: &egui::Context) {
     let mut wait = Duration::from_secs(1);
+    let start = Instant::now();
+    let mut missed = again;
     while !w.stop.load(Ordering::Relaxed) {
         let began = Instant::now();
-        match session(w, url, token, path, ctx) {
+        let connected = || {
+            if missed || start.elapsed() > JUST_READ {
+                w.note(changed(on, &serde_json::json!({ "what": CHECK_CELLS })));
+                ctx.request_repaint();
+            }
+            missed = true;
+        };
+        match session(w, url, token, on, connected, ctx) {
             Ok(()) => return,
             Err(e) => log::debug!("who is on the slide: {e}"),
         }
@@ -230,14 +264,27 @@ fn run(w: &Wire, url: &str, token: &str, path: &str, ctx: &egui::Context) {
     }
 }
 
+/// What the server says was saved on the slide.
+fn changed((project, slide): &(String, String), v: &serde_json::Value) -> Changed {
+    Changed {
+        what: v["what"].as_str().unwrap_or_default().to_owned(),
+        project: project.clone(),
+        slide: slide.clone(),
+        fingerprint: v["fingerprint"].as_str().map(str::to_owned),
+    }
+}
+
 fn session(
     w: &Wire,
     url: &str,
     token: &str,
-    path: &str,
+    on: &(String, String),
+    connected: impl FnOnce(),
     ctx: &egui::Context,
 ) -> Result<(), String> {
-    let mut ws = relay::connect(url, path, token)?;
+    let path = format!("/api/v1/projects/{}/slides/{}/here", on.0, on.1);
+    let mut ws = relay::connect(url, &path, token)?;
+    connected();
     let mut sent: Option<(Look, Instant)> = None;
     loop {
         if w.stop.load(Ordering::Relaxed) {
@@ -257,7 +304,11 @@ fn session(
         // Waits a tenth of a second at most.
         match ws.read() {
             Ok(Message::Text(t)) => {
-                if let Ok(told) = serde_json::from_str(t.as_str()) {
+                let v: serde_json::Value = serde_json::from_str(t.as_str()).unwrap_or_default();
+                if !v["changed"].is_null() {
+                    w.note(changed(on, &v["changed"]));
+                    ctx.request_repaint();
+                } else if let Ok(told) = serde_json::from_value(v) {
                     *w.told.lock().expect("told") = told;
                     ctx.request_repaint();
                 }

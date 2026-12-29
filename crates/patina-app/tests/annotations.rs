@@ -894,3 +894,55 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     h.run_steps(2);
     assert!(picked(&h, "No class"));
 }
+
+/// #740: a set of counted points is as many as it has points, in the class
+/// list beside the slide and on the project's page alike.
+#[test]
+fn counted_points_are_counted_one_by_one() {
+    use egui_kittest::kittest::NodeT;
+    fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: serde_json::Value) -> serde_json::Value {
+        let r = h.state_mut().invoke(id, &args, patina_app::Source::User);
+        let r = r.unwrap_or_else(|e| panic!("{id}: {e}"));
+        settle(h);
+        r
+    }
+    let mut h = harness();
+    let h = &mut h;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("counts.patina");
+    run(h, "project.new", json!({ "path": path, "name": "Counts" }));
+    run(h, "project.add-slides", json!({ "paths": ["patina:demo"] }));
+    run(h, "project.open-slide", json!({ "slide": "Demo slide" }));
+    for (class, n) in [("Tumor", 7), ("Stroma", 4)] {
+        let points: Vec<_> = (0..n).map(|i| [1000 + 100 * i, 1000]).collect();
+        let geometry = json!({ "type": "MultiPoint", "coordinates": points });
+        let args = json!({ "geometry": geometry, "class": class });
+        run(h, "objects.add", args);
+    }
+    if h.query_by_label("Show the card").is_some() {
+        run(h, "view.annotation-panel", json!({}));
+    }
+    for x in h.root().children_recursive() {
+        let a = x.accesskit_node();
+        if a.value().is_some() || a.label().is_some() {
+            eprintln!("DBG {:?} {:?} {:?}", a.role(), a.label(), a.value());
+        }
+    }
+    for n in ["7", "4", "11"] {
+        let mut all = h.root().children_recursive();
+        let there = all.any(|x| x.accesskit_node().value().as_deref() == Some(n));
+        assert!(there, "{n} is in the list of layers");
+    }
+    let want = json!({ "Tumor": 7, "Stroma": 4 });
+    let mut list = json!(null);
+    // Saved a second after the last change.
+    for _ in 0..300 {
+        h.step();
+        list = run(h, "project.list-slides", json!({}));
+        if list["slides"][0]["annotation_counts"] == want {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{list}");
+}

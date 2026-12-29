@@ -237,7 +237,7 @@ impl Extension for TogetherCommands {
 // ---- writing a note ----
 
 /// A note or reply being written.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Draft {
     pub text: String,
     /// The person the arrow keys are on.

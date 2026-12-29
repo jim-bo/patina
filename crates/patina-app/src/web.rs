@@ -96,6 +96,29 @@ pub fn patina_relay_status(status: String) {
     });
 }
 
+/// The page heard that `what` of a slide was saved, by another window or a
+/// job: the viewer looks if it shows that slide. `fingerprint` is that of
+/// the cells stored now.
+#[wasm_bindgen]
+pub fn patina_saved_elsewhere(
+    project: String,
+    slide: String,
+    what: String,
+    fingerprint: Option<String>,
+) {
+    crate::project::note_changed(crate::project::Changed {
+        what,
+        project,
+        slide,
+        fingerprint,
+    });
+    BRIDGE.with(|b| {
+        if let Some(b) = b.borrow().as_ref() {
+            b.ctx.request_repaint();
+        }
+    });
+}
+
 /// Start the viewer on `<canvas id="patina">`. Called by `main`.
 pub fn start() {
     console_error_panic_hook::set_once();

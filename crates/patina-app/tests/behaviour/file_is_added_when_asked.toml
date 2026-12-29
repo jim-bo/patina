@@ -1,0 +1,21 @@
+rule = "NAV-3"
+title = "Add to project puts a slide file opened from disk in the project, and carries on there"
+issue = 820
+start = "multiplex"
+
+[[steps]]
+drop = "../../guides/slides/demo-slide-1.svs"
+
+[[steps]]
+click = "Add to My study"
+expect = { "place" = "viewer", "open" = "demo-slide-1.svs", "project.name" = "My study", "slides" = ["Demo multiplex", "Demo slide", "demo-slide-1.svs"] }
+not_see = ["Add to My study"]
+
+# A file the project has already opens there.
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+
+[[steps]]
+drop = "../../guides/slides/demo-slide-1.svs"
+expect = { "open" = "demo-slide-1.svs", "project.name" = "My study", "slides" = ["Demo multiplex", "Demo slide", "demo-slide-1.svs"] }
+not_see = ["Add to My study"]
