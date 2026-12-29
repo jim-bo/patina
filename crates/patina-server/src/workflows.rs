@@ -1343,6 +1343,13 @@ mod tests {
     fn only_what_a_server_can_run_is_listed_without_the_experimental_switch() {
         wft::set_experimental(false);
         let ids: Vec<String> = templates().into_iter().map(|t| t.id).collect();
-        assert_eq!(ids, [wft::PHI_REVIEW, "slide-qc", "ct-anatomy"]);
+        let want = [
+            wft::PHI_REVIEW,
+            "slide-qc",
+            "ct-anatomy",
+            "mxif-qc",
+            wft::MULTIPLEX_CHECK,
+        ];
+        assert_eq!(ids, want);
     }
 }
