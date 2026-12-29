@@ -194,14 +194,18 @@ fn a_copy_is_ome_zarr_with_the_blackout_in_every_channel_and_level() {
             "type": "Feature", "id": "r1", "geometry": {"type": "Polygon", "coordinates": ring},
             "properties": {"classification": {"name": "Redact"}}}]});
         block_on(store.save_annotations(&p, &id, features, 0)).unwrap();
+        let (_, sheet) = block_on(patina_core::review_sheet::load(&store, &p, &id)).unwrap();
         block_on(store.set_metadata(
             &p,
             std::slice::from_ref(&id),
             patina_core::review::SOURCE,
-            &[(
-                patina_core::review_sheet::KEY_OUTCOME.into(),
-                "contains_phi".into(),
-            )],
+            &[
+                (
+                    patina_core::review_sheet::KEY_OUTCOME.into(),
+                    "contains_phi".into(),
+                ),
+                patina_core::review_sheet::signed_plan_pair(&sheet.plan),
+            ],
         ))
         .unwrap();
         let out = dir.path().join("out");

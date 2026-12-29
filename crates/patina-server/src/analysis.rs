@@ -54,6 +54,33 @@ use crate::limits::WholeSlideLimits;
 use crate::server::{Caller, Server, St, p_id, slide_source};
 use crate::sync::wait;
 
+/// What is stored for a slide whose cells are being changed.
+pub(crate) struct OnSlide<'a> {
+    store: &'a dyn patina_core::ProjectStore,
+    project: &'a patina_core::ProjectId,
+    slide: &'a patina_core::SlideId,
+}
+
+impl OnSlide<'_> {
+    pub(crate) fn detections(&self) -> Result<Option<Vec<u8>>, String> {
+        wait(self.store.load_detections(self.project, self.slide)).map_err(|e| e.to_string())
+    }
+
+    /// See [`patina_core::cell_sets::keep_before_run`].
+    pub(crate) fn keep_before(
+        &self,
+        cells: &Detections,
+        region: &Region,
+        run: &Value,
+        by: &str,
+    ) -> Result<Option<patina_core::PredictionLayer>, String> {
+        let at = (self.project, self.slide);
+        let kept = patina_core::cell_sets::keep_before_run;
+        wait(kept(self.store, at, cells, region, run, by))
+            .map_err(|e| format!("could not keep the cells that were there: {e}"))
+    }
+}
+
 impl Server {
     /// Folders searched for models: every `PATINA_MODELS` entry, then the
     /// server's own model folder.
@@ -181,8 +208,8 @@ impl Server {
         slide: &str,
         f: impl FnOnce(&mut Detections) -> R,
     ) -> Result<(R, Option<String>), String> {
-        self.change_detections(user, project, slide, |had| {
-            let raw = had()?;
+        self.change_detections(user, project, slide, |on| {
+            let raw = on.detections()?;
             let before_fp = raw.as_deref().map(Detections::fingerprint);
             let mut dets = match raw {
                 Some(b) => Detections::decode(&b)?,
@@ -193,16 +220,63 @@ impl Server {
         })
     }
 
-    /// [`Self::update_detections`], in the form they are stored in. `f` gets
-    /// a way to read what is there.
+    /// Put what a run found on a slide. Another model's cells that it takes
+    /// the place of are kept as a set of their own first. Returns what the
+    /// job says of it.
+    pub(crate) fn put_cells(
+        &self,
+        user: &str,
+        project: &str,
+        slide: &str,
+        region: &Region,
+        out: patina_core::analysis::DetectorOutput,
+    ) -> Result<Value, String> {
+        let (objects, total, before_fp, kept) =
+            self.change_detections(user, project, slide, |on| {
+                let raw = on.detections()?;
+                let before_fp = raw.as_deref().map(Detections::fingerprint);
+                let mut d = match raw {
+                    Some(b) => Detections::decode(&b)?,
+                    None => Detections::new(),
+                };
+                let kept = on.keep_before(&d, region, &out.run, user)?;
+                let n = merge_detections(&mut d, region, out);
+                let r = (n, d.len(), before_fp, kept);
+                Ok((r, (!d.is_empty()).then(|| d.encode())))
+            })?;
+        if let Some(l) = &kept {
+            self.kept_cells(project, slide, l);
+        }
+        let mut r = json!({
+            "objects": objects, "total": total, "before_fingerprint": before_fp,
+        });
+        if let Some(l) = kept {
+            r["kept"] = json!({ "id": l.id, "name": l.name });
+        }
+        Ok(r)
+    }
+
+    /// Tell the windows on a slide that a set of its cells was kept.
+    pub(crate) fn kept_cells(
+        &self,
+        project: &str,
+        slide: &str,
+        layer: &patina_core::PredictionLayer,
+    ) {
+        wait(self.notify_changed(
+            project,
+            slide,
+            json!({ "what": "predictions", "layer": layer.id, "fingerprint": layer.summary().fingerprint }),
+        ));
+    }
+
+    /// [`Self::update_detections`], in the form they are stored in.
     pub(crate) fn change_detections<R>(
         &self,
         user: &str,
         project: &str,
         slide: &str,
-        f: impl FnOnce(
-            &dyn Fn() -> Result<Option<Vec<u8>>, String>,
-        ) -> Result<(R, Option<Vec<u8>>), String>,
+        f: impl FnOnce(&OnSlide) -> Result<(R, Option<Vec<u8>>), String>,
     ) -> Result<R, String> {
         let user = wait(self.db.user_by_login(user)).map_err(|e| e.to_string())?;
         if user.disabled {
@@ -215,8 +289,11 @@ impl Server {
         let _guard = wait(h.lock()).map_err(|e| e.to_string())?;
         let pid = p_id(&h);
         let slide = slide.to_owned();
-        let had = || wait(h.store.load_detections(&pid, &slide)).map_err(|e| e.to_string());
-        let (r, data) = f(&had)?;
+        let (r, data) = f(&OnSlide {
+            store: h.store.as_ref(),
+            project: &pid,
+            slide: &slide,
+        })?;
         let fingerprint = data.as_deref().map(Detections::fingerprint);
         wait(h.store.save_detections(&pid, &slide, data)).map_err(|e| e.to_string())?;
         wait(self.notify_changed(
@@ -1011,11 +1088,7 @@ fn detect_work(
             return Err(patina_core::analysis::CANCELLED.into());
         }
         pr.set_message("Storing detections");
-        let (n, before_fp) = server.update_detections(&user.login, &proj, &slide, |d| {
-            let n = merge_detections(d, &region, out);
-            (n, d.len())
-        })?;
-        Ok(json!({ "objects": n.0, "total": n.1, "before_fingerprint": before_fp }))
+        server.put_cells(&user.login, &proj, &slide, &region, out)
     })
 }
 

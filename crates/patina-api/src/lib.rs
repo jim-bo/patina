@@ -840,6 +840,13 @@ pub trait Viewer {
         Err("prediction layers are not available here".into())
     }
 
+    /// Run an operation on the open slide's kept sets of cells (see the
+    /// `cellsets.*` commands).
+    fn cell_sets(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("sets of cells are not available here".into())
+    }
+
     /// The person has finished reading the open slide of a project read
     /// independently. Without `sure` the app asks them first.
     fn finish_reading(&mut self, sure: bool) -> Result<Value, String> {

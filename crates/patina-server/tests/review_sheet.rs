@@ -454,6 +454,35 @@ fn the_server_makes_a_deidentified_copy() {
             .any(|kv| kv.key == "review.copy_slide" && kv.value == copy),
         "{orig:?}"
     );
+    // Another answer is not what was signed: the sign-off ends, whoever
+    // answers, and no copy is made until someone signs again.
+    use patina_core::review_sheet::Answer;
+    let date = "field:tiff/ifd[0]/tag 270/aperio/Date";
+    admin.create_user("bob", PASSWORD, false).unwrap();
+    admin.set_member(g.id, "bob", GroupRole::Member).unwrap();
+    let bob = ServerStore::login(&t.url, "bob", PASSWORD, &opts).unwrap();
+    let answer = |who: &ServerStore, a| {
+        pollster::block_on(ProjectStore::answer_phi(who, &p, &id, date, Some(a))).unwrap()
+    };
+    let outcome = || {
+        let s = pollster::block_on(alice.get_slide(&p, &id)).unwrap();
+        patina_core::review::pair(&s, "review.outcome").map(str::to_owned)
+    };
+    let phi = || {
+        let st = pollster::block_on(ProjectStore::phi_states(&alice, &p)).unwrap();
+        st.into_iter().find(|s| s.slide == id).unwrap().phi
+    };
+    // The same answer again changes nothing.
+    answer(&bob, Answer::Strip);
+    assert_eq!(outcome().as_deref(), Some("contains_phi"));
+    answer(&bob, Answer::Keep);
+    assert_eq!(outcome(), None);
+    assert_eq!(phi(), "flagged");
+    let e = pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap_err();
+    assert!(e.to_string().contains("not signed off"), "{e}");
+    answer(&alice, Answer::Strip);
+    pollster::block_on(ProjectStore::sign_off_phi(&alice, &p, &id, None)).unwrap();
+    pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap();
     let r = call(&t, at, "audit_log", json!({"project": p}));
     assert!(
         r["content"][0]["text"]

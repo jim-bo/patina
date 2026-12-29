@@ -114,6 +114,10 @@ fn start() -> T {
         slow: false,
     }));
     server.add_detector(Arc::new(Grid {
+        id: "other",
+        slow: false,
+    }));
+    server.add_detector(Arc::new(Grid {
         id: "slow",
         slow: true,
     }));
@@ -253,6 +257,39 @@ fn detection_runs_in_the_background_and_is_stored_with_the_slide() {
         actions.contains(&("alice", "analysis_start")),
         "{actions:?}"
     );
+}
+
+#[test]
+fn another_models_run_keeps_the_cells_from_before() {
+    let t = start();
+    let (alice, bob, p, s) = lab(&t, PermissionLevel::ReadAnnotate, "patina:demo");
+    let kept = || pollster::block_on(alice.list_predictions(&p, &s)).unwrap();
+    let detect = |by: &ServerStore, detector: &str, rect: Value| {
+        let args = json!({ "detector": detector, "rect": rect });
+        let done = wait(by, &by.start_analysis(&p, &s, args).unwrap());
+        assert_eq!(done.state, "done", "{done:?}");
+        done.result
+    };
+    let r = detect(&alice, "grid", json!([0, 0, 640, 640]));
+    assert!(r["kept"].is_null(), "{r}");
+    let first = stored(&alice, &p, &s);
+    let r = detect(&bob, "other", json!([0, 0, 320, 320]));
+    assert_eq!(r["kept"], json!({ "id": "grid", "name": "grid" }));
+    assert_eq!((r["objects"].as_u64(), kept().len()), (Some(25), 1));
+    let set = &kept()[0];
+    assert_eq!((&*set.kind, set.count), ("cells", 100));
+    assert_eq!(set.provenance.created_by, "bob");
+    let bytes = pollster::block_on(alice.load_prediction(&p, &s, "grid")).unwrap();
+    let layer = patina_core::PredictionLayer::decode(&bytes.unwrap()).unwrap();
+    let cells = patina_core::cell_sets::cells_of(layer).unwrap();
+    assert_eq!(cells.items(), first.items());
+
+    // Beside it: those of `grid` are kept already, and `other` ran here.
+    detect(&bob, "other", json!([320, 320, 320, 320]));
+    detect(&bob, "other", json!([0, 0, 640, 640]));
+    assert_eq!(kept().len(), 1);
+    detect(&alice, "grid", json!([0, 0, 640, 640]));
+    assert_eq!(kept().len(), 2, "now those of `other`");
 }
 
 #[test]

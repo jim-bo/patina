@@ -368,13 +368,27 @@ pub(crate) async fn joined(
     let user = job.spec.user.clone();
     let server = st.clone();
     let stored = tokio::task::spawn_blocking(move || {
-        // In place of every cell there was, so there is nothing to read.
-        let all = (body.objects > 0).then_some(all);
-        server.change_detections(&user, &project, &slide, |_| Ok(((), all)))
+        // In place of every cell there was; those of another model are kept.
+        let kept = server.change_detections(&user, &project, &slide, |on| {
+            let kept = match on.detections()? {
+                Some(had) => {
+                    let run = Detections::decode(&all)?.runs.first().cloned();
+                    let everywhere = Region::rect(f64::MIN, f64::MIN, f64::MAX, f64::MAX);
+                    let had = Detections::decode(&had)?;
+                    on.keep_before(&had, &everywhere, &run.unwrap_or_default(), &user)?
+                }
+                None => None,
+            };
+            Ok((kept, (body.objects > 0).then_some(all)))
+        })?;
+        let mut r = json!({ "objects": body.objects, "total": body.objects });
+        if let Some(l) = kept {
+            server.kept_cells(&project, &slide, &l);
+            r["kept"] = json!({ "id": l.id, "name": l.name });
+        }
+        Ok(r)
     });
-    let stored = stored.await.map_err(ApiError::internal)?;
-    let n = body.objects;
-    let result = stored.map(|()| json!({ "objects": n, "total": n }));
+    let result = stored.await.map_err(ApiError::internal)?;
     let worker = worker_name(&login, body.name.as_deref());
     let end = st.jobs.run(move |jobs| jobs.complete(&id, &worker, result));
     Ok(Json(end.await.map_err(conflict)?.status()))

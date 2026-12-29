@@ -773,6 +773,10 @@ fn run_detect(
     let out = det.detect(src.as_ref(), &region, &params, &progress)?;
     let p = project.to_owned();
     let mut dets = load_dets(store, &p, &slide.id)?;
+    let keep = patina_core::cell_sets::keep_before_run;
+    let at = (&p, &slide.id);
+    block_on(keep(store, at, &dets, &region, &out.run, &store.actor()))
+        .map_err(|e| e.to_string())?;
     let n = patina_core::analysis::merge_detections(&mut dets, &region, out);
     // Every channel in each compartment, for gating, unless a later step
     // measures.
