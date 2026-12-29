@@ -239,7 +239,7 @@ pub fn dialog(
                     .into_iter()
                     .flatten()
                     .filter(|m| m["installed"] != true)
-                    // Large downloads (Cellpose-SAM is 1.2 GB) are opt-in;
+                    // Large downloads (KongNet is 2.1 GB) are opt-in;
                     // the small models start ticked.
                     .filter(|m| m["size"].as_f64().unwrap_or(0.0) <= PRESELECT_MAX_BYTES)
                     .filter_map(|m| m["name"].as_str().map(str::to_owned))

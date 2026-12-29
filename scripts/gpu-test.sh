@@ -27,7 +27,7 @@ cp /work/in/patina-server /work/in/device_check /work/in/analysis_tests . || exi
 chmod +x patina-server device_check analysis_tests
 cp -r /work/in/training /work/in/slides . || exit 1
 ldd device_check | grep "not found"
-./patina-server --data data models download stardist-he dinov2-small cellpose-sam || exit 1
+./patina-server --data data models download stardist-he dinov2-small cellpose-sam kongnet-he || exit 1
 
 step "Cellpose-SAM, one tile on the GPU and the processor"
 PATINA_TEST_CPSAM=data/models/cellpose-sam.pt PATINA_DEVICE=cuda \

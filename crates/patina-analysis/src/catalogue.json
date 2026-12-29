@@ -38,6 +38,41 @@
       }
     },
     {
+      "name": "kongnet-he",
+      "title": "KongNet H&E cell types (PanNuke)",
+      "licence": "CC-BY-NC-SA-4.0",
+      "training_data_licence": "PanNuke: CC BY-NC-SA 4.0",
+      "files": [
+        {
+          "name": "kongnet-he.pth",
+          "url": "https://huggingface.co/TIACentre/KongNet_pretrained_weights/resolve/b993b4e2916c7e4d310fa5465ffa23fb44aba45b/KongNet_PanNuke_1.pth",
+          "size": 2120040654,
+          "sha256": "00918c3b3be702c3f54d949855929ce02bb9e8b66afc7ffceb3a8ca906a03545"
+        }
+      ],
+      "card": {
+        "name": "kongnet-he",
+        "title": "KongNet H&E cell types (PanNuke)",
+        "kind": "kongnet",
+        "file": "kongnet-he.pth",
+        "format": "pytorch",
+        "input": "rgb",
+        "channels_in": 3,
+        "pixel_size_um": 0.25,
+        "grid": [1, 1],
+        "prob_threshold": 0.5,
+        "tile_size": 704,
+        "tile_overlap": 48,
+        "min_size": 15,
+        "classes": ["", "Neoplastic", "Inflammatory", "Connective", "Dead", "Epithelial"],
+        "licence": "CC-BY-NC-SA-4.0",
+        "training_data": "PanNuke: about 190,000 nuclei in 7,900 tiles of H&E from 19 tissues, mostly TCGA",
+        "training_data_licence": "CC BY-NC-SA 4.0",
+        "source": "https://huggingface.co/TIACentre/KongNet_pretrained_weights",
+        "citation": "Lv et al. KongNet: a multi-headed deep learning model for detection and classification of nuclei in histopathology images. Medical Image Analysis 2026."
+      }
+    },
+    {
       "name": "stardist-fluo",
       "title": "StarDist fluorescence nuclei (2D_versatile_fluo)",
       "licence": "BSD-3-Clause",

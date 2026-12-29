@@ -57,8 +57,9 @@ image ids.
 ### On your own domain
 
 The **Deploy view-only site** workflow serves the site on `view.patina.bio`
-as well as its `workers.dev` address (the `domain` input; empty for
-`workers.dev` only). Cloudflare creates the DNS record itself, so the zone
+in place of its `workers.dev` address (the `domain` input; empty for
+`workers.dev` only), so that what is set up for the domain holds for every
+way in. Cloudflare creates the DNS record itself, so the zone
 must be in the same account, the hostname must have no CNAME already, and
 the API token needs **Zone: Read**, **Workers Routes: Edit** and
 **DNS: Edit** on that zone. Give several hostnames separated by commas,
@@ -526,6 +527,7 @@ Set in `wrangler.jsonc`:
 | `CLOSEUP_GB` | 100 | The same, for full packs and single tiles |
 | `RENDER_LIMIT` | 600 a minute | A visitor's requests for tiles to be made; more get 429 |
 | `TILE_LIMIT` | 3,000 a minute | The same for all tiles their data centre has not cached |
+| `ASK_LIMIT` | 120 a minute | A visitor's searches of the catalog (more get 429) and usage counts (more are not counted) |
 
 The money limit is the Worker's own arithmetic, not Cloudflare's bill. A
 Durable Object (`src/ledger.js`) charges each slide's tile server from its
@@ -645,6 +647,16 @@ runs. The tile server is deployed only when its image or the files in
 one). It ends by checking the live site (`scripts/check-live.mjs`): the new
 pages are served, and the tile server makes a tile.
 
+### Headers
+
+Every answer tells the browser to take the content type as given, to show the
+site in no other site's frame, to send other sites only the site's address as
+the referrer, and to come back over HTTPS for a year. The Worker adds these to
+what it answers itself (`HEADERS` in `src/worker.js`); `public/_headers` holds
+the same for the files Cloudflare serves without it. Change the two together:
+a test compares them. To show the viewer in a frame on a site of your own,
+take `X-Frame-Options` out and name that site in `frame-ancestors`.
+
 ### Setting it up, start to finish
 
 1. Cloudflare: add the domain, create the R2 bucket `patina-public`, and
@@ -701,9 +713,19 @@ requests and no others:
   `public_site`;
 - `/theme/`, for the page that says why a sign-in was refused.
 
+`e2e/accounts/two-people.mjs` signs two people in on a real server behind the
+real Worker and has one ask for everything of the other's: every address the
+server describes under a project, and each change the site passes on. Run it
+after changing what `src/accounts.js` sends on, or who may do what on the
+server.
+
 `scripts/gcp-accounts.mjs` sets such a server up on Google Cloud, and brings
 it up to date: one copy on Cloud Run that stops when nobody uses it, records in
-Firestore, files in a private bucket, secrets in Secret Manager. It says what
+Firestore, files in a private bucket, secrets in Secret Manager. The server runs
+as an account of its own, `NAME-run`, which is given its own secrets, database,
+cells job and the folder of people's files, and can read but not change its
+program and settings. If the key you set up with may not make that account, the
+script prints three commands for the project's owner to run once. It says what
 it would do and cost until you add `--run`. People's projects are deleted after
 90 days unopened, which is checked each time the server starts and hourly while
 it runs. With `"detection"` in its settings people can

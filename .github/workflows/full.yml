@@ -427,6 +427,11 @@ jobs:
       - name: View-only site end to end
         if: matrix.part == 'view-only site'
         run: timeout 900 node e2e/shell/view-only.mjs target/release/patina-server crates/patina-app/dist target/release/examples/synthetic_data
+      # Accounts on such a site: what one person keeps, another signed in
+      # there can neither read nor change. No browser.
+      - name: Two people on a site with accounts
+        if: matrix.part == 'view-only site'
+        run: timeout 300 node e2e/accounts/two-people.mjs target/release/patina-server
       - name: Xenium runs on the view-only site
         if: matrix.part == 'view-only site'
         run: timeout 300 node e2e/shell/xenium.mjs target/release/patina-server crates/patina-app/dist

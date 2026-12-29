@@ -226,6 +226,7 @@ pub fn output_lines(outputs: &BTreeMap<String, Value>) -> Vec<String> {
                     "nuclei-threshold" => "Nuclei by threshold",
                     "stardist-he" => "StarDist H&E nuclei",
                     "stardist-fluo" => "StarDist fluorescence nuclei",
+                    "kongnet-he" => "KongNet H&E cell types",
                     "cellpose-sam" => "Cellpose-SAM whole cells",
                     other => other,
                 }

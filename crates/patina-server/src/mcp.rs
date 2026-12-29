@@ -2135,7 +2135,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_detectors",
         title: "List cell detectors",
-        description: "Cell detection models this server can run (StarDist, Cellpose-SAM), whether each is ready, and their parameters; and the encoders that start_run can embed slides with, with how those trained here were trained and how they scored. Empty until an administrator downloads models (download_models).",
+        description: "Cell detection models this server can run (StarDist, KongNet, Cellpose-SAM), whether each is ready, and their parameters; and the encoders that start_run can embed slides with, with how those trained here were trained and how they scored. Empty until an administrator downloads models (download_models).",
         schema: empty_schema,
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/analysis/detectors".into())),
@@ -2151,7 +2151,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "download_models",
         title: "Download detection models",
-        description: "Administrators only: download models onto the server from where their authors publish them, checking each file's SHA-256, as a background job (poll job_status). Default every model; Cellpose-SAM alone is 1.2 GB.",
+        description: "Administrators only: download models onto the server from where their authors publish them, checking each file's SHA-256, as a background job (poll job_status). Default every model; KongNet is 2.1 GB and Cellpose-SAM 1.2 GB.",
         schema: || {
             json!({
                 "type": "object",
@@ -2178,7 +2178,7 @@ const TOOLS: &[Tool] = &[
                 json!({
                     "project": { "type": "string", "description": "Project id, from list_projects." },
                     "slide": { "type": "string", "description": "Slide id, from list_slides." },
-                    "detector": { "type": "string", "description": "Detector id from list_detectors, such as stardist-he for H&E or stardist-fluo for fluorescence." },
+                    "detector": { "type": "string", "description": "Detector id from list_detectors, such as stardist-he for H&E, stardist-fluo for fluorescence, or kongnet-he for H&E when the type of each cell matters: each cell gets a class (Neoplastic, Inflammatory, Connective, Dead or Epithelial) that is the model's guess and that nobody has checked, so say so when you report the numbers." },
                     "annotation": { "type": "string", "description": "Id of an area annotation to analyse." },
                     "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "Or a rectangle [x, y, width, height] in level-0 pixels." },
                     "whole_slide": { "type": "boolean", "description": "Or the whole slide (slow on large slides)." },

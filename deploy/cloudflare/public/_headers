@@ -1,0 +1,8 @@
+# Sent with every file of the site (docs/view-only.md, "Headers"). What the
+# Worker answers itself gets the same from src/index.js.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000

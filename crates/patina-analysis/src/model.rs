@@ -35,8 +35,8 @@ pub enum WeightsFormat {
     /// StarDist's Keras weights (`stardist_weights.h5`), built as the
     /// StarDist U-Net.
     KerasH5,
-    /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM, and for
-    /// `timm` models, a pathology network.
+    /// A PyTorch state dict; for `cellpose` models, Cellpose-SAM, for `timm`
+    /// models, a pathology network, and for `kongnet` models, KongNet.
     Pytorch,
     /// A safetensors file; for `dinov2` models, DINOv2.
     Safetensors,
@@ -49,7 +49,7 @@ pub enum WeightsFormat {
 pub struct ModelCard {
     pub name: String,
     pub title: String,
-    /// `stardist`, `cellpose`, `dinov2` or `timm`.
+    /// `stardist`, `kongnet`, `cellpose`, `dinov2` or `timm`.
     pub kind: String,
     /// The weights file, relative to the card.
     pub file: String,
@@ -87,7 +87,7 @@ pub struct ModelCard {
     /// Cellpose: largest flow error a mask may have.
     #[serde(default = "flow")]
     pub flow_threshold: f32,
-    /// Cellpose: smallest mask kept, in pixels at the analysis resolution.
+    /// Cellpose and KongNet: smallest mask kept, in pixels at the analysis resolution.
     #[serde(default = "min_size")]
     pub min_size: usize,
     #[serde(default = "default_percentiles")]
@@ -96,6 +96,10 @@ pub struct ModelCard {
     pub tile_size: usize,
     #[serde(default = "default_overlap")]
     pub tile_overlap: usize,
+    /// KongNet: the type of cell each of its decoders finds, empty for a
+    /// decoder that is not used. Cells get the names as their class.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub classes: Vec<String>,
     #[serde(default)]
     pub licence: String,
     #[serde(default)]
