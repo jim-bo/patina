@@ -1,9 +1,10 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, selectedFeature, featureName, featureClass, size, classColor, hasCells, keys, QC_WORDS } from "../lib/shell.svelte.js";
+  import { ui, act, selectedFeature, featureName, featureClass, size, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
+  import { canDetect, finding as cells } from "../lib/detection.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
   import { findings, mine, findingOf, keep } from "../lib/findings.svelte.js";
   import { route } from "../lib/router.svelte.js";
@@ -15,15 +16,29 @@
     const id = f?.id;
     keys.cells;
     inside = null;
+    let gone = false;
     if (!id || !untrack(hasCells) || !f.geometry?.type?.includes("Polygon")) return;
     run("stats.summary", { scope: "annotation", columns: [] })
-      .then((r) => (inside = r))
-      .catch(() => (inside = null));
+      .then((r) => gone || (inside = r))
+      .catch(() => gone || (inside = null));
+    return () => (gone = true);
   });
   // Who drew it: a catalog slide's outlines are their publisher's, whoever
   // put them in the project.
   const by = $derived(f?.properties?.catalogInfo?.maker ?? f?.properties?.patina?.author);
   const total = $derived(inside?.count ?? inside?.cells ?? 0);
+  // Where the count isn't of the whole outline, because no run looked in all
+  // of it.
+  const short = $derived.by(() => {
+    if (inside?.looked_in === "unsure") return "Cells may not have been looked for in all of this outline.";
+    if (inside?.looked_in !== "part") return null;
+    const share = Math.min(99, Math.max(1, Math.round(inside.looked_in_share * 100)));
+    return `Cells were looked for in only about ${share}% of this outline.`;
+  });
+  function findRest() {
+    cells.wanted = true;
+    setTask("cells");
+  }
   const top = $derived(
     Object.entries(inside?.classes ?? inside?.by_class ?? {})
       .map(([name, v]) => [name, typeof v === "number" ? v : v.count])
@@ -61,8 +76,13 @@
     {:else if mine.here && findings.canAdd}
       <div class="tofinding">{#if other}<button class="add" onclick={() => toFinding(other.id)}><Icon name="link" size={15} />Add to {other.name}</button>{/if}<button class="add" onclick={() => toFinding(null)}><Icon name="plus" size={15} />Make it a finding</button></div>
     {/if}
-    {#if inside && total}
-      <p class="big">{total.toLocaleString()} <small>cells inside</small></p>
+    {#if inside && (total || short)}
+      <p class="big">{total.toLocaleString()} <small>cells inside</small>{#if short || inside.cautions?.length} <small class="warn">Caution, see below</small>{/if}</p>
+      {#if short}
+        <p class="facts caution" role="note">{short}</p>
+        {#if canDetect() && !viewOnly()}<div class="line"><button class="quiet" onclick={findRest}>Find cells in all of it…</button></div>{/if}
+      {/if}
+      {#each inside.cautions ?? [] as c (c)}<p class="facts caution" role="note">{c}</p>{/each}
       <ul class="bars">{#each top as [name, n]}<li><span>{name || "Unclassified"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>
     {/if}
   </div>

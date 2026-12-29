@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geo::{Area, MultiPolygon, Rect};
+use geo::{Area, BooleanOps, MultiPolygon, Rect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -88,19 +88,88 @@ pub(crate) fn searched(runs: &[Value], drawn: &[Annotation]) -> (MultiPolygon<f6
     for r in runs {
         let parent = r["parent"].as_str();
         let within = parent.and_then(|id| drawn.iter().find(|a| a.id == id && a.shape.is_area()));
+        let bounds = box_of(r);
         if let Some(a) = within {
-            out.extend(a.shape.to_multi_polygon());
+            let now = a.shape.to_multi_polygon();
+            // It may have been moved or made larger since the run.
+            out.extend(match (now, &bounds) {
+                (Some(now), Some(b)) => Some(now.intersection(b)),
+                (now, _) => now,
+            });
             continue;
         }
         outlined = false;
-        let b: Option<[f64; 4]> = serde_json::from_value(r["region"].clone()).ok();
-        if let (Some([x0, y0, x1, y1]), None) = (b, parent) {
-            out.push(MultiPolygon::from(
-                Rect::new((x0, y0), (x1, y1)).to_polygon(),
-            ));
+        if parent.is_none() {
+            out.extend(bounds);
         }
     }
     (union_all(&out), outlined)
+}
+
+/// The box a run looked in, or that its outline fitted in.
+fn box_of(run: &Value) -> Option<MultiPolygon<f64>> {
+    let [x0, y0, x1, y1]: [f64; 4] = serde_json::from_value(run["region"].clone()).ok()?;
+    Some(MultiPolygon::from(
+        Rect::new((x0, y0), (x1, y1)).to_polygon(),
+    ))
+}
+
+/// How much of an outline the cells on the slide were looked for in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Looked {
+    All,
+    /// This share of it, more than 0 and less than 1.
+    Part(f64),
+    Nowhere,
+    /// Perhaps not in all of it: an outline that was searched has been
+    /// deleted since, and only the box around it is known.
+    Unsure,
+}
+
+/// How much of the outline `area`, on a slide of `size` pixels, was looked in
+/// for cells. `None` where that isn't known: cells that came from elsewhere,
+/// or a run that doesn't say where it looked.
+pub fn looked_in(
+    dets: &Detections,
+    drawn: &[Annotation],
+    area: &Annotation,
+    size: [f64; 2],
+) -> Option<Looked> {
+    if !area.shape.is_area() || dets.runs.is_empty() {
+        return None;
+    }
+    let says = |r: &Value| r["catalogLayer"].is_null() && box_of(r).is_some();
+    let ours = || crate::analysis::runs_behind(dets, |_| true);
+    if !dets.runs.iter().all(says) || ours().iter().any(|(r, _)| r.is_none()) {
+        return None;
+    }
+    let slide = Rect::new((0.0, 0.0), (size[0], size[1])).to_polygon();
+    let area = area.shape.to_multi_polygon()?;
+    let area = area.intersection(&MultiPolygon::from(slide));
+    let whole = area.unsigned_area();
+    if whole <= 0.0 {
+        return None;
+    }
+    let missed = |by: &MultiPolygon<f64>| difference(&area, by).unsigned_area() / whole;
+    let (known, _) = searched(&dets.runs, drawn);
+    let left = missed(&known);
+    if left <= MISSED {
+        return Some(Looked::All);
+    }
+    // The outlines that are gone reached no farther than their boxes.
+    let gone = |r: &&Value| {
+        let parent = r["parent"].as_str();
+        parent.is_some_and(|id| !drawn.iter().any(|a| a.id == id && a.shape.is_area()))
+    };
+    let mut most: Vec<_> = dets.runs.iter().filter(gone).filter_map(box_of).collect();
+    most.push(known);
+    if (missed(&union_all(&most)) - left).abs() > MISSED {
+        return Some(Looked::Unsure);
+    }
+    Some(match 1.0 - left {
+        share if share <= MISSED => Looked::Nowhere,
+        share => Looked::Part(share),
+    })
 }
 
 fn region(area: &MultiPolygon<f64>) -> Option<Region> {
@@ -998,6 +1067,55 @@ mod tests {
             assert_eq!((c.counts.cells, c.counts.area), (1, Some(960_000.0)));
             hole.reverse();
         }
+    }
+
+    #[test]
+    fn says_how_much_of_an_outline_was_looked_in() {
+        let here = outline("b", "", [0.0, 0.0, 1000.0, 1000.0]);
+        let run = |region: [f64; 4], parent: Option<&str>| json!({ "model": "Net", "region": region, "parent": parent });
+        let looked = |runs: &[Value], drawn: &[Annotation]| {
+            let mut d = cells(&[(100.0, 100.0, "")], runs[0].clone());
+            d.runs = runs.to_vec();
+            looked_in(&d, drawn, &here, [4000.0, 4000.0])
+        };
+        let half = run([0.0, 0.0, 500.0, 1000.0], None);
+        assert_eq!(looked(&[whole()], &[]), Some(Looked::All));
+        assert_eq!(
+            looked(std::slice::from_ref(&half), &[]),
+            Some(Looked::Part(0.5))
+        );
+        let other = run([500.0, 0.0, 1000.0, 1000.0], None);
+        assert_eq!(looked(&[half.clone(), other], &[]), Some(Looked::All));
+        let far = run([2000.0, 0.0, 3000.0, 1000.0], None);
+        let mut d = cells(&[(2100.0, 100.0, "")], far);
+        assert_eq!(
+            looked_in(&d, &[], &here, [4000.0, 4000.0]),
+            Some(Looked::Nowhere)
+        );
+        // What lies off the slide holds no tissue.
+        d.runs = vec![run([0.0, 0.0, 500.0, 1000.0], None)];
+        d.remove_where(|_, _| true);
+        assert_eq!(
+            looked_in(&d, &[], &here, [500.0, 1000.0]),
+            Some(Looked::All)
+        );
+        // The outline itself was searched, and made larger afterwards.
+        let of = run([0.0, 0.0, 500.0, 1000.0], Some("b"));
+        assert_eq!(
+            looked(&[of], std::slice::from_ref(&here)),
+            Some(Looked::Part(0.5))
+        );
+        // In one that has been deleted, only its box is known.
+        let gone = run([0.0, 0.0, 1000.0, 1000.0], Some("gone"));
+        assert_eq!(looked(&[gone], &[]), Some(Looked::Unsure));
+        // Nobody knows where these were looked for.
+        let mut published = whole();
+        published["catalogLayer"] = json!("x/cells");
+        assert_eq!(looked(&[published], &[]), None);
+        assert_eq!(looked(&[json!({ "model": "Net" })], &[]), None);
+        let mut imported = whole();
+        imported["ids"] = json!([]);
+        assert_eq!(looked(&[imported], &[]), None);
     }
 
     #[test]

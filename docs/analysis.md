@@ -380,7 +380,9 @@ card says so. So a set that covers the whole slide has many cells that one of a 
 
 - **Classify by one measurement** (`detections.classify`): at or above a
   threshold is one class (default Positive), below is another (Negative),
-  as QuPath's single measurement classifier. The layer's details, and **How the
+  as QuPath's single measurement classifier. In the browser the threshold is
+  empty until you set it, and the mean is given only as a guide to the range:
+  it is no cut-off. The layer's details, and **How the
   cells were found** in the browser, name each measurement and cut-off that
   still decides some cells' classes, with how many cells it put in each class,
   who ran it and when. A cell with no value for a measurement keeps the class it

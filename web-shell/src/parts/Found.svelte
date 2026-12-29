@@ -16,6 +16,8 @@
 {#if layers.length}
   <!-- Types that a model gave: said beside their counts, not only in the fold below. -->
   {#each layers.filter((l) => l.id === "detections" && l.check) as l (l.id)}<p class="facts">{l.check}</p>{/each}
+  <!-- What the runs behind them were warned of: it holds for every count of these cells. -->
+  {#each [...new Set(layers.flatMap((l) => l.cautions ?? []))] as c (c)}<p class="facts caution" role="note">{c}</p>{/each}
   <details class="fold-sec">
     <summary>How the cells were found</summary>
     {#each layers as l (l.id)}

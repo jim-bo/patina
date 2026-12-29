@@ -1164,7 +1164,13 @@ pub(crate) async fn get_job(
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
     let j = job_of(&st, &c, &id).await?;
-    let mut v = serde_json::to_value(j.status()).map_err(ApiError::internal)?;
+    let of = id.clone();
+    let ahead = st.jobs.run(move |jobs| jobs.ahead(&of)).await;
+    let status = JobStatus {
+        ahead,
+        ..j.status()
+    };
+    let mut v = serde_json::to_value(status).map_err(ApiError::internal)?;
     if let Some(n) = st.jobs.run(move |jobs| jobs.position(&id)).await {
         v["queue_position"] = json!(n);
     }

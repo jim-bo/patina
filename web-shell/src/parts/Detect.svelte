@@ -7,11 +7,12 @@
   import { act, areaText, keys, selectedFeature, ui } from "../lib/shell.svelte.js";
   import { api } from "../lib/api.js";
   import { publicSite } from "../lib/session.svelte.js";
-  import { askDetection, detectionTerms } from "../lib/detection.svelte.js";
-  let { stage } = $props();
+  import { askDetection, detectionTerms, finding, follow, running, stopping } from "../lib/detection.svelte.js";
+  // `stage` is the size of the canvas, `cover` how much of it the cards hide
+  // from each side.
+  let { stage, cover } = $props();
   let detectors = $state([]);
   let detector = $state("");
-  let status = $state(null);
   let anywhere = $state(true);
   // Which colours to measure in the cells: asked when the slide doesn't say,
   // because an IHC slide read as H&E gives numbers for a stain it hasn't.
@@ -85,46 +86,44 @@
     if (ui.phone) ui.sheet = false;
   }
   const area = $derived(selectedFeature()?.geometry?.type?.includes("Polygon") ? selectedFeature() : null);
-  // A server starts one run at a time: a new one may wait its turn first.
-  const running = (s) => ["queued", "running", "cancelling"].includes(s?.state);
-  let timer = null;
-  function poll() {
-    clearTimeout(timer);
-    run("analysis.status")
-      .then((s) => {
-        status = s;
-        if (running(s)) timer = setTimeout(poll, 700);
-      })
-      .catch(() => (status = null));
+  // Why no run can start now.
+  const wait = $derived(stopping() ? "The last run is still stopping" : running() ? "Cells are being found now. Wait, or stop that run first" : asksStain && !stain ? "Choose the stain first" : undefined);
+  /// The part of the slide that no card hides, [x, y, width, height] in its
+  /// pixels.
+  function inSight() {
+    const [cx, cy, z] = viewer.page.place.view;
+    // Beside a scan the slide has only a part of the canvas.
+    const [l, t, r, b] = viewer.page.parts?.slide ?? [0, 0, stage.w, stage.h];
+    const [left, right] = [Math.max(l, cover.left), Math.min(r, stage.w - cover.right)];
+    const [top, bottom] = [Math.max(t, cover.top), Math.min(b, stage.h - cover.bottom)];
+    return [cx + (left - (l + r) / 2) / z, cy + (top - (t + b) / 2) / z, Math.max(1, right - left) / z, Math.max(1, bottom - top) / z];
   }
-  $effect(() => () => clearTimeout(timer));
   async function start(where) {
     const args = detector ? { detector } : {};
     if (asksStain) args.params = { stain };
     if (where === "area") args.annotation = area.id;
     else if (where === "slide") args.whole_slide = true;
-    else {
-      const [cx, cy, z] = viewer.page.place.view;
-      const w = stage.w / z, h = stage.h / z;
-      args.rect = [cx - w / 2, cy - h / 2, w, h];
-    }
+    else args.rect = inSight();
     const r = await act("analysis.detect", args);
     look = null;
-    if (r !== undefined) poll();
+    if (r !== undefined) {
+      finding.status = r;
+      follow();
+    }
     askDetection();
   }
-  // One that was started before this card was opened.
+  // Asked for from the panel of an outline.
+  let form = $state(null);
   $effect(() => {
-    if (viewer.status === "ready") poll();
-  });
-  const pct = $derived(status?.fraction != null ? Math.round(status.fraction * 100) : null);
-  const progress = $derived.by(() => {
-    if (status?.state === "queued") return "Waiting for another run on the server to end";
-    if (publicSite() && !pct) return "Getting ready, which takes about half a minute";
-    return `Finding cells${pct != null ? `: ${pct}%` : "…"}`;
+    if (!finding.wanted || !form) return;
+    finding.wanted = false;
+    // Once the parts above it have their size.
+    const later = () => form?.scrollIntoView({ block: "center" });
+    later();
+    setTimeout(later, 400);
   });
 </script>
-<div class="form">
+<div class="form" bind:this={form}>
   {#if !anywhere}
     <p class="facts">No cell detector can run here yet.</p>
   {:else if detectors.length > 1}
@@ -142,13 +141,13 @@
   {#each cautions as c (c)}<p class="facts caution" role="note">{c}</p>{/each}
   {#if !publicSite()}
     <div class="line wrap">
-      {#if area}<button class="solid" disabled={asksStain && !stain} onclick={() => start("area")}>In the selected area</button>{/if}
-      <button class={area ? "quiet" : "solid"} disabled={asksStain && !stain} onclick={() => start("view")}>In view</button>
-      <button class="quiet" disabled={asksStain && !stain} onclick={() => start("slide")}>Whole slide</button>
+      {#if area}<button class="solid" disabled={!!wait} title={wait} onclick={() => start("area")}>In the selected area</button>{/if}
+      <button class={area ? "quiet" : "solid"} disabled={!!wait} title={wait ?? "The part of the slide that no panel covers"} onclick={() => start("view")}>In view</button>
+      <button class="quiet" disabled={!!wait} title={wait} onclick={() => start("slide")}>Whole slide</button>
     </div>
   {:else}
     {#if area}
-      <div class="line wrap"><button class="solid" disabled={!!refused || running(status)} onclick={() => start("area")}>Find cells in the selected area</button></div>
+      <div class="line wrap"><button class="solid" disabled={!!refused || !!wait} title={wait} onclick={() => start("area")}>Find cells in the selected area</button></div>
       {#if refused}<p class="facts">{refused}</p>{/if}
     {:else}
       <p class="facts">Draw around the part you want, or select an area you drew.</p>
@@ -157,7 +156,7 @@
     {#if terms?.runs_left != null && !(refused && terms.runs_left === 0)}
       <p class="facts">{terms.max_area_mm2 ? `Up to ${terms.max_area_mm2} mm² at a time. ` : ""}{terms.runs_left === 1 ? "1 run" : `${terms.runs_left} runs`} left today.</p>
     {/if}
-    {#if whole && !running(status)}
+    {#if whole && !running()}
       {#if !look || look.asking}
         <div class="line wrap"><button class="quiet" disabled={usedUp || !viewer.page?.place?.slide || look?.asking} onclick={askWhole}>{look?.asking ? "Looking for the tissue…" : "Whole slide…"}</button></div>
       {:else if look.error}
@@ -174,12 +173,7 @@
       {/if}
     {/if}
   {/if}
-  {#if running(status)}
-    <p class="facts">{progress} <button class="quiet" onclick={() => act("analysis.cancel").then(poll)}>Stop</button></p>
-  {:else if status?.error}
-    <p class="facts">{status.error}</p>
+  {#if !running() && finding.status?.error}
+    <p class="facts">{finding.status.error}</p>
   {/if}
 </div>
-<style>
-  .caution { border-left: 3px solid #d28e05; padding-left: 10px; }
-</style>
