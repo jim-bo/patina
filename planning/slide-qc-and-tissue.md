@@ -22,7 +22,7 @@ labelled by people outside this project it finds 53% of the out-of-focus area,
 | 5. Accept, rescan or exclude in the browser and on a phone, and a trial of the whole workflow on a real server | Done: the trial ran from start to finish, which says nothing about how well the outlines are judged (step 4) | [#833](https://github.com/jim-bo/patina/pull/833), [how](../docs/testing.md#a-whole-workflow-on-a-real-server) |
 | 6. Stop calling dark blood and cartilage a fold | Not agreed | |
 | 7. Clean tissue outline under pen strokes | Not started | [#307](https://github.com/jim-bo/patina/issues/307) |
-| 8. Say in the check which colour each outline is, and zoom in on what was flagged: found in the trial, where a phone showed no blur with the whole slide in view | In progress | |
+| 8. Say in the check which colour each outline is, and zoom in on what was flagged: found in the trial, where a phone showed no blur with the whole slide in view | Done | [#869](https://github.com/jim-bo/patina/pull/869) |
 
 The current held-out slides have been looked at, so the next change to the
 model needs fresh ones.
