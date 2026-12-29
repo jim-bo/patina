@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -108,5 +108,15 @@ test("on a domain of its own the live site has no second address", () => {
       if (had === null) rmSync(out, { force: true });
       else writeFileSync(out, had);
     }
+  }
+});
+
+test("no workflow picks an empty text with `&& '' ||`, which always gives the other one", () => {
+  // In a workflow expression '' counts as false, so `a && '' || 'b'` is 'b'
+  // whatever `a` is: a ticked box would be read as unticked.
+  const workflows = join(folder, "..", "..", ".github", "workflows");
+  for (const name of readdirSync(workflows)) {
+    const text = readFileSync(join(workflows, name), "utf8");
+    assert.doesNotMatch(text, /&&\s*(''|"")\s*\|\|/, name);
   }
 });
