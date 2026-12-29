@@ -1367,6 +1367,48 @@ mod tests {
         assert!(!s.get("a").unwrap().visible);
     }
 
+    /// Draws the panel twice in a card of its usual width: what it asked
+    /// for, and how wide it became.
+    fn draw(layers: Vec<PredictionLayer>) -> (Vec<PredictionAction>, f32) {
+        let mut s = PredictionState::default();
+        for l in layers {
+            s.upsert(l);
+        }
+        let ctx = egui::Context::default();
+        let (mut asked, mut width) = (Vec::new(), 0.0);
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                ui.set_max_width(280.0);
+                let r = ui.scope(|ui| asked.extend(panel_section(ui, &s, true, true)));
+                width = r.response.rect.width();
+            });
+            out.textures_delta.clear();
+        }
+        (asked, width)
+    }
+
+    #[test]
+    fn the_cut_off_stays_off_until_someone_moves_it() {
+        let v = json!({
+            "id": "p", "name": "p", "kind": "points",
+            "points": [{ "x": 1, "y": 1, "score": 0.91268 }, { "x": 9, "y": 9, "score": 0.99571 }],
+        });
+        let (asked, _) = draw(vec![PredictionLayer::from_json(&v, None).unwrap()]);
+        assert!(asked.is_empty());
+    }
+
+    #[test]
+    fn two_long_names_leave_the_panel_as_wide_as_it_was() {
+        let long = "a model with quite a long name: metastasis score of each patch";
+        let (_, one) = draw(vec![map(&slugify_layer_id(long))]);
+        let named = |id: &str| PredictionLayer {
+            name: long.into(),
+            ..map(id)
+        };
+        let (_, two) = draw(vec![named("a"), named("b")]);
+        assert!(two <= one.max(280.0) + 1.0, "{two} after {one}");
+    }
+
     #[test]
     fn a_run_is_its_own_layers_only() {
         let mut s = PredictionState::default();

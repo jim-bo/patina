@@ -464,6 +464,16 @@ pub trait Detector: Send + Sync {
     fn description(&self) -> &str {
         ""
     }
+    /// What a person should know before choosing it, in a sentence or two
+    /// that the detection dialogs show; empty for nothing.
+    fn about(&self) -> &str {
+        ""
+    }
+    /// About how long one tile of [`Self::plan`] takes without a graphics
+    /// card, to say beforehand how long a whole slide will take.
+    fn seconds_a_tile(&self) -> usize {
+        1
+    }
     /// JSON Schema of the parameters object.
     fn params(&self) -> Value {
         serde_json::json!({ "type": "object" })

@@ -6,6 +6,9 @@
 //! * [`net`]: the [`net::Network`] trait and an ONNX implementation on
 //!   tract (pure Rust, nothing to install).
 //! * [`stardist`]: StarDist polygons and non-maximum suppression.
+//! * [`kongnet`] and [`kongnet_cells`]: KongNet, which finds nuclei on H&E
+//!   and the type of cell each belongs to, from its authors' PyTorch file.
+//! * [`mult`]: products of large matrices on the processor.
 //! * [`measure`]: cell expansion, shape and intensity measurements, H&E
 //!   colour deconvolution.
 //! * [`compartments`]: nucleus, cytoplasm, membrane and cell intensity of
@@ -42,9 +45,13 @@ pub mod fetch;
 pub mod fluorescence;
 pub mod hdf5;
 pub mod image;
+pub mod kongnet;
+pub mod kongnet_cells;
+mod kongnet_cpu;
 pub mod measure;
 pub mod memory;
 pub mod model;
+pub mod mult;
 pub mod net;
 pub mod stardist;
 pub mod stardist_net;
@@ -67,14 +74,14 @@ pub fn installed_detectors() -> Vec<Arc<dyn Detector>> {
     detectors_in(&model_dirs())
 }
 
-/// A detector for each StarDist or Cellpose model card in these folders,
+/// A detector for each StarDist, KongNet or Cellpose model card in these folders,
 /// then the built-in [`threshold::ThresholdDetector`], which needs no
 /// model.
 pub fn detectors_in(dirs: &[std::path::PathBuf]) -> Vec<Arc<dyn Detector>> {
     let mut list: Vec<Arc<dyn Detector>> = find_models(dirs)
         .into_iter()
         .filter_map(|c| match c.kind.as_str() {
-            "stardist" => Some(Arc::new(StarDistDetector::new(c)) as Arc<dyn Detector>),
+            "stardist" | "kongnet" => Some(Arc::new(StarDistDetector::new(c)) as Arc<dyn Detector>),
             "cellpose" => Some(Arc::new(CellposeDetector::new(c)) as Arc<dyn Detector>),
             _ => None,
         })

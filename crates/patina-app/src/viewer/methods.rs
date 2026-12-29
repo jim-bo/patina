@@ -436,7 +436,9 @@ impl State {
                         )
                     }
                 };
-                self.notice = Some(Notice::news(words));
+                // An open window says so itself, and the notice would cover it.
+                let window = self.methods.dialog.is_some();
+                self.notice = (!window).then(|| Notice::news(words));
             }
             Err(Failure::Cancelled) => {
                 last["state"] = "cancelled".into();

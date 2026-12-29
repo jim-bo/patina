@@ -6,7 +6,8 @@
 //!     device_check --compare cpu.json gpu.json
 //!
 //! Two cells are the same when each is the other's nearest and their centres
-//! are less than half a pixel apart.
+//! are less than half a pixel apart. Of those, it says how many have the same
+//! type, where the model gives one.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -19,7 +20,11 @@ use serde_json::{Value, json};
 type Result<T> = std::result::Result<T, String>;
 
 /// Detectors, and the side of the square each works on, microns.
-const DETECTORS: [(&str, f64); 2] = [("stardist-he", 1000.0), ("cellpose-sam", 250.0)];
+const DETECTORS: [(&str, f64); 3] = [
+    ("stardist-he", 1000.0),
+    ("cellpose-sam", 250.0),
+    ("kongnet-he", 500.0),
+];
 
 fn check(models: &str, slide: &str) -> Result<Value> {
     // Says why, where the library would quietly go on with the processor.
@@ -48,6 +53,7 @@ fn check(models: &str, slide: &str) -> Result<Value> {
         // The first run also loads the model and warms the device up.
         let mut seconds = Vec::new();
         let mut cells = Vec::new();
+        let mut classes = Vec::new();
         for _ in 0..2 {
             let t = Instant::now();
             let r = d.detect(source.as_ref(), &region, &json!({}), &Progress::new())?;
@@ -57,11 +63,18 @@ fn check(models: &str, slide: &str) -> Result<Value> {
                 .iter()
                 .map(|(c, _)| ring_centroid(&c.nucleus))
                 .collect();
+            classes = r.rows.into_iter().map(|(c, _)| c.class).collect();
         }
         eprintln!("{id}: {} cells, {seconds:.1?} s", cells.len());
-        out[id] = json!({ "seconds": seconds, "cells": cells });
+        out[id] = json!({ "seconds": seconds, "cells": cells, "classes": classes });
     }
-    let net = patina_analysis::dinov2::open(patina_analysis::dinov2::SMALL, &dirs)?;
+    let net = match patina_analysis::dinov2::open(patina_analysis::dinov2::SMALL, &dirs) {
+        Ok(net) => net,
+        Err(e) => {
+            eprintln!("no embedding: {e}");
+            return Ok(out);
+        }
+    };
     let params = Params::from_value(&json!({ "pixel_size_um": 0.5 }))?;
     let mut seconds = Vec::new();
     let mut made = None;
@@ -98,15 +111,20 @@ fn compare(a: &Value, b: &Value) -> Result<Value> {
         }
         let (p, q) = (get(&a[id])?, get(&b[id])?);
         let (there, back) = (nearest(&p, &q), nearest(&q, &p));
-        let same: Vec<f64> = (there.iter().enumerate())
+        let same: Vec<(usize, usize, f64)> = (there.iter().enumerate())
             .filter(|(i, (j, d))| *d < 0.5 && back[*j].0 == *i)
-            .map(|(_, (_, d))| *d)
+            .map(|(i, (j, d))| (i, *j, *d))
             .collect();
+        let class = |v: &Value, i: usize| v[id]["classes"][i].clone();
+        let typed = same.iter().filter(|s| class(a, s.0) == class(b, s.1));
         out[id] = json!({
-            "cells": [p.len(), q.len()], "same": same.len(),
-            "farthest_apart_px": same.iter().copied().fold(0.0, f64::max),
+            "cells": [p.len(), q.len()], "same": same.len(), "same_type": typed.count(),
+            "farthest_apart_px": same.iter().map(|s| s.2).fold(0.0, f64::max),
             "seconds": [a[id]["seconds"], b[id]["seconds"]],
         });
+    }
+    if a["embedding"].is_null() || b["embedding"].is_null() {
+        return Ok(out);
     }
     let get = |v: &Value| -> Result<Vec<f64>> {
         serde_json::from_value(v["embedding"]["features"].clone()).map_err(|e| e.to_string())
