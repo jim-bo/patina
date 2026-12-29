@@ -997,12 +997,14 @@ fn summary(kind: &str, slides: Vec<Value>) -> Result<Value, String> {
             return Ok(one);
         }
     }
+    // Those that failed were neither checked nor measured.
+    let worked = slides.len() - failed;
     let mut r = match kind {
         PHI_CHECK => json!({
-            "checked": slides.len(),
+            "checked": worked,
             "flagged": slides.iter().filter(|s| s["status"] == "flagged").count(),
         }),
-        SLIDE_QC => json!({ "measured": slides.len() }),
+        SLIDE_QC => json!({ "measured": worked }),
         _ => json!({}),
     };
     r["failed"] = json!(failed);
@@ -1381,6 +1383,18 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slides_that_failed_are_not_counted_as_done() {
+        let slides = vec![
+            json!({ "slide": "1", "status": "flagged" }),
+            json!({ "slide": "2", "error": "not a file on this server" }),
+        ];
+        let qc = summary(SLIDE_QC, slides.clone()).unwrap();
+        assert_eq!((&qc["measured"], &qc["failed"]), (&json!(1), &json!(1)));
+        let phi = summary(PHI_CHECK, slides).unwrap();
+        assert_eq!((&phi["checked"], &phi["failed"]), (&json!(1), &json!(1)));
+    }
 
     #[test]
     fn measurements_survive_the_journey() {

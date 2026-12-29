@@ -15,6 +15,7 @@
   import { untrack } from "svelte";
   import { route, href, replaceView, replaceGene, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
+  import { checks as slideChecks, loadChecks, waits } from "../lib/checks.svelte.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
@@ -124,7 +125,7 @@
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
+    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, check: route.check, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
     let left = false;
     opening = true;
     missing = null;
@@ -144,7 +145,8 @@
       await show({ project: at.project, slide: at.slide, view: at.view, scan });
       if (left) return;
       if (at.slide) onScreen(at.project, at.slide);
-      if (at.note) setTask("review");
+      // From one check to the next the sheet stays as it is.
+      if (at.note || (at.check && !(ui.task === "review" && (!ui.phone || ui.sheet)))) setTask("review");
       opening = false;
     })().catch(async (e) => {
       if (left) return;
@@ -165,6 +167,12 @@
     addEventListener("pagehide", hide);
     return () => (removeEventListener("pagehide", hide), untrack(hide));
   });
+
+  // What workflows ask a person about the slide.
+  $effect(() => {
+    if (route.name === "viewer") void [route.project, route.slide, untrack(() => loadChecks(route.project, route.slide))];
+  });
+  const toAnswer = $derived(slideChecks.list.filter((c) => c.may_answer && waits(c)).length);
 
   // Who else is on the slide, and what they see of me.
   $effect(() => {
@@ -916,7 +924,7 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" />Stop drawing: {toolName}</button>
         {:else}
           {#each tasks() as [id, n, icon]}
-            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{/if}<span>{n}</span></button>
+            <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{:else if id === "review" && toAnswer}<em>{toAnswer}</em>{/if}<span>{n}</span></button>
           {/each}
         {/if}
       </nav>

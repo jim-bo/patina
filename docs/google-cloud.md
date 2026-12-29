@@ -53,6 +53,9 @@ what is in it, use `--stop`; `--run` brings it back.
   address, as anywhere.
 - **Scans** go in [over DICOMweb](dicom-server.md), at most 32 MB in one request.
 - **A newer version**, or a change of the options: run the same line again.
+- **A build of your own**, to try something that isn't released: `--bundle FOLDER`
+  runs the `patina-server` (built for Linux, with `--features firestore`) and the
+  `web/` in that folder in place of the published image.
 - **More people at once:** `--copies 3` lets Cloud Run start up to three copies.
 
 ## What it makes

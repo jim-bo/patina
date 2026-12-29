@@ -165,6 +165,7 @@ pub fn rule(method: &Method, route: &str) -> Rule {
             | "/notes"
             | "/notes/rev"
             | "/notes/changes"
+            | "/person-steps"
             | "/views" => log("slide.data", Param("s")),
             // Names of people, and no more of the slide than they have open.
             "/here" => Rule::Skip,

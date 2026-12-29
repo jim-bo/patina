@@ -1,12 +1,16 @@
 <script>
   // Review: step through the slide's annotations one at a time, each
   // brought into view. When a slide review is running (slides tagged for
-  // review, checked for pen marks and text), decide this slide too. Below,
+  // review, checked for pen marks and text), decide this slide too. What a
+  // workflow asks about the slide comes first. Below,
   // the notes on the slide: the person's own, and what agents said.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { ui, act, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
   import Notes from "./Notes.svelte";
+  import SlideCheck from "./SlideCheck.svelte";
+  import { checks } from "../lib/checks.svelte.js";
+  import { route } from "../lib/router.svelte.js";
 
   const list = $derived(ui.features);
   const sel = $derived(selectedIds());
@@ -28,6 +32,8 @@
   }
 </script>
 <div class="review">
+  {#if checks.error}<p class="error" role="alert">What workflows ask about this slide could not be read: {checks.error}</p>{/if}
+  {#each checks.list as c (c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
   <div class="line">
     <button class="icon" aria-label="Previous annotation" disabled={!list.length} onclick={() => step(-1)}><Icon name="left" /></button>
     <strong>{f ? `Annotation ${i + 1} of ${list.length}` : list.length ? `${list.length} annotation${list.length === 1 ? "" : "s"}` : "No annotations"}</strong>

@@ -264,6 +264,41 @@ node e2e/tryout/ui.mjs NAME phone open https://patina.bio   # then click, pinch,
 The [guide](https://github.com/jim-bo/patina/blob/main/e2e/tryout/README.md) has
 the brief to start from, what to keep out of it, and where the report goes.
 
+## A whole workflow on a real server
+
+A test script that plays every part can't tell whether a workflow works for the
+people in it. This does: a real server on the internet for a few hours, an agent
+that sets the workflow up and runs it over [MCP](mcp.md) as someone's own agent
+would, and a person who does the person's steps on their phone. Do it once a
+workflow is offered, and again after a large change to it.
+
+1. **Check that a person can do every one of their steps where they will be.** A
+   step that only the Mac app has can't be done on a phone.
+2. **Practise on a local server first**, which is free. Start `patina-server`,
+   connect with nothing but its address and a login, and go from an empty project
+   to the last answer. Fix what stops you.
+3. **Choose public slides**, a few of them with known problems, and write down
+   beforehand what you expect of each. Never use patient data.
+4. **Start the server**: `node scripts/gcp-server.mjs --run --name NAME`
+   ([Google Cloud](google-cloud.md)). It costs money until it is removed, so agree
+   on a limit with the project's owner first. `--bundle` runs a build of the
+   branch, if the test needs something that isn't released.
+5. **Drive it over MCP only:** make the project, register the slides, create the
+   workflow with the person as its reviewer, run the automatic steps, poll the
+   jobs and read the results. Note each time a tool's answer leaves you guessing.
+   Try a person's step too: it must be refused. Leave a job alone for a minute
+   as well: it has to go on while nobody asks after it.
+6. **Walk the person's way in yourself**, at phone size and with their login: sign
+   in, open the first item, and stop before you answer.
+7. **Hand over** the address and a login of the person's own, privately, with how
+   many slides wait and how long the server stays. Don't tell them what to
+   answer.
+8. **Read their answers over MCP** and compare them with what you expected.
+9. **Remove the server**, look that nothing is left, and file each bug.
+
+Report what ran, how long each step took, what it cost, and where the person or
+the agent got stuck.
+
 ## 4. Pixel comparison with OpenSlide
 
 [scripts/compare-openslide.py](https://github.com/jim-bo/patina/blob/main/scripts/compare-openslide.py) reads the
