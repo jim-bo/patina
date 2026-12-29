@@ -4,11 +4,12 @@
   // the questions, and on to the next slide that waits.
   import { tick } from "svelte";
   import { go, href, route } from "../lib/router.svelte.js";
-  import { answer, checks, loadChecks, unsaved, waiting, waits } from "../lib/checks.svelte.js";
+  import { answer, checks, forget, isBlind, keep, loadChecks, unsaved, waiting, waits } from "../lib/checks.svelte.js";
   import { act, areaUm2, bring, classColor, clearSize, featureClass, qcOutlines, say, tell, ui } from "../lib/shell.svelte.js";
   import { isOn, viewer } from "../lib/viewer.svelte.js";
   import { lookAt } from "../lib/spot.js";
   import Icon from "./Icon.svelte";
+  import JudgeAreas from "./JudgeAreas.svelte";
   let { project, slide, step } = $props();
 
   // Each check starts at its top, however far down the last one was read.
@@ -24,15 +25,15 @@
   const kept = $derived(step.state === "stale" ? {} : $state.snapshot(step.answers));
   const key = $derived([project, slide, step.workflow, step.step].join("/"));
   $effect.pre(() => {
-    given = structuredClone(unsaved.get(key) ?? kept);
+    given = structuredClone(unsaved(key) ?? kept);
   });
   const said = (a) => JSON.stringify(Object.entries(a).filter(([, v]) => !empty(v)).sort());
   const changed = $derived(said(given) !== said(kept));
   /// What is picked but not saved is still there on coming back to the slide.
   function pick(item, value) {
     given[item.id] = value;
-    if (said(given) === said(kept)) unsaved.delete(key);
-    else unsaved.set(key, $state.snapshot(given));
+    if (said(given) === said(kept)) forget(key);
+    else keep(key, $state.snapshot(given), item.type === "areas");
   }
   // On a phone the reasons and Save open below the edge of the sheet.
   let last = $state();
@@ -42,7 +43,7 @@
     last?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
-  const HERE = ["choice", "checklist", "text", "number"];
+  const HERE = ["choice", "checklist", "text", "number", "areas"];
   const elsewhere = $derived(step.items.some((i) => !HERE.includes(i.type)));
   const choice = $derived(step.items.find((i) => i.type === "choice"));
   const verdict = $derived(choice && given[choice.id]);
@@ -50,12 +51,20 @@
   // accepted needs no reasons.
   const shown = $derived(step.items.filter((i) => i === choice || !choice || (verdict && !(i.type === "checklist" && verdict === "accept"))));
   const empty = (v) => v == null || v === "" || v.length === 0;
-  const ready = $derived(shown.every((i) => i.optional || !empty(given[i.id])));
+  const judged = (i) => (i.areas ?? []).every((a) => given[i.id]?.some((j) => j.area === a.area && (j.verdict !== "some" || j.markers?.length)));
+  const ready = $derived(shown.every((i) => i.optional || (!empty(given[i.id]) && (i.type !== "areas" || judged(i)))));
+
+  // Judged areas are folded away, so that they cover neither the slide nor
+  // what the checks found on it.
+  let reopened = $state(false);
+  const folded = $derived(step.state === "done" && !changed && !reopened && step.items.some((i) => i.type === "areas"));
 
   // A step's name ends in a colon; with one step there is nothing to tell apart.
   const names = $derived(step.facts.filter((f) => f.endsWith(":")));
   const facts = $derived(step.facts.filter((f) => names.length > 1 || !f.endsWith(":")));
   const parts = (f) => {
+    // A signer's own words may hold a colon.
+    if (/^(Checked|Not checked|Changed since)\b/.test(f)) return [f, ""];
     const at = f.indexOf(": ");
     return at < 0 ? [f, ""] : [f.slice(0, at), f.slice(at + 2)];
   };
@@ -63,8 +72,10 @@
   // The measurements that slide QC also outlined, each with its outlines'
   // class: the figure says which colour that is, and shows the place.
   const CLASS = { Tissue: "Tissue", "Out of focus": "Out of focus", Folds: "Fold", "Under pen": "Pen", "Pieces too small to measure": "Ignored" };
+  // None while areas are judged without knowing what was flagged.
   const outlines = $derived.by(() => {
     const by = {};
+    if (isBlind(checks.list)) return by;
     for (const f of qcOutlines()) (by[featureClass(f)] ??= []).push(f);
     for (const k in by) by[k].sort((a, b) => (areaUm2(b) ?? 0) - (areaUm2(a) ?? 0));
     return by;
@@ -99,13 +110,16 @@
     const now = given[item.id] ?? [];
     pick(item, now.includes(option) ? now.filter((o) => o !== option) : [...now, option]);
   }
+  let areas = $state();
   async function save() {
     busy = true;
+    areas?.restore();
     const [at, name] = [slide, ui.slides.find((s) => String(s.id) === slide)?.name ?? "The slide"];
     const answers = Object.fromEntries(shown.map((i) => [i.id, given[i.id]]).filter(([, v]) => !empty(v)));
     try {
       await answer(project, at, step, answers);
-      unsaved.delete(key);
+      forget(key);
+      reopened = false;
       const word = verdict ? words(verdict) : "Saved";
       checks.last = { project, workflow: step.workflow, slide: at, name, said: word };
       const next = waiting(project, step, at)[0];
@@ -122,6 +136,11 @@
   }
 </script>
 
+{#snippet onward()}
+  {#if waits(step)}{:else if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}
+  {#if !waits(step) && !rest.length && step.items.some((i) => i.type === "areas")}<a class="quiet" href={href.project(project)}>See what the check says</a>{/if}
+{/snippet}
+
 <section class="check" bind:this={root} aria-label={`${step.step_name}: ${step.workflow_name}`}>
   <p class="top"><b>{step.step_name}</b><small>{step.workflow_name}{#if waits(step)}{" · "}{rest.length ? `${rest.length} more after this one` : "the last one waiting for you"}{/if}</small>{#if at}<button class="quiet" onclick={wholeSlide}>Whole slide</button>{/if}</p>
   {#if step.state === "stale"}<p class="why">Measured again since {by} answered: check it again.</p>
@@ -134,7 +153,13 @@
       {#each facts as f, i (i)}{@const [name, value] = parts(f)}{@const list = outlines[CLASS[name]]}{#if value && list}<div class="seen"><dt><i class="dot" style:background={classColor(CLASS[name])}></i>{name}{at?.name === name && list.length > 1 ? `, ${at.i + 1} of ${list.length}` : ""}</dt><dd>{value}</dd><button aria-pressed={at?.name === name} aria-label={`Zoom in on ${name.toLowerCase()}`} title={`Outlined in this colour. Zoom in${list.length > 1 ? `, one of ${list.length} at a time` : ""}`} onclick={() => show(name)}><Icon name="search" size={16} /></button></div>{:else if value}<div><dt>{name}</dt><dd>{value}</dd></div>{:else}<div class="wide"><dt>{f}</dt></div>{/if}{/each}
     </dl>
   {/if}
-  {#if elsewhere}
+  {#if folded}
+    <button class="quiet back" onclick={() => (reopened = true)}>Look at the areas again</button>
+    {@render onward()}
+  {:else if reopened && !step.may_answer}
+    {#each step.items.filter((i) => i.type === "areas") as item (item.id)}<JudgeAreas {item} {slide} value={given[item.id]} locked />{/each}
+    {@render onward()}
+  {:else if elsewhere}
     <p class="facts">This step is answered in the Mac app, connected to this server.</p>
   {:else if !step.may_answer}
     <p class="facts">Only this workflow's reviewers can answer.</p>
@@ -144,6 +169,8 @@
         <div class="choices" role="group" aria-label={item.question}>
           {#each item.options as o (o)}<button aria-pressed={given[item.id] === o} onclick={() => decide(item, o)}>{words(o)}</button>{/each}
         </div>
+      {:else if item.type === "areas"}
+        {#key key}<JudgeAreas bind:this={areas} {item} {slide} value={given[item.id]} pick={(v) => pick(item, v)} />{/key}
       {:else if item.type === "checklist"}
         <p class="facts ask">{item.question}{item.optional ? " (optional)" : ""}</p>
         <div class="chips" role="group" aria-label={item.question}>
@@ -154,8 +181,9 @@
       {/if}
     {/each}
     <div class="line" bind:this={last}>
+      {#if shown.some((i) => i.type === "areas") && ready}<p class="facts">Saving is final: Patina then shows what it had flagged on this slide.</p>{/if}
       {#if verdict || !choice}<button class="solid" disabled={busy || !ready || (!changed && step.state === "done")} onclick={save}>{(verdict ? `Save “${words(verdict)}”` : "Save") + (rest.length && waits(step) ? ", then next slide" : "")}</button>{/if}
-      {#if !waits(step) && changed}<span class="why">Not saved yet</span>{:else if !waits(step)}{#if rest.length}<a class="quiet" href={href.check(project, rest[0].slide)}>Next slide to check</a>{:else}<a class="quiet" href={href.work()}>Nothing left here. Back to Work</a>{/if}{/if}
+      {#if !waits(step) && changed}<span class="why">Not saved yet</span>{:else}{@render onward()}{/if}
     </div>
   {/if}
   {#if before}<a class="quiet back" href={href.check(project, before.slide)}>Back to {before.name} ({before.said})</a>{/if}

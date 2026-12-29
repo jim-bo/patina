@@ -157,10 +157,7 @@ fn slide_plan(
         ));
     }
     let (answers, accepted) = sheet::accept_suggestions(sh, &sheet::answers(s), None);
-    let mut answered = sh.clone();
-    for i in &mut answered.items {
-        i.answer = answers.get(&i.key).copied();
-    }
+    let answered = sh.with_answers(&answers);
     if let Some(i) = answered
         .items
         .iter()

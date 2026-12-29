@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,5 +91,22 @@ test("a copy shows a tile the live site makes, and stores nothing", async () => 
     assert.deepEqual(wrote, []);
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+test("on a domain of its own the live site has no second address", () => {
+  {
+    const out = join(folder, "wrangler.generated.json");
+    const had = existsSync(out) ? readFileSync(out, "utf8") : null;
+    try {
+      execFileSync(process.execPath, [join(folder, "scripts/config.mjs"), "--bucket", "b", "--domain", "a.example,b.example"], { stdio: "ignore" });
+      const made = JSON.parse(readFileSync(out, "utf8"));
+      assert.equal(made.workers_dev, false);
+      assert.deepEqual(made.routes.map((r) => r.pattern), ["a.example", "b.example"]);
+      assert.ok(made.ratelimits.some((r) => r.name === "ASK_LIMIT"));
+    } finally {
+      if (had === null) rmSync(out, { force: true });
+      else writeFileSync(out, had);
+    }
   }
 });

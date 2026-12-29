@@ -158,6 +158,8 @@ lists the templates Patina ships with:
 | --- | --- | --- |
 | `phi-review` | slide | yes |
 | `slide-qc` | slide | yes |
+| [`mxif-qc`](multiplex-qc.md) | slide | yes, on multiplex slides |
+| [`mxif-qc-check`](multiplex-qc.md#test-it-on-your-own-slides) | slide | projects on a server only |
 | `he-tumour` | slide | library projects only |
 | `tissue-teach` | slide | library projects only |
 | `mif-immunoprofile` | case | library projects only, on unmixed images |
@@ -187,6 +189,7 @@ What was run in December 2026, with the person's steps answered by a test
 | `he-tumour` | The same 6 regions, with the classifier just taught | Tumour outlined and its nuclei counted; 3 regions with little tumour were sent to a person, as they should be |
 | `mif-immunoprofile` | 1 region of a colorectal cancer slide (Orion, 8 channels) | Cells counted in 3 ROIs, thresholds, estimates and the case report |
 | `debris-cleanup`, then `cyclic-multiplex` | 1 region of a colorectal cancer slide (CyCIF, 9 rounds, 36 channels) | 280 of 1,510 cells flagged and removed; four phenotypes called |
+| `mxif-qc-check`, then `mxif-qc` | 3 whole slides of breast and head and neck cancer ([IMMUcan](https://zenodo.org/records/12699335), QPTIFF, 8 channels), on a server | Two AI agents, not specialists, judged areas on a laptop and a phone; blur flagged at sharp tissue edges, since fixed; folds missed |
 
 A run of `cyclic-multiplex` detects cells afresh, so cells that a
 `debris-cleanup` run removed come back.
@@ -302,6 +305,9 @@ copies and exports keep every pixel. This is not the blackout that removes patie
 hidden with the glass, mostly pale areas and small loose pieces that QC
 missed. Draw round it and give it the class `Tissue` to bring it back.
 
+This is for brightfield slides such as H&E. Fluorescence slides have
+[checks of their own](multiplex-qc.md), marker by marker.
+
 The outlines can be wrong or missing, and some things are not looked for at
 all: read [How well slide QC works](slide-qc-evidence.md) before relying on
 them. On a slide with no pixels of 2.6 µm or finer the three problems are not
@@ -392,7 +398,8 @@ trained ([pixel-classifier.md](pixel-classifier.md)) with a tumour class.
    The detector is the run's `detector` setting; blank picks StarDist's
    H&E model when it is installed and otherwise **Nuclei by threshold**
    (`nuclei-threshold`, built in, no download; see
-   [analysis.md](analysis.md)). The step keeps `cells`, `region_mm2`,
+   [analysis.md](analysis.md)). `kongnet-he` also
+   [suggests each cell's type](analysis.md#the-types-kongnet-gives). The step keeps `cells`, `region_mm2`,
    `cells_per_mm2` and `detector`.
 6. **Check the counts** (a person, signed off): are the counts right?
 

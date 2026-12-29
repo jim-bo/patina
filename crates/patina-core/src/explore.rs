@@ -504,6 +504,10 @@ pub struct EmbeddingInfo {
 /// Explore data saved with the detections.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ExploreData {
+    /// What a person called this set of cells, if they did. Read it through
+    /// [`crate::cell_sets::name_of`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     #[serde(default)]
     pub populations: Vec<Population>,
     #[serde(default)]
@@ -519,7 +523,8 @@ pub struct ExploreData {
 
 impl ExploreData {
     pub fn is_empty(&self) -> bool {
-        self.populations.is_empty()
+        self.name.is_none()
+            && self.populations.is_empty()
             && self.embeddings.is_empty()
             && self.color_by.is_none()
             && self.classified.is_empty()

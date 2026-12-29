@@ -27,6 +27,9 @@ labelled by people outside this project it finds 53% of the out-of-focus area,
 The current held-out slides have been looked at, so the next change to the
 model needs fresh ones.
 
+Multiplex slides need other checks: see
+[Quality checks for whole multiplex slides](designs/mxif-slide-qc.md).
+
 ## Tissue maps
 
 A [classifier](../docs/pixel-classifier.md) marks tumor, stroma, immune cells

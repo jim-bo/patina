@@ -1812,6 +1812,22 @@ impl ProjectStore for LocalStore {
         Ok(serde_json::to_value(&made).unwrap_or_default())
     }
 
+    async fn answer_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        key: &str,
+        answer: Option<patina_core::review_sheet::Answer>,
+    ) -> Result<bool> {
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let status =
+            patina_core::review_sheet::write_answer(self, project, slide, key, answer).await?;
+        if let Some(s) = status {
+            self.write_phi(&[id], s, "an answer changed after sign-off", &self.actor())?;
+        }
+        Ok(true)
+    }
+
     async fn second_check_phi(
         &self,
         project: &ProjectId,

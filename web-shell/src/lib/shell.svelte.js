@@ -7,6 +7,7 @@ import { viewer, run } from "./viewer.svelte.js";
 import { publicSite, viewOnly } from "./session.svelte.js";
 import { here } from "./here.svelte.js";
 import { go, href, onTask, pushTask, route } from "./router.svelte.js";
+import { formatColumnName } from "./columns.js";
 
 export const TASKS = [
   ["look", "Look", "eye"],
@@ -233,13 +234,8 @@ export const areaText = (um) => (!um ? "" : um >= 1e6 ? `${(um / 1e6).toFixed(2)
 /// A measurement's name as people write it: µm² for the µm^2 of the file,
 /// and its compartment only where another has the same name without it, such
 /// as the areas of the cell and of its nucleus.
-const PART = /^(Cell|Nucleus|Cytoplasm|Membrane): (.)(?=(.?))/;
 export function columnName(c) {
-  const bare = (n) => n.replace(PART, "$2");
-  const twice = (ui.summary?.measurements ?? []).some((m) => m.name !== c && bare(m.name) === bare(c));
-  // "Cell area", but "Nucleus DAPI mean".
-  const whole = (_, part, first, second) => `${part} ${/[a-z]/.test(second) ? first.toLowerCase() : first}`;
-  return (twice ? c.replace(PART, whole) : bare(c)).replace("^2", "²");
+  return formatColumnName(c, ui.summary?.measurements);
 }
 /// A shape's size, as the Mac app gives it: the area of an outline, the
 /// length of a line, or how many points.

@@ -164,6 +164,10 @@ fn summary(slides: &[Value]) -> (bool, String) {
     let [s] = slides else {
         return (true, format!("{} slides measured.", slides.len()));
     };
+    if let Some(lines) = s["multiplex"].as_array() {
+        let lines: Vec<&str> = lines.iter().filter_map(Value::as_str).collect();
+        return (true, format!("{}.", lines.join(". ")));
+    }
     let n = |k: &str| s[k].as_f64().unwrap_or(0.0);
     let mut text = patina_phi::qc::tissue_text(s["tissue_mm2"].as_f64(), s["usable_mm2"].as_f64());
     text.push('.');
@@ -218,6 +222,8 @@ pub fn dialog(
         .resizable(false)
         .show(ctx, |ui| {
             ui.weak("Outlines the tissue and its artefacts: out-of-focus areas, tissue folds and pen marks. Air bubbles are not looked for. Glass is left out. Pieces of tissue below the size set here are shown as Ignored and not measured.");
+            ui.add_space(4.0);
+            ui.weak("On multiplex slides it flags areas of 333 µm instead, marker by marker, with Patina's own settings. A lab should check those on its own slides first.");
             ui.add_space(6.0);
             ui.label("Smallest piece that counts");
             let size = |v: f64| v.to_string();
@@ -237,7 +243,7 @@ pub fn dialog(
                 ui.add(egui::TextEdit::singleline(&mut dlg.min_part).desired_width(56.0)).accessible_name("Smallest piece that counts, in mm²");
                 ui.label("mm²");
             });
-            let min = Options::from_value(&json!(dlg.min_part)).ok();
+            let min = Options::from_value(&json!(dlg.min_part)).ok().map(|o| o.min_part_mm2);
             if min.is_none() {
                 ui.colored_label(crate::theme::tokens::WARNING, "Type an area from 0 to 100 mm².");
             }
@@ -264,10 +270,10 @@ pub fn dialog(
                 if let (Some(m), Some(c)) = (min, &cluster) {
                     args["cluster"] = json!(c);
                     args["step"] = json!("slide_qc");
-                    args["params"] = json!({ "min_part_mm2": m.min_part_mm2 });
+                    args["params"] = json!({ "min_part_mm2": m });
                     pending.push(("cluster.run", args));
                 } else if let Some(m) = min {
-                    args["min_part_mm2"] = json!(m.min_part_mm2);
+                    args["min_part_mm2"] = json!(m);
                     args["background"] = json!(true);
                     pending.push(("qc.check", args));
                 }

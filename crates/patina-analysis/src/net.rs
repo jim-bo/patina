@@ -14,6 +14,15 @@ pub trait Network: Send + Sync {
     /// Run on one tile (channels last). Returns each output's values and
     /// shape, in the order of [`Network::outputs`].
     fn run(&self, input: &Image) -> Result<Vec<Output>, String>;
+    /// [`Network::run`] for one that takes a while: gives up when `stop` says
+    /// so.
+    fn run_until(
+        &self,
+        input: &Image,
+        _stop: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<Output>, String> {
+        self.run(input)
+    }
     /// Output names.
     fn outputs(&self) -> &[String];
 }

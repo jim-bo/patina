@@ -285,3 +285,86 @@ pub fn tissue_slide(
         }],
     )
 }
+
+/// Channels of [`multiplex_qc_slide`].
+pub const MULTIPLEX_QC_CHANNELS: [&str; 4] = ["DAPI", "CD3", "PanCK", "Autofluorescence"];
+
+/// A made-up multiplex slide for the QC of [`crate::multiplex_qc`]: 0.5 µm
+/// pixels, tissue on 5 x 4 areas of 666 pixels inside a border of glass, with
+/// planted faults. Counted from the tissue's corner, area (1, 1) is out of
+/// focus, a patch of (3, 1) has lost its CD3 stain and (3, 2) has specks in CD3 only.
+/// Another `seed` puts the cells elsewhere.
+pub fn multiplex_qc_slide(path: &Path, seed: u64) -> std::io::Result<()> {
+    const A: usize = 666;
+    const W: usize = 7 * A;
+    const H: usize = 6 * A;
+    let mut s = seed;
+    let mut roll = move |n: usize| (patina_core::multiplex_qc::next(&mut s) % n as u64) as usize;
+    let mut px: Vec<Vec<f32>> = vec![vec![8.0; W * H]; 4];
+    let inside = |x: usize, y: usize| (A..W - A).contains(&x) && (A..H - A).contains(&y);
+    // Under half of area (3, 1): rules of one marker compare an area with itself.
+    let lost = |x: usize, y: usize| {
+        (x.abs_diff(9 * A / 2)).pow(2) + (y.abs_diff(5 * A / 2)).pow(2) < 220 * 220
+    };
+    // Background: a wavy texture in every channel, less on CD3 where its
+    // stain is lost.
+    for y in A..H - A {
+        for x in A..W - A {
+            let (u, v) = (x as f32, y as f32);
+            let wave =
+                1.0 + 0.2 * (u / 9.0).sin() * (v / 7.0).cos() + 0.1 * (u / 3.0 + v / 4.0).sin();
+            let lost = lost(x, y);
+            for (c, level) in [14.0, 24.0, 20.0, 40.0].into_iter().enumerate() {
+                px[c][y * W + x] += level * wave * if c == 1 && lost { 0.0 } else { 1.0 };
+            }
+        }
+    }
+    let mut dot = |c: usize, x: usize, y: usize, r: usize, add: f32| {
+        for yy in y.saturating_sub(r)..(y + r + 1).min(H) {
+            for xx in x.saturating_sub(r)..(x + r + 1).min(W) {
+                let d = (xx.abs_diff(x)).pow(2) + (yy.abs_diff(y)).pow(2);
+                if d < (r + 1) * (r + 1) && inside(xx, yy) {
+                    px[c][yy * W + xx] += add * (1.0 - d as f32 / ((r + 1) * (r + 1)) as f32);
+                }
+            }
+        }
+    };
+    for y in (A..H - A).step_by(28) {
+        for x in (A..W - A).step_by(28) {
+            let (x, y) = (x + roll(16), y + roll(16));
+            dot(0, x, y, 6 + roll(3), 90.0 + roll(60) as f32);
+            let lost = lost(x, y);
+            match roll(5) {
+                0 if !lost => dot(1, x, y, 9, 110.0),
+                1 | 2 => dot(2, x, y, 10, 90.0),
+                _ => {}
+            }
+        }
+    }
+    for _ in 0..600 {
+        dot(1, 4 * A + roll(A), 3 * A + roll(A), 1, 190.0);
+    }
+    // Out of focus: a wide average, in every channel.
+    for p in &mut px {
+        for _ in 0..2 {
+            let was = p.clone();
+            for y in 2 * A..3 * A {
+                for x in 2 * A..3 * A {
+                    let mut sum = 0.0;
+                    for yy in (y - 5..=y + 5).step_by(2) {
+                        for xx in (x - 5..=x + 5).step_by(2) {
+                            sum += was[yy * W + xx];
+                        }
+                    }
+                    p[y * W + x] = sum / 36.0;
+                }
+            }
+        }
+    }
+    let channels: Vec<(&str, Vec<u8>)> = MULTIPLEX_QC_CHANNELS
+        .into_iter()
+        .zip(&px)
+        .map(|(n, p)| (n, p.iter().map(|v| *v as u8).collect()))
+        .collect();
+    multiplex_ome_tiff(path, W as u32, H as u32, &channels, 0.5)
+}

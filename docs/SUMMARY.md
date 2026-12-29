@@ -35,11 +35,13 @@
 - [Predicting an outcome from slides](slide-prediction.md)
 - [Which processors and graphics cards each method runs on](where-methods-run.md)
 - [Adding a method](new-methods.md)
+    - [Outside methods: method.toml](outside-methods.md)
 
 # Work and review
 
 - [My work and review workflows](workflows.md)
     - [How well slide QC works](slide-qc-evidence.md)
+    - [Quality checks for multiplex slides](multiplex-qc.md)
 - [Review queues](review.md)
 - [Reader studies](studies.md)
 - [PHI check](phi.md)

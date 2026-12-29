@@ -18,6 +18,7 @@ members = [
     "crates/patina-cohort",
     "crates/patina-predict",
     "crates/patina-anatomy",
+    "crates/patina-methods",
     "crates/patina-dicom-store",
     "crates/patina-dicom-codecs",
     "crates/patina-app",
@@ -44,6 +45,7 @@ default-members = [
     "crates/patina-cohort",
     "crates/patina-predict",
     "crates/patina-anatomy",
+    "crates/patina-methods",
     "crates/patina-dicom-store",
     "crates/patina-dicom-codecs",
     "crates/patina-app",
@@ -51,7 +53,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 # wsi-rs needs Rust 1.99 or newer.
 rust-version = "1.99"
@@ -84,7 +86,9 @@ patina-dicom-codecs = { path = "crates/patina-dicom-codecs" }
 async-trait = "0.1.89"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: a number read and written again has to stay the same, or a
+# stored layer's fingerprint no longer fits it.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 pollster = "1"
 log = "0.4"
 # Annotation geometry: boolean operations for the brush, merge and subtract,
@@ -122,6 +126,9 @@ opt-level = 3
 opt-level = 3
 # Filters every voxel around a tumour many times.
 [profile.dev.package.patina-radiomics]
+opt-level = 3
+# Filters every area of a multiplex slide's QC in every channel.
+[profile.dev.package.patina-phi]
 opt-level = 3
 # Runs 3D networks over whole scans.
 [profile.dev.package.patina-anatomy]

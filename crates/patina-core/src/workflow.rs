@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::multiplex_qc;
 use crate::project::{KEY_PHI_CHECK, KEY_PHI_REPORT, SOURCE_PHI, Slide};
 use crate::review;
 use crate::review_sheet;
@@ -38,7 +39,7 @@ pub const PHI_REVIEW: &str = "phi-review";
 pub const SOURCE: &str = "workflow";
 
 /// The built-in templates, as shipped in `workflows/`.
-const BUILTIN: [(&str, &str); 8] = [
+const BUILTIN: [(&str, &str); 10] = [
     (
         "phi-review",
         include_str!("../../../workflows/phi-review.toml"),
@@ -68,15 +69,24 @@ const BUILTIN: [(&str, &str); 8] = [
         "ct-anatomy",
         include_str!("../../../workflows/ct-anatomy.toml"),
     ),
+    ("mxif-qc", include_str!("../../../workflows/mxif-qc.toml")),
+    (
+        "mxif-qc-check",
+        include_str!("../../../workflows/mxif-qc-check.toml"),
+    ),
 ];
 
 /// Commands a step may run today, with what they do. A step naming any
 /// other command is a step of a workflow that cannot run yet.
-pub const STEP_COMMANDS: [(&str, &str); 17] = [
+pub const STEP_COMMANDS: [(&str, &str); 18] = [
     ("qc.tissue", "Find the tissue and measure it (slide QC)"),
     (
         "qc.metrics",
         "Focus, folds, pen, brightness and stain (slide QC)",
+    ),
+    (
+        QC_MULTIPLEX,
+        "Flag areas of a multiplex slide that can't be trusted, marker by marker",
     ),
     (
         "phi.check",
@@ -216,6 +226,7 @@ pub fn output_lines(outputs: &BTreeMap<String, Value>) -> Vec<String> {
                     "nuclei-threshold" => "Nuclei by threshold",
                     "stardist-he" => "StarDist H&E nuclei",
                     "stardist-fluo" => "StarDist fluorescence nuclei",
+                    "kongnet-he" => "KongNet H&E cell types",
                     "cellpose-sam" => "Cellpose-SAM whole cells",
                     other => other,
                 }
@@ -799,6 +810,13 @@ fn check_sheet(sheet: &Value) -> Result<(), String> {
     }
 }
 
+/// The command that checks a multiplex slide.
+pub const QC_MULTIPLEX: &str = "qc.multiplex";
+/// The template of a lab's own check of it, and the one that uses what was
+/// checked.
+pub const MULTIPLEX_CHECK: &str = "mxif-qc-check";
+pub const MULTIPLEX_QC: &str = "mxif-qc";
+
 /// The pair source slide QC writes ([`QC_KEYS`]).
 pub const QC_SOURCE: &str = "qc";
 
@@ -928,6 +946,13 @@ pub fn answer(
                     return Err("set a threshold for at least one marker (Gating panel)".into());
                 }
             }
+            // A word on each area of the slide's sample; [`answer_on`] has
+            // checked them against the slide.
+            "areas" => {
+                if !v.is_array() {
+                    return Err(format!("{id} is a list of judged areas"));
+                }
+            }
             // Objects drawn by an earlier step that the person accepts as
             // they are or after editing them on the slide.
             "accept-objects" => {
@@ -1017,12 +1042,90 @@ pub fn answer_on(
         && let Some(items) = s.sheet.get_mut("items")
         && let Some(list) = items.as_array()
     {
-        *items = Value::Array(resolve_items(t, wf, list));
+        let list = resolve_items(t, wf, list);
+        for i in list.iter().filter(|i| i["type"] == "areas") {
+            let id = i["id"].as_str().unwrap_or_default();
+            let s = areas_of(wf, slide, i).ok_or("the slide has no areas to judge yet")?;
+            multiplex_qc::read_judged(&s, areas_asked(i), &answers[id])?;
+        }
+        *items = Value::Array(list);
     }
     let mut rec = answer(&resolved, step, answers, by, at)?;
     rec.inputs = inputs_of(t, wf, slide, step);
     rec.agent = agent;
     Ok(rec)
+}
+
+/// What the step that an `areas` item names measured on the slide.
+fn areas_of(wf: &Workflow, slide: &Slide, item: &Value) -> Option<multiplex_qc::Summary> {
+    let r = record(slide, &wf.id, item["from"].as_str()?)?;
+    multiplex_qc::Summary::of_outputs(&r.outputs)
+}
+
+/// How many areas of a slide an `areas` item asks about.
+fn areas_asked(item: &Value) -> usize {
+    let n = item["count"].as_f64().unwrap_or(20.0);
+    (n as usize).clamp(2, multiplex_qc::SAMPLE)
+}
+
+/// An `areas` item with the areas to judge, the slide's markers and the
+/// faults to name. What the rules said of them stays out: a person who knows
+/// it can't check it.
+fn with_areas(wf: &Workflow, slide: &Slide, mut item: Value) -> Value {
+    if let Some(s) = areas_of(wf, slide, &item) {
+        let areas = s.to_judge(areas_asked(&item));
+        let areas: Vec<Value> = areas
+            .iter()
+            .map(|(i, p)| serde_json::json!({ "area": i, "x": p.x, "y": p.y }))
+            .collect();
+        item["areas"] = serde_json::json!(areas);
+        item["side"] = serde_json::json!(s.side);
+        item["markers"] = serde_json::json!(s.usable.keys().collect::<Vec<_>>());
+        let faults = multiplex_qc::FAULTS.iter();
+        item["faults"] = faults
+            .map(|f| serde_json::json!({ "key": f.key, "name": f.name }))
+            .collect();
+    }
+    item
+}
+
+/// How the rules did in a lab's check ([`MULTIPLEX_CHECK`]), on the slides
+/// its people have judged; `None` for other runs.
+pub fn check_tally(t: &Template, wf: &Workflow, slides: &[Slide]) -> Option<multiplex_qc::Tally> {
+    let step = t.steps.iter().find(|s| s.kind == StepKind::Human)?;
+    let item = step.sheet["items"]
+        .as_array()?
+        .iter()
+        .find(|i| i["type"] == "areas")?;
+    let id = item["id"].as_str()?;
+    let mine: Vec<&Slide> = slides
+        .iter()
+        .filter(|s| wf.covers(&work::case_of(s)) && !work::is_copy(s))
+        .collect();
+    let judged: Vec<_> = mine
+        .iter()
+        .filter_map(|s| {
+            let states = slide_states(t, wf, s);
+            let done = states
+                .iter()
+                .any(|(i, x)| *i == step.id && *x == TaskState::Done);
+            let r = record(s, &wf.id, &step.id).filter(|_| done)?;
+            let of: Vec<multiplex_qc::Judged> =
+                serde_json::from_value(r.outputs.get(id)?.clone()).ok()?;
+            Some((areas_of(wf, s, item)?, of, r.by))
+        })
+        .collect();
+    Some(multiplex_qc::tally(&judged, mine.len()))
+}
+
+/// What a lab's check must reach, from its settings.
+pub fn check_limits(t: &Template, wf: &Workflow) -> multiplex_qc::Limits {
+    let n = |k: &str| setting(t, wf, k).as_f64().unwrap_or(0.0);
+    multiplex_qc::Limits {
+        min_slides: n("min_slides").max(0.0) as usize,
+        min_caught: n("min_caught"),
+        max_false_alarms: n("max_false_alarms"),
+    }
 }
 
 /// Fill in the items of a step's sheet that the slide itself answers, so
@@ -1319,7 +1422,10 @@ pub fn due_runs(
             let Some(cmd) = st.command.as_deref().filter(|c| runs_here.contains(c)) else {
                 continue;
             };
-            let job = if cmd.starts_with("qc.") { "qc" } else { cmd };
+            let job = match cmd {
+                "qc.tissue" | "qc.metrics" => "qc",
+                other => other,
+            };
             let entry = (s.id.clone(), s.uri.clone());
             let list = out.entry(job.to_owned()).or_default();
             if !list.contains(&entry) {
@@ -1386,7 +1492,7 @@ pub const SHEET_KINDS: [&str; 1] = ["phi-decision"];
 pub const ACCEPT_OBJECTS: [&str; 2] = ["accepted", "edited"];
 
 /// Item types of an inline sheet.
-pub const ITEM_TYPES: [&str; 9] = [
+pub const ITEM_TYPES: [&str; 10] = [
     "choice",
     "checklist",
     "number",
@@ -1396,6 +1502,7 @@ pub const ITEM_TYPES: [&str; 9] = [
     "accept-objects",
     "thresholds",
     "table",
+    "areas",
 ];
 
 /// The built-in templates.
@@ -1411,7 +1518,7 @@ pub fn builtin() -> Vec<Template> {
 /// Templates shown to people without the experimental switch: only those
 /// tested end to end on real slides. A new one stays out until it has been
 /// (runs set up with it keep working).
-pub const RELEASED: [&str; 8] = [
+pub const RELEASED: [&str; 10] = [
     PHI_REVIEW,
     "slide-qc",
     "he-tumour",
@@ -1420,6 +1527,8 @@ pub const RELEASED: [&str; 8] = [
     "cyclic-multiplex",
     "debris-cleanup",
     "ct-anatomy",
+    MULTIPLEX_QC,
+    MULTIPLEX_CHECK,
 ];
 
 /// Those with automatic steps that a server can't run yet: they are offered
@@ -1433,8 +1542,9 @@ pub const LIBRARY_ONLY: [&str; 5] = [
 ];
 
 /// Those that need a server: they work on the scans of a project's DICOM
-/// archive, which a library project does not have.
-pub const SERVER_ONLY: [&str; 1] = ["ct-anatomy"];
+/// archive, which a library project does not have, or its people judge areas
+/// in the browser.
+pub const SERVER_ONLY: [&str; 2] = ["ct-anatomy", MULTIPLEX_CHECK];
 
 static EXPERIMENTAL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -1991,7 +2101,17 @@ fn states_and_outputs(
                     == Some(s.id.as_str());
             !(to_me || st.is_some_and(|st| st.finished()))
         });
-        let read = read_step(s, wf, slide, &mut outputs);
+        let mut read = read_step(s, wf, slide, &mut outputs);
+        // Rules that have changed since are run again.
+        if s.command.as_deref() == Some(QC_MULTIPLEX)
+            && read == Some(TaskState::Done)
+            && let Ok(now) = multiplex_qc::Settings::of_run(t, wf)
+            && outputs
+                .get(&format!("{}._multiplex_qc", s.id))
+                .is_none_or(|v| v["made_with"] != now.fingerprint().as_str())
+        {
+            read = Some(TaskState::Stale);
+        }
         let st = if stopped {
             match read {
                 Some(TaskState::Done) => TaskState::Done,
@@ -2325,6 +2445,12 @@ const QC_LINES: [(&str, &str, &str); 7] = [
     ("ignored_mm2", "Pieces too small to measure", " mm²"),
 ];
 
+/// The outputs of [`QC_MULTIPLEX`] that a gate can hold a slide to.
+const MULTIPLEX_LINES: [(&str, &str, &str); 2] = [
+    ("flagged", "Areas flagged", "%"),
+    ("least_usable", "Least usable marker", "%"),
+];
+
 /// A QC value with its unit; a share is kept as a fraction and read as a
 /// percentage. Words, such as "no pixel size", stay as they are.
 fn qc_value(v: &Value, unit: &str) -> String {
@@ -2344,7 +2470,10 @@ fn outside(s: &Step, get: &dyn Fn(&str) -> Option<Value>) -> String {
         let c = Condition::parse(s.when.as_deref()?).ok()?;
         let (left, word, bound) = c.bound(get)?;
         let output = left.split_once('.')?.1;
-        let (_, name, unit) = QC_LINES.iter().find(|(k, ..)| *k == output)?;
+        let (_, name, unit) = QC_LINES
+            .iter()
+            .chain(&MULTIPLEX_LINES)
+            .find(|(k, ..)| *k == output)?;
         let bound = qc_value(&bound, unit);
         Some(match get(left) {
             Some(v) if v.is_number() => {
@@ -2418,7 +2547,13 @@ pub fn person_steps(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<PersonSte
         let Some(s) = t.step(id) else { continue };
         let items = match s.kind {
             StepKind::Human => match s.sheet["items"].as_array() {
-                Some(i) => resolve_items(t, wf, i),
+                Some(i) => resolve_items(t, wf, i)
+                    .into_iter()
+                    .map(|i| match i["type"].as_str() {
+                        Some("areas") => with_areas(wf, slide, i),
+                        _ => i,
+                    })
+                    .collect(),
                 None => continue,
             },
             StepKind::Review => review_items(),
@@ -2431,13 +2566,20 @@ pub fn person_steps(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<PersonSte
             continue;
         }
         let rec = record(slide, &wf.id, id);
-        let facts = t
+        // Whoever judges the areas is not told what was found on them.
+        let blind = items.iter().any(|i: &Value| i["type"] == "areas");
+        let mut facts: Vec<String> = t
             .steps
             .iter()
-            .take_while(|x| x.id != *id)
+            .take_while(|x| x.id != *id && !blind)
             .filter(|x| x.kind == StepKind::Auto)
             .flat_map(|x| found(x, wf, slide, &get))
             .collect();
+        if wf.template == MULTIPLEX_QC
+            && let Ok(now) = multiplex_qc::Settings::of_run(t, wf)
+        {
+            facts.push(multiplex_qc::standing(&now, wf.lock.as_ref()).1);
+        }
         let back = format!("send_back:{id}");
         let gates: Vec<&Step> = t
             .steps
@@ -2511,6 +2653,11 @@ fn found(
             let Some(r) = record(slide, &wf.id, &s.id) else {
                 return Vec::new();
             };
+            if let Some(q) = multiplex_qc::Summary::of_outputs(&r.outputs) {
+                let mut lines = q.lines();
+                lines.insert(0, format!("{}:", s.title()));
+                return lines;
+            }
             let mut lines = output_lines(&r.outputs);
             if has_pd_l1_scores(&r.outputs) {
                 lines.push(PD_L1_NOTE.to_owned());
@@ -3280,7 +3427,7 @@ mod tests {
     #[test]
     fn builtins_parse_and_the_runnable_ones_run() {
         let all = builtin();
-        assert_eq!(all.len(), 8);
+        assert_eq!(all.len(), 10);
         for t in &all {
             let errors: Vec<_> = t
                 .check(&command_known)

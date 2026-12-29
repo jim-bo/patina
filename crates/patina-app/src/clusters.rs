@@ -429,6 +429,7 @@ pub fn order(v: &dyn Viewer, args: &Value) -> Result<Order, String> {
 pub fn keep(
     store: &dyn ProjectStore,
     ready: &Ready,
+    by: &str,
 ) -> Result<(String, Option<Detections>), String> {
     use crate::loader::block_on;
     let (project, slide) = (&ready.project, &ready.slide);
@@ -439,6 +440,8 @@ pub fn keep(
             let mut d = before.clone().unwrap_or_default();
             let all = Region::rect(0.0, 0.0, f64::MAX, f64::MAX);
             let region = ready.region.as_ref().unwrap_or(&all);
+            let kept = patina_core::cell_sets::keep_before_run;
+            block_on(kept(store, (project, slide), &d, region, &out.run, by)).map_err(e)?;
             let n = patina_core::analysis::merge_detections(&mut d, region, out);
             block_on(store.save_detections(project, slide, Some(d.encode()))).map_err(e)?;
             let s = if n == 1 { "" } else { "s" };

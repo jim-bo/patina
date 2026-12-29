@@ -390,3 +390,71 @@ test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR t
     assert.deepEqual(new Uint8Array(await r.arrayBuffer()), new Uint8Array(want));
   }
 });
+
+test("every answer carries the browser headers, files too", async () => {
+  const { HEADERS } = await import("../src/worker.js");
+  const env = { SNAPSHOT: new Bucket(), TILES: new Bucket(), ASSETS: { fetch: async () => fetch("data:text/html,hello") } };
+  // What the Worker makes itself, and a file passed on with headers that can't be changed.
+  for (const path of ["/api/v1/events", "/mcp", "/app/"]) {
+    const res = await worker.fetch(new Request(`https://site.test${path}`, { method: path === "/api/v1/events" ? "POST" : "GET" }), env, ctx());
+    for (const [name, value] of Object.entries(HEADERS)) assert.equal(res.headers.get(name), value, `${path}: ${name}`);
+  }
+  // An answer's own choice stays.
+  const own = { ...env, ASSETS: { fetch: async () => new Response("x", { headers: { "x-frame-options": "SAMEORIGIN" } }) } };
+  assert.equal((await worker.fetch(new Request("https://site.test/app/"), own, ctx())).headers.get("x-frame-options"), "SAMEORIGIN");
+  // The files the Worker never sees get the same from public/_headers.
+  const file = readFileSync(new URL("../public/_headers", import.meta.url), "utf8").toLowerCase();
+  for (const [name, value] of Object.entries(HEADERS)) assert.ok(file.includes(`  ${name}: ${value.toLowerCase()}`), `_headers: ${name}`);
+});
+
+test("a tile is kept under one address, whatever else is added to it", async () => {
+  const { tileAddress } = await import("../src/worker.js");
+  const at = (rest) => tileAddress(new URL(`https://site.test/api/v1/images/${"a".repeat(20)}/tiles/0/1/2${rest}`));
+  assert.equal(at("?x=1&y=2"), at(""));
+  assert.equal(at("?enc=raw"), at(""));
+  assert.equal(at("?zz=9&c=0,3&enc=view"), at("?c=0,3&enc=view"));
+  assert.notEqual(at("?c=0,3"), at("?c=0,4"));
+  assert.notEqual(at("?c=0&enc=view"), at("?c=0"));
+});
+
+test("searches and usage counts have a limit, and an error says nothing of the inside", async () => {
+  const asked = [];
+  const limit = { limit: async ({ key }) => (asked.push(key), { success: asked.length <= 2 }) };
+  const rows = [];
+  const bucket = new Bucket();
+  const catalog = JSON.stringify({ datasets: [{ id: "one", title: "Kidney" }] });
+  await bucket.put("blobs/catalog", catalog);
+  await bucket.put("manifests/v.json", JSON.stringify({ version: "v", images: [], routes: { "/api/v1/catalog": { blob: "blobs/catalog", content_type: "application/json" } } }));
+  await bucket.put("current.json", JSON.stringify({ format: 1, version: "v", manifest: "manifests/v.json" }));
+  reset();
+  const env = { SNAPSHOT: bucket, TILES: bucket, ASK_LIMIT: limit, EVENTS: { writeDataPoint: (p) => rows.push(p) } };
+  const from = { "cf-connecting-ip": "203.0.113.7", "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140" };
+  const search = (q) => worker.fetch(new Request(`https://site.test/api/v1/catalog?q=${q}`, { headers: from }), env, ctx());
+  assert.equal((await search("k".repeat(201))).status, 400);
+  assert.equal(asked.length, 0, "refused before it counts");
+  assert.equal((await (await search("kidney")).json()).count, 1);
+  const count = () => worker.fetch(new Request("https://site.test/api/v1/events", { method: "POST", headers: from, body: JSON.stringify({ event: "hero_open", where: "front", detail: "look" }) }), env, ctx());
+  assert.equal((await count()).status, 204);
+  assert.equal(rows.length, 1);
+  // Over the limit: the page hears the same, and nothing is counted.
+  assert.equal((await count()).status, 204);
+  assert.equal(rows.length, 1);
+  assert.equal((await search("kidney")).status, 429);
+  assert.deepEqual([...new Set(asked)], ["203.0.113.7"]);
+
+  // A bucket that fails: the visitor is not told how.
+  reset();
+  const broken = { get: async () => { throw new Error("R2 said: internal key blobs/secret-name"); } };
+  const logged = [];
+  const { error: was } = console;
+  console.error = (m) => logged.push(String(m));
+  try {
+    const res = await worker.fetch(new Request("https://site.test/api/v1/projects"), { SNAPSHOT: broken, TILES: broken }, ctx());
+    assert.equal(res.status, 500);
+    assert.ok(!(await res.text()).includes("secret-name"));
+    assert.ok(logged.some((m) => m.includes("secret-name")), "it is in the log");
+  } finally {
+    console.error = was;
+    reset();
+  }
+});

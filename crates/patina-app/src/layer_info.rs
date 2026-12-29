@@ -280,6 +280,14 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         }
     };
     let typed = d.classes.iter().any(|c| !c.0.is_empty());
+    // A run that named types some cells still have. Another run beside it, or
+    // a cut-off over some of the cells, doesn't make those types any surer.
+    let guessed = behind.iter().find_map(|(r, _)| {
+        let r = (*r)?;
+        let named = r["types"].as_array()?;
+        let still = |c: &str| named.iter().any(|t| t == c);
+        d.classes.iter().any(|c| still(&c.0)).then_some(r)
+    });
     let description = text(&run["description"])
         .as_str()
         .map(str::to_owned)
@@ -289,7 +297,13 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
                 format!(
                     "Cells found by {} in Patina{}.",
                     if behind.len() > 1 { &d.title } else { name },
-                    if typed { ", then classified" } else { "" }
+                    match typed {
+                        // The model said so itself.
+                        true if guessed.is_some() && behind.len() == 1 =>
+                            ", which gave each its type",
+                        true => ", then classified",
+                        false => "",
+                    }
                 )
             })
         });
@@ -301,7 +315,9 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         "made_by": made_by,
         "method": method,
         "classified_by": classified_by(dets, &d.tag),
-        "check": text(&run["check"]),
+        "check": text(&guessed.unwrap_or(&run)["check"]),
+        // To count more of the slide the same way.
+        "detector": if behind.len() == 1 { text(&run["detector"]) } else { guessed.map_or(Value::Null, |r| text(&r["detector"])) },
         "source": text(&run["source"]),
         "dataset": text(&run["dataset"]),
         "added": text(&run["time"]),
@@ -571,6 +587,58 @@ pub fn register(r: &mut patina_api::Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn types_a_model_gave_say_that_nobody_checked_them() {
+        let mut dets = Detections::default();
+        let nucleus = vec![[0.0, 0.0], [9.0, 0.0], [9.0, 9.0]];
+        let cell = |class: &str| patina_core::Detection {
+            nucleus: nucleus.clone(),
+            class: Some(class.into()),
+            ..Default::default()
+        };
+        let out = patina_core::DetectorOutput {
+            columns: Vec::new(),
+            rows: vec![(cell("Neoplastic"), vec![]), (cell("Dead"), vec![])],
+            run: json!({"detector": "kongnet-he", "model": "KongNet",
+                "types": ["Neoplastic", "Dead"], "check": "Nobody has checked the types."}),
+        };
+        analysis::apply(
+            &mut dets,
+            &patina_api::Region::rect(0.0, 0.0, 20.0, 20.0),
+            out,
+        );
+        let set = Annotations::default();
+        let r = record(Some(&set), Some(&dets), &[], OTHER_DETECTIONS).unwrap();
+        assert_eq!(
+            r["description"],
+            "Cells found by KongNet in Patina, which gave each its type."
+        );
+        assert_eq!(r["check"], "Nobody has checked the types.");
+        assert_eq!(r["detector"], "kongnet-he");
+
+        // Cells of another run beside them: some types are still a guess.
+        let beside = patina_core::DetectorOutput {
+            columns: Vec::new(),
+            rows: vec![(cell("Neoplastic"), vec![])]
+                .into_iter()
+                .map(|(mut c, v)| {
+                    c.class = None;
+                    c.nucleus.iter_mut().for_each(|p| p[0] += 100.0);
+                    (c, v)
+                })
+                .collect(),
+            run: json!({"detector": "stardist-he", "model": "StarDist"}),
+        };
+        analysis::apply(
+            &mut dets,
+            &patina_api::Region::rect(90.0, 0.0, 20.0, 20.0),
+            beside,
+        );
+        let r = record(Some(&set), Some(&dets), &[], OTHER_DETECTIONS).unwrap();
+        assert_eq!(r["count"], 3);
+        assert_eq!(r["check"], "Nobody has checked the types.");
+    }
 
     /// The same model finds more cells at a lower threshold, so a reader
     /// needs it to say how a count was made.

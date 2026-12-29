@@ -35,7 +35,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use patina_core::analysis::{CANCELLED, merge_detections, merge_measurements};
+use patina_core::analysis::{CANCELLED, merge_measurements};
 use patina_core::project::{KEY_EMBEDDING, SOURCE_EMBEDDING, Slide, SlideQuery};
 use patina_core::stain::Stain;
 use patina_core::{
@@ -56,6 +56,9 @@ use crate::worker::{Client, HasJob, Named, conflict, reporting, urlencode, worke
 pub const DETECT: &str = "detect";
 pub const MEASURE: &str = "measure";
 pub const SLIDE_QC: &str = "slide_qc";
+/// The setting that says which workflow's step a check is for: its
+/// `workflow`, `step` and `template`. What it measured is kept with that step.
+pub const FOR_RUN: &str = "for_run";
 pub const PHI_CHECK: &str = "phi_check";
 
 pub const EMBED: &str = "embed";
@@ -241,6 +244,24 @@ pub(crate) fn open(uri: &str, record: Option<Slide>) -> Result<Arc<dyn TileSourc
     })
 }
 
+/// What a job is told of a slide: how to read its pixels, the names that its
+/// dataset gives the channels (#883) and which stain it has.
+fn for_job(mut s: Slide) -> Slide {
+    let stain = Stain::of_slide(&s);
+    s.metadata
+        .retain(|kv| kv.key == patina_core::mapping::KEY_MAPPING);
+    if let Some(x) = stain {
+        s.metadata.push(patina_core::project::KeyValue {
+            key: patina_core::stain::STAIN_KEY.into(),
+            value: x.id().into(),
+            source: patina_core::SOURCE_USER.into(),
+        });
+    }
+    s.description.clear();
+    s.tags.clear();
+    s
+}
+
 /// Do a step on one slide. `cells` fetches the slide's stored detections,
 /// for the steps that start from them.
 pub(crate) fn compute(
@@ -306,8 +327,19 @@ pub(crate) fn compute(
         }
         SLIDE_QC => {
             readable(&slide.uri)?;
-            let options = patina_phi::qc::Options::from_value(&params["min_part_mm2"])?;
-            let r = patina_phi::qc::check_path(Path::new(&slide.uri), &options)?;
+            let options = patina_phi::qc::Options::from_params(params)?;
+            let path = Path::new(&slide.uri);
+            let go_on = |_| !progress.cancelled();
+            let r = match &slide.record {
+                Some(rec) => {
+                    let at = Slide {
+                        uri: slide.uri.clone(),
+                        ..rec.clone()
+                    };
+                    patina_phi::qc::check_slide(&at, &options, &go_on)
+                }
+                None => patina_phi::qc::check_path_with(path, &options, &go_on),
+            }?;
             Ok(Outcome::Qc(Box::new(r)))
         }
         PHI_CHECK => {
@@ -576,7 +608,7 @@ impl Step {
         Self {
             kind: SLIDE_QC,
             label: "Slide QC".into(),
-            params: json!({ "min_part_mm2": options.min_part_mm2 }),
+            params: options.to_params(),
             ..Self::default()
         }
     }
@@ -708,23 +740,12 @@ impl Server {
         placement: &str,
     ) -> Value {
         let mut records = std::collections::HashMap::new();
-        if matches!(step.kind, DETECT | MEASURE | EMBED)
+        if matches!(step.kind, DETECT | MEASURE | EMBED | SLIDE_QC)
             && let Ok((_, _, h)) = self.visible(user, project).await
         {
             for (id, _) in slides {
-                if let Ok(mut s) = h.store.get_slide(&p_id(&h), id).await {
-                    let stain = Stain::of_slide(&s);
-                    s.metadata.clear();
-                    if let Some(x) = stain {
-                        s.metadata.push(patina_core::project::KeyValue {
-                            key: patina_core::stain::STAIN_KEY.into(),
-                            value: x.id().into(),
-                            source: patina_core::SOURCE_USER.into(),
-                        });
-                    }
-                    s.description.clear();
-                    s.tags.clear();
-                    records.insert(id.clone(), s);
+                if let Ok(s) = h.store.get_slide(&p_id(&h), id).await {
+                    records.insert(id.clone(), for_job(s));
                 }
             }
         }
@@ -871,7 +892,7 @@ impl Server {
                     r
                 })
             }
-            Outcome::Qc(r) => self.keep_qc(login, project, slide, &r),
+            Outcome::Qc(r) => self.keep_qc(login, project, slide, &r, &task["params"][FOR_RUN]),
             Outcome::Phi(r) => self.keep_phi(login, project, slide, &r),
             Outcome::Embedded(f) => self.keep_embedding(login, project, slide, task, &f),
         };
@@ -895,11 +916,10 @@ impl Server {
         // The whole slide: these replace every cell there was.
         let all = Region::rect(f64::MIN, f64::MIN, f64::MAX, f64::MAX);
         let out = crate::worker::output_of(found);
-        let ((n, total), _) = self.update_detections(login, project, slide, |d| {
-            let n = merge_detections(d, &all, out);
-            (n, d.len())
-        })?;
-        Ok(json!({ "objects": n, "total": total }))
+        let mut r = self.put_cells(login, project, slide, &all, out)?;
+        // Of use only to a window that is following the job.
+        r.as_object_mut().map(|r| r.remove("before_fingerprint"));
+        Ok(r)
     }
 
     /// Keep where a slide's embedding is, with the slide.
@@ -958,9 +978,13 @@ impl Server {
                         .iter()
                         .any(|kv| kv.source == "qc" && kv.key == key && kv.value == value)
                 };
-                let size = step.params["min_part_mm2"].as_f64().unwrap_or(-1.0);
-                is("QC rules", patina_phi::qc::RULES)
-                    && is("QC smallest piece mm2", &patina_phi::qc::round(size, 4))
+                let Ok(o) = patina_phi::qc::Options::from_params(&step.params) else {
+                    return false;
+                };
+                let size = patina_phi::qc::round(o.min_part_mm2, 4);
+                (is("QC rules", patina_phi::qc::RULES) && is("QC smallest piece mm2", &size))
+                    || o.multiplex
+                        .is_some_and(|m| is(patina_phi::qc::KEY_MADE_WITH, &m.fingerprint()))
             }
             PHI_CHECK => {
                 let Some(r) = record().and_then(|s| patina_phi::record::stored_report(&s)) else {
@@ -1167,9 +1191,9 @@ pub(crate) async fn start_run(
     let params = body.params.unwrap_or_else(|| json!({}));
     let step = match kind {
         PHI_CHECK => Step::phi_check(),
-        SLIDE_QC => Step::slide_qc(
-            &patina_phi::qc::Options::from_value(&params["min_part_mm2"]).map_err(ApiError::bad)?,
-        ),
+        SLIDE_QC => {
+            Step::slide_qc(&patina_phi::qc::Options::from_params(&params).map_err(ApiError::bad)?)
+        }
         EMBED => {
             let id = body
                 .detector
@@ -1383,6 +1407,30 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #883: the names that a dataset gives the channels were lost.
+    #[test]
+    fn a_job_hears_the_datasets_names_and_nothing_about_the_patient() {
+        use patina_core::project::KeyValue;
+        let pair = |source: &str, key: &str, value: &str| KeyValue {
+            source: source.into(),
+            key: key.into(),
+            value: value.into(),
+        };
+        let mapping = patina_core::mapping::KEY_MAPPING;
+        let s = for_job(Slide {
+            description: "for the tumour board".into(),
+            tags: vec!["urgent".into()],
+            metadata: vec![
+                pair("user", "Patient", "P-1"),
+                pair(patina_core::mapping::SOURCE_MAPPING, mapping, "{}"),
+            ],
+            ..Slide::default()
+        });
+        let keys: Vec<&str> = s.metadata.iter().map(|kv| kv.key.as_str()).collect();
+        assert_eq!(keys, [mapping]);
+        assert!(s.description.is_empty() && s.tags.is_empty());
+    }
 
     #[test]
     fn slides_that_failed_are_not_counted_as_done() {
