@@ -924,7 +924,9 @@ impl Detections {
             let color = classes
                 .iter()
                 .find(|k| &k.name == c)
-                .map_or(UNCLASSIFIED_COLOR, |k| k.color);
+                .map(|k| k.color)
+                .or_else(|| PathClass::cell_type_color(c))
+                .unwrap_or(UNCLASSIFIED_COLOR);
             props.insert(
                 "classification".into(),
                 crate::geojson::class_json(c, color),

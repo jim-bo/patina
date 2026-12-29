@@ -1,6 +1,6 @@
 //! Cell detection and measuring on the server.
 //!
-//! The same detectors as the desktop app (StarDist and Cellpose-SAM from
+//! The same detectors as the desktop app (StarDist, KongNet and Cellpose-SAM from
 //! `patina-analysis`, built in Rust from the weights their authors publish)
 //! run here as background [jobs](crate::jobs), so the browser build, a
 //! desktop connected to the server, and agents over `/mcp` can analyse
@@ -392,6 +392,7 @@ pub fn detector_json(d: &dyn Detector) -> Value {
         "id": d.id(),
         "label": d.label(),
         "description": d.description(),
+        "about": d.about(),
         "available": d.available().err().map_or(Value::Bool(true), Value::String),
         "params": d.params(),
         "made_for": d.made_for(),
@@ -851,6 +852,8 @@ fn whole_params(params: Value) -> Value {
 struct Whole {
     limits: WholeSlideLimits,
     plan: Plan,
+    /// About, on such a machine.
+    seconds_a_tile: usize,
     machines: usize,
 }
 
@@ -867,6 +870,7 @@ impl Whole {
     ) -> ApiResult<Self> {
         let (server, rec) = (st.clone(), rec.clone());
         let (region, params) = (region.clone(), params.clone());
+        let seconds_a_tile = det.seconds_a_tile();
         let plan = blocking_api(move || {
             let source = server.open_source(&rec.uri).map_err(ApiError::internal)?;
             let info = rec.apply_to(source.info());
@@ -884,6 +888,7 @@ impl Whole {
         let run = st.config().jobs.cloud_run.as_ref();
         Ok(Self {
             limits: limits.clone(),
+            seconds_a_tile,
             plan,
             machines: run.map_or(1, |r| r.machines(plan.tiles)),
         })
@@ -894,10 +899,11 @@ impl Whole {
         json!({ "of": self.machines, "tiles": self.plan.tiles })
     }
 
-    /// Minutes until the cells are there: starting, about a second a tile on
-    /// each machine, and putting it all together.
+    /// Minutes until the cells are there: starting, the tiles of each machine,
+    /// and putting it all together.
     fn minutes(&self) -> usize {
-        (90 + self.plan.tiles.div_ceil(self.machines)).div_ceil(60)
+        let tiles = self.plan.tiles.div_ceil(self.machines);
+        (90 + tiles * self.seconds_a_tile).div_ceil(60)
     }
 }
 

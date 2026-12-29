@@ -6219,6 +6219,7 @@ dependencies = [
  "parquet",
  "patina-core",
  "pollster",
+ "pulp",
  "rayon",
  "serde",
  "serde_json",

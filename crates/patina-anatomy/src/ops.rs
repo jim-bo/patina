@@ -8,7 +8,7 @@
 use pulp::Arch;
 use rayon::prelude::*;
 
-use crate::mult::{HIGH, WIDE, multiply, packed_at, packed_len};
+use patina_analysis::mult::{HIGH, WIDE, multiply, packed_at, packed_len};
 
 /// Values on a grid, channel after channel; within one, slice after slice and
 /// row after row.

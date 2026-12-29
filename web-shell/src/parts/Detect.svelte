@@ -4,7 +4,7 @@
   // site it is an area that the person drew, of a size and as often as the
   // site allows, or the whole slide once they have seen what it takes.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { act, areaText, selectedFeature, ui } from "../lib/shell.svelte.js";
+  import { act, areaText, keys, selectedFeature, ui } from "../lib/shell.svelte.js";
   import { api } from "../lib/api.js";
   import { publicSite } from "../lib/session.svelte.js";
   import { askDetection, detectionTerms } from "../lib/detection.svelte.js";
@@ -36,6 +36,19 @@
           anywhere = detectors.length > 0 || !!r.server_detectors;
         })
         .catch(() => (detectors = []));
+  });
+  // Cells with types are on the slide: go on with the detector that gave them,
+  // because another would replace them with cells that have none.
+  let chose = false;
+  $effect(() => {
+    keys.cells;
+    if (!detectors.length) return;
+    run("layers.list")
+      .then((r) => {
+        const typed = (r.layers ?? []).find((l) => l.id === "detections" && l.check);
+        if (!chose && !detector && detectors.some((d) => d.id === typed?.detector)) detector = typed.detector;
+      })
+      .catch(() => {});
   });
   const terms = $derived(detectionTerms());
   // Why the selected area can't be used here. The detector reads the whole
@@ -116,8 +129,10 @@
     <p class="facts">No cell detector can run here yet.</p>
   {:else if detectors.length > 1}
     <label>Detector
-      <select bind:value={detector}><option value="">The one that suits the slide</option>{#each detectors as d (d.id)}<option value={d.id}>{d.label ?? d.id}</option>{/each}</select>
+      <select bind:value={detector} onchange={() => (chose = true)}><option value="">The one that suits the slide</option>{#each detectors as d (d.id)}<option value={d.id}>{d.label ?? d.id}</option>{/each}</select>
     </label>
+    {@const about = detectors.find((d) => d.id === detector)?.about}
+    {#if about}<p class="facts">{about}</p>{/if}
   {/if}
   {#if asksStain}
     <label>Stain

@@ -129,15 +129,15 @@ pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
     let Some(c) = class else {
         return UNTYPED_COLOR;
     };
-    classes.iter().find(|k| k.name == c).map_or_else(
-        || {
+    let known = classes.iter().find(|k| k.name == c).map(|k| k.color);
+    known
+        .or_else(|| PathClass::cell_type_color(c))
+        .unwrap_or_else(|| {
             let h = c
                 .bytes()
                 .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
             patina_core::channels::palette_color(h as usize % 6)
-        },
-        |k| k.color,
-    )
+        })
 }
 
 /// A detection's colour: its phenotype's colour from the multiplex gating,
@@ -265,6 +265,7 @@ fn register(r: &mut Registry) {
                         "id": d.id(),
                         "label": d.label(),
                         "description": d.description(),
+                        "about": d.about(),
                         "available": d.available().err().map_or(Value::Bool(true), Value::String),
                         "params": d.params(),
                     })
@@ -358,7 +359,7 @@ fn register(r: &mut Registry) {
             "Download models",
             Menu::Analyze,
             json!({"type": "object", "properties": {
-                "models": {"type": "array", "items": {"type": "string"}, "description": "Model names; default all on offer (Cellpose-SAM alone is 1.2 GB)"},
+                "models": {"type": "array", "items": {"type": "string"}, "description": "Model names; default all on offer (KongNet is 2.1 GB, Cellpose-SAM 1.2 GB)"},
                 "source": {"type": "string", "description": "A mirror (URL or folder) with the weights files by name; default the built-in catalogue (or PATINA_MODELS_URL)"}
             }}),
             |v, args| {
@@ -1702,6 +1703,11 @@ pub fn dialog(
                         .response
                         .labelled_by(label.id);
                     ui.end_row();
+                    if let Some(about) = current.map(|x| x.about()).filter(|a| !a.is_empty()) {
+                        ui.label("");
+                        ui.add(egui::Label::new(egui::RichText::new(about).weak()).wrap());
+                        ui.end_row();
+                    }
                     if current.is_some_and(|x| is_cellpose(x.as_ref())) {
                         cellpose_rows(ui, &mut d, channels);
                     } else {
@@ -2105,6 +2111,7 @@ mod tests {
             |ids: &[&'static str], multi| pick_detector(&list(ids), multi).unwrap().id().to_owned();
         let all = [
             "cellpose-sam",
+            "kongnet-he",
             "stardist-fluo",
             "nuclei-threshold",
             "stardist-he",

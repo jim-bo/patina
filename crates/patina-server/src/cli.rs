@@ -81,7 +81,8 @@ Options:
 
 Models are never bundled: `models download` fetches each model's weights from
 where its authors publish them (or the PATINA_MODELS_URL mirror) and checks
-their SHA-256. With no names it downloads every model (Cellpose-SAM is 1.2 GB).
+their SHA-256. With no names it downloads every model (KongNet is 2.1 GB,
+Cellpose-SAM 1.2 GB).
 
 LEVEL is private, read-only, read-annotate or read-write. Passwords are read
 from PATINA_PASSWORD, or from the first line of standard input.";
