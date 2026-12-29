@@ -427,6 +427,15 @@ pub fn review_slides(mut slides: Vec<Slide>, case: &str) -> Vec<Slide> {
     slides
 }
 
+/// Whether a de-identified copy has been made for this slide's current sign-off.
+fn has_copy(slide: &Slide) -> bool {
+    match review::pair(slide, review_sheet::KEY_COPY) {
+        Some("made") => true,
+        Some("needed") => false,
+        _ => review::pair(slide, review_sheet::KEY_COPY_SLIDE).is_some_and(|c| !c.is_empty()),
+    }
+}
+
 /// One slide of a case, as the lists show it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -449,6 +458,14 @@ pub struct SlideRow {
     /// How risky an agent's triage found it ([`crate::review_triage`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<Tier>,
+    /// True when this row is a de-identified copy riding along in its
+    /// original's case for a blackout second check, not an original slide.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_copy: bool,
+    /// True when a de-identified copy has been made for this slide's current
+    /// sign-off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copy_made: bool,
 }
 
 /// One case of a workflow: its slides, who has it and how far it has got.
@@ -537,9 +554,12 @@ pub fn case_rows(
                             note: r.note,
                             stale: r.stale,
                             tier: None,
+                            is_copy: false,
+                            copy_made: false,
                         };
                     }
                     let stage = stage_in(wf, s);
+                    let copy = is_copy(s);
                     SlideRow {
                         id: s.id.clone(),
                         name: s.name.clone(),
@@ -551,6 +571,8 @@ pub fn case_rows(
                             .map(str::to_owned),
                         stale: stage == Stage::Check && crate::phi_rules::outdated(s).is_some(),
                         tier: review_triage::of(s).map(|t| t.tier),
+                        is_copy: copy,
+                        copy_made: !copy && has_copy(s),
                     }
                 })
                 .collect();
@@ -950,7 +972,12 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         counts.second_look += n(Stage::SecondLook);
         counts.sent_back += n(Stage::SentBack);
         counts.waiting += n(Stage::Check);
-        counts.done += n(Stage::SignedOff) + n(Stage::SecondCheck);
+        counts.done += i
+            .case
+            .slides
+            .iter()
+            .filter(|s| !s.is_copy && matches!(s.stage, Stage::SignedOff | Stage::SecondCheck))
+            .count();
         if i.case.stage.open() || i.case.stage == Stage::Check {
             counts.open_cases += 1;
         }
@@ -1385,6 +1412,26 @@ mod tests {
         let r = rows(copy(&[signed]));
         assert_eq!(r.len(), 1, "{r:?}");
         assert_eq!((r[0].total, r[0].done), (2, 1));
+        let orig_row = r[0].slides.iter().find(|s| s.id == "1").unwrap();
+        let copy_row = r[0].slides.iter().find(|s| s.id == "9").unwrap();
+        assert!(!orig_row.is_copy && orig_row.copy_made);
+        assert!(copy_row.is_copy && !copy_row.copy_made);
+        // Re-signing sets review.copy = "needed", so the original needs a fresh copy again.
+        let mut resigned = original.clone();
+        resigned.metadata.push(KeyValue {
+            key: review_sheet::KEY_COPY.into(),
+            value: "needed".into(),
+            source: review::SOURCE.into(),
+        });
+        let r_resigned = case_rows(&wf, &[resigned, copy(&[signed])], &to, None);
+        assert!(
+            !r_resigned[0]
+                .slides
+                .iter()
+                .find(|s| s.id == "1")
+                .unwrap()
+                .copy_made
+        );
         // Approving the case goes by the same slides.
         let all = vec![original.clone(), copy(&[signed])];
         assert_eq!(review_slides(all, "C1").len(), 2);

@@ -294,7 +294,7 @@ impl Extension for WorkCommands {
                 |v, args| v.work_mode("summary", args),
             )
             .needs_work_mode()
-            .describe("Review mode's summary: cases and slides, how many signed off, of those how many contain PHI and how many are de-identified as they stand, second looks, slides sent back and second checks; finished when nothing is left. It shows by itself at the end."),
+            .describe("Review mode's summary: cases and slides, how many signed off, of those how many contain PHI (still needing a de-identified copy vs copied) and how many are de-identified as they stand, second looks, slides sent back and second checks; finished when nothing is left. It shows by itself at the end."),
         );
         r.add(
             Command::with_args(
