@@ -847,6 +847,15 @@ pub trait Viewer {
         Err("sets of cells are not available here".into())
     }
 
+    /// Run an operation on outside methods (`dialog`, `list`, `run`,
+    /// `status`, `cancel`; see the `method.*` commands). None of them
+    /// switches outside methods on or allows one: a person does that in the
+    /// window.
+    fn methods(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        let _ = (op, args);
+        Err("outside methods run in the desktop app only".into())
+    }
+
     /// The person has finished reading the open slide of a project read
     /// independently. Without `sure` the app asks them first.
     fn finish_reading(&mut self, sure: bool) -> Result<Value, String> {

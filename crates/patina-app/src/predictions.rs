@@ -721,6 +721,54 @@ fn fmt_val(v: f32) -> String {
 
 // ---- Desktop Layers panel UI ----
 
+/// What an outside method was run with, and the numbers it gave.
+fn run_details(ui: &mut egui::Ui, id: &str, run: &Value) {
+    let numbers = run["numbers"].as_array().map_or(&[][..], Vec::as_slice);
+    let params = run["params"].as_object();
+    if numbers.is_empty() && params.is_none_or(|p| p.is_empty()) {
+        return;
+    }
+    egui::CollapsingHeader::new("Numbers and settings")
+        .id_salt(("pred-run", id))
+        .show(ui, |ui| {
+            for n in numbers {
+                ui.label(number_words(n));
+            }
+            for (name, v) in params.into_iter().flatten() {
+                ui.weak(format!(
+                    "{name}: {}",
+                    v.as_str().map_or(v.to_string(), str::to_owned)
+                ));
+            }
+            if run["area"].is_array() {
+                ui.weak("On one outlined area");
+            }
+        });
+}
+
+/// A number a method gave, with its unit, what it is out of and its area.
+pub fn number_words(n: &Value) -> String {
+    let text = |key: &str| n[key].as_str().unwrap_or_default().trim();
+    let value = n["value"].as_f64().map_or("no value".into(), |v| {
+        if v.fract() == 0.0 && v.abs() < 1e15 {
+            format!("{v:.0}")
+        } else {
+            format!("{v:.4}")
+        }
+    });
+    let mut out = format!("{}: {value}", text("name"));
+    if !text("unit").is_empty() {
+        out += &format!(" {}", text("unit"));
+    }
+    if !text("denominator").is_empty() {
+        out += &format!(" ({})", text("denominator"));
+    }
+    if let Some(a) = n["area_mm2"].as_f64() {
+        out += &format!(", in {a:.2} mm²");
+    }
+    out
+}
+
 /// Render the **Predictions** section inside the desktop Layers ("On this slide")
 /// panel. Returns any user actions for the viewer to execute.
 pub fn panel_section(
@@ -765,7 +813,6 @@ pub fn panel_section(
                             args: json!({ "visible": vis }),
                         });
                     }
-                    ui.strong(&layer.name);
                     let (count, what) = match &layer.data {
                         PredictionData::Map(m) => (m.tiles.len(), "tiles"),
                         PredictionData::Points(p) => (p.points.len(), "points"),
@@ -775,7 +822,15 @@ pub fn panel_section(
                         n if n < count => format!("{n} of {count} {what}"),
                         _ => format!("{count} {what}"),
                     };
-                    ui.weak(count_text);
+                    let right = egui::Layout::right_to_left(egui::Align::Center);
+                    ui.with_layout(right, |ui| {
+                        ui.weak(count_text);
+                        let left = egui::Layout::left_to_right(egui::Align::Center);
+                        ui.with_layout(left, |ui| {
+                            let name = egui::RichText::new(&layer.name).strong();
+                            ui.add(egui::Label::new(name).truncate());
+                        });
+                    });
                 });
 
                 // Provenance & unreviewed badge.
@@ -806,6 +861,8 @@ pub fn panel_section(
                         ui.weak(parts.join(" · "));
                     }
                 });
+
+                run_details(ui, id, &layer.provenance.run);
 
                 // Opacity slider.
                 let mut opacity = layer.display.opacity;
@@ -1040,6 +1097,7 @@ pub fn build_diff_layer(
             created_at: String::new(),
             created_by: String::new(),
             reviewed: false,
+            run: Value::Null,
         },
         display: patina_core::PredictionDisplay {
             colormap: ColorMap::Diverging,

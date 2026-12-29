@@ -48,6 +48,8 @@ mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
+#[cfg(not(target_arch = "wasm32"))]
+mod methods;
 pub use history::cells as count_cells;
 #[cfg(not(target_arch = "wasm32"))]
 mod sections;
@@ -1105,6 +1107,8 @@ pub(crate) struct State {
     /// Measuring outlined structures on a scan.
     #[cfg(not(target_arch = "wasm32"))]
     features: features::Features,
+    #[cfg(not(target_arch = "wasm32"))]
+    methods: methods::Methods,
     /// The cell detection dialog, when open.
     analysis_dialog: Option<DetectDraft>,
     /// A detection file dialog to show (`export-csv`, ...).
@@ -5786,6 +5790,11 @@ impl Viewer for State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn methods(&mut self, op: &str, args: &Value) -> Result<Value, String> {
+        self.method_op(op, args)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn clusters(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         let ctx = self.ctx.clone();
         if op != "run" {
@@ -7323,6 +7332,8 @@ impl ViewerApp {
                 anatomy: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 features: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                methods: Default::default(),
                 analysis_dialog: None,
                 analysis_file: None,
                 table: TableUi::default(),
@@ -10637,6 +10648,7 @@ impl ViewerApp {
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
             || self.state.features.running()
+            || self.state.methods.running()
             || self.state.xenium.is_some()
             || self.state.transcripts.busy()
             || (self.state.series.as_ref()).is_some_and(|v| v.outlines.reading_kept())
@@ -11486,6 +11498,7 @@ impl ViewerApp {
         {
             self.pending.extend(self.state.anatomy_dialogs(ctx));
             self.pending.extend(self.state.features_dialogs(ctx));
+            self.pending.extend(self.state.methods_dialog(ctx));
         }
         if let Some(d) = self.state.measure_dialog.take() {
             let cells = self.state.slide.as_ref().map_or(0, |s| s.detections.len());
@@ -14047,6 +14060,7 @@ impl eframe::App for ViewerApp {
         {
             self.state.poll_anatomy();
             self.state.poll_features();
+            self.state.poll_methods();
         }
         self.state.poll_embed();
         #[cfg(target_arch = "wasm32")]

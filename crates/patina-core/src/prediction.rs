@@ -94,6 +94,10 @@ pub struct PredictionProvenance {
     /// False until accepted in a review workflow; unreviewed layers show a
     /// clear "Unreviewed model output" badge.
     pub reviewed: bool,
+    /// What an outside method was run with (`params`, `area`) and what else it
+    /// gave (`numbers`, and what it `says` of itself). Null for other layers.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub run: Value,
 }
 
 /// Display defaults stored with a prediction layer (and adjustable in the UI).
@@ -1383,6 +1387,7 @@ mod tests {
                 created_at: "2026-12-28T22:00:00Z".into(),
                 created_by: "alice".into(),
                 reviewed: false,
+                run: Default::default(),
             },
             display: PredictionDisplay {
                 colormap: ColorMap::Viridis,
@@ -1426,6 +1431,7 @@ mod tests {
             provenance: PredictionProvenance {
                 method: "mitosis-v1".into(),
                 reviewed: false,
+                run: Default::default(),
                 ..Default::default()
             },
             display: PredictionDisplay::default(),

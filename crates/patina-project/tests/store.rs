@@ -700,6 +700,7 @@ fn prediction_layers_roundtrip_and_survive_reopen() {
             method: "conch".into(),
             version: "1.0".into(),
             reviewed: false,
+            run: Default::default(),
             ..Default::default()
         },
         display: PredictionDisplay {

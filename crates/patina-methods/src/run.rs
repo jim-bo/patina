@@ -135,6 +135,7 @@ impl Run {
         let (tx, outcome) = mpsc::channel();
         let size = [slide.width, slide.height];
         let key = key(&method, &params, &roi);
+        let area = json!(roi);
         let flag = stop.clone();
         let thread = std::thread::spawn(move || {
             let limit = method.resources.max_wall_minutes;
@@ -154,6 +155,7 @@ impl Run {
                     method: &method,
                     key: &key,
                     params: &params,
+                    area: &area,
                     size,
                 };
                 results::read(&job.path().join("out"), &cx)

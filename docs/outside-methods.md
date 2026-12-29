@@ -1,8 +1,29 @@
 # Outside methods
 
-**In progress. You can't start one from the app yet.** The part that reads a method's file, runs it and checks its results is built (`crates/patina-methods`). The menu, the form and the layers on the slide come next.
+An outside method is a program of your own, in Python or anything else, that Patina runs on a slide. It stays outside Patina: it has its own folder, its own packages and its own licence. **Only the desktop app runs them.** They are off until you switch them on.
 
-An outside method is a program of your own, in Python or anything else, that Patina runs on a slide. It stays outside Patina: it has its own folder, its own packages and its own licence. [`methods/dark-tiles`](https://github.com/jim-bo/patina/tree/main/methods/dark-tiles) is a small one to copy.
+## Run one
+
+1. Open a slide that is in a project, is a file on your computer, and is public or signed off as de-identified ([which slides](#what-may-run-and-on-which-slides)). For a slide of the Data catalog, [keep a local copy](reference/catalog.md#keep-a-local-copy) first.
+2. Choose **Analyze > Run method…** and tick **Allow outside methods in this Patina**. This is needed once.
+3. Choose **Add method folder…** and pick the method's folder, or a folder that holds several.
+4. Read the command it will run, and choose **Allow this method** if you trust who wrote it.
+5. Fill in the form and choose **Run**. You can go on working, and cancel at the bottom of the window. The first run can take minutes, because the method may install its packages.
+
+What it found appears under **Predictions**, on the left, marked **Unreviewed model output**, and is kept with the slide. **Numbers and settings** there lists the numbers it gave and what it was run with. One Undo takes the whole run back. If you open another slide meanwhile, the results still go to the slide the run was started on; **Remove** takes them away there.
+
+Numbers from a method that makes no layer are only shown in the window.
+
+**AI agents** can list the methods, run one that a person has allowed, and read the results (`method.list`, `method.run`, `method.status`, `method.cancel`). No command switches outside methods on, adds a folder or allows a method. This binds what agents do through Patina: an agent that you let run commands on your computer can run the method by itself.
+
+Two to try:
+
+| Method | What it does |
+| --- | --- |
+| [`methods/dark-tiles`](https://github.com/jim-bo/patina/tree/main/methods/dark-tiles) | How dark each tile is. Small, to copy |
+| [`methods/lymph-node-metastasis`](https://github.com/jim-bo/patina/tree/main/methods/lymph-node-metastasis) | How much each patch of an H&E lymph node section looks like breast cancer metastasis. [How well it does](#how-well-the-lymph-node-method-does) |
+
+Both need [`uv`](https://docs.astral.sh/uv/), which installs the rest.
 
 ## What may run, and on which slides
 
@@ -98,7 +119,22 @@ Positions are in **full-size pixels**. One outside the slide is refused.
 
 Write a missing value as `null`. Python's `NaN` is not JSON.
 
-Patina marks every result as unreviewed model output, with the method, its version, the parameters and a fingerprint of the files. A method can't change that. Running it again with the same files, parameters and area gives the same layer; anything else gives a new one beside it.
+Patina marks every result as unreviewed model output, with the method, its version, the parameters and a fingerprint of the files. A method can't change that. Running it again with the same files, parameters and area replaces its layer; anything else gives a new one beside it.
+
+At most 1,000 numbers, and 64 kB in `provenance.json`.
+
+## How well the lymph node method does
+
+It uses [TIAToolbox's ResNet-18 trained on PatchCamelyon](https://huggingface.co/1aurent/resnet18.tiatoolbox-pcam) (CC0). We ran it on two slides of the CAMELYON16 test set, at its default settings, and compared it with the published outlines. Two slides show that it runs and roughly what it does. They don't measure how good it is.
+
+| Slide | Published diagnosis | Patches of tissue | Scored 0.9 or more |
+| --- | --- | --- | --- |
+| `test_065` | Micrometastasis | 3,690 | 48: 7 of the 11 whose centre is in an outlined metastasis, and 41 others |
+| `test_062` | No metastasis | 5,049 | 39 |
+
+- **It can't tell whether a slide has a metastasis.** The slide without one has 39 high scores, all of them wrong.
+- **It can say where to look first.** On `test_065`, a patch inside an outline scored higher than one outside it in 98.6% of pairs. Still, only one of its 19 points was in an outline: the second.
+- It took 15 to 18 seconds a slide on four processor cores, with the packages already installed.
 
 ## Checking it
 

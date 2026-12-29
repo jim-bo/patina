@@ -14,6 +14,10 @@ use crate::Method;
 
 /// Above this a result file is refused, not read into memory.
 const MAX_BYTES: u64 = 512 << 20;
+/// The numbers and what a method says of itself are kept with its layers and
+/// read with every list of them, so they stay small.
+const MAX_NUMBERS: usize = 1000;
+const MAX_CLAIMS: usize = 64 << 10;
 
 /// One layer to put on the slide.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +60,8 @@ pub(crate) struct Context<'a> {
     /// Of the digest, the parameters and the area.
     pub key: &'a str,
     pub params: &'a Value,
+    /// The outlined area it ran on, null for the whole slide.
+    pub area: &'a Value,
     pub size: [u64; 2],
 }
 
@@ -81,9 +87,23 @@ pub(crate) fn read(out: &Path, cx: &Context) -> Result<Results, String> {
         let v = file(out, SUMMARY)?.ok_or_else(|| missing(SUMMARY))?;
         r.summary = serde_json::from_value(v["values"].clone())
             .map_err(|e| format!("{SUMMARY}: `values` must list the numbers: {e}"))?;
+        if r.summary.len() > MAX_NUMBERS {
+            return Err(format!("{SUMMARY}: more than {MAX_NUMBERS} numbers"));
+        }
     }
     if let Some(v) = file(out, CLAIMS)? {
+        if v.to_string().len() > MAX_CLAIMS {
+            return Err(format!("{CLAIMS}: larger than {} kB", MAX_CLAIMS >> 10));
+        }
         r.claims = v;
+    }
+    for l in &mut r.layers {
+        l.json["provenance"]["run"] = json!({
+            "params": cx.params,
+            "area": cx.area,
+            "numbers": r.summary,
+            "says": r.claims,
+        });
     }
     let read = [
         (o.prediction_map, MAP),
@@ -196,7 +216,7 @@ fn layer(mut v: Value, kind: &str, cx: &Context) -> Layer {
     // Only letters a prediction layer's id may have.
     let id = format!("method:{}:{}.{kind}", m.id, cx.key);
     let given = v["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
-    let name = given.map_or_else(|| m.name.clone(), |n| format!("{}: {n}", m.name));
+    let name = format!("{}: {}", m.name, given.unwrap_or(kind));
     v["id"] = json!(id);
     v["name"] = json!(name);
     v["kind"] = json!(kind);
@@ -205,7 +225,6 @@ fn layer(mut v: Value, kind: &str, cx: &Context) -> Layer {
         "version": m.version,
         "digest": m.digest,
         "reviewed": false,
-        "params": cx.params,
     });
     Layer { id, name, json: v }
 }
