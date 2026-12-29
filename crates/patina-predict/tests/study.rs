@@ -140,6 +140,19 @@ fn a_planted_signal_is_found_and_every_look_is_counted() {
     assert_eq!(looks[0].scores, looks[1].scores);
     assert!(page().contains("opened 2 times"));
 
+    // A training that was stopped goes on with the folds that are missing,
+    // and comes to the same scores.
+    let models = out.join("models-1");
+    let kept = |n: usize| models.join(format!("fold-{n}.json"));
+    let when = |n| std::fs::metadata(kept(n)).unwrap().modified().unwrap();
+    let before = when(1);
+    std::fs::remove_file(out.join("training.json")).unwrap();
+    std::fs::remove_file(kept(5)).unwrap();
+    assert_eq!(run("train", &at, &out, &[]), 0);
+    let resumed = trained(&out).unwrap().unwrap();
+    assert_eq!((resumed.times, &resumed.scores), (1, &first.scores));
+    assert_eq!(when(1), before);
+
     // Training anew has to be asked for, is counted, and gives the same.
     assert_eq!(run("train", &at, &out, &[]), 2);
     assert_eq!(run("train", &at, &out, &["--again"]), 0);

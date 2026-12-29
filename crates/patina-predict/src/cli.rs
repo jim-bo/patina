@@ -74,7 +74,10 @@ pub fn main(args: Vec<String>) -> i32 {
 
 fn check(at: &Path) -> Result<String, String> {
     let (recipe, patients) = read(at)?;
-    let (mut out, files) = (described(&recipe, &patients), Embeddings::of(&patients.all));
+    let (mut out, files) = (
+        described(&recipe, &patients),
+        Embeddings::of(&patients.all, recipe.encoder.as_deref()),
+    );
     out += &files.text();
     // The same questions the lock asks, so that nobody is surprised by it.
     out += &match files.fit().and_then(|_| Locked::new(&recipe, &patients)) {
@@ -86,7 +89,7 @@ fn check(at: &Path) -> Result<String, String> {
 
 fn split(at: &Path, to: &Path) -> Result<String, String> {
     let (recipe, patients) = read(at)?;
-    Embeddings::of(&patients.all).fit()?;
+    Embeddings::of(&patients.all, recipe.encoder.as_deref()).fit()?;
     let (locked, new) = Locked::new(&recipe, &patients)?.keep(to)?;
     let said = match new {
         true => format!("Locked in {}.\n", to.join(crate::lock::FILE).display()),
@@ -100,7 +103,7 @@ fn split(at: &Path, to: &Path) -> Result<String, String> {
 
 fn train(at: &Path, to: &Path, again: bool) -> Result<String, String> {
     let (recipe, patients) = read(at)?;
-    let files = Embeddings::of(&patients.all);
+    let files = Embeddings::of(&patients.all, recipe.encoder.as_deref());
     let made = files.fit()?;
     let (locked, _) = Locked::new(&recipe, &patients)?.keep(to)?;
     let say = &mut |said| eprintln!("{said}");
@@ -111,7 +114,7 @@ fn train(at: &Path, to: &Path, again: bool) -> Result<String, String> {
 
 fn test(at: &Path, to: &Path) -> Result<String, String> {
     let (recipe, patients) = read(at)?;
-    let files = Embeddings::of(&patients.all);
+    let files = Embeddings::of(&patients.all, recipe.encoder.as_deref());
     let made = files.fit()?;
     if Locked::open(to)?.is_none() {
         return Err("this study has not been trained yet".into());
@@ -226,12 +229,16 @@ struct Embeddings {
 }
 
 impl Embeddings {
-    fn of(patients: &[Patient]) -> Embeddings {
+    /// `encoder` is what the study says made them, for files that don't say.
+    fn of(patients: &[Patient], encoder: Option<&str>) -> Embeddings {
         let (mut found, mut failed) = (Vec::new(), Vec::new());
         for (slide, file) in patients.iter().flat_map(|p| &p.slides) {
             match about(file) {
                 Ok(a) if a.tiles == 0 => failed.push(format!("{slide}: no tiles")),
-                Ok(a) => found.push((slide.clone(), a)),
+                Ok(mut a) => {
+                    a.encoder = a.encoder.or_else(|| encoder.map(str::to_owned));
+                    found.push((slide.clone(), a));
+                }
                 Err(e) => failed.push(format!("{slide}: {e}")),
             }
         }
@@ -372,5 +379,28 @@ mod tests {
         );
         assert!(check(&at).unwrap().contains("Can't be used: s5"));
         assert!(!out.exists());
+    }
+
+    #[test]
+    fn the_study_names_the_encoder_where_the_files_do_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = study(dir.path());
+        for file in std::fs::read_dir(dir.path()).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_some_and(|e| e == "h5") {
+                // The attribute under another name.
+                let mut bytes = std::fs::read(&file).unwrap();
+                let place = |b: &[u8]| b.windows(8).position(|w| w == b"encoder\0");
+                while let Some(i) = place(&bytes) {
+                    bytes[i] = b'E';
+                }
+                std::fs::write(&file, bytes).unwrap();
+            }
+        }
+        assert!(check(&at).unwrap().contains("does not name"));
+        let text = std::fs::read_to_string(&at).unwrap();
+        std::fs::write(&at, format!("encoder = \"uni2-h\"\n{text}")).unwrap();
+        let said = check(&at).unwrap();
+        assert!(said.contains(", uni2-h, 2 numbers"), "{said}");
     }
 }

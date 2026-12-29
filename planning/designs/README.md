@@ -57,7 +57,7 @@ Some of each is built. The page says what is left.
 | [Outlines, volumes and radiomics on scans](scan-outlines.md) | 2026-12-24 | Drawing across slices | [plan](https://claude.ai/artifact/QVQqGbhjsSaqBTwk314jAo) |
 | [All of HTAN's images and clinical data](htan-images.md) | 2026-12-27 | The General Commons, two formats | [plan](https://claude.ai/artifact/WuzdLBetbNBwe8S7iBqNbS) |
 | [A simulated clinician review](clinician-review.md) | 2026-12-28 | 22 bugs, the seven worst fixed, and 16 missing features in the backlog | [report](https://claude.ai/artifact/Q7nuL85nRq9Q61MPYzDgHq) |
-| [Slide-level prediction](slide-level-prediction.md) | 2026-12-29 | A proof on public slides, the app | [plan](https://claude.ai/artifact/943Uz1x2aSiyrp8hvP4CgC) |
+| [Slide-level prediction](slide-level-prediction.md) | 2026-12-29 | A cut-off that holds on new patients, the app | [plan](https://claude.ai/artifact/943Uz1x2aSiyrp8hvP4CgC) |
 | [Adoption gaps review](adoption-gaps.md) | 2026-12-28 | Review notes (not an agreed plan): major missing features for pathologists, scientists and method developers | |
 
 ## Kept elsewhere in this repository
