@@ -514,8 +514,8 @@ impl Detector for StarDistDetector {
             return "";
         }
         "Gives each nucleus a type: Neoplastic, Inflammatory, Connective, Dead or Epithelial (not \
-         neoplastic). The types are the model's guess, and how often they are right depends on the \
-         tissue and the stain, so check some before you count them. Slow without a graphics card: \
+         neoplastic). The types are the model's guess. It can call whole tumour glands Connective, \
+         so compare the cells with the slide before you count them. Slow without a graphics card: \
          about 5 minutes for each mm² of tissue."
     }
 

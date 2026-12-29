@@ -331,6 +331,11 @@ What that means:
 - **It depends on the image.** Among the 195 melanoma images with at least 50 tumour
   nuclei found, it called over 90% of them Neoplastic in 79 images and under half
   in 61. One slide that goes well says little about the next.
+- **It can call whole tumour glands Connective.** On a TCGA slide of a bile duct tumour it
+  did so with many glands whose nuclei were dark and narrow, so its share of tumour cells
+  was far too low. The authors' own network, run in PyTorch on the same tissue, does the same.
+- **Ordinary pancreas** came out as 38% Inflammatory, on a public slide (0.5 µm per pixel) without tumour. Most of those cells
+  looked like acinar cells (seen by an AI reviewer, not by a pathologist).
 - **Dead cells are mostly missed**, so don't use their number.
 - **Normal epidermis was called Neoplastic** more often (49%) than Epithelial (22%) in
   the melanoma images. Next to a tumour, check the epithelium yourself.
@@ -345,7 +350,16 @@ To see whether it can be trusted on your slides:
 3. Look first at tumour cells called Connective, Inflammatory or Epithelial, and at normal
    epithelium called Neoplastic.
 4. Look at the `Probability:` columns in the measurement table. Two types with
-   nearly the same number are a coin toss.
+   nearly the same number are a coin toss, but a high number can be wrong too. The five
+   don't add up to 1, because the model scores each type by itself.
+
+Patina can't change the type of a single cell yet. You can clear the cells, find them again
+over a smaller area, or replace all types with a cut-off of your own
+([Classify by one measurement](#classifying-and-exporting)).
+
+Slides scanned at 0.5 µm per pixel (about 20x) work too: Patina enlarges them. On 119 PanNuke
+images made that coarse, it found 71% of the nuclei instead of 78%, with the right type for 87% instead
+of 88%.
 
 ## Commands (and MCP tools)
 

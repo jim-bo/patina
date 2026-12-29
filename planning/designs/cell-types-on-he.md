@@ -21,8 +21,8 @@ network that does both, as one more model in **Detect cells**.
   is the model's label, and it doesn't say malignant.
 - **StarDist stays the default.** KongNet is slower, its types depend on the tissue and
   the stain, and its licence is narrower. It runs only when someone picks it.
-- **The probability of every type is kept** as a measurement, so a doubtful
-  type can be found and changed.
+- **The probability of every type is kept** as a measurement, so doubtful
+  types can be found.
 - **A tile is cut at the edge of the slide, not mirrored.** With mirroring, a nucleus and its
   reflection merged into one, and nuclei at the edge were lost.
 - **In Rust, with no new library.** Matrix multiplication written for the CT networks is
@@ -35,6 +35,9 @@ network that does both, as one more model in **Detect cells**.
 
 ## Open
 
+- **Correcting the type of a cell, or of the cells in an outline.** An independent try-out
+  found this the largest gap: the app says to check the types, and offers no way to
+  record the check.
 - **The authors' other weights** for colon (six types), melanoma, and mitoses. Each is one more
   entry in the catalogue if its output is read the same way.
 - **Evening out the stain** between laboratories, which may help where the types are poor.

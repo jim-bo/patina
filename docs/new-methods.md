@@ -24,7 +24,7 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 | | Cell detection | Cell types on H&E | Outlining anatomy on CT | Features of an outline on CT | Predicting an outcome from slides |
 | --- | --- | --- | --- | --- | --- |
 | 1. In the app | Yes | Yes, a model in **Detect cells** | Mac app and browser | Mac app and browser | Not yet: command line only |
-| 2. Results | Yes | Yes; each run says that nobody has checked the types | Yes; no Undo on a server, where a new run or **Remove…** replaces it | Yes; no Undo for a run on a server, whose table can be removed | A report and a table of scores; no Undo |
+| 2. Results | Yes | Yes; each run says that nobody has checked the types. A single cell's type can't be corrected yet | Yes; no Undo on a server, where a new run or **Remove…** replaces it | Yes; no Undo for a run on a server, whose table can be removed | A report and a table of scores; no Undo |
 | 3. Agents | Yes | Yes | Yes | Yes | Not yet |
 | 4. Many at once | Server and cluster | Server and cluster | A whole project on a server; not yet on a cluster | A whole project on a server; not yet on a cluster | A whole study; not yet on a server or cluster |
 | 5. Workflow | Yes | [Yes](workflows.md): the detector is a setting | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | [Yes, on a server](workflows.md#organ-volumes-and-features-ct) | Not yet |
