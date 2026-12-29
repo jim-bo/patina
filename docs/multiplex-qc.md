@@ -9,6 +9,8 @@ There are two [workflows](workflows.md):
 | `mxif-qc-check` | Your lab's own test: people judge a sample of areas, a report says what was caught and missed, and a person signs the version | A project on a server |
 | `mxif-qc` | Everyday use: the same checks on each new slide, then a person accepts it, asks for it to be repeated or excludes it | A project on a server, or in the Mac app's library |
 
+To see it first, start the [guided demo](guided-demos.md) **Multiplex slide QC: accept or repeat** in the Mac app: two public cut-outs, one with a fibre on it.
+
 ## What it needs
 
 - A fluorescence slide with a nuclear stain and at least one marker, in pixels of 0.75 µm or less, whose file states the pixel size. OME-TIFF, OME-Zarr, DICOM and the QPTIFF files of Akoya's scanners have been read this way or are read by the same code; only QPTIFF was tried on whole slides.
@@ -81,6 +83,7 @@ An area that is out of focus all over is compared with the rest of its slide. Th
 **So look for these yourself:**
 
 - **Folds, dim patches, antibody specks and a failed stain are mostly missed.**
+- **Badly out-of-focus tissue can be taken for empty glass.** It is then left out of the tissue outline and not checked, and nothing says so ([issue 894](https://github.com/jim-bo/patina/issues/894)). Compare the outline with the tissue you see.
 - **A fault over the whole slide is never found**, because each area is compared with its own slide. A marker that failed everywhere looks even, and so does a slide that is out of focus throughout.
 - **A dim patch or a weak stain much wider than an area is found at its edge at best**, for the same reason.
 - Areas with less than half tissue are not looked at, so the rim of the tissue and small biopsies can be left out.

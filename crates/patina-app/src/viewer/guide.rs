@@ -64,6 +64,8 @@ pub(super) struct Run {
     /// Where the control to press is, and since when: a window that has just
     /// opened still moves.
     resting: (ERect, f64),
+    /// The control last scrolled to: the step, and which of its controls.
+    scrolled: Option<(usize, usize)>,
     /// What the person writes under "This looks wrong", while it is open.
     note: Option<String>,
 }
@@ -203,6 +205,7 @@ impl State {
             "progress": w.local_progress.is_some(),
             "running": self.local_run.is_some(),
             "setup": self.guide_run_summary(),
+            "choosing": crate::work_ui::setup_choice(&self.ctx),
             "case": self.review_mode.as_ref().map(|_| self.mode_json()),
             "answers": w.tasks.list.first().map(|t| &t.answers),
         });
@@ -439,6 +442,7 @@ impl State {
             lost: None,
             tallest: CARD_ROOM,
             resting: (ERect::NOTHING, 0.0),
+            scrolled: None,
             note: None,
         });
         Ok(())
@@ -741,6 +745,7 @@ impl ViewerApp {
         let now = ctx.input(|i| i.time);
         self.guide_check(now);
         let target = self.guide_target(ctx);
+        self.guide_scroll(ctx, target);
         let run = self.state.guides.run.as_ref().expect("a run");
         if run.phase == Phase::Waiting
             && let Some((_, rect)) = target
@@ -776,6 +781,33 @@ impl ViewerApp {
             None => Phase::Done(now),
             Some((what, is)) => Phase::Wrong(format!("{} ({what} is {is})", step.expect_say)),
         };
+    }
+
+    /// Scrolls to the control the step points at, once: it may be further
+    /// down a list or a check than the window shows.
+    fn guide_scroll(&mut self, ctx: &egui::Context, target: Option<(usize, ERect)>) {
+        let run = self.state.guides.run.as_mut().expect("a run");
+        let (Some((i, _)), Phase::Waiting) = (target, &run.phase) else {
+            return;
+        };
+        let Some(name) = run.at().click.get(i) else {
+            return;
+        };
+        if run.scrolled.replace((run.step, i)) == Some((run.step, i)) {
+            return;
+        }
+        let controls = ctx.plugin::<Controls>();
+        let node = controls.lock().find(name).map(|c| c.node);
+        if let Some(target_node) = node {
+            use egui::accesskit::{Action, ActionRequest, TreeId};
+            let to = egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::ScrollIntoView,
+                target_tree: TreeId::ROOT,
+                target_node,
+                data: None,
+            });
+            self.auto.input.extend([vec![to]]);
+        }
     }
 
     /// What the step points at now: which of its actions, and where.

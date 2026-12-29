@@ -44,6 +44,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../guides/slide-qc-sort.toml"),
     ),
     (
+        "mxif-qc-fibre",
+        include_str!("../../../guides/mxif-qc-fibre.toml"),
+    ),
+    (
         "phi-review-clean",
         include_str!("../../../guides/phi-review-clean.toml"),
     ),
@@ -326,6 +330,7 @@ pub struct Control {
     pub name: String,
     pub rect: egui::Rect,
     pub enabled: bool,
+    pub node: egui::accesskit::NodeId,
 }
 
 /// Keeps the names and places of the controls drawn in the last frame, from
@@ -360,7 +365,7 @@ impl egui::Plugin for Controls {
             n.label().or(n.value()).map(str::to_owned)
         };
         self.0.clear();
-        for (_, n) in &tree.nodes {
+        for (node, n) in &tree.nodes {
             if !matches!(
                 n.role(),
                 Role::Button
@@ -382,6 +387,7 @@ impl egui::Plugin for Controls {
                     name,
                     rect: egui::Rect::from_min_max(p(b.x0, b.y0), p(b.x1, b.y1)),
                     enabled: !n.is_disabled(),
+                    node: *node,
                 });
             }
         }
