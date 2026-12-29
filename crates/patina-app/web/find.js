@@ -133,7 +133,7 @@ export async function findSlides({ query, dataset, limit = 20, offset = 0 } = {}
       // Its project in the viewer is a page of the list.
       return lines.map((l, i) => ({ at: i, ...Object.fromEntries(l.split("\t").map((v, k) => [names[k], v])) }));
     });
-    const { found, all } = best(rows, query, (r) => [r.case, r.slide, r.stain, r.organ, r.marks].join(" "));
+    const { found, all } = best(rows, query, (r) => [r.case, r.slide, r.stain, r.organ, r.stains, r.organs, r.marks].join(" "));
     return {
       dataset: d.id,
       title: d.title,

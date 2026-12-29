@@ -8,10 +8,17 @@
   const s = $derived(viewer.page?.slide);
   const cell = $derived(s?.cell ?? null);
   const by = $derived(s?.color_by?.column ?? null);
+  // With several genes in colour, each with its own.
+  const together = $derived(s?.color_by?.with?.length ? [s.color_by, ...s.color_by.with] : []);
+  const shown = $derived(together.length ? together.map((g) => g.column) : by ? [by] : []);
+  const dot = (n) => {
+    const g = together.find((g) => g.column === n);
+    return g && `rgb(${s.gene_colors[g.color % s.gene_colors.length]})`;
+  };
   let row = $state(null);
   $effect(() => {
     keys.cells;
-    by;
+    shown;
     const index = cell;
     if (index == null) return void (row = null);
     let gone = false;
@@ -22,7 +29,8 @@
   });
   const values = $derived.by(() => {
     const all = Object.entries(row?.measurements ?? {}).filter(([, v]) => v != null);
-    return [...all.filter(([n]) => n === by), ...all.filter(([n]) => n !== by)];
+    const first = shown.flatMap((c) => all.filter(([n]) => n === c));
+    return [...first, ...all.filter(([n]) => !shown.includes(n))];
   });
   const name = (n) => n.match(/^(?:Gene|Control): (.+)$/)?.[1] ?? columnName(n);
   const number = (n, v) => {
@@ -31,7 +39,7 @@
   };
 </script>
 {#snippet list(some)}
-  <dl class="cellvalues">{#each some as [n, v] (n)}<div class={{ first: n === by }}><dt>{name(n)}</dt><dd>{number(n, v)}</dd></div>{/each}</dl>
+  <dl class="cellvalues">{#each some as [n, v] (n)}<div class={{ first: shown.includes(n) }}><dt>{#if dot(n)}<i class="dot" style:background={dot(n)}></i> {/if}{name(n)}</dt><dd>{number(n, v)}</dd></div>{/each}</dl>
 {/snippet}
 {#if cell != null}
   <section aria-label="Selected cell">

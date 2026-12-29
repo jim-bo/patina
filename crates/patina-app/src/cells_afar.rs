@@ -59,8 +59,9 @@ struct Map {
     /// The top left corner, in slide pixels.
     origin: [f32; 2],
     image: Arc<egui::ColorImage>,
-    /// The average at the bright end, for cells coloured by a gene.
-    top: Option<f32>,
+    /// The averages at the bright end, for cells coloured by a gene or by
+    /// several; none for others.
+    tops: Vec<f32>,
     /// The classes the cells have, to notice a colour change.
     classes: Vec<Option<String>>,
     /// The picture on the graphics card, and whose card that is.
@@ -159,8 +160,9 @@ struct Counted {
     n: Vec<f32>,
     /// Their summed colour, by class.
     rgb: Option<[Vec<f32>; 3]>,
-    /// How many of them have a value, and the values' sum.
-    values: Option<[Vec<f32>; 2]>,
+    /// For each measurement shown, how many of them have a value, and the
+    /// values' sum.
+    values: Vec<[Vec<f32>; 2]>,
 }
 
 impl Map {
@@ -191,16 +193,30 @@ impl Map {
             return None;
         }
         let mut side = (key.side_log2 as f32).exp2();
+        let columns: Vec<usize> = dets.colored_by().map_or_else(Vec::new, |(by, column)| {
+            let more = by.with.iter().filter_map(|g| dets.column_index(&g.column));
+            std::iter::once(column).chain(more).collect()
+        });
         let gene = dets
             .colored_by()
-            .filter(|(by, _)| patina_core::genes::is_counts(&by.column));
+            .is_some_and(|(by, _)| patina_core::genes::is_counts(&by.column));
         // Never averages over so few cells that chance decides: the bell
         // curve takes in about as many as set the scale.
-        let scale = gene.map(|(_, column)| {
+        let mut tops = Vec::new();
+        if gene {
             let around = neighbourhood(dets, &shown, lo, hi);
             side = side.max(around / 4.0);
-            scale_top(dets, &shown, column, around)
-        });
+            let top = |c: &usize| scale_top(dets, &shown, *c, around);
+            tops = columns.iter().map(top).collect();
+            // With others beside it, a gene that is thin everywhere must not
+            // fill the section with its colour: a place has the full colour
+            // only where the average cell is halfway to it.
+            if let Some((by, _)) = dets.colored_by() {
+                for (top, (_, max, _)) in tops.iter_mut().zip(by.together()) {
+                    *top = top.max(max * 0.5);
+                }
+            }
+        }
         let cell = |v: f32, side: f32| (v / side).floor() as i32;
         let across =
             |k: usize, side: f32| (cell(hi[k], side) - cell(lo[k], side) + 1 + 2 * MARGIN) as usize;
@@ -209,13 +225,12 @@ impl Map {
         }
         let (w, h) = (across(0, side), across(1, side));
         let first = [cell(lo[0], side) - MARGIN, cell(lo[1], side) - MARGIN];
-        let column = dets.colored_by().map(|(_, column)| column);
         let zeros = || vec![0.0f32; w * h];
         let mut c = Counted {
             w,
             n: zeros(),
-            rgb: column.is_none().then(|| [zeros(), zeros(), zeros()]),
-            values: column.is_some().then(|| [zeros(), zeros()]),
+            rgb: columns.is_empty().then(|| [zeros(), zeros(), zeros()]),
+            values: columns.iter().map(|_| [zeros(), zeros()]).collect(),
         };
         // Cells of one class tend to come together, so its colour is
         // looked up once.
@@ -234,15 +249,15 @@ impl Map {
                     rgb[k][at] += f32::from(colour[k]);
                 }
             }
-            if let (Some([count, sum]), Some(column)) = (&mut c.values, column) {
-                let v = dets.value(i, column);
+            for ([count, sum], column) in c.values.iter_mut().zip(&columns) {
+                let v = dets.value(i, *column);
                 if v.is_finite() {
                     count[at] += 1.0;
                     sum[at] += v;
                 }
             }
         }
-        let pixels = c.paint(dets, scale);
+        let pixels = c.paint(dets, &tops);
         let mut names: Vec<Option<String>> = colours.keys().map(|c| c.map(str::to_owned)).collect();
         names.sort();
         key.colours = colours_hash(dets, classes, &names);
@@ -251,7 +266,7 @@ impl Map {
             side,
             origin: first.map(|v| v as f32 * side),
             image: Arc::new(egui::ColorImage::new([w, h], pixels)),
-            top: scale,
+            tops,
             classes: names,
             texture: Mutex::new(None),
         })
@@ -283,8 +298,8 @@ impl Map {
 }
 
 impl Counted {
-    /// Each square's colour. `top` is the bright end of a gene's scale.
-    fn paint(&self, dets: &Detections, top: Option<f32>) -> Vec<Color32> {
+    /// Each square's colour. `tops` are the bright ends of genes' scales.
+    fn paint(&self, dets: &Detections, tops: &[f32]) -> Vec<Color32> {
         let n = spread(&self.n, self.w);
         // One cell by itself peaks at this.
         let single = SPREAD[2] * SPREAD[2];
@@ -305,27 +320,38 @@ impl Counted {
             };
             return (0..n.len()).map(colour).collect();
         }
-        let (Some([count, sum]), Some((by, _))) = (&self.values, dets.colored_by()) else {
+        let Some((by, _)) = dets.colored_by().filter(|_| !self.values.is_empty()) else {
             return vec![Color32::TRANSPARENT; n.len()];
         };
-        let (count, sum) = (spread(count, self.w), spread(sum, self.w));
+        let spreads = |[count, sum]: &[Vec<f32>; 2]| [spread(count, self.w), spread(sum, self.w)];
+        let values: Vec<[Vec<f32>; 2]> = self.values.iter().map(spreads).collect();
         // A place with far fewer cells than most says little: it is drawn
         // faint, and one rich cell in it doesn't make it bright.
         let peopled = |at: &usize| self.n[*at] > 0.0;
         let usual = quantile((0..n.len()).filter(peopled).map(|at| n[at]).collect(), 0.5);
         let enough = usual.unwrap_or(1.0) * 0.5;
-        let least = if top.is_some() { enough } else { 0.0 };
-        let mean = |at: usize| (count[at] > 0.0).then(|| sum[at] / count[at].max(least));
+        let least = if tops.is_empty() { 0.0 } else { enough };
+        let mean = |k: usize, at: usize| {
+            let [count, sum] = &values[k];
+            (count[at] > 0.0).then(|| sum[at] / count[at].max(least))
+        };
+        let colors: Vec<usize> = by.together().map(|g| g.2).collect();
         let mut by = by.clone();
-        if let Some(top) = top {
-            (by.min, by.max) = (0.0, top);
+        if let Some(top) = tops.first() {
+            (by.min, by.max) = (0.0, *top);
         }
         let colour = |at: usize| {
             if n[at] <= 0.0 {
                 return Color32::TRANSPARENT;
             }
             let sure = (n[at] / enough).min(1.0).max(0.2 * alone(n[at]));
-            match mean(at).and_then(|v| by.place(v)) {
+            if !colors.is_empty() && mean(0, at).is_some() {
+                let place = |k: usize| mean(k, at).map(|v| (v / tops[k]).clamp(0.0, 1.0));
+                let places = (0..values.len()).filter_map(|k| Some((place(k)?, colors[k])));
+                let (rgb, most) = crate::genes::together(places);
+                return pixel(rgb, (0.75 + 0.2 * most) * sure);
+            }
+            match mean(0, at).and_then(|v| by.place(v)) {
                 Some(t) => pixel(crate::explore_ui::viridis(t), (0.7 + 0.2 * t) * sure),
                 None => pixel(UNTYPED_COLOR, 0.15 * sure),
             }
@@ -379,8 +405,8 @@ fn map(
     })
 }
 
-/// Draw the cells as a map. When a gene colours them, returns the average
-/// at the bright end of its scale.
+/// Draw the cells as a map. When genes colour them, returns the average at
+/// the bright end of each one's scale.
 pub fn paint(
     painter: &egui::Painter,
     dets: &Detections,
@@ -389,11 +415,13 @@ pub fn paint(
     screen: Rect,
     filter: &DetectionFilter,
     opacity: f32,
-) -> Option<f32> {
+) -> Vec<f32> {
     let side_log2 = (f64::from(SQUARE) / vp.zoom).log2().ceil() as i32;
-    let m = map(dets, classes, filter, side_log2)?;
+    let Some(m) = map(dets, classes, filter, side_log2) else {
+        return Vec::new();
+    };
     m.draw(painter, vp, screen, opacity);
-    m.top
+    m.tops.clone()
 }
 
 #[cfg(test)]
@@ -431,6 +459,40 @@ mod tests {
     }
 
     #[test]
+    fn several_genes_keep_their_own_colours_from_afar() {
+        let mut dets = cells(&tissue());
+        // One gene in the left half, another in the right, and little of a
+        // third everywhere.
+        let row = |i: usize| {
+            let left = i / 4 % 40 < 20;
+            let one = |here: bool| if here { 9.0 } else { 0.0 };
+            (
+                i,
+                vec![one(left), one(!left), f32::from(u8::from(i % 4 == 0))],
+            )
+        };
+        let rows: Vec<(usize, Vec<f32>)> = (0..dets.len()).map(row).collect();
+        let genes = ["Gene: EPCAM", "Gene: PTPRC", "Gene: CD3E"].map(str::to_owned);
+        dets.set_values(&genes, &rows);
+        let both = [genes[0].clone(), genes[1].clone()];
+        dets.color_by_genes(&both, None).unwrap();
+        let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
+        assert_eq!(m.tops.len(), 2);
+        let [left, right] = [500.0, 1500.0].map(|x| at(&m, [x, 1000.0]).to_srgba_unmultiplied());
+        // EPCAM is pink, PTPRC yellow: more green than blue.
+        assert!(left[0] > left[1] && left[2] > left[1], "{left:?}");
+        assert!(right[0] > right[2] && right[1] > right[2], "{right:?}");
+        // The third is thin, so its colour does not fill the section.
+        dets.color_by_genes(&genes, None).unwrap();
+        let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
+        assert_eq!(m.tops[2], 2.5);
+        assert_eq!(
+            at(&m, [500.0, 1000.0]).to_srgba_unmultiplied()[..3],
+            left[..3]
+        );
+    }
+
+    #[test]
     fn it_is_smooth_and_fades_at_the_edge() {
         let dets = cells(&tissue());
         let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
@@ -454,7 +516,7 @@ mod tests {
         dets.color_by(Some("Gene: EPCAM"), None, None).unwrap();
         let m = map(&dets, &[], &DetectionFilter::default(), 6).unwrap();
         // Its scale is that of the averages, and the one cell doesn't set it.
-        let top = m.top.unwrap();
+        let top = m.tops.first().copied().unwrap();
         assert_eq!(top, LEAST_TOP, "one in four is not a lot");
         let [with, without, lone] =
             [500.0, 1500.0, 3000.0].map(|x| at(&m, [x, 1000.0]).to_srgba_unmultiplied());
@@ -478,7 +540,7 @@ mod tests {
         let of = |log2: i32| map(&dets, &[], &DetectionFilter::default(), log2).unwrap();
         let far = of(7);
         for log2 in [6, 5, 3, 1] {
-            assert_eq!(of(log2).top, far.top);
+            assert_eq!(of(log2).tops, far.tops);
         }
         // Close by, an average still takes in enough cells.
         assert!(of(1).side >= 10.0, "{}", of(1).side);

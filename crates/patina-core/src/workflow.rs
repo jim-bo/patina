@@ -1855,6 +1855,26 @@ impl Condition {
             })
             .collect()
     }
+
+    /// For a rule such as `metrics.blur <= settings.max_blur`: the output
+    /// it reads and the bound it is held to, in words.
+    fn bound(&self, get: &dyn Fn(&str) -> Option<Value>) -> Option<(&str, &'static str, Value)> {
+        let Operand::Ref(left) = &self.left else {
+            return None;
+        };
+        let word = match self.op {
+            Op::Ge => "at least",
+            Op::Gt => "more than",
+            Op::Le => "at most",
+            Op::Lt => "less than",
+            Op::Eq | Op::Ne => return None,
+        };
+        let bound = match &self.right {
+            Operand::Lit(v) => v.clone(),
+            Operand::Ref(r) => get(r)?,
+        };
+        Some((left, word, bound))
+    }
 }
 
 fn same(a: &Value, b: &Value) -> bool {
@@ -2291,6 +2311,219 @@ pub fn my_tasks(
     out
 }
 
+/// What slide QC measured, in the order a person reads it: the output of
+/// `qc.metrics`, what it is called, and what it is a number of. Brightness,
+/// contrast and the mean stain colour are left out: they have no scale that
+/// a person could judge them by.
+const QC_LINES: [(&str, &str, &str); 7] = [
+    ("tissue_mm2", "Tissue", " mm²"),
+    ("usable_mm2", "Usable tissue", " mm²"),
+    ("blur", "Out of focus", "%"),
+    ("fold", "Folds", "%"),
+    ("pen", "Under pen", "%"),
+    ("pen_marks", "Pen marks", ""),
+    ("ignored_mm2", "Pieces too small to measure", " mm²"),
+];
+
+/// A QC value with its unit; a share is kept as a fraction and read as a
+/// percentage. Words, such as "no pixel size", stay as they are.
+fn qc_value(v: &Value, unit: &str) -> String {
+    match (v.as_f64(), unit) {
+        (None, _) => figure(v),
+        (Some(0.0), "%") => "none found".to_owned(),
+        (Some(x), "%") if x > 0.0 && x < 0.001 => "under 0.1%".to_owned(),
+        (Some(x), "%") => format!("{}%", (x * 1000.0).round() / 10.0),
+        (Some(_), unit) => format!("{}{unit}", figure(v)),
+    }
+}
+
+/// Why gate `s` sent the slide to a person: "Out of focus: 41% of the
+/// tissue. This run allows at most 30%."
+fn outside(s: &Step, get: &dyn Fn(&str) -> Option<Value>) -> String {
+    let said = || {
+        let c = Condition::parse(s.when.as_deref()?).ok()?;
+        let (left, word, bound) = c.bound(get)?;
+        let output = left.split_once('.')?.1;
+        let (_, name, unit) = QC_LINES.iter().find(|(k, ..)| *k == output)?;
+        let bound = qc_value(&bound, unit);
+        Some(match get(left) {
+            Some(v) if v.is_number() => {
+                let of = if *unit == "%" { " of the tissue" } else { "" };
+                format!(
+                    "{name}: {}{of}. This run asks for {word} {bound}.",
+                    qc_value(&v, unit)
+                )
+            }
+            Some(v) => format!(
+                "{name}: {}, so it can't be held to this run's limit of {word} {bound}.",
+                figure(&v)
+            ),
+            None => return None,
+        })
+    };
+    said().unwrap_or_else(|| format!("Outside this run's limit \u{201c}{}\u{201d}.", s.title()))
+}
+
+/// A person's step of a run on one slide, with all that its sheet shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct PersonStep {
+    pub workflow: String,
+    pub workflow_name: String,
+    pub step: String,
+    pub step_name: String,
+    pub help: String,
+    /// `ready`, `sent_back`, `stale` or `done`.
+    pub state: TaskState,
+    /// The sheet's questions, as the template lists them.
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<Object>))]
+    pub items: Vec<Value>,
+    /// The answers so far, by the item's id.
+    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
+    pub answers: BTreeMap<String, Value>,
+    /// Who answered, if anyone has.
+    pub by: String,
+    /// It was an agent, using that account.
+    pub agent: bool,
+    /// Why a reviewer sent it back.
+    pub note: String,
+    /// The limits of the run that this slide is outside of, in words.
+    pub outside: Vec<String>,
+    /// The run holds its slides to limits, and this one is inside them all.
+    #[serde(default)]
+    pub within: bool,
+    /// What the automatic steps before it found: a step's name with a
+    /// colon, then a line for each result ("Tissue: 132 mm²").
+    pub facts: Vec<String>,
+    /// The automatic step waiting to be run on this slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+}
+
+/// The person's steps of run `wf` on `slide` that have an inline sheet and
+/// are open (ready, sent back, stale) or done. Done ones are left out while
+/// another is open.
+pub fn person_steps(t: &Template, wf: &Workflow, slide: &Slide) -> Vec<PersonStep> {
+    let (states, outputs) = states_and_outputs(t, wf, slide);
+    let get = |r: &str| lookup(t, wf, slide, &outputs, r);
+    let state_of = |id: &str| states.iter().find(|(i, _)| i == id).map(|(_, st)| *st);
+    let due = states
+        .iter()
+        .filter(|(_, st)| matches!(st, TaskState::Ready | TaskState::Stale))
+        .filter_map(|(i, _)| t.step(i))
+        .find(|s| s.kind == StepKind::Auto)
+        .map(|s| s.title().to_owned());
+    let mut out = Vec::new();
+    for (id, state) in &states {
+        let Some(s) = t.step(id) else { continue };
+        let items = match s.kind {
+            StepKind::Human => match s.sheet["items"].as_array() {
+                Some(i) => resolve_items(t, wf, i),
+                None => continue,
+            },
+            StepKind::Review => review_items(),
+            _ => continue,
+        };
+        if !matches!(
+            state,
+            TaskState::Ready | TaskState::SentBack | TaskState::Stale | TaskState::Done
+        ) {
+            continue;
+        }
+        let rec = record(slide, &wf.id, id);
+        let facts = t
+            .steps
+            .iter()
+            .take_while(|x| x.id != *id)
+            .filter(|x| x.kind == StepKind::Auto)
+            .flat_map(|x| found(x, wf, slide, &get))
+            .collect();
+        let back = format!("send_back:{id}");
+        let gates: Vec<&Step> = t
+            .steps
+            .iter()
+            .filter(|g| g.kind == StepKind::Gate && g.on_fail.as_deref() == Some(&*back))
+            .collect();
+        let within = !gates.is_empty()
+            && gates
+                .iter()
+                .all(|g| state_of(&g.id) == Some(TaskState::Done));
+        let outside = gates
+            .iter()
+            .filter(|g| state_of(&g.id) == Some(TaskState::Failed))
+            .map(|g| outside(g, &get))
+            .collect();
+        out.push(PersonStep {
+            workflow: wf.id.clone(),
+            workflow_name: wf.name.clone(),
+            step: id.clone(),
+            step_name: s.title().to_owned(),
+            help: s.help.clone(),
+            state: *state,
+            items,
+            note: rec
+                .as_ref()
+                .filter(|r| r.state == TaskState::SentBack)
+                .map(|r| r.note.clone())
+                .unwrap_or_default(),
+            agent: rec.as_ref().is_some_and(|r| r.agent),
+            by: rec.as_ref().map(|r| r.by.clone()).unwrap_or_default(),
+            answers: rec.map(|r| r.outputs).unwrap_or_default(),
+            outside,
+            within,
+            facts,
+            due: due.clone(),
+        });
+    }
+    if out.iter().any(|s| s.state != TaskState::Done) {
+        out.retain(|s| s.state != TaskState::Done);
+    }
+    out
+}
+
+/// What automatic step `s` found on the slide, under its name.
+fn found(
+    s: &Step,
+    wf: &Workflow,
+    slide: &Slide,
+    get: &dyn Fn(&str) -> Option<Value>,
+) -> Vec<String> {
+    let mut lines: Vec<String> = match s.command.as_deref() {
+        // One pass with `qc.metrics`, which has it all.
+        Some("qc.tissue") => return Vec::new(),
+        Some("qc.metrics") => QC_LINES
+            .iter()
+            .filter_map(|(k, name, unit)| {
+                let v = get(&format!("{}.{k}", s.id))?;
+                // Mostly none, and then not worth a line.
+                if matches!(*k, "pen_marks" | "ignored_mm2") && v.as_f64() == Some(0.0) {
+                    return None;
+                }
+                let of = if *unit == "%" && v.as_f64().is_some_and(|x| x != 0.0) {
+                    " of the tissue"
+                } else {
+                    ""
+                };
+                Some(format!("{name}: {}{of}", qc_value(&v, unit)))
+            })
+            .collect(),
+        _ => {
+            let Some(r) = record(slide, &wf.id, &s.id) else {
+                return Vec::new();
+            };
+            let mut lines = output_lines(&r.outputs);
+            if has_pd_l1_scores(&r.outputs) {
+                lines.push(PD_L1_NOTE.to_owned());
+            }
+            lines
+        }
+    };
+    if !lines.is_empty() {
+        lines.insert(0, format!("{}:", s.title()));
+    }
+    lines
+}
+
 /// One step as a run's progress shows it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -2457,6 +2690,55 @@ mod tests {
                 "Tumour area: 0.672 mm²",
             ]
         );
+    }
+
+    #[test]
+    fn a_persons_step_says_what_was_measured_and_which_limit_it_is_outside() {
+        let t = find("slide-qc", Some(1)).unwrap();
+        let mut wf = Workflow::phi("p");
+        (wf.id, wf.name) = ("q1".into(), "QC".into());
+        (wf.template, wf.template_version) = ("slide-qc".into(), 1);
+        let of = |pairs: &[(&str, &str)]| {
+            let pairs: Vec<_> = pairs.iter().map(|(k, v)| (QC_SOURCE, *k, *v)).collect();
+            person_steps(&t, &wf, &slide("s", &pairs))
+        };
+        // Nothing to ask before the slide is measured.
+        assert!(of(&[]).is_empty());
+        let blurred = of(&[
+            ("QC tissue mm2", "1234.5"),
+            ("QC usable mm2", "700"),
+            ("QC blur", "0.412"),
+            ("QC fold", "0.0004"),
+            ("QC pen", "not measured"),
+            ("QC pen marks", "0"),
+        ]);
+        let [s] = &blurred[..] else {
+            panic!("{blurred:?}")
+        };
+        assert_eq!((s.step.as_str(), s.state), ("review", TaskState::SentBack));
+        assert_eq!(
+            s.facts,
+            [
+                "Focus, fold, pen and stain metrics:",
+                "Tissue: 1234.5 mm²",
+                "Usable tissue: 700 mm²",
+                "Out of focus: 41.2% of the tissue",
+                "Folds: under 0.1% of the tissue",
+                "Under pen: not measured",
+            ]
+        );
+        assert_eq!(
+            s.outside,
+            ["Out of focus: 41.2% of the tissue. This run asks for at most 30%."]
+        );
+        let unscaled = of(&[("QC tissue mm2", "no pixel size"), ("QC blur", "0")]);
+        assert_eq!(
+            unscaled[0].outside,
+            ["Tissue: no pixel size, so it can't be held to this run's limit of at least 1 mm²."]
+        );
+        let good = of(&[("QC tissue mm2", "12"), ("QC blur", "0.1")]);
+        assert_eq!(good[0].state, TaskState::Ready);
+        assert!(good[0].outside.is_empty());
     }
 
     #[test]

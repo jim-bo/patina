@@ -89,7 +89,7 @@ Every registration has a **status**, and only a verified one carries an error:
 | --- | --- |
 | `verified` | An independent check matched the tissue in clearly more than half of the places it looked at (70 of 120), or five or more check points were placed. The error is an upper limit for half the tissue, or the median at the check points |
 | `not_verified` | No error is known. Too few places matched, the result is deformable (a warp is fitted to the same detail the check reads), or it comes from landmarks or an import |
-| `failed` | The slides could not be matched. What is saved is a rough guess, and no distance is given |
+| `failed` | The slides could not be matched. The result is a rough guess, and no distance is given |
 
 An unknown error is saved as unknown, never as 0. Registrations saved by
 older versions with nothing checked read as not verified. Between two slides

@@ -44,8 +44,9 @@ A rail on the left goes between Home, Projects, Viewer, Work and Help (and
 Catalog on a site that has one), as in the Mac app; on a phone it is a bar
 along the bottom. Each place comes back as you left it: Projects at the
 open project, and Viewer at the same slide and view. **Work** lists the
-notes that mention you and the cases handed to you, and opens their slides; signing them off is in the
-Mac app.
+notes that mention you and the cases handed to you, and opens their slides. A check that a workflow asks for, such
+as [slide QC](workflows.md#slide-qc)'s accept, rescan or exclude, is answered there,
+under **Review**; PHI decision sheets are signed off in the Mac app.
 
 People who may change a project organise it on its page, as in the Mac app:
 its name, description and group; datasets and tags, which also choose what
@@ -80,7 +81,7 @@ by one measurement, and finding cells with a detector), **Compare** (a
 second slide beside or above this one, moving together or on its own, each
 with its own channels or colour, and a lens that shows either slide over the
 other) and
-**Review** (stepping through the annotations, and deciding the slide when
+**Review** (what a workflow asks about the slide, stepping through the annotations, and deciding the slide when
 a slide review is running). The task's contents are in one card on the
 left; the selected annotation's name, class, size and the cells inside it
 float on the right. The project's slides run along the bottom, the

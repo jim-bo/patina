@@ -230,8 +230,9 @@ fn slide_qc_sends_a_thin_slide_to_the_reviewer_who_asks_for_a_rescan() {
     assert_eq!(m["current"]["case"], "B", "{m}");
     assert!(h.query_by_label("QC check: QC").is_some(), "no task window");
     assert!(
-        h.query_by_label("Outside the run's limits: look at it and decide.")
-            .is_some()
+        h.query_by_label_contains("This run asks for at least")
+            .is_some(),
+        "the reason names the limit"
     );
     // Save waits for the verdict.
     assert!(h.get_by_label("Save").accesskit_node().is_disabled());

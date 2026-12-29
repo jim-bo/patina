@@ -1297,6 +1297,29 @@ impl State {
         (!case.is_empty()).then(|| case.to_owned())
     }
 
+    /// The patients of two slides of the project, where both are known and
+    /// they are not the same.
+    pub(super) fn two_patients(&self, a: &str, b: &str) -> Option<[String; 2]> {
+        let p = self.project.as_ref()?;
+        let case = |id: &str| {
+            let case = p.slide(id)?.value(patina_core::setup::CASE_KEY)?.trim();
+            (!case.is_empty()).then(|| case.to_owned())
+        };
+        let both = [case(a)?, case(b)?];
+        (both[0] != both[1]).then_some(both)
+    }
+
+    /// What the card says before the two slides beside each other are
+    /// registered, when they are of two patients.
+    pub(super) fn patients_caution(&self) -> Option<String> {
+        let (a, b) = (self.pane_slide_id(0)?, self.pane_slide_id(1)?);
+        let [a, b] = self.two_patients(&a, &b)?;
+        Some(format!(
+            "These slides are of two patients, {a} and {b}. Registration is for sections of the \
+             same tissue."
+        ))
+    }
+
     /// After another slide was opened: take away the panes whose slides are
     /// of another project or of another patient, so that nobody reads one
     /// patient's slide as the next one's. A slide whose patient is not known
@@ -1833,8 +1856,14 @@ impl State {
                     updated_at: String::new(),
                 };
                 // Into the project it was started in, whichever is open now.
-                let saved = block_on(j.store.save_registration(&j.project, &record))
-                    .map_err(|e| e.to_string());
+                let saved = match block_on(j.store.save_registration(&j.project, &record)) {
+                    // A server's project has no place for one yet: it stays
+                    // here, as one that is given to the app does.
+                    Err(patina_core::PatinaError::Unsupported(_)) => {
+                        Ok(self.keep_here(&j.project, record))
+                    }
+                    r => r.map_err(|e| e.to_string()),
+                };
                 let made = saved.as_ref().ok().cloned();
                 match saved {
                     Ok(r) => {
@@ -1850,9 +1879,24 @@ impl State {
                             "notes": reg.notes,
                             "seconds": seconds,
                         });
-                        self.notice = Some(self.registration_notice(&j, &reg));
+                        let mut notice = self.registration_notice(&j, &reg);
+                        if let Some([a, b]) = self.two_patients(&j.fixed, &j.moving) {
+                            notice.text +=
+                                &format!(". The slides are of two patients, {a} and {b}");
+                            self.compare.last_run["different_patients"] = json!([a, b]);
+                        }
+                        let kept = r.id.starts_with(GIVEN);
+                        if kept {
+                            notice.text += ". It isn't saved: a project on a server can't keep \
+                                            registrations yet, so it lasts until you close Patina";
+                        }
+                        self.compare.last_run["saved"] = (!kept).into();
+                        self.notice = Some(notice);
                     }
                     Err(e) => {
+                        self.notice = Some(Notice::error(format!(
+                            "The slides were registered, but the result could not be saved: {e}"
+                        )));
                         self.compare.last_run = json!({"state": "failed", "error": e});
                     }
                 }
@@ -1867,6 +1911,15 @@ impl State {
                 self.notice = Some(Notice::error(format!("Registration failed: {e}")));
             }
         }
+    }
+
+    /// Keep a registration that no store will, in place of an earlier one of
+    /// the same slides. Returns it with its id.
+    fn keep_here(&mut self, project: &str, mut rec: RegistrationRecord) -> RegistrationRecord {
+        rec.id = format!("{GIVEN}{}-{}", rec.fixed, rec.moving);
+        self.compare.given.retain(|(_, r)| r.id != rec.id);
+        self.compare.given.push((project.to_owned(), rec.clone()));
+        rec
     }
 
     /// What a finished registration tells the person. A self-check, not a
@@ -1895,7 +1948,7 @@ impl State {
         };
         let text = match (reg.status, reg.error, reg.error_before_warp) {
             (RegistrationStatus::Failed, ..) => format!(
-                "Registration failed: could not match {pair}. What is saved is a rough guess \
+                "Registration failed: could not match {pair}. The result is a rough guess \
                  only; place landmarks to register them"
             ),
             (_, Some(e), _) if e <= reg.resolution * 1.001 => format!(
@@ -2238,11 +2291,9 @@ impl State {
                 if rec.fixed == rec.moving {
                     return Err("the fixed and moving slides are the same".into());
                 }
-                rec.id = format!("given-{}-{}", rec.fixed, rec.moving);
                 let p = self.project.as_ref().ok_or("no project is open")?;
                 let of = p.id.clone();
-                self.compare.given.retain(|(_, r)| r.id != rec.id);
-                self.compare.given.push((of, rec.clone()));
+                let rec = self.keep_here(&of, rec);
                 self.refresh_registrations();
                 self.compare.last_run = json!({
                     "state": "done",
@@ -2332,12 +2383,20 @@ impl State {
                     progress,
                     started: now,
                 });
+                let whose = self
+                    .two_patients(&fixed, &moving)
+                    .map_or_else(String::new, |[a, b]| {
+                        format!(" They are of two patients, {a} and {b}.")
+                    });
                 self.notice = Some(Notice::progress(format!(
-                    "Registering {} to {}…",
+                    "Registering {} to {}…{whose}",
                     self.slide_name(&moving),
                     self.slide_name(&fixed)
                 )));
                 self.compare.last_run = json!({"state": "running", "fixed": fixed, "moving": moving, "method": method.name()});
+                if let Some(both) = self.two_patients(&fixed, &moving) {
+                    self.compare.last_run["different_patients"] = json!(both);
+                }
                 Ok(self.compare.last_run.clone())
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -3230,6 +3289,10 @@ fn paint_header(st: &State, painter: &egui::Painter, rect: ERect, k: usize) {
     painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
 }
 
+/// How the ids start of registrations that are only in the app, not in the
+/// project's store.
+const GIVEN: &str = "given-";
+
 /// Ends the line that says whose slide a pane shows, when the panes show
 /// slides of more than one patient.
 const TWO_PATIENTS: &str = " (different patients)";
@@ -3244,7 +3307,14 @@ fn pane_header(st: &State, k: usize) -> String {
             .filter_map(|k| st.pane_case(k))
             .any(|x| x != case)
     {
-        name = format!("{name}\nPatient {case}{TWO_PATIENTS}");
+        // Some catalogs have no patient, only the slide's name in its place.
+        let slide = st.name_on_canvas(OnCanvas::Pane(k));
+        let whose = if slide.is_some_and(|n| n.trim() == case) {
+            "Another patient".to_owned()
+        } else {
+            format!("Patient {case}")
+        };
+        name = format!("{name}\n{whose}{TWO_PATIENTS}");
     }
     // How they move belongs to the others: they follow the first.
     if k == 0 {

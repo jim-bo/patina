@@ -12,7 +12,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `analysis.detect-dialog` | Detect cells… |  |  |  | Open the cell detection dialog for the selected annotation. |
-| `analysis.detectors` | List detectors | yes | yes |  | List the cell detectors (models) this build has, whether each can run, and their parameters, with the open brightfield slide's stain (null when not known); for a slide on a server, also the server's (server_detectors). |
+| `analysis.detectors` | List detectors | yes | yes |  | List the cell detectors (models) this build has, whether each can run, their parameters, and cautions: why each may do badly on the open slide (too coarse, or a stain it wasn't trained on). default is the one used when none is named. With the open brightfield slide's stain (null when not known); for a slide on a server, also the server's (server_detectors). |
 | `analysis.detect` | Detect cells | yes |  |  | Start cell detection in the background on an area annotation, a rectangle or the whole slide, here or on the slide's server. Detections already inside the region are replaced. Poll analysis.status or call wait. |
 | `analysis.download-models-dialog` | Download models… |  |  |  | Open the dialog to download detection models and choose the data folder. |
 | `analysis.list-models` | Models available to download | yes | yes | desktop only | List the models a source offers, with licences, sizes and whether each is installed. |

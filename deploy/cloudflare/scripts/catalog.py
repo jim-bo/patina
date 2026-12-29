@@ -9,7 +9,9 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
 
     OUT/datasets.json          the datasets that may be shown, with credits
     OUT/<dataset>/<page>.json  the slides of one page, with what is known
-    OUT/<dataset>/all.tsv      every slide in short, for the page's filters
+    OUT/<dataset>/all.tsv      every slide in short, for the page's filters:
+                               stain and organ as published, stains and
+                               organs as shared terms with | between
     OUT/<dataset>/facets.json  the filters' values: [value, slides], most first
     OUT/<dataset>/scans.json   the scans of the slides' patients that may be
                                offered: patient -> [[series, kind, name, body
@@ -32,8 +34,12 @@ import collections
 import hashlib
 import json
 import re
+import sys
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from filter_terms import terms
 
 ROOT = Path(__file__).resolve().parents[3] / "catalog"
 SCANS = Path(__file__).resolve().parents[1] / "scans.tsv"
@@ -211,7 +217,7 @@ def main():
             write(base / "scans.json", scanned)
         # The kinds of scan each patient has, CT first.
         kinds = {case: sorted({x[1] for x in found}) for case, found in scanned.items()}
-        short = ["image\tcase\tslide\tstain\torgan\tmarks\tscans"]
+        short = ["image\tcase\tslide\tstain\torgan\tmarks\tscans\tstains\torgans"]
         counts = {f: collections.Counter() for f in ("stain", "organ", "marks")}
         with_scans = collections.Counter()
         for at in range(0, len(rows), PAGE):
@@ -220,6 +226,12 @@ def main():
                 # A slide shared by two datasets belongs to the first.
                 images.setdefault(image, [entry["id"], at // PAGE, s["uri"]])
                 has = kinds.get(s["case"], [])
+                # What the filters offer (catalog/lists/filters.toml).
+                found = {
+                    "stain": terms("stains", s["stain"]),
+                    "organ": terms("organs", s.get("organ", "")),
+                    "marks": [s["marks"]] if s.get("marks") else [],
+                }
                 with_scans.update(has)
                 page.append(({"outlines": https(s["outlines"])} if layer and s.get("outlines") else {}) | ({"scans": has} if has else {}) | {
                     "image": image,
@@ -229,9 +241,9 @@ def main():
                 })
                 if not ready:
                     uris.append(s["uri"])
-                short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", ""), s.get("marks", ""), ",".join(has)]))
+                short.append("\t".join([image, s["case"], s["slide"], s["stain"], s.get("organ", ""), s.get("marks", ""), ",".join(has), "|".join(found["stain"]), "|".join(found["organ"])]))
                 for f, c in counts.items():
-                    c.update([s[f]] if s.get(f) else [])
+                    c.update(found[f])
             write(base / f"{at // PAGE}.json", page)
         write(base / "facets.json", {f: c.most_common() for f, c in (counts | {"scans": with_scans}).items()})
         (base / "all.tsv").write_text("\n".join(short) + "\n")
@@ -244,8 +256,12 @@ def main():
             "licence": entry["licence"],
             "organs": entry.get("organs", []),
             "stains": entry.get("stains", []),
+            # The same in the filter's words: methods, not each antibody.
+            "methods": list(dict.fromkeys(t for s in entry.get("stains", []) for t in terms("stains", s) if ": " not in t)),
             # What the slides are, and the scans the same patients have.
             "modalities": entry.get("modalities", []),
+            # Each antibody and probe on the slides, for the search box.
+            "targets": sorted({t for _, r in rows for t in terms("stains", r["stain"]) if ": " in t}),
             "contents": entry.get("contents", []),
             # Of those scans, the kinds this site offers, and who for.
             "scans": sorted(with_scans),

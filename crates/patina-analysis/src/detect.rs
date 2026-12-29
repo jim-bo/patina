@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use patina_core::analysis::CANCELLED;
+use patina_core::analysis::{CANCELLED, MadeFor};
 use patina_core::detection::ring_centroid;
 use patina_core::stain::Stain;
 use patina_core::{
@@ -21,6 +21,10 @@ use crate::stardist_net::StarDistNet;
 
 /// Default cell expansion around each nucleus, as QuPath's.
 pub const DEFAULT_CELL_EXPANSION_UM: f64 = 5.0;
+
+/// How many times coarser than its training images a slide may be before
+/// StarDist misses many of the nuclei (docs/analysis.md).
+const COARSEST: f64 = 2.0;
 
 /// Largest side, in pixels, of the image percentiles are computed from.
 const NORMALISE_MAX_SIDE: usize = 2048;
@@ -451,6 +455,20 @@ impl Detector for StarDistDetector {
         schema
     }
 
+    fn made_for(&self) -> MadeFor {
+        let mut stains = std::collections::BTreeMap::new();
+        if self.card.input == InputKind::Rgb {
+            let text = "This model was trained on H&E, not on immunostains. It misses many nuclei, \
+                        and most of the blue, negative ones, so a percentage of positive cells \
+                        comes out too high.";
+            stains.insert(Stain::HDab.id().to_owned(), text.to_owned());
+        }
+        MadeFor {
+            coarsest_um: Some(self.card.pixel_size_um * COARSEST),
+            stains,
+        }
+    }
+
     fn available(&self) -> Result<(), String> {
         if self.custom.is_some() {
             return Ok(());
@@ -620,6 +638,7 @@ impl Detector for StarDistDetector {
             "parent": region.parent,
             "stain": info.channels.is_rgb().then(|| p.stain.id()),
             "stain_assumed": (info.channels.is_rgb() && p.stain_assumed).then_some(true),
+            "cautions": self.made_for().cautions(mpp, (!p.stain_assumed).then_some(p.stain), params),
             "channel": p.channel.map(|c| channel_names.get(c).cloned().unwrap_or_default()),
             "pixel_size_um": p.pixel_size_um,
             "slide_pixel_size_known": mpp.is_some(),

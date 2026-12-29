@@ -16,11 +16,14 @@
   const finished = $derived((mine?.items ?? []).filter(done));
   const shown = $derived(all ? [...open, ...finished] : open);
   const empty = $derived(mine && !mine.items.length && !mine.tasks?.length && !mine.notes?.length && !mine.mentions?.length);
+  // A step whose case is listed above has its row there, as in the Mac app.
+  const listed = (t) => (mine?.items ?? []).some((i) => i.workflow === t.workflow && i.project === t.project && i.slides.some((s) => s.id === t.slide));
+  const tasks = $derived((mine?.tasks ?? []).filter((t) => !listed(t)));
   const phi = $derived((mine?.items ?? []).some((i) => !i.template));
 
   const caseLink = (i) => {
     const s = i.next ?? i.slides[0];
-    return s ? href.unit(i.project, s.id) : href.project(i.project);
+    return s ? (i.template ? href.check : href.unit)(i.project, s.id) : href.project(i.project);
   };
   const due = (d) => {
     const at = new Date(`${d}T00:00:00`);
@@ -73,12 +76,12 @@
         {#if phi}<p class="muted small">Here you can look at the slides. Their PHI decision sheets are in the Mac app.</p>{/if}
       </section>
     {/if}
-    {#if mine.tasks?.length}
+    {#if tasks.length}
       <section aria-labelledby="tasks-h">
         <h2 id="tasks-h">Steps waiting for you</h2>
         <ul class="work">
-          {#each mine.tasks as t (`${t.project} ${t.workflow} ${t.slide} ${t.step}`)}
-            {@render row(href.unit(t.project, t.slide), t.slide_name, [t.project_name, t.workflow_name, t.case, t.due && `due ${due(t.due)}`].filter(Boolean).join(" · "), t.step_name)}
+          {#each tasks as t (`${t.project} ${t.workflow} ${t.slide} ${t.step}`)}
+            {@render row(href.check(t.project, t.slide), t.slide_name, [t.project_name, t.workflow_name, t.case, t.due && `due ${due(t.due)}`].filter(Boolean).join(" · "), t.step_name)}
           {/each}
         </ul>
       </section>

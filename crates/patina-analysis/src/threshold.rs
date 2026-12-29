@@ -1,5 +1,5 @@
-//! Nuclei without a model: haematoxylin optical density after colour
-//! deconvolution on brightfield slides, or the nuclear channel (DAPI,
+//! Nuclei without a model: haematoxylin optical density on brightfield
+//! slides, after separating the slide's two stains, or the nuclear channel (DAPI,
 //! Hoechst) of fluorescence slides, smoothed and thresholded, each
 //! connected part a nucleus, and cells grown around them. In the spirit of QuPath's built-in cell
 //! detection, without its watershed split of touching nuclei, so dense
@@ -8,13 +8,14 @@
 
 use std::time::Instant;
 
-use patina_core::analysis::{Detector, DetectorOutput, Plan, Progress, Region, Share};
-use patina_core::detection::{Detection, ring_centroid};
+use patina_core::analysis::{Detector, DetectorOutput, MadeFor, Plan, Progress, Region, Share};
+use patina_core::detection::{Detection, ring_area, ring_centroid};
+use patina_core::stain::Stain;
 use patina_core::{Channels, TileSource};
 use serde_json::{Value, json};
 
 use crate::image::{Bands, read_region};
-use crate::measure::{Poly, deconvolve_he, expand_cells, shape, shape_names};
+use crate::measure::{Poly, deconvolve, expand_cells, shape, shape_names};
 
 pub const ID: &str = "nuclei-threshold";
 const DEFAULT_PIXEL_UM: f64 = 0.5;
@@ -22,6 +23,8 @@ const DEFAULT_THRESHOLD: f64 = 0.2;
 const DEFAULT_MIN_AREA_UM2: f64 = 10.0;
 const DEFAULT_MAX_AREA_UM2: f64 = 400.0;
 const DEFAULT_EXPANSION_UM: f64 = 5.0;
+/// Coarser than this it finds few of the nuclei (docs/analysis.md).
+const COARSEST_UM: f64 = 0.6;
 /// Analysis tiles, in analysis pixels, and their overlap.
 const TILE: usize = 1024;
 const PAD: usize = 32;
@@ -34,8 +37,10 @@ struct Params {
     /// channel's intensity (`None`: Otsu's threshold on the region).
     threshold: Option<f32>,
     channel: Option<String>,
-    min_px: usize,
-    max_px: usize,
+    /// The areas a nucleus may have, as the table reports them.
+    area_um2: [f64; 2],
+    /// What a brightfield slide is stained with; `None` when nobody said.
+    stain: Option<Stain>,
     expand_um: f64,
     skip_empty: bool,
     compact: bool,
@@ -118,7 +123,6 @@ fn params(p: &Value) -> Result<Params, String> {
     if !(0.1..=4.0).contains(&pixel_um) {
         return Err("pixel_size_um must be between 0.1 and 4".into());
     }
-    let px2 = pixel_um * pixel_um;
     let (lo, hi) = (
         f("min_area_um2", DEFAULT_MIN_AREA_UM2),
         f("max_area_um2", DEFAULT_MAX_AREA_UM2),
@@ -134,8 +138,8 @@ fn params(p: &Value) -> Result<Params, String> {
         pixel_um,
         threshold: p["threshold"].as_f64().map(|t| t as f32),
         channel: p["channel"].as_str().map(str::to_owned),
-        min_px: (lo / px2).ceil().max(1.0) as usize,
-        max_px: (hi / px2).floor().max(1.0) as usize,
+        area_um2: [lo, hi],
+        stain: Stain::from_params(p)?,
         expand_um,
         skip_empty: p["skip_empty"].as_bool().unwrap_or(false),
         compact: p["compact"].as_bool().unwrap_or(false),
@@ -273,13 +277,23 @@ impl Detector for ThresholdDetector {
                 "pixel_size_um": {"type": "number", "description": format!("Resolution to run at, µm per pixel (default {DEFAULT_PIXEL_UM})")},
                 "threshold": {"type": "number", "description": format!("Brightfield: haematoxylin optical density a nucleus is darker than (default {DEFAULT_THRESHOLD}). Fluorescence: nuclear channel intensity a nucleus is brighter than (default: Otsu's threshold)")},
                 "channel": {"type": "string", "description": "Fluorescence: the nuclear channel (default: one named DNA, DAPI, Hoechst or nuclear, else the first)"},
-                "min_area_um2": {"type": "number", "description": format!("Smallest nucleus, µm² (default {DEFAULT_MIN_AREA_UM2})")},
-                "max_area_um2": {"type": "number", "description": format!("Largest nucleus, µm² (default {DEFAULT_MAX_AREA_UM2})")},
+                "min_area_um2": {"type": "number", "description": format!("Smallest nucleus, µm², by the area in the table (default {DEFAULT_MIN_AREA_UM2})")},
+                "max_area_um2": {"type": "number", "description": format!("Largest nucleus, µm², by the area in the table (default {DEFAULT_MAX_AREA_UM2})")},
                 "cell_expansion_um": {"type": "number", "description": format!("Grow cells this far around nuclei; 0 for nuclei only (default {DEFAULT_EXPANSION_UM})")},
+                "stain": {"type": "string", "enum": ["H&E", "H-DAB"], "description": "Brightfield: what the slide is stained with, to tell haematoxylin from the other stain; H-DAB for IHC. Default: what the slide's Stain value says, else H&E"},
                 "skip_empty": {"type": "boolean", "description": "Leave out glass and dark background: for whole slides (default false)"},
                 "compact": {"type": "boolean", "description": "Keep the nuclei only (default false)"}
             }
         })
+    }
+
+    fn made_for(&self) -> MadeFor {
+        let brown = "On an immunostain this method misses many strongly brown nuclei. Check the \
+                     outlines before you use a count or a percentage of positive cells.";
+        MadeFor {
+            coarsest_um: Some(COARSEST_UM),
+            stains: [(Stain::HDab.id().to_owned(), brown.to_owned())].into(),
+        }
     }
 
     fn detect(
@@ -330,6 +344,12 @@ impl Detector for ThresholdDetector {
         } = Grid::new(source, region, params_in)?;
         let mpp = source.info().microns_per_pixel.filter(|m| *m > 0.0);
         let [rx0, ry0, ..] = region.bounds;
+        // The pixels it reads: the slide's own, where those are coarser than
+        // asked for.
+        let read_um = mpp.map_or(p.pixel_um, |m| m * ds);
+        // µm² per level-0 pixel, as the table has it.
+        let um2 = (read_um / ds).powi(2);
+        let stain = p.stain.unwrap_or_default();
         let threshold = match (nuclear, p.threshold) {
             (None, t) => t.unwrap_or(DEFAULT_THRESHOLD as f32),
             (Some(_), Some(t)) => t,
@@ -369,15 +389,12 @@ impl Detector for ThresholdDetector {
             let signal: Vec<f32> = if nuclear.is_some() {
                 img.data.clone()
             } else {
-                let he = deconvolve_he(&img);
-                (0..w * h).map(|i| he.data[i * 2]).collect()
+                let stains = deconvolve(&img, stain);
+                (0..w * h).map(|i| stains.data[i * 2]).collect()
             };
             let signal = blur(&signal, w, h);
             let mask: Vec<bool> = signal.iter().map(|&v| v > threshold).collect();
             for part in parts(&mask, w, h) {
-                if part.len() < p.min_px || part.len() > p.max_px {
-                    continue;
-                }
                 let Some(ring) = outline(&part, w) else {
                     continue;
                 };
@@ -397,6 +414,12 @@ impl Detector for ThresholdDetector {
                         ]
                     })
                     .collect();
+                // By the area of the outline, which the table reports: its
+                // corners are cut, so it is less than that of the pixels.
+                let area = ring_area(&ring) * um2;
+                if area < p.area_um2[0] || area > p.area_um2[1] {
+                    continue;
+                }
                 let c0 = ring_centroid(&ring);
                 if region.contains([c0[0], c0[1]]) {
                     nuclei.push(ring);
@@ -420,12 +443,15 @@ impl Detector for ThresholdDetector {
                 "name": "Nuclei by threshold",
                 "region": region.bounds,
                 "parent": region.parent,
-                "pixel_size_um": p.pixel_um,
+                "pixel_size_um": read_um,
                 "slide_pixel_size_um": mpp,
                 "threshold": threshold,
                 "threshold_of": if nuclear.is_some() { "nuclear channel intensity" } else { "haematoxylin optical density" },
-                "min_area_um2": p.min_px as f64 * p.pixel_um * p.pixel_um,
-                "max_area_um2": p.max_px as f64 * p.pixel_um * p.pixel_um,
+                "min_area_um2": p.area_um2[0],
+                "max_area_um2": p.area_um2[1],
+                "stain": nuclear.is_none().then(|| stain.id()),
+                "stain_assumed": (nuclear.is_none() && p.stain.is_none()).then_some(true),
+                "cautions": self.made_for().cautions(mpp, p.stain, params_in),
                 "channel": nuclear,
                 "cell_expansion_um": p.expand_um,
                 "skip_empty": p.skip_empty,
@@ -511,7 +537,7 @@ mod tests {
                 .flat_map(|p| p.iter().map(|&v| f32::from(v)))
                 .collect(),
         };
-        let he = deconvolve_he(&rgb);
+        let he = deconvolve(&rgb, Stain::He);
         let hema = blur(
             &(0..w * h).map(|i| he.data[i * 2]).collect::<Vec<_>>(),
             w,
@@ -530,6 +556,90 @@ mod tests {
             "{c:?}"
         );
         assert!(params(&json!({"min_area_um2": 50, "max_area_um2": 10})).is_err());
+    }
+
+    /// A slide with a round nucleus of each radius (µm), in optical densities
+    /// of `stain`'s two colours, at `mpp` µm per pixel.
+    fn nuclei(radii: &[f64], stain: Stain, od: [f64; 2], mpp: f64) -> crate::memory::MemorySource {
+        let side = (30.0 / mpp).round() as usize;
+        let (w, h) = (side * radii.len(), side);
+        let mut px = vec![255u8; w * h * 3];
+        let unit = stain.vectors().map(|v| {
+            let l = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+            v.map(|x| x / l)
+        });
+        for (i, r) in radii.iter().enumerate() {
+            let c = [(side * i) as f64 + side as f64 / 2.0, side as f64 / 2.0];
+            for y in 0..h {
+                for x in 0..w {
+                    let d = (x as f64 + 0.5 - c[0]).hypot(y as f64 + 0.5 - c[1]) * mpp;
+                    if d <= *r {
+                        for b in 0..3 {
+                            let od = od[0] * unit[0][b] + od[1] * unit[1][b];
+                            px[(y * w + x) * 3 + b] = (255.0 * 10f64.powf(-od)).round() as u8;
+                        }
+                    }
+                }
+            }
+        }
+        crate::memory::MemorySource::rgb(w as u32, h as u32, px, Some(mpp))
+    }
+
+    fn found(src: &dyn TileSource, params: Value) -> DetectorOutput {
+        let info = src.info();
+        let all = Region::rect(0.0, 0.0, info.width() as f64, info.height() as f64);
+        ThresholdDetector
+            .detect(src, &all, &params, &Progress::new())
+            .unwrap()
+    }
+
+    /// Issue 775: the limit went by pixels, the table by the outline, whose
+    /// corners are cut.
+    #[test]
+    fn no_nucleus_in_the_table_is_outside_the_limits() {
+        // From 3 to 80 µm², in small steps.
+        let radii: Vec<f64> = (0..80).map(|i| 1.0 + f64::from(i) * 0.05).collect();
+        for mpp in [0.25, 0.5, 1.0] {
+            let src = nuclei(&radii, Stain::He, [0.8, 0.0], mpp);
+            let limits = json!({ "min_area_um2": 10, "max_area_um2": 40 });
+            let out = found(&src, limits);
+            let area = out.columns.iter().position(|c| c == "Nucleus: Area µm^2");
+            let areas: Vec<f32> = out.rows.iter().map(|r| r.1[area.unwrap()]).collect();
+            assert!(areas.len() > 10, "{mpp}: {areas:?}");
+            assert!(
+                areas.iter().all(|a| (10.0..=40.0).contains(a)),
+                "{mpp}: {areas:?}"
+            );
+            assert_eq!(out.run["min_area_um2"], 10.0);
+        }
+    }
+
+    /// Issue 736: on a slide coarser than the pixel size asked for, the
+    /// limits were taken for pixels of that size, so that at 2 µm per pixel
+    /// only nuclei of 160 µm² and more were kept.
+    #[test]
+    fn limits_are_in_the_slides_own_microns() {
+        let src = nuclei(&[5.0; 6], Stain::He, [0.8, 0.0], 2.0);
+        let out = found(&src, json!({}));
+        assert_eq!(out.rows.len(), 6);
+        assert_eq!(out.run["pixel_size_um"], 2.0);
+        let said = out.run["cautions"][0].as_str().unwrap();
+        assert!(said.contains("2 µm per pixel"), "{said}");
+    }
+
+    /// Issue 737: H&E's colours took haematoxylin away from brown nuclei.
+    #[test]
+    fn an_immunostain_is_separated_as_one() {
+        let src = nuclei(&[4.0; 5], Stain::HDab, [0.27, 1.0], 0.5);
+        let ihc = found(&src, json!({ "stain": "H-DAB" }));
+        assert_eq!(ihc.rows.len(), 5);
+        assert_eq!(ihc.run["stain"], "H-DAB");
+        assert!(ihc.run["stain_assumed"].is_null());
+        assert!(ihc.run["cautions"].to_string().contains("immunostain"));
+        let he = found(&src, json!({}));
+        assert_eq!(he.rows.len(), 0);
+        assert_eq!(he.run["stain_assumed"], true);
+        assert!(he.run["cautions"].as_array().unwrap().is_empty());
     }
 
     /// N24: round nuclei measured a circularity of 0.37 from the pixel

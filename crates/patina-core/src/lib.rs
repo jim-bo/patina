@@ -61,6 +61,7 @@ pub mod stain;
 pub mod study;
 pub mod study_results;
 pub mod synthetic;
+pub mod terms;
 pub mod time;
 pub mod transform;
 pub mod viewport;

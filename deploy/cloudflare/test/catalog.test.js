@@ -280,6 +280,10 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
     stain: [["Giemsa", 1], ["IHC", 0]],
     organ: [["lung", 1], ["skin", 0]],
   });
+  // A link made with a study's own word finds what it found.
+  const part = { text: "x", has: { organ: ["pancreas"] }, published: { organ: "head of pancreas" } };
+  assert.equal(filtered([part], "", { organ: ["head of pancreas"] }).length, 1);
+  assert.equal(filtered([part], "", { organ: ["tail of pancreas"] }).length, 0);
   const picked = { stain: ["H&E", "IHC"], organ: [] };
   assert.deepEqual(readPicked(writePicked("a b", picked), ["stain", "organ"]), picked);
 });
@@ -296,6 +300,16 @@ test("published outlines become the features the apps make of them", () => {
   const all = ["camelyon16", "camelyon17"].map((d) => Array.from({ length: read("datasets.json").datasets.find((x) => x.id === d).pages }, (_, i) => read(`${d}/${i}.json`)).flat().filter((s) => s.outlines));
   assert.deepEqual(all.map((s) => s.length), [160, 50]);
   assert.match(all[0][0].outlines, /^https:\/\/camelyon-dataset\.s3\.amazonaws\.com\/CAMELYON16\/annotations\/.*\.xml$/);
+
+  // Filters offer shared terms; the slide keeps its published words.
+  const { organ, stain } = read("hcmi-cmdc/facets.json");
+  assert.ok(organ.some(([o]) => o === "pancreas") && !organ.some(([o]) => o === "head of pancreas"));
+  assert.ok(stain.length);
+  const [head, ...rows] = readFileSync(join(out, "hcmi-cmdc/all.tsv"), "utf8").trimEnd().split("\n").map((l) => l.split("\t"));
+  const at = (name) => head.indexOf(name);
+  assert.equal(rows.filter((r) => r[at("organs")].split("|").includes("pancreas")).length, organ.find(([o]) => o === "pancreas")[1]);
+  assert.ok(rows.some((r) => r[at("organ")] === "head of pancreas" && r[at("organs")] === "pancreas"));
+  assert.deepEqual(read("datasets.json").datasets.find((d) => d.id === "xenium-10x").methods, ["DAPI", "Cell segmentation stains", "Multiplex IF"]);
 
   // Of the Xenium runs, only those prepared for the site.
   const runs = read("xenium-10x/0.json");

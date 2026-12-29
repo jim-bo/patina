@@ -105,6 +105,7 @@ The weight of a message matches what it asks of you.
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, only settings that change what that does, and Esc cancels it. | |
+| DLG-2 | When a method is known to do badly on what you give it, you read that before you start it, and in the result's record. It doesn't stop you. | Known for cell detection's pixel size and stain, and for registering two patients' slides; not for Cellpose-SAM's pixel size |
 
 ## Words
 
@@ -122,7 +123,7 @@ differently.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, slide QC and patient-data checks, guided demos, making a registration, Trident folders, Xenium runs and runs on a cluster over SSH work only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size. Asking for access to a project and managing a group's people work only in the browser, as do seeing who mentioned you and what is new since the last visit, listing the areas where two people's outlines differ, and seeing the patients of all of a server's projects together (the app does this for the projects on its own computer) |
+| PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, starting slide QC, patient-data checks, guided demos, making a registration, Trident folders, Xenium runs and runs on a cluster over SSH work only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size. Asking for access to a project and managing a group's people work only in the browser, as do seeing who mentioned you and what is new since the last visit, listing the areas where two people's outlines differ, and seeing the patients of all of a server's projects together (the app does this for the projects on its own computer) |
 | PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, and for a view-only site saying that it is one |
 
 ## Agents

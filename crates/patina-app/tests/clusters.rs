@@ -190,6 +190,11 @@ fn cells_are_found_on_a_cluster_and_undone() {
     settle(&mut h);
     h.get_by_label("Whole slide").click();
     settle(&mut h);
+    // Nothing says what the slide is stained with, and the method asks.
+    h.get_by_label("Stain").click();
+    settle(&mut h);
+    h.get_by_label("H&E").click();
+    settle(&mut h);
     shot(&mut h, "cluster-detect.png");
     h.get_all_by_label("Detect cells")
         .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
