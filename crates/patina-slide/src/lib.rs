@@ -96,8 +96,11 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
         }
         return Ok(Arc::new(ome));
     }
-    // wsi-rs can't decode the first, and shows the second with no levels.
-    if (ome_tiff::lacks_huffman_tables(path) || ome_tiff::is_one_image(path))
+    // wsi-rs shows one channel of the first, can't decode the second, and
+    // shows the third with no levels.
+    if (ome_tiff::is_fluorescence_qptiff(path)
+        || ome_tiff::lacks_huffman_tables(path)
+        || ome_tiff::is_one_image(path))
         && let Ok(slide) = OmeTiffSlide::open(path)
     {
         return Ok(Arc::new(slide));

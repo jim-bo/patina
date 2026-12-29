@@ -135,6 +135,11 @@ fn slide_qc_sort() {
 }
 
 #[test]
+fn mxif_qc_fibre() {
+    play("mxif-qc-fibre");
+}
+
+#[test]
 fn phi_review_clean() {
     play("phi-review-clean");
 }

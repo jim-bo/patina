@@ -397,14 +397,14 @@ fn templates_are_listed_shown_and_checked() {
     assert!(r["isError"].is_null(), "{r}");
     let list: Value = serde_json::from_str(r["content"][0]["text"].as_str().unwrap()).unwrap();
     let list = list.as_array().unwrap();
-    assert_eq!(list.len(), 8, "{list:?}");
+    assert_eq!(list.len(), 10, "{list:?}");
     let runnable: Vec<&str> = list
         .iter()
         .filter(|t| t["runnable"] == true)
         .map(|t| t["id"].as_str().unwrap())
         .collect();
     // Every built-in template runs.
-    assert_eq!(runnable.len(), 8, "{runnable:?}");
+    assert_eq!(runnable.len(), 10, "{runnable:?}");
 
     let mif = ok(&call(
         &t,
@@ -796,4 +796,219 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     assert_eq!(r["record"]["agent"], true, "{r}");
     assert_eq!(r["record"]["by"], "alice", "{r}");
     assert_eq!(r["states"][0]["state"], "done", "{r}");
+}
+
+/// A lab checks the multiplex slide QC on its own slides, signs the version,
+/// and sets up its routine QC from it (#867).
+#[test]
+fn a_lab_checks_and_signs_the_multiplex_qc() {
+    let files = tempfile::tempdir().unwrap();
+    let root = files.path().to_path_buf();
+    let paths: Vec<_> = (1..=5)
+        .map(|i| root.join(format!("s{i}.ome.tif")))
+        .collect();
+    for (i, path) in paths.iter().enumerate() {
+        patina_phi::synth::multiplex_qc_slide(path, i as u64 + 1).unwrap();
+    }
+    let t = start(move |d| Config {
+        data_dir: d.to_path_buf(),
+        name: "Test".into(),
+        slide_roots: vec![root],
+        phi: patina_server::phi::PhiConfig {
+            check_on_add: false,
+            ..Default::default()
+        },
+        ..Config::default()
+    });
+    let admin = ServerStore::login(&t.url, "admin", PASSWORD, &ConnectOptions::default()).unwrap();
+    let at = admin.token();
+    let p = ok(&call(
+        &t,
+        at,
+        "create_project",
+        json!({"name": "Panel check"}),
+    ))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let entries: Vec<Value> = paths
+        .iter()
+        .enumerate()
+        .map(|(i, f)| json!({"path": f.to_string_lossy(), "case": format!("C{i}")}))
+        .collect();
+    let r = call(
+        &t,
+        at,
+        "register_slides",
+        json!({"project": p, "slides": entries}),
+    );
+    let ids: Vec<String> = ok(&r)["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap().to_owned())
+        .collect();
+    // The project knows their channels (#884), which the browser goes by.
+    let (_, r) = get(&t, at, &format!("/api/v1/projects/{p}/slides/query"));
+    let channels = json!(patina_phi::synth::MULTIPLEX_QC_CHANNELS);
+    assert!(
+        r.as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["channel_names"] == channels),
+        "{r}"
+    );
+    let runs = format!("/api/v1/projects/{p}/workflows");
+    let new = |body: Value| post(&t, at, &runs, body);
+    let run = |w: &str| {
+        let (code, r) = post(&t, at, &format!("{runs}/{w}/run"), json!({}));
+        assert_eq!(code, 200, "{r}");
+        for j in r["jobs"].as_array().unwrap() {
+            let job = j["id"].as_str().unwrap();
+            let state = (0..6000)
+                .map(|_| {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    get(&t, at, &format!("/api/v1/jobs/{job}")).1
+                })
+                .find(|s| s["state"] == "done" || s["state"] == "failed")
+                .unwrap();
+            assert_eq!(state["state"], "done", "{state}");
+        }
+        r["slides"].as_u64().unwrap()
+    };
+    let states = |w: &str| -> Vec<String> {
+        let (_, r) = get(&t, at, &format!("{runs}/{w}"));
+        r["grid"]["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["slides"][0]["states"].as_array().unwrap().last().unwrap())
+            .map(|s| s.as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // A setting that means nothing is refused when the run is set up.
+    let (code, e) =
+        new(json!({"name": "x", "template": "mxif-qc", "settings": {"strictness": "very"}}));
+    assert_eq!(code, 400, "{e}");
+
+    let (code, w) = new(json!({
+        "name": "Panel 1", "template": "mxif-qc-check", "reviewers": ["admin"],
+        "settings": {"areas_per_slide": 10, "min_slides": 5, "min_caught": 0.5, "strictness": "standard"},
+    }));
+    assert_eq!(code, 200, "{w}");
+    let check = w["id"].as_str().unwrap().to_owned();
+    assert_eq!(run(&check), 5);
+    assert_eq!(states(&check), ["ready"; 5]);
+    let lock = format!("{runs}/{check}/lock");
+    let (code, e) = post(&t, at, &lock, json!({"scope": "research"}));
+    assert_eq!(code, 400);
+    assert!(e.to_string().contains("5 slides still to judge"), "{e}");
+
+    // The judge isn't told what the rules said.
+    let mut judged = Vec::new();
+    for slide in &ids {
+        let (_, r) = get(
+            &t,
+            at,
+            &format!("/api/v1/projects/{p}/slides/{slide}/person-steps"),
+        );
+        let step = r
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == "judge")
+            .unwrap();
+        assert!(!step.to_string().contains("blur 1"), "{step}");
+        let areas = step["items"][0]["areas"].as_array().unwrap().clone();
+        assert_eq!(areas.len(), 10, "{step}");
+        assert!(areas.iter().all(|a| a.get("found").is_none()), "{step}");
+        // This person agrees with what was planted: areas (1, 1), (3, 1) and
+        // (3, 2) of the tissue.
+        let answers: Vec<Value> = areas
+            .iter()
+            .map(|a| {
+                let at = |k: &str| (a[k].as_f64().unwrap() / 666.0).round() as i64 - 1;
+                let n = &a["area"];
+                match (at("x"), at("y")) {
+                    (1, 1) => json!({"area": n, "verdict": "leave-out", "why": ["blur"]}),
+                    (3, 1 | 2) => json!({"area": n, "verdict": "some", "markers": ["CD3"]}),
+                    _ => json!({"area": n, "verdict": "use"}),
+                }
+            })
+            .collect();
+        judged.push((slide.clone(), answers));
+    }
+    let answer = format!("{runs}/{check}/answer");
+    let send = |slide: &str, areas: &[Value]| {
+        post(
+            &t,
+            at,
+            &answer,
+            json!({"slide": slide, "step": "judge", "answers": {"areas": areas}}),
+        )
+    };
+    let (code, e) = send(&judged[0].0, &judged[0].1[1..]);
+    assert_eq!(code, 400, "one area is missing: {e}");
+    for (slide, areas) in &judged {
+        let (code, r) = send(slide, areas);
+        assert_eq!(code, 200, "{r}");
+    }
+    // The outlines are shown once a slide is saved, so that is the last word.
+    let (code, e) = send(&judged[0].0, &judged[0].1);
+    assert!(code == 400 && e.to_string().contains("can't change"), "{e}");
+    let (_, r) = get(
+        &t,
+        at,
+        &format!("/api/v1/projects/{p}/slides/{}/person-steps", ids[0]),
+    );
+    assert_eq!(r[0]["may_answer"], false, "{r}");
+    let (_, r) = get(&t, at, &format!("{runs}/{check}"));
+    let q = &r["multiplex_qc"];
+    assert_eq!(q["tally"]["slides"], 5, "{q}");
+    assert_eq!(q["tally"]["flagged"], q["tally"]["flagged_bad"], "{q}");
+    assert_eq!(q["tally"]["passed_bad"], 0, "{q}");
+    assert_eq!(q["tally"]["caught"]["share"], 1.0, "{q}");
+    assert_eq!(
+        q["tally"]["caught"]["low"], 1.0,
+        "five slides give a range: {q}"
+    );
+    assert!(
+        q["tally"]["caught_one_worse"].as_f64().unwrap() < 1.0,
+        "{q}"
+    );
+    assert_eq!(q["unmet"], json!([]), "{q}");
+
+    // Not before it is signed, and never without saying what for.
+    let from = json!({"project": p, "workflow": check});
+    let routine = json!({"name": "Routine", "template": "mxif-qc", "reviewers": ["admin"], "checked_by": from});
+    let (code, e) = new(routine.clone());
+    assert_eq!(code, 400, "{e}");
+    let (code, _) = post(&t, at, &lock, json!({"scope": " "}));
+    assert_eq!(code, 400);
+    let (code, r) = post(&t, at, &lock, json!({"scope": "research, lung"}));
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["multiplex_qc"]["lock"]["by"], "admin", "{r}");
+    // Signed is signed: no second signature and no changed answer.
+    assert_eq!(post(&t, at, &lock, json!({"scope": "all"})).0, 400);
+    assert_eq!(send(&judged[0].0, &judged[0].1).0, 400);
+
+    let (code, w) = new(routine.clone());
+    assert_eq!(code, 200, "{w}");
+    assert_eq!(w["multiplex_qc"]["checked"], true, "{w}");
+    let id = w["id"].as_str().unwrap();
+    run(id);
+    // 3 of 20 areas flagged is within the limits; CD3 usable in 17 of 20.
+    assert_eq!(states(id), ["ready"; 5]);
+    // Another strictness is another version.
+    let mut other = routine;
+    other["settings"] = json!({"strictness": "strict"});
+    let (code, w) = new(other);
+    assert_eq!(code, 200, "{w}");
+    assert_eq!(w["multiplex_qc"]["checked"], false, "{w}");
+    let text = w["multiplex_qc"]["text"].as_str().unwrap();
+    assert!(text.starts_with("Changed since your lab's check"), "{text}");
+    // Deleting the check leaves the routine QC its copy of the signature.
+    let audit = admin.audit_log(Some(&p), 50).unwrap();
+    assert!(audit.iter().any(|e| e.action == "workflow_lock"));
 }

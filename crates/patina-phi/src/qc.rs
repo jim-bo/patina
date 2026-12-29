@@ -32,6 +32,9 @@
 //! ([`patina_core::workflow::QC_KEYS`]) and the outlines as annotations
 //! (`Tissue`, `Ignored` and one class per artefact), replacing those of an
 //! earlier run.
+//!
+//! A multiplex slide has rules of its own, for which see [`multiplex_qc`];
+//! its report comes back in [`QcReport::multiplex`] and is kept the same way.
 
 use std::path::Path;
 
@@ -45,6 +48,7 @@ use serde_json::{Value, json};
 use crate::artefacts::{self, Kind};
 use crate::images::{self, Rgb};
 use crate::ink;
+use crate::multiplex_qc;
 use crate::tissue;
 
 /// The QC rules' version, kept with the results.
@@ -94,16 +98,20 @@ const IGNORED_COLOR: [u8; 3] = [139, 148, 158];
 pub type Rings = Vec<Vec<[f64; 2]>>;
 
 /// What a lab can set.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Options {
-    /// Tissue pieces smaller than this (mm²) are ignored.
+    /// Tissue pieces smaller than this (mm²) are ignored (H&E slides).
     pub min_part_mm2: f64,
+    /// What to look for on a multiplex slide, and how strictly; `None`
+    /// refuses such slides.
+    pub multiplex: Option<patina_core::multiplex_qc::Settings>,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
             min_part_mm2: MIN_PART_MM2,
+            multiplex: None,
         }
     }
 }
@@ -119,11 +127,36 @@ impl Options {
             _ => None,
         };
         match n {
-            Some(n) if (0.0..=100.0).contains(&n) => Ok(Self { min_part_mm2: n }),
+            Some(n) if (0.0..=100.0).contains(&n) => Ok(Self {
+                min_part_mm2: n,
+                ..Self::default()
+            }),
             _ => Err(format!(
                 "min_part_mm2 is an area in mm² from 0 to 100, not {v}"
             )),
         }
+    }
+
+    /// From an object of settings: `min_part_mm2`, and for multiplex slides
+    /// those of [`patina_core::multiplex_qc::SETTINGS`], unless `multiplex`
+    /// is false.
+    pub fn from_params(v: &Value) -> Result<Self, String> {
+        let multiplex =
+            (v["multiplex"] != false).then(|| patina_core::multiplex_qc::Settings::from_value(v));
+        Ok(Self {
+            multiplex: multiplex.transpose()?,
+            ..Self::from_value(&v["min_part_mm2"])?
+        })
+    }
+
+    /// As [`Options::from_params`] reads them.
+    pub fn to_params(&self) -> Value {
+        let mut v = match &self.multiplex {
+            Some(m) => m.to_value(),
+            None => json!({ "multiplex": false }),
+        };
+        v["min_part_mm2"] = json!(self.min_part_mm2);
+        v
     }
 }
 
@@ -181,6 +214,10 @@ pub struct QcReport {
     /// ([`QcReport::mm2`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_pixel_size: bool,
+    /// What was found on a multiplex slide. Of the rest only the tissue and
+    /// the shares of usable, out-of-focus and folded areas are then filled in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiplex: Option<Box<multiplex_qc::Report>>,
 }
 
 impl QcReport {
@@ -246,7 +283,13 @@ pub(crate) fn parts(mask: &[bool], width: usize) -> Vec<Vec<usize>> {
 
 /// A mask's outlines with their holes, one polygon per piece, with a mask
 /// pixel `scale` units wide. Holes under `min_hole` mask pixels are closed.
-fn outlines(mask: &[bool], width: usize, height: usize, scale: f64, min_hole: f64) -> Vec<Rings> {
+pub(crate) fn outlines(
+    mask: &[bool],
+    width: usize,
+    height: usize,
+    scale: f64,
+    min_hole: f64,
+) -> Vec<Rings> {
     let ring = |l: &geo::LineString<f64>| l.0.iter().map(|c| [c.x, c.y]).collect::<Vec<_>>();
     patina_core::wand::mask_to_polygons(mask, width, height)
         .simplify(1.0)
@@ -632,14 +675,24 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
     (report, tissue)
 }
 
-/// QC of a slide; outlines in level-0 pixels. `None` for multichannel
-/// slides (no overview to read), and an error when part of the overview
-/// can't be read: it would pass for glass.
-pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<Result<QcReport, String>> {
-    let (img, down, unread) = images::overview(src)?;
-    if let Err(e) = unread.none() {
-        return Some(Err(e));
-    }
+/// QC of a slide; outlines in level-0 pixels. An error when part of the
+/// overview can't be read: it would pass for glass. `progress` hears the
+/// share done, on a multiplex slide, and may say to stop.
+pub fn check_source(
+    src: &dyn TileSource,
+    options: &Options,
+    progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<QcReport, String> {
+    let Some((img, down, unread)) = images::overview(src) else {
+        let Some(settings) = &options.multiplex else {
+            return Err(
+                "this slide QC reads H&E slides; use Multiplex slide QC for a multiplex slide"
+                    .into(),
+            );
+        };
+        return multiplex_qc::check(src, settings, progress).map(of_multiplex);
+    };
+    unread.none()?;
     let stated = src.info().microns_per_pixel;
     let mpp = stated.unwrap_or(ink::ASSUMED_MPP);
     let (mut r, t) = measure_tissue(&img, mpp * down, options);
@@ -664,7 +717,22 @@ pub fn check_source(src: &dyn TileSource, options: &Options) -> Option<Result<Qc
         Ok(maps) => add_artefacts(&mut r, maps, &is_tissue, &is_stained, mpp),
         Err(e) => r.not_outlined = Some(e),
     }
-    Some(Ok(r))
+    Ok(r)
+}
+
+/// The parts of a multiplex slide's report that every slide's has.
+fn of_multiplex(m: multiplex_qc::Report) -> QcReport {
+    let s = &m.summary;
+    let of = |k: &str| s.faults.get(k).copied().unwrap_or(0) as f64 / s.areas.max(1) as f64;
+    QcReport {
+        tissue_mm2: s.tissue_mm2,
+        usable_mm2: s.tissue_mm2 * (1.0 - s.flagged as f64 / s.areas.max(1) as f64),
+        blur: of("blur"),
+        fold: of("fold"),
+        tissue: m.tissue.clone(),
+        multiplex: Some(Box::new(m)),
+        ..QcReport::default()
+    }
 }
 
 /// Put what the model found into the report: outlines, and shares of the
@@ -721,9 +789,32 @@ fn add_artefacts(
 
 /// QC of a slide file.
 pub fn check_path(path: &Path, options: &Options) -> Result<QcReport, String> {
+    check_path_with(path, options, &|_| true)
+}
+
+/// [`check_path`], telling `progress` the share done; it may say to stop.
+pub fn check_path_with(
+    path: &Path,
+    options: &Options,
+    progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<QcReport, String> {
     let src = patina_slide::open(path).map_err(|e| e.to_string())?;
-    check_source(src.as_ref(), options)
-        .unwrap_or_else(|| Err("slide QC reads brightfield (RGB) slides only".into()))
+    check_source(src.as_ref(), options, progress)
+}
+
+/// [`check_path_with`], for a slide of a project: a multiplex one is checked
+/// under the channel names and the pixel size that people gave it there.
+pub fn check_slide(
+    slide: &patina_core::Slide,
+    options: &Options,
+    progress: &(dyn Fn(f32) -> bool + Sync),
+) -> Result<QcReport, String> {
+    let src = patina_slide::open(Path::new(&slide.uri)).map_err(|e| e.to_string())?;
+    if src.info().channels.is_rgb() {
+        return check_source(src.as_ref(), options, progress);
+    }
+    let info = slide.apply_to(src.info());
+    check_source(&patina_core::WithInfo::new(src, info), options, progress)
 }
 
 /// A pair's value when a slide has no pixels fine enough to measure it.
@@ -741,6 +832,9 @@ pub fn round(v: f64, places: i32) -> String {
 /// The pairs QC keeps (source `qc`). What was not measured says so, so an
 /// earlier run's number does not stay.
 pub fn pairs(r: &QcReport) -> Vec<(String, String)> {
+    if let Some(m) = &r.multiplex {
+        return multiplex_pairs(r, m);
+    }
     let share = |v: f64| match &r.not_outlined {
         None => round(v, 3),
         Some(_) => NOT_MEASURED.to_owned(),
@@ -763,6 +857,37 @@ pub fn pairs(r: &QcReport) -> Vec<(String, String)> {
         ("QC stain".into(), r.stain.clone()),
         ("QC rules".into(), RULES.into()),
     ]
+}
+
+/// The pair that says which settings a multiplex slide was checked with.
+pub const KEY_MADE_WITH: &str = "QC settings";
+
+/// The same of a multiplex slide: shares are of the areas looked at.
+fn multiplex_pairs(r: &QcReport, m: &multiplex_qc::Report) -> Vec<(String, String)> {
+    let s = &m.summary;
+    let share = |n: usize| round(n as f64 / s.areas.max(1) as f64, 3);
+    let mut out = vec![
+        ("QC tissue mm2".into(), round(r.tissue_mm2, 2)),
+        ("QC usable mm2".into(), round(r.usable_mm2, 2)),
+        ("QC areas".into(), s.areas.to_string()),
+        ("QC flagged".into(), share(s.flagged)),
+    ];
+    for f in &patina_core::multiplex_qc::FAULTS {
+        // What this run did not look for says so: an earlier run's number
+        // would stay.
+        let v = if m.settings.faults.contains_key(f.key) && !s.not_checked.contains_key(f.key) {
+            share(s.faults.get(f.key).copied().unwrap_or(0))
+        } else {
+            NOT_MEASURED.to_owned()
+        };
+        out.push((format!("QC {}", f.name.to_lowercase()), v));
+    }
+    for (marker, n) in &s.usable {
+        out.push((format!("QC usable: {marker}"), share(*n)));
+    }
+    out.push((KEY_MADE_WITH.into(), s.made_with.clone()));
+    out.push(("QC rules".into(), patina_core::multiplex_qc::RULES.into()));
+    out
 }
 
 fn feature(id: String, class: &str, color: [u8; 3], outline: &Rings) -> Value {
@@ -799,7 +924,20 @@ pub fn features(r: &QcReport) -> Vec<Value> {
             &a.outline,
         )
     });
-    tissue.chain(ignored).chain(artefacts).collect()
+    let multiplex = r.multiplex.iter().flat_map(|m| &m.faults).enumerate();
+    let multiplex = multiplex.filter_map(|(i, (key, marker, outline))| {
+        let f = patina_core::multiplex_qc::fault(key)?;
+        let mut v = feature(format!("qc-{key}-{i}"), f.name, f.color, outline);
+        if let Some(m) = marker {
+            v["properties"]["name"] = json!(m);
+        }
+        Some(v)
+    });
+    tissue
+        .chain(ignored)
+        .chain(artefacts)
+        .chain(multiplex)
+        .collect()
 }
 
 /// True for an outline an earlier QC run added.

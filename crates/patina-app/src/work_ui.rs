@@ -730,7 +730,21 @@ pub fn setup_dialog(ctx: &egui::Context, id: egui::Id, server: &str, pending: &m
                 }
             });
         });
-    ctx.data_mut(|d| d.insert_temp(id, keep.then_some(s)));
+    ctx.data_mut(|d| {
+        d.insert_temp(chosen_id(), keep.then(|| s.template.clone()));
+        d.insert_temp(id, keep.then_some(s));
+    });
+}
+
+fn chosen_id() -> egui::Id {
+    egui::Id::unique("workflow-setup-chosen")
+}
+
+/// The template chosen in the open dialog, for the guided demos.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn setup_choice(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<Option<String>>(chosen_id()))
+        .flatten()
 }
 
 /// One workflow in the owner's progress window.

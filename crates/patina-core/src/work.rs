@@ -82,6 +82,10 @@ pub struct Workflow {
     /// no record of its own in the project to keep them with, as a slide has.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub records: BTreeMap<String, BTreeMap<String, crate::workflow::StepRecord>>,
+    /// The version a lab checked and signed: on the check itself, and on the
+    /// runs set up from it ([`crate::multiplex_qc`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock: Option<crate::multiplex_qc::Lock>,
 }
 
 fn phi_review() -> String {
@@ -116,6 +120,7 @@ impl Workflow {
             template_version: 1,
             settings: BTreeMap::new(),
             records: BTreeMap::new(),
+            lock: None,
         }
     }
 
@@ -148,7 +153,15 @@ impl Workflow {
                     t.missing().join(", ")
                 ));
             }
-            Some(_) => {}
+            // A setting that can't be read is said now, not on every slide.
+            Some(t) => {
+                if t.steps
+                    .iter()
+                    .any(|s| s.command.as_deref() == Some(crate::workflow::QC_MULTIPLEX))
+                {
+                    crate::multiplex_qc::Settings::of_run(&t, self)?;
+                }
+            }
         }
         for r in &mut self.reviewers {
             *r = r.trim().to_owned();

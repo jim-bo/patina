@@ -197,7 +197,7 @@ pub type QcPlan = (Ctx, patina_phi::qc::Options, Vec<patina_core::Slide>);
 /// What a `qc.check` would measure, and how.
 pub fn qc_plan(v: &dyn Viewer, args: &Value) -> Result<QcPlan, String> {
     let ctx = project(v)?;
-    let options = patina_phi::qc::Options::from_value(&args["min_part_mm2"])?;
+    let options = patina_phi::qc::Options::from_params(args)?;
     let slides = targets(v, &ctx, args)?;
     Ok((ctx, options, slides))
 }
@@ -212,7 +212,7 @@ pub fn qc_one(
     if !is_local_file(&s.uri) {
         return json!({"slide": s.id, "error": "not a file on this computer; a server runs QC on its own slides (workflow.run)"});
     }
-    let r = match patina_phi::qc::check_path(Path::new(&s.uri), options) {
+    let r = match patina_phi::qc::check_slide(s, options, &|_| true) {
         Ok(r) => r,
         Err(e) => return json!({"slide": s.id, "error": e}),
     };
@@ -236,16 +236,18 @@ pub fn qc_one(
         "ignored_parts": r.ignored.len(),
         "ignored_mm2": r.mm2(r.ignored_mm2),
         "min_part_mm2": r.min_part_mm2,
+        "multiplex": r.multiplex.as_ref().map(|m| m.summary.lines()),
         // What it did to the slide's annotations (N23).
         "annotations": {
             "added": rec.added,
             "removed": rec.removed,
             "note": format!(
-                "added {} annotation(s): {} Tissue, {} Ignored, {} of blur, folds or pen{}",
+                "added {} annotation(s): {} Tissue, {} Ignored, {} of {}{}",
                 rec.added,
                 r.tissue.len(),
                 r.ignored.len(),
-                r.artefacts.len(),
+                r.artefacts.len() + r.multiplex.as_ref().map_or(0, |m| m.faults.len()),
+                if r.multiplex.is_some() { "faults" } else { "blur, folds or pen" },
                 if rec.removed > 0 {
                     format!(", replacing {} from an earlier QC run", rec.removed)
                 } else {
@@ -372,6 +374,34 @@ impl Extension for PhiCommands {
         );
         let mut qc_args = slides.clone();
         qc_args["min_part_mm2"] = json!({"type": "number", "description": MIN_PART_HELP});
+        for (k, help) in [
+            (
+                "faults",
+                "Multiplex slides: the faults that matter (blur, fold, debris, glow, specks, dim, lost, weak-stain; default all), a list or text with commas; \"fold: strict\" sets one apart",
+            ),
+            (
+                "strictness",
+                "Multiplex slides: lenient, standard (default) or strict",
+            ),
+            (
+                "markers",
+                "Multiplex slides: the markers that matter, by channel name (default all)",
+            ),
+            (
+                "nuclear",
+                "Multiplex slides: the nuclear stain's channel, if not recognised",
+            ),
+            (
+                "autofluorescence",
+                "Multiplex slides: the autofluorescence channel, if not recognised",
+            ),
+        ] {
+            qc_args[k] = if matches!(k, "faults" | "markers") {
+                json!({"type": ["array", "string"], "items": {"type": "string"}, "description": help})
+            } else {
+                json!({"type": "string", "description": help})
+            };
+        }
         qc_args["background"] = json!({"type": "boolean", "description": "Return at once and measure in the background; the Slide QC dialog and qc.status follow it"});
         r.add(
             Command::with_args(
@@ -384,7 +414,7 @@ impl Extension for PhiCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Annotate)
-            .describe("Slide QC on slide files on this computer. Outlines as annotations, replacing those of an earlier QC run (the reply says how many): the tissue (Tissue, pale tissue such as fat included, holes over empty glass left open), pieces too small to count (Ignored), and Out of focus, Fold and Pen areas. Measures tissue and usable tissue (mm²), the share of the tissue each problem covers, brightness, contrast, mean stain colour and pen marks. On a slide without pixels of 2.6 µm or finer the problems are not outlined, and not_outlined says why. Kept with each slide as pairs under source qc, which slide QC workflows read. Bubbles are not looked for. Outlines can be wrong or missing: a person decides. Brightfield slides only."),
+            .describe("Slide QC on slide files on this computer. Outlines as annotations, replacing those of an earlier QC run (the reply says how many): the tissue (Tissue, pale tissue such as fat included, holes over empty glass left open), pieces too small to count (Ignored), and Out of focus, Fold and Pen areas. Measures tissue and usable tissue (mm²), the share of the tissue each problem covers, brightness, contrast, mean stain colour and pen marks. On a slide without pixels of 2.6 µm or finer the problems are not outlined, and not_outlined says why. Kept with each slide as pairs under source qc, which slide QC workflows read. Bubbles are not looked for. Outlines can be wrong or missing: a person decides. A multiplex slide is checked with other rules: areas of 333 µm with blur, folds, debris, glow, antibody specks, a dim patch, lost tissue or a weak stain are outlined, and multiplex says how much of the tissue each marker can be read in. Each area is compared with the rest of its slide, so a fault over the whole slide is not found, and the settings are a starting point that each lab checks for itself (template mxif-qc-check, on a server)."),
         );
         r.add(
             Command::with_args(

@@ -2644,6 +2644,9 @@ pub(crate) async fn add_slide(
     if b.pixel_size.is_none() {
         b.pixel_size = info.microns_per_pixel.map(|m| [m, m]);
     }
+    if b.channel_names.is_empty() {
+        b.channel_names = crate::steps::channel_names(&info.channels);
+    }
     let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
     let id = h.store.add_slide(&p_id(&h), b.clone()).await?;
     st.db
@@ -2970,6 +2973,7 @@ pub(crate) async fn register_slides_all(
             Ok(NewSlide {
                 uri: path,
                 pixel_size: info.microns_per_pixel.map(|m| [m, m]),
+                channel_names: crate::steps::channel_names(&info.channels),
                 ..Default::default()
             })
         }

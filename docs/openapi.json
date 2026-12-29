@@ -8041,6 +8041,94 @@
         }
       }
     },
+    "/api/v1/projects/{p}/workflows/{w}/lock": {
+      "post": {
+        "tags": [
+          "work"
+        ],
+        "summary": "Sign the version of the multiplex slide QC that a lab's check has tested",
+        "operationId": "lock",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "path",
+            "description": "Workflow id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/workflows/{w}/answer": {
       "post": {
         "tags": [
@@ -19864,6 +19952,21 @@
           "not_stated"
         ]
       },
+      "CheckedBy": {
+        "type": "object",
+        "required": [
+          "project",
+          "workflow"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        }
+      },
       "Claim": {
         "type": "object",
         "required": [
@@ -21529,6 +21632,18 @@
           }
         }
       },
+      "LockBody": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "What the version is for, in the signer's words."
+          }
+        }
+      },
       "Login": {
         "type": "object",
         "required": [
@@ -22262,6 +22377,17 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "checked_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckedBy",
+                "description": "Take the settings of a lab's own check that a person has signed\n(template `mxif-qc-check`), for a run of `mxif-qc`. A setting given\nhere instead of taken from it shows as changed since the check."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -25149,7 +25275,7 @@
             "properties": {
               "may_answer": {
                 "type": "boolean",
-                "description": "The caller may annotate the project and is one of the run's\nreviewers."
+                "description": "The caller may annotate the project and is one of the run's\nreviewers. False for a lab's check once its areas are judged."
               }
             }
           }

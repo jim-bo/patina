@@ -1,0 +1,18 @@
+{
+ "source": "IMMUcan multiplex immunofluorescence, https://zenodo.org/records/12699335 (CC BY 4.0)",
+ "record": 12699335,
+ "bands": ["DAPI", "CD15", "CK", "CD3", "CD11c", "CD20", "CD163", "autofluorescence"],
+ "um_per_px": 0.5,
+ "slides": [
+  {"slide": "BC2-0755", "cancer": "breast", "split": "tune"},
+  {"slide": "SCCHN1-0394", "cancer": "head and neck", "split": "tune"},
+  {"slide": "NSCLC-0750", "cancer": "lung", "split": "tune"},
+  {"slide": "RCC-0395", "cancer": "kidney", "split": "tune"},
+  {"slide": "CRC2-0385", "file": "IMMU-CRC2-0385-FIXT-02-IF1-01.zip", "cancer": "colorectal", "split": "tune"},
+  {"slide": "BC3-0542", "cancer": "breast", "split": "held-out"},
+  {"slide": "SCCHN1-0541", "cancer": "head and neck", "split": "held-out"},
+  {"slide": "NSCLC-0747", "cancer": "lung", "split": "held-out"},
+  {"slide": "RCC-0754", "cancer": "kidney", "split": "held-out"},
+  {"slide": "CRC1-0410", "file": "IMMU-CRC1-0410-FIXT-02-IF1-01.zip", "cancer": "colorectal", "split": "held-out"}
+ ]
+}
