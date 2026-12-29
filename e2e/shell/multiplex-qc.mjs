@@ -97,6 +97,7 @@ try {
   for (const slide of ["lung-1", "lung-2"]) {
     const sheet = phone.page.getByRole("region", { name: /first check/ });
     await sheet.getByText("Area 1 of 6").waitFor(T);
+    if (await sheet.getByRole("button", { name: /^Zoom in on/ }).count()) throw new Error("what was flagged can be zoomed to while its areas are judged");
     if (slide === "lung-1") {
       await phone.page.locator(".busy, .loading").waitFor({ state: "detached", timeout: 60000 });
       await phone.page.waitForTimeout(1500);
@@ -125,6 +126,7 @@ try {
     await sheet.getByRole("button", { name: /^Save/ }).click();
     if (slide === "lung-1") await phone.page.getByText("lung-2").first().waitFor(T);
   }
+  await phone.page.getByText("lung-2: Saved").waitFor(T);
   await phone.page.waitForTimeout(1500);
   await phone.page.screenshot({ path: `${out}/multiplex-qc-phone-done.png` });
   step("every area of both slides is judged on a phone, one after the other");

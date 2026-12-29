@@ -5,6 +5,7 @@
 // registry command, as an agent's would.
 import { viewer, run } from "./viewer.svelte.js";
 import { publicSite, viewOnly } from "./session.svelte.js";
+import { here } from "./here.svelte.js";
 import { go, href, onTask, pushTask, route } from "./router.svelte.js";
 import { formatColumnName } from "./columns.js";
 
@@ -258,10 +259,24 @@ export function centre(f) {
 }
 
 /// Select an annotation and bring it into view.
+/// Bring slide position `center` to the middle of the part of the canvas that
+/// no card or sheet covers, at `zoom` (points per slide pixel; as it is, when
+/// not given).
+export function bring(center, zoom = viewer.page?.place?.view?.[2]) {
+  // With a scan beside the slide the cards lie over the scan too.
+  const p = viewer.page?.parts?.series || !zoom ? {} : here.pad;
+  const [x, y] = center, { left = 0, right = 0, top = 0, bottom = 0 } = p;
+  return act("view.set", { center: [x + (right - left) / 2 / (zoom || 1), y + (bottom - top) / 2 / (zoom || 1)], ...(zoom && { zoom }) });
+}
+/// How wide and high that part is, in points.
+export function clearSize() {
+  const [x0, y0, x1, y1] = viewer.page?.parts?.slide ?? [0, 0, 390, 400], { left, right, top, bottom } = here.pad;
+  return [Math.max(100, x1 - x0 - left - right), Math.max(100, y1 - y0 - top - bottom)];
+}
 export async function pick(f, { add = false, go = true } = {}) {
   await act("objects.select", { ids: [f.id], toggle: add });
   const c = centre(f);
-  if (c && go && !add) await act("view.set", { center: c });
+  if (c && go && !add) await bring(c);
 }
 
 // For tests and the console: the shell's state, read-only by convention.
