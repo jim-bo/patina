@@ -44,7 +44,7 @@ jobs:
         env:
           BUCKET: ${{ inputs.bucket }}
           DOMAIN: ${{ inputs.domain }}
-          TILES: ${{ inputs.tile_server && '' || '--no-tiles' }}
+          TILES: ${{ !inputs.tile_server && '--no-tiles' || '' }}
         run: node scripts/config.mjs --bucket "$BUCKET" ${DOMAIN:+--domain "$DOMAIN"} $TILES
       - name: Deploy the tile server if it changed
         if: inputs.tile_server
