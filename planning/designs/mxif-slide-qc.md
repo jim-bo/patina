@@ -61,6 +61,10 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
   area with each other, so an area that was out of focus all over passed. Trying the same
   for dim areas and failed stains flagged too much ordinary tissue
   ([scores](../../e2e/mxif-qc-benchmark/README.md#faults-wider-than-an-area)).
+- **Tissue far out of focus counts as tissue, and is flagged** (2026-12-29). It was taken for
+  glass and left out without a word, the worst kind of miss for a quality check. It is told from
+  glass by the coarse pattern of its nuclear stain, and from glowing drops and dirt by its
+  brightness and autofluorescence.
 
 ## What the first scores say
 
