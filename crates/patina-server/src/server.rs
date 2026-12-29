@@ -3775,15 +3775,23 @@ pub(crate) async fn set_detections(
     let kind = headers.get(header::CONTENT_TYPE).map(|v| v.to_str());
     let geojson = matches!(kind, Some(Ok(k)) if k.starts_with("application/geo+json"));
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
-    check_detections_match(&h, &s, scale.if_match.as_deref()).await?;
-    let body = if geojson {
-        let _turn = turn_to_decode(body.len()).await;
-        let read = tokio::task::spawn_blocking(move || from_geojson(&body, &scale));
-        let encoded = read.await.map_err(ApiError::internal)?;
-        axum::body::Bytes::from(encoded.map_err(ApiError::bad)?)
-    } else {
-        body
-    };
+    // Read it before it replaces anything: a set nobody can read would take
+    // the place of good cells (#816).
+    let if_match = scale.if_match.clone();
+    let turn = turn_to_decode(body.len()).await;
+    let read = tokio::task::spawn_blocking(move || {
+        if geojson {
+            from_geojson(&body, &scale).map(axum::body::Bytes::from)
+        } else {
+            patina_core::Detections::decode(&body).map(|_| body)
+        }
+    });
+    let body = read
+        .await
+        .map_err(ApiError::internal)?
+        .map_err(ApiError::bad)?;
+    drop(turn);
+    check_detections_match(&h, &s, if_match.as_deref()).await?;
     h.store
         .save_detections(&p_id(&h), &s, Some(body.to_vec()))
         .await?;
