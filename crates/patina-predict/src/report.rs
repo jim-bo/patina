@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use patina_stats::{Confusion, auc, bootstrap_ci, brier, seed_of, share_interval};
 
-use crate::run::{Opened, Score, Trained};
+use crate::run::{Opened, Score, Trained, cut_off};
 use crate::split::FEWEST;
 use crate::study::{Patients, Recipe, many};
 
@@ -162,6 +162,7 @@ pub fn page(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Op
                 cut-off, so sensitivity, specificity and percentages here are often a little better \
                 than on new patients.</p>";
     out += &result(&trained.scores, trained);
+    out += &choices(trained);
     out += &notes(recipe, patients, trained, looks);
     out += "<p class=\"small\">Made with Patina. For research only: no part of this page is a \
             diagnosis or a prediction for the care of a patient.</p></main></body></html>\n";
@@ -217,6 +218,96 @@ fn result(scores: &[Score], trained: &Trained) -> String {
     out += &calibration(scores);
     out += &hospitals(scores, trained.cut_off);
     out += &worst(scores);
+    out
+}
+
+/// A cut-off to find `share` of the positive patients: its value, the
+/// specificity it gives, and how far that moves with the patients there
+/// happen to be.
+fn choice(scores: &[Score], share: f64) -> (f64, Measure) {
+    let spared = |cut: f64, among: &mut dyn Iterator<Item = &Score>| {
+        let (mut n, mut below) = (0, 0);
+        for s in among.filter(|s| !s.positive) {
+            n += 1;
+            below += usize::from(s.attention < cut);
+        }
+        (n > 0).then(|| f64::from(below as u32) / f64::from(n as u32))
+    };
+    let cut = cut_off(scores, share);
+    let interval = bootstrap_ci(scores.len(), REPEATS, seed_of("choice"), 0.95, |these| {
+        let mine = || these.iter().map(|i| &scores[*i]);
+        mine().any(|s| s.positive).then_some(())?;
+        spared(cut_off(mine(), share), &mut mine())
+    });
+    let value = spared(cut, &mut scores.iter()).unwrap_or(0.0);
+    (cut, Measure { value, interval })
+}
+
+/// A specificity that may be this much higher or lower says little.
+const WIDE: f64 = 0.3;
+
+/// The range of the cut-off's specificity, where it is too wide to rely on.
+fn unsettled(trained: &Trained) -> Option<(f64, f64)> {
+    let range = choice(&trained.scores, trained.sensitivity).1.interval;
+    range.filter(|(low, high)| high - low > WIDE)
+}
+
+/// A word before the test set is opened, if the cut-off is unlikely to hold.
+pub fn caution(trained: &Trained) -> String {
+    unsettled(trained).map_or(String::new(), |(low, high)| {
+        format!(
+            "Note: the cut-off is not settled. With these patients its specificity could be \
+             anything from {:.0}% to {:.0}%. See \"Other cut-offs\" in the report before you open \
+             the test set.\n",
+            low * 100.0,
+            high * 100.0
+        )
+    })
+}
+
+/// What other cut-offs would give, for choosing before the test set is
+/// opened.
+fn choices(trained: &Trained) -> String {
+    let mut shares = vec![0.95, 0.9, 0.8, 0.7];
+    if !shares.contains(&trained.sensitivity) {
+        shares.push(trained.sensitivity);
+        shares.sort_by(|a, b| b.total_cmp(a));
+    }
+    let mut out = "<h3>Other cut-offs</h3><div class=\"wide\"><table><thead><tr>\
+                   <th>Positive patients to find</th><th>Cut-off</th>\
+                   <th>Specificity (95% CI)</th></tr></thead><tbody>"
+        .to_owned();
+    for share in shares {
+        let (cut, spared) = choice(&trained.scores, share);
+        let range = spared.interval.map_or(String::new(), |(low, high)| {
+            format!(" ({:.0}% to {:.0}%)", low * 100.0, high * 100.0)
+        });
+        let _ = write!(
+            out,
+            "<tr><td>{:.0}%{}</td><td>{}</td><td>{:.0}%{range}</td></tr>",
+            share * 100.0,
+            if share == trained.sensitivity {
+                ", as set"
+            } else {
+                ""
+            },
+            digits(cut),
+            spared.value * 100.0,
+        );
+    }
+    out += "</tbody></table></div>";
+    if let Some((low, high)) = unsettled(trained) {
+        let _ = write!(
+            out,
+            "<p class=\"note\"><b>The cut-off is not settled.</b> With these patients its \
+             specificity could be anything from {:.0}% to {:.0}%, because it hangs on the few \
+             positive patients who score lowest. Don't expect it to hold on new patients. A lower \
+             <code>sensitivity</code> in the study file, chosen before the test set is opened, or \
+             more positive patients would settle it.</p>",
+            low * 100.0,
+            high * 100.0
+        );
+    }
     out
 }
 
@@ -511,6 +602,23 @@ mod tests {
         assert_eq!(area(&all, CLINICAL), None);
         let together = all.map(|s| Score { fold: None, ..s });
         assert_eq!(area(&together, NETWORK).unwrap().value, 0.75);
+    }
+
+    #[test]
+    fn a_cut_off_that_hangs_on_a_few_patients_is_said_to() {
+        // 20 positive patients, 3 of whom score as the negative ones do.
+        let unlike = |i: usize| 0.6 + i as f64 / 100.0;
+        let mut all: Vec<Score> = (0..17).map(|i| score(unlike(i), true, None)).collect();
+        all.extend([0.05, 0.1, 0.15].map(|a| score(a, true, None)));
+        all.extend((0..100).map(|i| score(i as f64 / 500.0, false, None)));
+        let width = |share| {
+            let (low, high) = choice(&all, share).1.interval.unwrap();
+            high - low
+        };
+        assert_eq!(choice(&all, 0.9).0, 0.15);
+        assert_eq!(choice(&all, 0.9).1.value, 0.75);
+        assert!(width(0.9) > WIDE, "{}", width(0.9));
+        assert!(width(0.6) < 0.05, "{}", width(0.6));
     }
 
     #[test]

@@ -192,8 +192,8 @@ fn together(scores: &[(Scale, f64)]) -> f64 {
 }
 
 /// The highest score that still finds `share` of the positive patients.
-fn cut_off(scores: &[Score], share: f64) -> f64 {
-    let positive = scores.iter().filter(|s| s.positive);
+pub(crate) fn cut_off<'a>(scores: impl IntoIterator<Item = &'a Score>, share: f64) -> f64 {
+    let positive = scores.into_iter().filter(|s| s.positive);
     let mut found: Vec<f64> = positive.map(|s| s.attention).collect();
     found.sort_by(|a, b| b.total_cmp(a));
     // 0.9 of 10 is 9, whatever the last digit of the product says.
@@ -252,8 +252,19 @@ pub fn train(
     say: &mut dyn FnMut(String),
 ) -> Result<Trained> {
     let before = trained(folder)?;
+    // Another sensitivity moves only the cut-off, so the models stay. Not once
+    // the test set has been opened: the cut-off could be chosen by it.
+    let moved = before.as_ref().is_some_and(|t| {
+        t.sensitivity != recipe.sensitivity
+            && t.learning == recipe.learning
+            && t.clinical == recipe.clinical
+    });
+    let looked = opened(folder)?;
+    let keeps = |t: &Trained| moved && !again && looked.iter().all(|l| l.times_trained != t.times);
+    let kept = before.as_ref().filter(|t| keeps(t)).map(|t| t.times);
     if let Some(t) = &before
         && !again
+        && kept.is_none()
     {
         return Err(format!(
             "this study was trained on {}. To train it anew, add --again: it is counted, and the \
@@ -261,7 +272,7 @@ pub fn train(
             t.trained
         ));
     }
-    let times = before.map_or(0, |t| t.times) + 1;
+    let times = kept.unwrap_or(before.map_or(0, |t| t.times) + 1);
     let device = patina_analysis::device::device();
     let keep = models(folder, times);
     std::fs::create_dir_all(&keep).map_err(at(&keep))?;
