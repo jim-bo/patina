@@ -465,19 +465,28 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
             )
         })?),
     };
+    // The store reads the boxes from saved annotations.
+    v.save_open_annotations();
     let (ctx, s, built) = sheet_of(v, args)?;
-    let new = sheet::answer(&built, &sheet::answers(&s), key, a)?;
-    // A server records its own, with who answered.
+    // Checked here first for a plain message; the store checks again.
+    let (pairs, _, ends) = sheet::write_of_answer(&s, &built, key, a)?;
     if !block_on(ctx.0.answer_phi(&ctx.1, &s.id, key, a)).map_err(e)? {
-        block_on(ctx.0.set_metadata(
-            &ctx.1,
-            std::slice::from_ref(&s.id),
-            SOURCE,
-            &sheet::person_answers(&s, &new, &[key]),
-        ))
+        if ends.is_some() {
+            return Err("this project can't take back a sign-off, so its answers stay".into());
+        }
+        block_on(
+            ctx.0
+                .set_metadata(&ctx.1, std::slice::from_ref(&s.id), SOURCE, &pairs),
+        )
         .map_err(e)?;
     }
     v.slides_changed(std::slice::from_ref(&s.id));
+    if ends.is_some() {
+        v.notify(format!(
+            "The sign-off of {} ended because an answer changed. Sign it off again",
+            s.name
+        ));
+    }
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
 }

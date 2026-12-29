@@ -483,6 +483,46 @@ fn decision_sheet_asks_per_finding_and_sign_off_sets_phi_status() {
     assert_eq!(get("review.decision"), Some(json!("pen-mark")));
     assert_eq!(get("review.copy"), Some(json!("needed")));
 
+    // Another answer ends the sign-off, and no copy is made of it (the
+    // slide goes back to the review list) until it is signed again.
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "mark:phi-0", "answer": "redact"}),
+    )
+    .unwrap();
+    let s = run(&mut h, "project.slide", json!({ "slide": "Demo slide" }));
+    assert!(!s.to_string().contains("review.outcome"), "{s}");
+    let st = run(&mut h, "phi.status", json!({}));
+    assert!(st.to_string().contains("flagged"), "{st}");
+    let e = person(&mut h, "review.make-copy", json!({})).unwrap_err();
+    assert!(e.contains("not signed off"), "{e}");
+    // Signed again with a region to black out, the panel takes the sign-off
+    // for what it is; with the box moved since, it asks for a new one.
+    let again = "Sign off again";
+    person(&mut h, "review.sign-off", json!({})).unwrap();
+    settle(&mut h);
+    assert!(h.query_by_label("Shared copy").is_some());
+    assert!(h.query_by_label(again).is_none());
+    person(
+        &mut h,
+        "objects.update",
+        json!({"id": "phi-0", "rectangle": [40, 40, 300, 200]}),
+    )
+    .unwrap();
+    settle(&mut h);
+    h.get_by_label(again).scroll_to_me();
+    settle(&mut h);
+    h.get_by_label(again).click();
+    settle(&mut h);
+    assert!(h.query_by_label(again).is_none());
+    person(
+        &mut h,
+        "review.answer",
+        json!({"key": "mark:phi-0", "answer": "pen_mark"}),
+    )
+    .unwrap();
+
     // Keeping the label instead certifies the slide as it stands.
     person(
         &mut h,
