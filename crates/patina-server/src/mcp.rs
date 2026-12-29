@@ -1856,7 +1856,8 @@ const TOOLS: &[Tool] = &[
                     "distribute": { "type": "boolean", "description": "Hand the cases out among the reviewers now." },
                     "template": { "type": "string", "description": "Template id from list_templates (default phi-review)." },
                     "template_version": { "type": "integer", "minimum": 1, "description": "Template version (default 1)." },
-                    "settings": { "type": "object", "description": "Values for the template's settings." }
+                    "settings": { "type": "object", "description": "Values for the template's settings." },
+                    "checked_by": { "type": "object", "properties": { "project": { "type": "string" }, "workflow": { "type": "string" } }, "description": "For mxif-qc: the lab's own check (an mxif-qc-check run that a person has signed) whose settings to use. Only a person can sign one." }
                 }),
                 &["project", "name"],
             )
@@ -1875,6 +1876,7 @@ const TOOLS: &[Tool] = &[
                 "template",
                 "template_version",
                 "settings",
+                "checked_by",
             ] {
                 if !a[k].is_null() {
                     body[k] = a[k].clone();
@@ -2379,7 +2381,7 @@ const TOOLS: &[Tool] = &[
                     "step": { "type": "string", "enum": crate::steps::KINDS },
                     "slides": { "type": "array", "items": { "type": "string" }, "description": "Slide ids; every slide of the project when left out." },
                     "detector": { "type": "string", "description": "For detect: detector id from list_detectors. For embed: the encoder, such as uni2-h or conch-v1.5 where installed, dinov2-small when left out." },
-                    "params": { "type": "object", "description": "The step's settings: the detector's, those of measure_cells, min_part_mm2 for slide_qc, or pixel_size_um and min_tissue for embed." },
+                    "params": { "type": "object", "description": "The step's settings: the detector's, those of measure_cells, min_part_mm2 for slide_qc (on multiplex slides faults, strictness, markers, nuclear and autofluorescence, as the settings of the template mxif-qc), or pixel_size_um and min_tissue for embed." },
                     "again": { "type": "boolean", "description": "Also do slides already done with these settings." }
                 }),
                 &["project", "step"],

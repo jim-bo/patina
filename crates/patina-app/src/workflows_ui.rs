@@ -532,18 +532,35 @@ pub fn tasks_window(ctx: &egui::Context, tasks: &mut Tasks, right: f32, pending:
             .default_width(300.0)
             .resizable(false)
             .show(ctx, |ui| {
-                task_sheet(ui, task, &tasks.examples, &tasks.classes, pending)
+                // Save stays in view below what may have to scroll (#895).
+                let foot = ui
+                    .scope_id()
+                    .with(("task-foot", &task.workflow, &task.step));
+                let kept = ui.data(|d| d.get_temp::<f32>(foot)).unwrap_or(40.0);
+                let missing = egui::ScrollArea::vertical()
+                    .id_salt(("task-sheet", &task.workflow, &task.slide, &task.step))
+                    .max_height((free.height() - TITLE_BAR - kept).max(80.0))
+                    .show(ui, |ui| {
+                        task_sheet(ui, task, &tasks.examples, &tasks.classes, pending)
+                    })
+                    .inner;
+                let r = ui.scope(|ui| task_foot(ui, task, &missing, pending));
+                ui.data_mut(|d| d.insert_temp(foot, r.response.rect.height()));
             });
     }
 }
 
+/// Room for a check's title bar and the window's own margins.
+const TITLE_BAR: f32 = 84.0;
+
+/// What to look at and answer. Returns the questions still to be answered.
 fn task_sheet(
     ui: &mut Ui,
     task: &mut Task,
     examples: &str,
     classes: &[String],
     pending: &mut Vec<Edit>,
-) {
+) -> Vec<String> {
     match task.state {
         TaskState::SentBack if !task.note.is_empty() => {
             ui.colored_label(tokens::WARNING, &task.note);
@@ -716,6 +733,11 @@ fn task_sheet(
         }
         ui.add_space(4.0);
     }
+    missing
+}
+
+/// Save, and what comes after it.
+fn task_foot(ui: &mut Ui, task: &Task, missing: &[String], pending: &mut Vec<Edit>) {
     ui.separator();
     if task.state == TaskState::Done
         && let Some(due) = &task.due
@@ -793,5 +815,36 @@ mod tests {
         let [one, two] = ["Check: One", "Check: Two"].map(|t| h.get_by_label(t).rect());
         // A title bar is about this high.
         assert!(two.min.y - one.min.y >= 36.0, "{one:?} {two:?}");
+    }
+
+    /// #895: a check with more to say than the window is high.
+    #[test]
+    fn save_is_in_view_below_a_long_check() {
+        let mut tasks = Tasks {
+            list: vec![Task {
+                server: "local".into(),
+                project: "p".into(),
+                workflow: "w".into(),
+                workflow_name: "Long".into(),
+                slide: "s".into(),
+                step: "check".into(),
+                step_name: "Check".into(),
+                help: String::new(),
+                state: TaskState::Ready,
+                items: Vec::new(),
+                answers: Default::default(),
+                by: String::new(),
+                facts: (0..60).map(|i| format!("Fact {i}")).collect(),
+                note: String::new(),
+                due: None,
+            }],
+            ..Default::default()
+        };
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(900.0, 500.0))
+            .build_ui(move |ui| tasks_window(ui.ctx(), &mut tasks, 0.0, &mut Vec::new()));
+        h.run_steps(6);
+        let save = h.get_by_label("Save").rect();
+        assert!(save.min.y > 0.0 && save.max.y <= 500.0, "{save:?}");
     }
 }

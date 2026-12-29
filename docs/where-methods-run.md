@@ -42,6 +42,7 @@ Every method in Patina runs on an ordinary processor. This page says which also 
 | Measuring cells | Patina's own code |
 | [Pixel classifier](pixel-classifier.md) by stain colour and texture | Patina's own code |
 | [Slide QC](workflows.md#slide-qc) | Patina's own code, and small models run with rten |
+| [Quality checks for multiplex slides](multiplex-qc.md) | Patina's own code |
 | [PHI check](phi.md) | Patina's own code, and text recognition with ocrs, on rten |
 | [Registration](compare.md) | Patina's own code |
 | [Features of an outline on CT](features.md) and [cohort studies](cohorts.md) | Patina's own code |

@@ -120,6 +120,10 @@ some of them, end the command with a pattern of their titles:
 node e2e/shell/behaviour.mjs target/debug/patina crates/patina-app/dist web-shell/dist "Undo|Esc"
 ```
 
+`e2e/shell/multiplex-qc.mjs` does the same against `patina-server` for a lab's
+[check of the multiplex QC](multiplex-qc.md), from setting it up to the everyday run,
+on two made-up slides.
+
 ## 3. End to end with `--automation`
 
 The release binary takes scripted commands, either from a file or a local
@@ -481,7 +485,8 @@ deletes the build caches a newer one has replaced.
 registration and slide QC against known answers, by hand only (Actions >
 Benchmarks > Run workflow). Several machines each fetch, make and score a
 share, and the last job puts the scores on the run's page. See
-`e2e/registration-benchmark` and `e2e/qc-benchmark`.
+`e2e/registration-benchmark` and `e2e/qc-benchmark`. A third one, for multiplex
+slides, is run on your own machine: `e2e/mxif-qc-benchmark`.
 
 ## 5. The documentation site
 

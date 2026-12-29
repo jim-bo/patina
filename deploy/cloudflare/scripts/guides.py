@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # In the order to watch them; a demo missing here stops the build.
 ORDER = [
     ("Registration", "H&E and multiplex immunofluorescence of one section, brought into the same position", ["alignment", "alignment-refused", "alignment-bent"]),
-    ("Slide QC", "Tissue area and artefacts: is the slide adequate to read?", ["slide-qc-good", "slide-qc-damaged", "slide-qc-sort"]),
+    ("Slide QC", "Tissue area and artefacts: is the slide adequate to read?", ["slide-qc-good", "slide-qc-damaged", "slide-qc-sort", "mxif-qc-fibre"]),
     ("PHI review", "Protected health information (PHI), found and removed before a slide is shared", ["phi-review-clean", "phi-review-writing"]),
     ("Scans", "Anatomy outlined by a model on a CT, and a CT it must refuse", ["anatomy", "anatomy-refused"]),
 ]

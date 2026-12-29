@@ -26,6 +26,7 @@ pub mod ink;
 pub mod inventory;
 pub mod models;
 pub mod multiplex_ink;
+pub mod multiplex_qc;
 pub mod multiplex_writing;
 pub mod qc;
 pub mod record;

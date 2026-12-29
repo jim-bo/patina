@@ -1191,6 +1191,24 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "CTRL-2",
+    title: "plot menus say which compartment each measurement is for and repeat no entry",
+    slide: "Multiplex",
+    async play(t) {
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      const across = t.page.getByLabel("Across");
+      await across.waitFor({ timeout: 15000 });
+      for (const axis of ["Across", "Up"]) {
+        const labels = await t.page.getByLabel(axis).locator("option").allTextContents();
+        check(labels.length >= 2, `${axis} has measurements`);
+        same(new Set(labels).size, labels.length, `${axis} has no repeated entries: ${labels.join(", ")}`);
+        check(labels.some((l) => l.startsWith("Nucleus ")) && labels.some((l) => l.startsWith("Cell ")), `${axis} names Nucleus and Cell compartments: ${labels.join(", ")}`);
+      }
+    },
+  },
+  {
     rule: "PANE-5",
     title: "opening another patient's slide takes the earlier patient's slide away",
     async play(t) {

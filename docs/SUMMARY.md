@@ -42,6 +42,7 @@
 
 - [My work and review workflows](workflows.md)
     - [How well slide QC works](slide-qc-evidence.md)
+    - [Quality checks for multiplex slides](multiplex-qc.md)
 - [Review queues](review.md)
 - [Reader studies](studies.md)
 - [PHI check](phi.md)

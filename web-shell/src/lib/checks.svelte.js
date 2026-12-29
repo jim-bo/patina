@@ -16,10 +16,37 @@ export const checks = $state({
 });
 
 /// Answers picked and not saved, by project/slide/workflow/step. Only while the
-/// page is open, as with drafts.svelte.js.
-export const unsaved = new Map();
+/// page is open, as with drafts.svelte.js; the many answers to a slide's areas
+/// also outlive a reload, on this device.
+const picked = new Map();
+const AT = "patina.judged:";
+export function unsaved(key) {
+  if (picked.has(key)) return picked.get(key);
+  try {
+    return JSON.parse(localStorage.getItem(AT + session.me?.user?.login + key)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function keep(key, answers, longer) {
+  picked.set(key, answers);
+  if (!longer) return;
+  try {
+    localStorage.setItem(AT + session.me?.user?.login + key, JSON.stringify(answers));
+  } catch {} // private windows: for this page only
+}
+export function forget(key) {
+  picked.delete(key);
+  try {
+    localStorage.removeItem(AT + session.me?.user?.login + key);
+  } catch {}
+}
 
 export const waits = (step) => step.state !== "done";
+
+/// The person has areas of the slide to judge without knowing what the checks
+/// said of them.
+export const isBlind = (list) => list.some((c) => c.may_answer && waits(c) && c.items.some((i) => i.type === "areas"));
 
 export async function loadChecks(project, slide) {
   const of = `${project}/${slide}`;

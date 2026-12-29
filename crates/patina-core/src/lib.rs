@@ -40,6 +40,7 @@ pub mod markers;
 pub mod measured;
 pub mod metadata_csv;
 pub mod multiplex;
+pub mod multiplex_qc;
 pub mod notes;
 pub mod people;
 pub mod personal;

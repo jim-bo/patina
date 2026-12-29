@@ -2012,6 +2012,22 @@ impl State {
         self.slide.is_some() && self.series_open() && self.series_show == crate::series::Show::Only
     }
 
+    /// Whether an open series is the only image on screen (either alone, or
+    /// covering an open slide).
+    fn series_only(&self) -> bool {
+        self.series_open()
+            && (self.slide.is_none() || self.series_show == crate::series::Show::Only)
+    }
+
+    /// Why a command cannot run right now, allowing zoom/fit commands when an
+    /// open scan is the only image on screen.
+    fn command_disabled_reason(&self, c: &patina_api::Command) -> Option<String> {
+        if self.series_only() && series_zoom_args(c.id).is_some() {
+            return None;
+        }
+        c.disabled_reason(self)
+    }
+
     /// The open series' name, for navigation.
     fn series_label(&self) -> Option<String> {
         self.series.as_ref().map(|v| v.series().label())
@@ -7569,9 +7585,9 @@ impl ViewerApp {
                 .count()
         };
         all.sort_by_key(|(_, sc)| std::cmp::Reverse(held(sc.modifiers)));
-        // Keys do nothing to a slide that a series covers, except those the
-        // series takes for itself.
-        let covered = self.state.slide_covered();
+        // Keys do nothing to a slide that a series covers (or when only a
+        // series is open), except those the series takes for itself.
+        let series_only = self.state.series_only();
         let mut fire = Vec::new();
         for (id, sc) in all {
             if ctx.input_mut(|i| i.consume_shortcut(sc)) {
@@ -7579,15 +7595,14 @@ impl ViewerApp {
             }
         }
         for id in fire {
-            if covered && self.registry.get(id).is_some_and(|c| c.needs_slide) {
-                let zoom = match id {
-                    "view.zoom-in" => serde_json::json!({ "factor": 1.25 }),
-                    "view.zoom-out" => serde_json::json!({ "factor": 0.8 }),
-                    "view.fit" => serde_json::json!({ "fit": true }),
-                    _ => continue,
-                };
-                self.invoke_ui("series.zoom", &zoom);
-                continue;
+            if series_only && self.registry.get(id).is_some_and(|c| c.needs_slide) {
+                if let Some(zoom) = series_zoom_args(id) {
+                    self.invoke_ui("series.zoom", &zoom);
+                    continue;
+                }
+                if self.state.slide_covered() {
+                    continue;
+                }
             }
             // Delete is for what you see: shapes on the slide, or the slides
             // picked in the project's list. Elsewhere there is neither.
@@ -7613,6 +7628,12 @@ impl ViewerApp {
         let Some(c) = self.registry.get(id) else {
             return Err(format!("no command {id}"));
         };
+        if self.state.slide.is_none()
+            && self.state.series_open()
+            && let Some(zoom) = series_zoom_args(id)
+        {
+            return self.invoke("series.zoom", &zoom, source);
+        }
         // A panel the person opens fetches them in the background instead
         // (poll_measurements), so the page does not stall; the page reads
         // again when they come.
@@ -7895,8 +7916,9 @@ impl ViewerApp {
                                 if let Some(sc) = c.shortcuts.first() {
                                     b = b.shortcut_text(ui.ctx().format_shortcut(sc));
                                 }
-                                let why = c
-                                    .disabled_reason(&self.state)
+                                let why = self
+                                    .state
+                                    .command_disabled_reason(c)
                                     .or_else(|| undo.and_then(Result::err));
                                 let r = ui.add_enabled(why.is_none(), b);
                                 // What the command does, from its description:
@@ -8033,7 +8055,7 @@ impl ViewerApp {
                     .map(|layer| state.layer_visible(layer))
                     .or_else(|| crate::objects::tool_of(id).map(|t| state.tool == t))
                     .unwrap_or(false);
-                (c.disabled_reason(state).is_none(), on)
+                (state.command_disabled_reason(c).is_none(), on)
             });
             m.rename("edit.undo", "Undo", state.label_of_undo());
             m.rename("edit.redo", "Redo", state.label_of_redo());
@@ -8125,8 +8147,9 @@ impl ViewerApp {
             return;
         };
         let st = &self.state;
-        let (run, close) =
-            crate::palette::window(ctx, &mut p, &self.registry, &|c| c.disabled_reason(st));
+        let (run, close) = crate::palette::window(ctx, &mut p, &self.registry, &|c| {
+            st.command_disabled_reason(c)
+        });
         if !close {
             self.state.palette = Some(p);
         }
@@ -10876,7 +10899,7 @@ impl ViewerApp {
                     "id": c.id,
                     "reason": match here {
                         Some(InPage::MacApp) => Some(crate::in_page::NEEDS_APP.into()),
-                        _ => c.disabled_reason(&self.state),
+                        _ => self.state.command_disabled_reason(c),
                     },
                     "on": self.command_on(c.id),
                 });
@@ -15095,6 +15118,16 @@ fn steady<R>(
         ui.data_mut(|d| d.insert_temp(id, h));
     }
     r.inner
+}
+
+/// Arguments for `series.zoom` matching the slide view's zoom and fit commands.
+fn series_zoom_args(id: &str) -> Option<Value> {
+    match id {
+        "view.zoom-in" => Some(serde_json::json!({ "factor": 1.25 })),
+        "view.zoom-out" => Some(serde_json::json!({ "factor": 0.8 })),
+        "view.fit" => Some(serde_json::json!({ "fit": true })),
+        _ => None,
+    }
 }
 
 /// Commands that read detection measurements, so a read-only slide's

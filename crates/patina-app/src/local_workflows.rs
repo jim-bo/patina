@@ -24,9 +24,10 @@ use crate::toasts::Notice;
 pub const LOCAL: &str = "local";
 
 /// The automatic steps this computer runs itself.
-const RUNS_HERE: [&str; 10] = [
+const RUNS_HERE: [&str; 11] = [
     "qc.tissue",
     "qc.metrics",
+    wft::QC_MULTIPLEX,
     "classify.train",
     "classify.pixels",
     "analysis.detect",
@@ -295,7 +296,7 @@ fn create(store: &LocalStore, project: &str, me: &str, args: &Value) -> Result<V
         return Err("the library's PHI review needs no set up: My work lists its cases".into());
     }
     if wft::SERVER_ONLY.contains(&template) {
-        return Err("this workflow is for the scans of a project on a server".into());
+        return Err("this workflow is for a project on a server".into());
     }
     let version = args["template_version"].as_u64().map(|v| v as u32);
     let t = wft::find(template, version)
@@ -397,6 +398,7 @@ fn run(
                 let s = all.iter().find(|s| &s.id == slide).ok_or("slide gone")?;
                 let r = match job.as_str() {
                     "qc" => run_qc(store, &t, &w, project, slide, uri),
+                    wft::QC_MULTIPLEX => run_multiplex_qc(store, &t, &w, project, s),
                     "classify.pixels" => run_classify(store, tools, &t, &w, project, s),
                     "analysis.detect" => run_detect(store, tools, &t, &w, project, s),
                     "multiplex.score" => run_score(store, &t, &w, project, s),
@@ -452,6 +454,39 @@ fn run_qc(
         "blur": r.blur,
         "pen_marks": r.pen_marks,
     }))
+}
+
+/// The multiplex slide QC: kept with the slide, and with the run's step.
+fn run_multiplex_qc(
+    store: &LocalStore,
+    t: &wft::Template,
+    w: &Workflow,
+    project: &str,
+    slide: &Slide,
+) -> Result<Value, String> {
+    let step = t
+        .steps
+        .iter()
+        .find(|s| s.command.as_deref() == Some(wft::QC_MULTIPLEX))
+        .ok_or("the template has no such step")?;
+    let options = patina_phi::qc::Options {
+        multiplex: Some(patina_core::multiplex_qc::Settings::of_run(t, w)?),
+        ..Default::default()
+    };
+    let r = patina_phi::qc::check_slide(slide, &options, &|_| true)?;
+    let m = r
+        .multiplex
+        .as_ref()
+        .ok_or("these checks read multiplex slides only")?;
+    block_on(patina_phi::qc::record(
+        store,
+        &project.to_owned(),
+        &slide.id,
+        &r,
+    ))
+    .map_err(|e| e.to_string())?;
+    record_step(store, t, w, project, slide, &step.id, m.summary.outputs())?;
+    Ok(json!({ "multiplex": m.summary.lines() }))
 }
 
 /// A run's setting as text, or the template's default.
