@@ -390,3 +390,19 @@ test("a real snapshot", { skip: !process.env.SNAPSHOT_DIR && "set SNAPSHOT_DIR t
     assert.deepEqual(new Uint8Array(await r.arrayBuffer()), new Uint8Array(want));
   }
 });
+
+test("every answer carries the browser headers, files too", async () => {
+  const { HEADERS } = await import("../src/worker.js");
+  const env = { SNAPSHOT: new Bucket(), TILES: new Bucket(), ASSETS: { fetch: async () => fetch("data:text/html,hello") } };
+  // What the Worker makes itself, and a file passed on with headers that can't be changed.
+  for (const path of ["/api/v1/events", "/mcp", "/app/"]) {
+    const res = await worker.fetch(new Request(`https://site.test${path}`, { method: path === "/api/v1/events" ? "POST" : "GET" }), env, ctx());
+    for (const [name, value] of Object.entries(HEADERS)) assert.equal(res.headers.get(name), value, `${path}: ${name}`);
+  }
+  // An answer's own choice stays.
+  const own = { ...env, ASSETS: { fetch: async () => new Response("x", { headers: { "x-frame-options": "SAMEORIGIN" } }) } };
+  assert.equal((await worker.fetch(new Request("https://site.test/app/"), own, ctx())).headers.get("x-frame-options"), "SAMEORIGIN");
+  // The files the Worker never sees get the same from public/_headers.
+  const file = readFileSync(new URL("../public/_headers", import.meta.url), "utf8").toLowerCase();
+  for (const [name, value] of Object.entries(HEADERS)) assert.ok(file.includes(`  ${name}: ${value.toLowerCase()}`), `_headers: ${name}`);
+});
