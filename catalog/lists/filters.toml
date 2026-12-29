@@ -17,8 +17,9 @@
 #   - "IHC: CD20" is also offered as "IHC", and "ISH: EBER" as "ISH".
 #
 # A test fails when a dataset brings an organ or stain that is not here, so a
-# new dataset's own words never become filters unnoticed. "site not specific"
-# is for values that name no organ.
+# new dataset's own words never become filters unnoticed. "broad site only"
+# is for values that name a system or a wide area ("musculoskeletal"), and
+# "site not stated" for those that name no place at all.
 #
 # No pathologist or radiologist has checked this list.
 schema = 1
@@ -124,7 +125,6 @@ also = [
     "overlapping lesion of brain",
     "overlapping lesion of brain and central nervous system",
     "ventricle",
-    "central nervous system",
 ]
 
 [[organs]]
@@ -136,6 +136,9 @@ also = [
     "lower-outer quadrant of breast",
     "overlapping lesion of breast",
 ]
+
+[[organs]]
+term = "central nervous system"
 
 [[organs]]
 term = "cervix"
@@ -204,9 +207,6 @@ also = ["uterine adnexa"]
 
 [[organs]]
 term = "gallbladder"
-
-[[organs]]
-term = "head"
 
 [[organs]]
 term = "head and neck"
@@ -288,6 +288,12 @@ also = [
     "uvula",
     "ventral surface of tongue",
     "vestibule of mouth",
+    "cranium",
+    "scalp",
+    "skin of scalp and neck",
+    "skin of lip",
+    "skin of other and unspecified parts of face",
+    "head",
 ]
 
 [[organs]]
@@ -329,6 +335,20 @@ also = [
     "soft tissue of upper extremity",
     "connective, subcutaneous and other soft tissues of lower limb and hip",
     "connective, subcutaneous and other soft tissues of upper limb and shoulder",
+    "femur",
+    "tibia",
+    "long bone of lower limb",
+    "long bones of lower limb and associated joints",
+    "long bone of upper limb",
+    "long bones of upper limb, scapula and associated joints",
+    "short bone of lower limb",
+    "short bones of lower limb and associated joints",
+    "short bone of upper limb",
+    "skin of lower leg",
+    "skin of lower limb",
+    "skin of lower limb and hip",
+    "skin of upper limb",
+    "skin of upper limb and shoulder",
 ]
 
 [[organs]]
@@ -511,7 +531,7 @@ also = [
 
 [[organs]]
 term = "spinal cord"
-also = ["cauda equina", "central nervous system"]
+also = ["cauda equina"]
 
 [[organs]]
 term = "spine"
@@ -584,9 +604,8 @@ also = ["labium majus"]
 term = "whole body"
 
 [[organs]]
-term = "site not specific"
+term = "broad site only"
 also = [
-    "unspecified",
     "endocrine",
     "endocrine gland",
     "female genital tract",
@@ -595,15 +614,19 @@ also = [
     "genitourinary tract",
     "intestinal tract",
     "intestine",
-    "malignant neoplasm of unknown origin",
     "musculoskeletal",
     "nervous system",
     "neuroendocrine system",
     "back",
-    "soft tissue of trunk",
-    "connective, subcutaneous and other soft tissues of trunk",
     "upper respiratory tract",
     "urinary system",
+]
+
+[[organs]]
+term = "site not stated"
+also = [
+    "unspecified",
+    "malignant neoplasm of unknown origin",
     "other ill-defined sites",
     "unknown primary site",
 ]

@@ -351,7 +351,8 @@ def organs_of(counts):
             raise SystemExit(f"catalog/lists/filters.toml has no organ for {name!r}")
         for organ in known("organs", name):
             out[organ] = out.get(organ, 0) + n
-    out.pop("site not specific", None)
+    for no_organ in ("broad site only", "site not stated"):
+        out.pop(no_organ, None)
     return [o for o, _ in sorted(out.items(), key=lambda x: (-x[1], x[0]))]
 
 

@@ -458,7 +458,7 @@ mod tests {
                     ("dataset", Kind::Label),
                 ] {
                     let v = t.get(r, column);
-                    if v.is_empty() || !seen.insert((column, v)) {
+                    if v.is_empty() || !seen.insert((column, v, t.get(r, "modality"))) {
                         continue;
                     }
                     if kind == Kind::Label {
@@ -471,6 +471,15 @@ mod tests {
                         }
                     } else if terms::known(kind, v).is_empty() {
                         new.insert(format!("{}: {column} {v}", e.id));
+                    } else if kind == Kind::Organ && matches!(t.get(r, "modality"), "" | "Slide") {
+                        // A scan names what was scanned, a slide what it is of.
+                        // Without this the list of datasets hides one that has the organ.
+                        for o in terms::known(kind, v) {
+                            let place = o != "broad site only" && o != "site not stated";
+                            if place && !e.organs.contains(&o) {
+                                new.insert(format!("{}: organs lacks {o}", e.id));
+                            }
+                        }
                     }
                 }
             }

@@ -67,7 +67,7 @@
   let sort = $state("name");
   const items = $derived((data?.datasets ?? []).map((d) => ({
     d,
-    text: [d.id, d.title, d.description, ...d.organs, ...d.stains].join(" "),
+    text: [d.id, d.title, d.description, ...d.organs, ...d.stains, ...(d.targets ?? [])].join(" "),
     has: {
       type: d.modalities.map((m) => TYPES[m]).filter(Boolean),
       scans: d.modalities.map((m) => SCANS[m]).filter(Boolean),

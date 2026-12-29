@@ -260,6 +260,8 @@ def main():
             "methods": list(dict.fromkeys(t for s in entry.get("stains", []) for t in terms("stains", s) if ": " not in t)),
             # What the slides are, and the scans the same patients have.
             "modalities": entry.get("modalities", []),
+            # Each antibody and probe on the slides, for the search box.
+            "targets": sorted({t for _, r in rows for t in terms("stains", r["stain"]) if ": " in t}),
             "contents": entry.get("contents", []),
             # Of those scans, the kinds this site offers, and who for.
             "scans": sorted(with_scans),
