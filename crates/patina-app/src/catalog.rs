@@ -1903,7 +1903,7 @@ fn facet_value(f: Facet, v: &str) -> String {
         (Facet::Modality, "pet") => "PET".into(),
         (Facet::Stain, "multiplex if") => "Multiplex IF".into(),
         (Facet::Stain, "multiplex ihc") => "Multiplex IHC".into(),
-        (Facet::Stain, "h&e" | "ihc" | "ish" | "pas") => v.to_uppercase(),
+        (Facet::Stain, "h&e" | "ihc" | "ish" | "pas" | "dapi") => v.to_uppercase(),
         _ => sentence(&v.replace('-', " ")),
     }
 }
