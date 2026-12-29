@@ -384,7 +384,8 @@ trained ([pixel-classifier.md](pixel-classifier.md)) with a tumour class.
    The detector is the run's `detector` setting; blank picks StarDist's
    H&E model when it is installed and otherwise **Nuclei by threshold**
    (`nuclei-threshold`, built in, no download; see
-   [analysis.md](analysis.md)). The step keeps `cells`, `region_mm2`,
+   [analysis.md](analysis.md)). `kongnet-he` also
+   [suggests each cell's type](analysis.md#the-types-kongnet-gives). The step keeps `cells`, `region_mm2`,
    `cells_per_mm2` and `detector`.
 6. **Check the counts** (a person, signed off): are the counts right?
 

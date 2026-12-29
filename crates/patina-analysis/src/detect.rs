@@ -258,6 +258,12 @@ impl StarDistDetector {
             return Err("cell_expansion_um must be between 0 and 100".into());
         }
         let stain = Stain::from_params(params)?;
+        if card.kind == KONGNET && stain == Some(Stain::HDab) {
+            return Err(format!(
+                "{} knows H&E only, so its types mean nothing on IHC. Choose another detector",
+                card.title
+            ));
+        }
         let threads = params["threads"]
             .as_u64()
             .map(|t| t.max(1) as usize)
@@ -730,7 +736,7 @@ impl Detector for StarDistDetector {
             "slide_pixel_size_known": mpp.is_some(),
             "slide_pixels_per_pixel": ds,
             "prob_threshold": p.prob_threshold,
-            "nms_threshold": p.nms_threshold,
+            "nms_threshold": (!self.typed()).then_some(p.nms_threshold),
             "types": self.typed().then(|| types(card)),
             "check": self.typed().then_some("The types are the model's guess. Nobody has checked them."),
             "cell_expansion_um": p.cell_expansion_um,

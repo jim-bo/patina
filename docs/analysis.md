@@ -136,12 +136,17 @@ processor with 8 cores:
 | StarDist, a 1 mm square | yes, all 4,764 cells | 1.5 s | 18 s |
 | DINOv2 small embedding, 132 tiles | yes, to 0.00003 | 0.6 s | 16 s |
 | Cellpose-SAM, a 250 µm square | yes, all 251 cells | 3.7 s | 88 s |
+| KongNet, a 500 µm square (29 December) | the same number of cells, 953; on four other images, the same 1,675 cells and types | 9.6 s | 69 s |
 
 At first Cellpose-SAM found 1 cell there instead of 251, without an error: its
 work reached the GPU from many threads at once
 ([issue 544](https://github.com/jim-bo/patina/issues/544)). Now one network at
-a time uses the GPU. Apple GPUs have not been compared at all, so check a few
-regions against the processor before relying on one.
+a time uses the GPU.
+
+On a Mac with an M4 Pro, the results on its GPU were the same too (28 December
+2026), but finding cells took longer than on its processor: 5.1 s against 3.5 s with
+StarDist, 14.6 s against 10.2 s with Cellpose-SAM, 64 s against 23 s with KongNet. So a
+Metal build isn't worth making for these yet.
 
 [Which processors and graphics cards each method runs on](where-methods-run.md)
 keeps track of this for all methods.
@@ -301,14 +306,44 @@ diagnosis: "Neoplastic" doesn't say malignant, and a slide with no
 Neoplastic cells is not shown to be free of tumour. The layer's
 details and every run's record say so.
 
-(Accuracy: being measured.)
+How often is it right? We ran it on nuclei that people had labelled (December 2026;
+one is found when its centre is within 3 µm of the label's):
+
+| | PanNuke, images it didn't learn from | Melanoma from another laboratory |
+| --- | --- | --- |
+| Images, labelled nuclei | 2,722, 66,654 | 205, 97,193 |
+| Labelled nuclei it found | 78% | 79% |
+| Found nuclei that are labelled | 89% | 96% |
+| **Right type, of the nuclei found** | **87%** | **69%** |
+| F1 score, Neoplastic | 0.77 | 0.65 |
+| F1 score, Inflammatory | 0.70 | 0.68 |
+| F1 score, Connective | 0.63 | 0.30 |
+| F1 score, Epithelial | 0.79 | 0.14 |
+| F1 score, Dead | 0.38 | 0.07 |
+
+The first column is fold 3 of PanNuke. The second is
+[PUMA](https://doi.org/10.5281/zenodo.15050523), whose ten types we read as these five:
+tumour as Neoplastic, histiocytes as Inflammatory, endothelium as
+Connective. An F1 score of 1 is perfect, and 0 is never right.
+
+What that means:
+
+- **It depends on the image.** Among the 195 melanoma images with at least 50 tumour
+  nuclei found, it called over 90% of them Neoplastic in 79 images and under half
+  in 61. One slide that goes well says little about the next.
+- **Dead cells are mostly missed**, so don't use their number.
+- **Normal epidermis was called Neoplastic** more often (49%) than Epithelial (22%) in
+  the melanoma images. Next to a tumour, check the epithelium yourself.
+- **Histiocytes** went to Connective as often as to Inflammatory.
+- **Finding nuclei** holds up better than naming them. On the melanoma images, StarDist with its usual
+  settings found 39% of the labelled nuclei and KongNet 79%.
 
 To see whether it can be trusted on your slides:
 
 1. Run it on a few small areas with different tissue, before the whole slide.
 2. Fill the cells by class (**G**) and compare them with what you see.
-3. Look first at tumour cells called Inflammatory or Connective: on images it doesn't
-   know, that is how it goes wrong most.
+3. Look first at tumour cells called Connective, Inflammatory or Epithelial, and at normal
+   epithelium called Neoplastic.
 4. Look at the `Probability:` columns in the measurement table. Two types with
    nearly the same number are a coin toss.
 
@@ -420,6 +455,22 @@ Python does not do, so cells near block seams can differ slightly there.
 pip install "cellpose>=4,<5" pillow
 python3 scripts/compare-cellpose.py --models ~/patina-models --rgb
 python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nuclear B
+```
+
+### Does KongNet match the original?
+
+Yes. On eight tiles its network's outputs are within 4 × 10⁻⁵ of PyTorch's, on a
+processor and on an NVIDIA GPU. Given the same outputs, Patina finds the same 239 nuclei
+as TIAToolbox 2, with the same pixels and types. On PanNuke's fold 3 it scores
+0.83 (F1) for finding nuclei; the authors report 0.84 over all folds.
+
+`scripts/score-cell-types.py` makes the scores in
+[the types KongNet gives](#the-types-kongnet-gives):
+
+```sh
+cargo run --release -p patina-analysis --example cell_types -- \
+  ~/patina-models/kongnet-he.json 0.2263 cells.jsonl puma/*.png
+python3 scripts/score-cell-types.py cells.jsonl puma-labels
 ```
 
 ## Testing

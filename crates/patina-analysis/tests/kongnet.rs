@@ -165,6 +165,9 @@ fn it_reads_he_only_and_stops_when_asked() {
         d.fits(&patina_core::TileSource::info(&dapi).channels)
             .is_err()
     );
+    let ihc = json!({ "stain": "H-DAB" });
+    let e = d.detect(&slide().0, &whole(), &ihc, &Progress::new());
+    assert!(e.err().unwrap().contains("H&E only"));
     let p = Progress::new();
     p.cancel();
     let e = d.detect(&slide().0, &whole(), &Value::Null, &p);

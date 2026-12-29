@@ -14,6 +14,8 @@
   });
 </script>
 {#if layers.length}
+  <!-- Types that a model gave: said beside their counts, not only in the fold below. -->
+  {#each layers.filter((l) => l.id === "detections" && l.check) as l (l.id)}<p class="facts">{l.check}</p>{/each}
   <details class="fold-sec">
     <summary>How the cells were found</summary>
     {#each layers as l (l.id)}
