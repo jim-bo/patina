@@ -11,12 +11,14 @@ Papers on the tumour microenvironment ask how cells are arranged, not only how m
 - **Chance in closed form.** squidpy deals the classes out at random a thousand times. The mean and the spread over all ways have a formula (join counts, Cliff and Ord 1981), so the result is exact, the same each time, and needs no wait.
 - **Show the ratio, not z.** With 100,000 cells every z is huge. z is in the export, for comparing with squidpy.
 - **No density without a known area.** Inside a border Patina has to know where cells were searched for, outside it also where the tissue is. Otherwise it gives counts and says why. A band over bare glass would look like a fall in density.
+- **Curves are compared with dealt-out classes, not with an even field.** Tissue has parts, so against πr² nearly every class is clustered. Chance has a closed form for the curves too: join counts at each distance for K, and a hypergeometric count for G-cross. No simulation.
+- **Border correction for Ripley's K.** It holds for a tissue outline of any shape, and a person can follow it: cells too near the edge are not asked. It needs the outline, and without one there is no K.
+- **One number for a slide from the curves:** the mean of G-cross up to the chosen distance, and what chance gives.
 - **The result stays with the cells** and says when they changed since. The export carries the model, thresholds, settings and version.
 - **For a project, the same settings on each slide**, into the patient data beside the cell counts, so charts, filters and export were there already.
-- **Rust, in the app's own process.** One new direct dependency, `rstar`, which was in the tree through `geo`. A million cells take about 4 seconds with bands.
+- **Rust, in the app's own process.** One new direct dependency, `rstar`, which was in the tree through `geo`. A million cells take about 8 seconds with bands and curves.
 
 ## Left out for now
 
-- Ripley's K, G-cross and co-occurrence: curves over distance need plots and an edge correction to be read rightly.
 - Grouping cells by neighbourhood: a clustering whose groups someone has to name.
 - Reviewing the gates of every slide first, which #717 also asks for.

@@ -25,6 +25,9 @@ use crate::detection::Detections;
 use crate::phi_triage::csv_cell;
 use crate::slide_cells::{areas, found_by, searched};
 
+mod curves;
+pub use curves::{Around, Curves, Line as CurveLine, Ripley, View};
+
 /// The class that slide QC outlines the tissue with.
 const TISSUE: &str = "Tissue";
 /// What cells without a class are called in results.
@@ -51,6 +54,9 @@ pub struct Settings {
     pub band_um: f64,
     /// How many bands there are on each side.
     pub bands: usize,
+    /// Draw curves over distance up to this one, in µm, from `from` to `to`.
+    /// 0: no curves.
+    pub curve_um: f64,
 }
 
 impl Default for Settings {
@@ -63,24 +69,32 @@ impl Default for Settings {
             border: String::new(),
             band_um: 50.0,
             bands: 4,
+            curve_um: 100.0,
         }
     }
 }
 
 impl Settings {
+    fn has_curves(&self) -> bool {
+        self.curve_um > 0.0 && !self.from.is_empty()
+    }
+
     /// Why these can't be used, if they can't.
     pub fn check(&self) -> Result<(), String> {
         if self.from.is_empty() != self.to.is_empty() {
             return Err("name two classes of cells: measure from one to the other".into());
         }
         if !(1.0..=500.0).contains(&self.radius_um) {
-            return Err("radius_um: use 1 to 500 µm".into());
+            return Err("the distance for neighbours (radius_um) can be 1 to 500 µm".into());
         }
         if !(1.0..=2000.0).contains(&self.band_um) {
-            return Err("band_um: use 1 to 2000 µm".into());
+            return Err("a band (band_um) can be 1 to 2000 µm wide".into());
         }
         if !(1..=20).contains(&self.bands) {
-            return Err("bands: use 1 to 20 on each side".into());
+            return Err("there can be 1 to 20 bands on each side".into());
+        }
+        if self.curve_um != 0.0 && !(10.0..=500.0).contains(&self.curve_um) {
+            return Err("curves (curve_um) can go up to 10 to 500 µm, or 0 for none".into());
         }
         Ok(())
     }
@@ -159,6 +173,8 @@ pub struct Spatial {
     /// The cells of each class.
     pub classes: BTreeMap<String, usize>,
     pub pair: Option<Pair>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curves: Option<Curves>,
     /// Every two classes, each once.
     pub contacts: Vec<Contact>,
     /// From the deepest inside to the farthest outside.
@@ -269,6 +285,8 @@ impl Place {
 /// Points in square bins as wide as a radius, so that all those within it
 /// lie in a bin or in one of the eight around it.
 struct Grid {
+    lo: [f64; 2],
+    wide: f64,
     across: usize,
     /// Where each bin starts in `order`, and the end.
     starts: Vec<u32>,
@@ -305,6 +323,8 @@ impl Grid {
             *n += 1;
         }
         Self {
+            lo,
+            wide,
             across: count[0],
             starts,
             order,
@@ -313,6 +333,27 @@ impl Grid {
 
     fn bin(&self, i: usize) -> &[u32] {
         &self.order[self.starts[i] as usize..self.starts[i + 1] as usize]
+    }
+
+    /// Call `f` with each other point at most `radius` from point `i`, and
+    /// how far it is.
+    fn around(&self, at: &[[f64; 2]], i: usize, radius: f64, mut f: impl FnMut(usize, f64)) {
+        let p = at[i];
+        let [x, y] = [0, 1].map(|k| ((p[k] - self.lo[k]) / self.wide) as usize);
+        let down = (self.starts.len() - 1) / self.across;
+        for y in y.saturating_sub(1)..(y + 2).min(down) {
+            let row = y * self.across;
+            let (a, b) = (x.saturating_sub(1), (x + 2).min(self.across));
+            let (a, b) = (self.starts[row + a], self.starts[row + b]);
+            for &j in &self.order[a as usize..b as usize] {
+                let q = at[j as usize];
+                let [dx, dy] = [p[0] - q[0], p[1] - q[1]];
+                let far = dx * dx + dy * dy;
+                if far <= radius * radius && j as usize != i {
+                    f(j as usize, far.sqrt());
+                }
+            }
+        }
     }
 
     /// Call `f` once for each two points at most `radius` apart.
@@ -353,46 +394,56 @@ fn quantile(sorted: &[f64], q: f64) -> f64 {
     sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo as f64)
 }
 
-/// Pairs of neighbours by class, and what chance would give.
+/// How many of `edges` pairs of neighbours join two classes of these sizes
+/// when `n` cells have their classes dealt out at random: the mean and the
+/// variance.
 ///
-/// `degrees` has how many neighbours each cell has.
-fn contacts(names: &[String], sizes: &[usize], found: &[u64], degrees: &[u32]) -> Vec<Contact> {
-    let n = degrees.len() as f64;
-    let edges = degrees.iter().map(|d| f64::from(*d)).sum::<f64>() / 2.0;
-    // Ordered pairs of edges that share a cell, and that share none.
-    let sharing: f64 = degrees
-        .iter()
-        .map(|d| f64::from(*d) * (f64::from(*d) - 1.0))
-        .sum();
+/// `sharing` is how many ordered pairs of edges share a cell: the sum of
+/// d · (d − 1) over the cells' numbers of neighbours.
+fn by_chance(n: usize, sizes: (usize, usize), same: bool, edges: f64, sharing: f64) -> (f64, f64) {
     let apart = edges * (edges - 1.0) - sharing;
     // k · (k − 1) · …, `of` factors.
     let falling = |k: f64, of: i32| (0..of).map(|i| k - f64::from(i)).product::<f64>();
     let share = |ways: f64, of: i32| {
-        let all = falling(n, of);
+        let all = falling(n as f64, of);
         if all > 0.0 { ways / all } else { 0.0 }
     };
+    let (a, b) = (sizes.0 as f64, sizes.1 as f64);
+    // The chance that one pair of neighbours is of these classes, that two
+    // that share a cell are, and that two that don't are.
+    let [one, chain, two] = if same {
+        [
+            share(falling(a, 2), 2),
+            share(falling(a, 3), 3),
+            share(falling(a, 4), 4),
+        ]
+    } else {
+        [
+            share(2.0 * a * b, 2),
+            share(a * b * (a + b - 2.0), 3),
+            share(4.0 * falling(a, 2) * falling(b, 2), 4),
+        ]
+    };
+    let expected = edges * one;
+    let variance = expected + sharing * chain + apart * two - expected * expected;
+    (expected, variance)
+}
+
+/// Pairs of neighbours by class, and what chance would give.
+///
+/// `degrees` has how many neighbours each cell has.
+fn contacts(names: &[String], sizes: &[usize], found: &[u64], degrees: &[u32]) -> Vec<Contact> {
+    let edges = degrees.iter().map(|d| f64::from(*d)).sum::<f64>() / 2.0;
+    let sharing: f64 = degrees
+        .iter()
+        .map(|d| f64::from(*d) * (f64::from(*d) - 1.0))
+        .sum();
     let mut out = Vec::new();
     for i in 0..names.len() {
         for j in i..names.len() {
-            let (a, b) = (sizes[i] as f64, sizes[j] as f64);
             let pairs = found[i * names.len() + j];
-            // The chance that one pair of neighbours is of these classes,
-            // that two that share a cell are, and that two that don't are.
-            let [one, chain, two] = if i == j {
-                [
-                    share(falling(a, 2), 2),
-                    share(falling(a, 3), 3),
-                    share(falling(a, 4), 4),
-                ]
-            } else {
-                [
-                    share(2.0 * a * b, 2),
-                    share(a * b * (a + b - 2.0), 3),
-                    share(4.0 * falling(a, 2) * falling(b, 2), 4),
-                ]
-            };
-            let expected = edges * one;
-            let variance = expected + sharing * chain + apart * two - expected * expected;
+            let two = (sizes[i], sizes[j]);
+            let (expected, variance) = by_chance(degrees.len(), two, i == j, edges, sharing);
             // Rounding leaves a little where there is no spread at all.
             let spread = variance > 1e-9 * expected.mul_add(expected, 1.0);
             out.push(Contact {
@@ -427,7 +478,10 @@ fn fingerprint(d: &Detections, drawn: &[Annotation], s: &Settings) -> String {
         add(cell.class.as_deref().map_or(0, text));
     }
     let used = |c: &str| {
-        !c.is_empty() && (c == s.within || c == s.border || (c == TISSUE && !s.border.is_empty()))
+        !c.is_empty()
+            && (c == s.within
+                || c == s.border
+                || (c == TISSUE && (!s.border.is_empty() || s.has_curves())))
     };
     for a in drawn.iter().filter(|a| a.shape.is_area()) {
         let class = a.class.as_deref().unwrap_or_default();
@@ -472,6 +526,16 @@ impl Spatial {
         self.of == fingerprint(d, drawn, &self.settings)
     }
 
+    /// The plots of the curves over distance.
+    pub fn views(&self) -> Vec<View> {
+        let s = &self.settings;
+        let mut common: Vec<(&String, &usize)> = self.classes.iter().collect();
+        common.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+        let common: Vec<&str> = common.iter().map(|c| c.0.as_str()).collect();
+        let views = |c: &Curves| c.views(&s.from, &s.to, &common);
+        self.curves.as_ref().map(views).unwrap_or_default()
+    }
+
     pub fn contact(&self, a: &str, b: &str) -> Option<&Contact> {
         self.contacts
             .iter()
@@ -506,6 +570,13 @@ impl Spatial {
         if !s.border.is_empty() {
             say("Bands along the border of", s.border.clone());
         }
+        if let Some(c) = &self.curves {
+            say("Curves up to (µm)", s.curve_um.to_string());
+            if let Some(k) = &c.ripley {
+                say("Area for Ripley's K (mm²)", k.area_mm2.to_string());
+                say("Area for Ripley's K is", k.of.clone());
+            }
+        }
         for rule in &self.classes_from {
             say("Classes from", rule.clone());
         }
@@ -526,8 +597,7 @@ impl Spatial {
     /// `current` is what [`Spatial::is_current`] says: numbers that no longer
     /// describe the cells say so in the file too.
     pub fn csv(&self, current: bool) -> String {
-        let mut out = String::from("Kind,Name,Class,Other class,Value,Unit\n");
-        let mut row = |cells: [&str; 6]| {
+        fn line(out: &mut String, cells: &[&str]) {
             let cells: Vec<String> = cells
                 .iter()
                 // A number is none of the formulas that csv_cell looks for.
@@ -538,7 +608,9 @@ impl Spatial {
                 .collect();
             out.push_str(&cells.join(","));
             out.push('\n');
-        };
+        }
+        let mut out = String::from("Kind,Name,Class,Other class,Value,Unit,At (µm)\n");
+        let mut row = |[a, b, c, d, e, f]: [&str; 6]| line(&mut out, &[a, b, c, d, e, f, ""]);
         for (k, v) in self.method() {
             row(["Method", &k, "", "", &v, ""]);
         }
@@ -587,6 +659,48 @@ impl Spatial {
             for class in self.classes.keys() {
                 say(class, Some(b.count(class) as f64), "cells");
                 say(class, b.density(class), "per mm²");
+            }
+        }
+        let Some(c) = &self.curves else {
+            return out;
+        };
+        for (i, r) in c.at_um.iter().enumerate() {
+            let mut say = |what: &str, a: &str, b: &str, v: Option<f64>, unit: &str| {
+                let v = v.map(|v| v.to_string()).unwrap_or_default();
+                line(&mut out, &["Curve", what, a, b, &v, unit, &r.to_string()]);
+            };
+            let (a, b) = (s.from.as_str(), s.to.as_str());
+            let sd = "Standard deviation of that, if the classes were dealt out";
+            say("G-cross", a, b, Some(c.g[i]), "%");
+            say("G-cross by chance", a, b, Some(c.g_chance[i]), "%");
+            if let Some(g) = &c.g_corrected {
+                let what = "G-cross, edge corrected (Kaplan-Meier)";
+                say(what, a, b, Some(g[i]), "%");
+            }
+            let ring = |of: &[Option<f64>]| of.get(i).copied().flatten();
+            let what = "Pairs this far apart (since the step before), times chance";
+            say(what, a, b, ring(&c.ring_times_chance), "");
+            say(&format!("{what}: {sd}"), a, b, ring(&c.ring_sd), "");
+            let what = "Pairs up to this far apart, times chance";
+            say(what, a, b, c.times_chance[i], "");
+            say(&format!("{what}: {sd}"), a, b, c.chance_sd[i], "");
+            if let Some(k) = &c.ripley {
+                let l = |k| Ripley::l(k)[i];
+                say("Ripley's K, border correction", a, b, k.k[i], "µm²");
+                say("Ripley's K of all cells", "", "", k.k_chance[i], "µm²");
+                say("Ripley's L, border correction", a, b, l(&k.k), "µm");
+                say("Ripley's L of all cells", "", "", l(&k.k_chance), "µm");
+                let asked = Some(k.asked[i] as f64);
+                say(
+                    "Cells at least this far from the edge",
+                    a,
+                    "",
+                    asked,
+                    "cells",
+                );
+            }
+            for o in &c.around {
+                say("Co-occurrence", a, &o.class, o.values[i], "");
             }
         }
         out
@@ -679,7 +793,18 @@ pub fn measure(
     });
     let contacts = contacts(&names, &sizes, &found, &degrees);
 
+    // ---- where cells were searched for, and where the tissue is ----
+    let (looked, _) = searched(&d.runs, drawn);
+    let rejected = d.runs.iter().any(|r| r["rejected"] == true);
+    let looked = match &within {
+        Some(w) if s.has_curves() || border.is_some() => looked.intersection(w),
+        _ => looked,
+    };
+    let tissue = areas(drawn.iter().filter(|a| a.class.as_deref() == Some(TISSUE)));
+    let tissue = (tissue.unsigned_area() > 0.0).then_some(tissue);
+
     // ---- from one class to the other ----
+    let mut curves = None;
     let mut columns = Vec::new();
     let mut values = Vec::new();
     let mut pair = None;
@@ -727,6 +852,36 @@ pub fn measure(
                     percent_within: 100.0 * close as f64 / n,
                     mean_count: ends * found[a * k + b] as f64 / sizes[from] as f64,
                 });
+                if s.has_curves() {
+                    let nearest: Vec<f32> = rows.iter().map(|&i| each[i]).collect();
+                    let window = window(&looked, tissue.as_ref(), within.is_some(), rejected);
+                    if let Err(why) = &window {
+                        notes.push(why.clone());
+                    }
+                    let um = geo::AffineTransform::scale(mpp, mpp, (0.0, 0.0));
+                    let window = window
+                        .ok()
+                        .map(|w| geo::AffineOps::affine_transform(&w, &um));
+                    let place = window.as_ref().map(|w| (Place::new(w), w.unsigned_area()));
+                    curves = Some(curves::curves(&curves::Asked {
+                        at: &at,
+                        class: &class,
+                        names: &names,
+                        sizes: &sizes,
+                        from,
+                        to,
+                        nearest: &nearest,
+                        up_to: s.curve_um,
+                        window_of: match (tissue.is_some(), within.is_some()) {
+                            (true, true) => {
+                                format!("outlines of {} within those of {TISSUE}", s.within)
+                            }
+                            (true, false) => format!("outlines of {TISSUE}"),
+                            _ => format!("outlines of {}", s.within),
+                        },
+                        window: place.as_ref().map(|(p, area)| (p, *area)),
+                    }));
+                }
                 columns.push(nearest_column(&s.to));
                 values.push(each);
             }
@@ -737,14 +892,8 @@ pub fn measure(
     let mut bands = Vec::new();
     let mut within_border: BTreeMap<String, usize> = BTreeMap::new();
     if let Some(border) = &border {
-        let (looked, _) = searched(&d.runs, drawn);
-        let rejected = d.runs.iter().any(|r| r["rejected"] == true);
-        let tissue = areas(
-            drawn
-                .iter()
-                .filter(|a| a.class.as_deref() == Some(TISSUE) && s.border != TISSUE),
-        );
-        let tissue = (tissue.unsigned_area() > 0.0).then(|| Place::new(&tissue));
+        let tissue = tissue.as_ref().filter(|_| s.border != TISSUE);
+        let tissue = tissue.map(Place::new);
         let inside = Place::new(border);
         let mut area = None;
         if rejected {
@@ -754,10 +903,6 @@ pub fn measure(
         } else if looked.unsigned_area() <= 0.0 {
             notes.push("No density: it is not known where cells were searched for.".into());
         } else {
-            let looked = match &within {
-                Some(w) => looked.intersection(w),
-                None => looked,
-            };
             if tissue.is_none() {
                 notes.push("No density outside the border: the tissue is not outlined, so a band could hold bare glass. Outline it with the class Tissue, by hand or with slide QC.".into());
             }
@@ -823,6 +968,7 @@ pub fn measure(
             cells: rows.len(),
             classes,
             pair,
+            curves,
             contacts,
             bands,
             inside: within_border,
@@ -839,6 +985,38 @@ pub fn measure(
         },
         values,
     })
+}
+
+/// The tissue that was searched for cells, or why Ripley's K can't be had.
+fn window(
+    looked: &MultiPolygon<f64>,
+    tissue: Option<&MultiPolygon<f64>>,
+    within: bool,
+    rejected: bool,
+) -> Result<MultiPolygon<f64>, String> {
+    let no = |why: &str| Err(format!("No Ripley's K: {why}."));
+    if rejected {
+        return no("the makers of these cells marked them as not acceptable");
+    }
+    if looked.unsigned_area() <= 0.0 {
+        return no("it is not known where cells were searched for");
+    }
+    match tissue {
+        Some(t) => {
+            let both = looked.intersection(t);
+            if both.unsigned_area() > 0.0 {
+                Ok(both)
+            } else {
+                no("no cells were searched for in the outlines of Tissue")
+            }
+        }
+        None if within => Ok(looked.clone()),
+        None => no(
+            "the tissue is not outlined, so bare glass would count as tissue without cells. \
+             Outline it with the class Tissue, by hand or with slide QC, or choose another \
+             outline as the cells to look at",
+        ),
+    }
 }
 
 /// What decided the classes, as far as Patina did.
@@ -954,7 +1132,8 @@ pub fn schema() -> Value {
         "within": {"type": "string", "description": "Only the cells inside outlines of this annotation class. Cells outside are not looked at, not even as neighbours"},
         "border": {"type": "string", "description": "Also count cells in bands on both sides of the border of the outlines of this annotation class, such as Tumor"},
         "band_um": {"type": "number", "description": "Width of a band in µm (default 50)"},
-        "bands": {"type": "integer", "description": "Bands on each side (default 4)"}
+        "bands": {"type": "integer", "description": "Bands on each side (default 4)"},
+        "curve_um": {"type": "number", "description": "How far the curves over distance go, in µm (default 100; 0 for none): G-cross, Ripley's cross-K and co-occurrence, from the first class to the second"}
     })
 }
 
@@ -966,6 +1145,16 @@ pub fn describe(r: &Spatial, current: bool) -> Value {
     let mut asked = vec![s.from.clone(), s.to.clone()];
     asked.dedup();
     v["inside_text"] = json!(r.inside_text(&asked));
+    if let Some(c) = &r.curves {
+        let [g, chance] = c.mean_g();
+        v["curves"]["views"] = json!(r.views());
+        v["curves"]["g_mean"] = json!(g);
+        v["curves"]["g_chance_mean"] = json!(chance);
+        if let Some(k) = &c.ripley {
+            v["curves"]["ripley"]["l"] = json!(Ripley::l(&k.k));
+            v["curves"]["ripley"]["l_chance"] = json!(Ripley::l(&k.k_chance));
+        }
+    }
     v["bands"] = r
         .bands
         .iter()

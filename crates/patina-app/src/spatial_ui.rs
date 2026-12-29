@@ -8,7 +8,7 @@ use egui::{Color32, RichText};
 use patina_api::json;
 use patina_core::Detections;
 use patina_core::annotation::Annotations;
-use patina_core::spatial::{Settings, Spatial, UNCLASSIFIED};
+use patina_core::spatial::{Settings, Spatial, UNCLASSIFIED, View};
 
 use crate::annotate::Edit;
 use crate::spatial::{MEASURE, REMOVE};
@@ -26,6 +26,9 @@ pub struct SpatialUi {
     within: String,
     border: String,
     band: f64,
+    curve: f64,
+    /// The plot of a curve that is shown.
+    plot: usize,
     /// What was last seen of the cells and outlines, the classes there are,
     /// and whether the result is still about them.
     seen: Option<((u64, u64), Seen)>,
@@ -111,7 +114,7 @@ pub fn section(
                 {
                     let s = r.settings.clone();
                     (st.from, st.to, st.within, st.border) = (s.from, s.to, s.within, s.border);
-                    (st.radius, st.band) = (s.radius_um, s.band_um);
+                    (st.radius, st.band, st.curve) = (s.radius_um, s.band_um, s.curve_um);
                 }
             }
             let seen = st.seen.as_ref().map(|s| s.1.clone()).unwrap_or_default();
@@ -122,7 +125,7 @@ pub fn section(
                 Some(r) => {
                     let colored = d.colored_by().map(|b| b.0.column.as_str())
                         == r.columns.first().map(String::as_str);
-                    result(ui, r, colored, seen.current, may, &mut edits);
+                    result(ui, r, colored, seen.current, may, &mut st.plot, &mut edits);
                     // Offered by the caller, where there are other slides.
                     if every.is_some() {
                         let b = ui.button("Measure every slide like this…");
@@ -142,7 +145,7 @@ pub fn section(
 
 fn form(ui: &mut egui::Ui, seen: &Seen, st: &mut SpatialUi, edits: &mut Vec<Edit>) {
     if st.radius <= 0.0 {
-        (st.radius, st.band) = (30.0, 50.0);
+        (st.radius, st.band, st.curve) = (30.0, 50.0, 100.0);
     }
     if seen.classes.len() < 2 {
         ui.weak(
@@ -174,6 +177,15 @@ fn form(ui: &mut egui::Ui, seen: &Seen, st: &mut SpatialUi, edits: &mut Vec<Edit
             )
             .labelled_by(l.id)
             .on_hover_text("Between the centres of two cells");
+            ui.end_row();
+            let l = ui.label("Curves up to");
+            ui.add(
+                egui::DragValue::new(&mut st.curve)
+                    .range(0.0..=500.0)
+                    .suffix(" µm"),
+            )
+            .labelled_by(l.id)
+            .on_hover_text("G-cross, Ripley's K and co-occurrence. 0 for none, else 10 or more");
             ui.end_row();
             let of = |c: &str| format!("In outlines of {c}");
             choose(
@@ -210,11 +222,15 @@ fn form(ui: &mut egui::Ui, seen: &Seen, st: &mut SpatialUi, edits: &mut Vec<Edit
         .on_disabled_hover_text("Choose two classes of cells first. They may be the same.")
         .clicked()
     {
+        if st.curve > 0.0 {
+            st.curve = st.curve.max(10.0);
+        }
         edits.push((
             MEASURE,
             json!({
                 "from": st.from, "to": st.to, "radius_um": st.radius,
                 "within": st.within, "border": st.border, "band_um": st.band,
+                "curve_um": st.curve,
             }),
         ));
     }
@@ -246,6 +262,7 @@ fn result(
     colored: bool,
     current: bool,
     may: bool,
+    plot: &mut usize,
     edits: &mut Vec<Edit>,
 ) {
     let s = &r.settings;
@@ -270,6 +287,10 @@ fn result(
             "Cells: {} {}, {} {}",
             p.from_cells, s.from, p.to_cells, s.to
         ));
+        ui.add_space(6.0);
+    }
+    if let Some(c) = &r.curves {
+        curves(ui, &c.at_um, &r.views(), plot);
         ui.add_space(6.0);
     }
     if r.classes.len() > 1 {
@@ -359,6 +380,136 @@ fn result(
     });
 }
 
+/// Colours for the lines of a plot. Purple is an AI's, so it is not here.
+const HUES: [Color32; 8] = [
+    Color32::from_rgb(0x33, 0x8c, 0xed),
+    Color32::from_rgb(0xe7, 0x66, 0x24),
+    Color32::from_rgb(0x00, 0xa8, 0x88),
+    Color32::from_rgb(0xd2, 0x8e, 0x05),
+    Color32::from_rgb(0xd5, 0x51, 0x81),
+    Color32::from_rgb(0x8f, 0xbf, 0x3f),
+    Color32::from_rgb(0x4f, 0xc9, 0xd9),
+    Color32::from_rgb(0xc8, 0xb2, 0x8a),
+];
+
+/// A number on a plot, in as many digits as mean something.
+fn figure(v: Option<f64>, unit: &str) -> String {
+    match (v, unit) {
+        (None, _) => "–".into(),
+        (Some(0.0), "×") => "0×".into(),
+        (Some(v), "×") if v < 1.995 => format!("{v:.2}×"),
+        (v, "×") => times(v),
+        (Some(v), "%") => format!("{v:.0}%"),
+        (Some(v), _) => format!("{v:.0} {unit}"),
+    }
+}
+
+/// The curves over distance, one plot at a time.
+fn curves(ui: &mut egui::Ui, at: &[f64], views: &[View], plot: &mut usize) {
+    ui.label(RichText::new("Curves over distance").strong());
+    ui.horizontal_wrapped(|ui| {
+        for (i, v) in views.iter().enumerate() {
+            ui.selectable_value(plot, i, v.name);
+        }
+    });
+    let (Some(v), Some(last)) = (views.get(*plot).or(views.first()), at.last()) else {
+        return;
+    };
+    let size = egui::vec2(ui.available_width().clamp(200.0, 520.0), 170.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let area = egui::Rect::from_min_max(
+        rect.min + egui::vec2(44.0, 8.0),
+        rect.max - egui::vec2(10.0, 20.0),
+    );
+    let known = || v.lines.iter().flat_map(|l| &l.values).flatten();
+    let least = if v.unit == "%" { 10.0 } else { 1.0 };
+    let top = known().fold(least, |a: f64, b| a.max(*b));
+    let low = known().fold(0.0, |a: f64, b| a.min(*b));
+    let tall = (top - low) * 1.08;
+    let to = |x: f64, y: f64| {
+        egui::pos2(
+            area.left() + (x / last) as f32 * area.width(),
+            area.bottom() - ((y - low) / tall).min(1.0) as f32 * area.height(),
+        )
+    };
+    let p = ui.painter_at(rect);
+    let font = egui::FontId::proportional(tokens::SMALL_SIZE);
+    // Zero in the middle's place where the curves go below it.
+    let middle = if low < 0.0 { 0.0 } else { top / 2.0 };
+    for (y, share) in [(low, 0.0), (middle, 0.5), (top, 1.0)] {
+        let x = last * share;
+        p.hline(area.x_range(), to(0.0, y).y, (1.0, tokens::BORDER));
+        let left = to(0.0, y) - egui::vec2(6.0, 0.0);
+        let (side, below) = (egui::Align2::RIGHT_CENTER, egui::Align2::CENTER_TOP);
+        p.text(
+            left,
+            side,
+            figure(Some(y), v.unit),
+            font.clone(),
+            tokens::TEXT_WEAK,
+        );
+        let under = to(x, low) + egui::vec2(if share == 1.0 { -10.0 } else { 0.0 }, 5.0);
+        p.text(
+            under,
+            below,
+            format!("{x:.0} µm"),
+            font.clone(),
+            tokens::TEXT_WEAK,
+        );
+    }
+    for (i, two) in v.range.windows(2).enumerate() {
+        if let [[Some(a), Some(b)], [Some(c), Some(d)]] = two {
+            let shape = vec![
+                to(at[i], *a),
+                to(at[i], *b),
+                to(at[i + 1], *d),
+                to(at[i + 1], *c),
+            ];
+            let grey = tokens::TEXT_WEAK.gamma_multiply(0.3);
+            p.add(egui::Shape::convex_polygon(shape, grey, egui::Stroke::NONE));
+        }
+    }
+    let colour = |i: usize| match v.lines[i].reference {
+        true => tokens::TEXT_WEAK,
+        false => HUES[v.lines[i].hue % HUES.len()],
+    };
+    for (i, l) in v.lines.iter().enumerate() {
+        let known = at.iter().zip(&l.values);
+        let points: Vec<egui::Pos2> = known.filter_map(|(x, y)| Some(to(*x, (*y)?))).collect();
+        if l.reference {
+            // Chance is dashed, and a second line to compare with is dotted.
+            let chance = l.name.starts_with("Chance");
+            let (dash, gap) = if chance { (5.0, 4.0) } else { (1.5, 4.0) };
+            let line = (1.5, colour(i));
+            p.extend(egui::Shape::dashed_line(&points, line, dash, gap));
+        } else {
+            p.add(egui::Shape::line(points, egui::Stroke::new(2.0, colour(i))));
+        }
+    }
+    // The numbers at the pointer, or at the last distance.
+    let over = response.hover_pos().map(|h| {
+        let x = f64::from((h.x - area.left()) / area.width()) * at.len() as f64;
+        (x.round() as usize).clamp(1, at.len()) - 1
+    });
+    if let Some(i) = over {
+        p.vline(
+            to(at[i], low).x,
+            area.y_range(),
+            (1.0, tokens::TEXT_SECONDARY),
+        );
+    }
+    let i = over.unwrap_or(at.len() - 1);
+    ui.weak(format!("At {} µm:", at[i]));
+    for (k, l) in v.lines.iter().enumerate() {
+        ui.horizontal(|ui| {
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(14.0, 3.0), egui::Sense::hover());
+            ui.painter().rect_filled(dot, 1.0, colour(k));
+            ui.label(format!("{}: {}", l.name, figure(l.values[i], v.unit)));
+        });
+    }
+    ui.weak(&v.text);
+}
+
 /// The classes to show bands of: those measured, else the most common.
 fn bands_of(r: &Spatial) -> Vec<String> {
     let s = &r.settings;
@@ -416,7 +567,10 @@ fn neighbours(ui: &mut egui::Ui, r: &Spatial) {
                 }
             });
         });
-    ui.weak("1× is chance: the same cells with their classes dealt out at random.");
+    ui.weak(format!(
+        "Pairs within {} µm. 1× is chance: the same cells with their classes dealt out at random.",
+        r.settings.radius_um
+    ));
     if all.len() > MOST {
         ui.weak(format!(
             "The {MOST} most common classes. Export has them all."

@@ -3,7 +3,7 @@
 
 use patina_core::annotation::{Annotation, Shape};
 use patina_core::detection::{Detection, Detections};
-use patina_core::spatial::{Measured, Settings, keep, measure, remove};
+use patina_core::spatial::{Curves, Measured, Settings, keep, measure, remove};
 use serde_json::{Value, json};
 
 fn fixture() -> Value {
@@ -385,4 +385,136 @@ fn a_million_cells() {
             r.pair.unwrap().mean_count
         );
     }
+}
+
+fn curves(f: &Value, from: usize, to: usize) -> (Curves, Vec<String>) {
+    let (d, mut drawn) = slide(f);
+    drawn.retain(|a| a.class.as_deref() == Some("Tissue"));
+    let name = |k: usize| f["names"][k].as_str().unwrap().to_owned();
+    let s = Settings {
+        from: name(from),
+        to: name(to),
+        ..Settings::default()
+    };
+    let r = measure(&d, &drawn, f["mpp"].as_f64(), &s).unwrap().result;
+    (r.curves.unwrap(), r.notes)
+}
+
+/// Each number of a curve within `by` of the reference.
+fn follows(got: &[f64], want: &Value, by: f64, what: &str) {
+    let want = numbers(want);
+    assert_eq!(got.len(), want.len(), "{what}");
+    for (i, (a, b)) in got.iter().zip(want).enumerate() {
+        close(
+            *a,
+            b,
+            by.mul_add(b.abs(), 1e-6),
+            &format!("{what} at step {i}"),
+        );
+    }
+}
+
+#[test]
+fn co_occurrence_agrees_with_squidpy() {
+    let f = fixture();
+    for from in 0..3 {
+        let (c, _) = curves(&f, from, 2);
+        assert_eq!(c.at_um, numbers(&f["curves"]["at"]));
+        for around in &c.around {
+            // Sorted by name here, and by number in the reference.
+            let mut names = f["names"].as_array().unwrap().iter();
+            let k = names.position(|n| *n == around.class).unwrap();
+            let got: Vec<f64> = around.values.iter().map(|v| v.unwrap_or(0.0)).collect();
+            let want = &f["curves"]["co_occurrence"][k][from];
+            follows(&got, want, 1e-6, &format!("{} around {from}", around.class));
+        }
+    }
+}
+
+#[test]
+fn k_and_g_agree_with_spatstat() {
+    let f = fixture();
+    let there = &f["curves"]["spatstat"];
+    if there.is_null() {
+        return; // A real slide's reference has no outline.
+    }
+    let some = |v: &[Option<f64>]| v.iter().map(|k| k.unwrap()).collect::<Vec<_>>();
+    for (from, to) in [(0, 2), (2, 2), (1, 0)] {
+        let what = format!("{from}-{to}");
+        let (c, _) = curves(&f, from, to);
+        let k = c.ripley.unwrap();
+        follows(&some(&k.k), &there[&what]["k"], 1e-3, &format!("K {what}"));
+        follows(&some(&k.k_chance), &there["all"], 1e-3, "K of all");
+        let g: Vec<f64> = c.g_corrected.unwrap().iter().map(|g| g / 100.0).collect();
+        follows(&g, &there[&what]["g_km"], 2e-3, &format!("G {what}"));
+    }
+}
+
+#[test]
+fn chance_is_what_dealing_the_classes_out_gives() {
+    let f = fixture();
+    if f["curves"]["g_chance"].is_null() {
+        return;
+    }
+    for (from, to) in [(0, 2), (2, 2)] {
+        let what = format!("{from}-{to}");
+        let (c, _) = curves(&f, from, to);
+        // 2,000 draws: a mean share of 220 cells is within about 0.2 points.
+        for (got, want) in c
+            .g_chance
+            .iter()
+            .zip(numbers(&f["curves"]["g_chance"][&what]))
+        {
+            close(*got, 100.0 * want, 0.3, &format!("G by chance {what}"));
+        }
+        let sd: Vec<f64> = c.chance_sd.iter().map(|v| v.unwrap()).collect();
+        // The first steps have a handful of pairs, whose spread draws find badly.
+        for (got, want) in sd
+            .iter()
+            .zip(numbers(&f["curves"]["chance_sd"][&what]))
+            .skip(2)
+        {
+            close(got / want, 1.0, 0.07, &format!("spread {what}"));
+        }
+        let [times, sd] = [0, 1].map(|k| numbers(&f["curves"]["ring"][&what][k]));
+        let got = c.ring_times_chance.iter().zip(&c.ring_sd).skip(2);
+        for ((t, s), (want, want_sd)) in got.zip(times.iter().zip(&sd).skip(2)) {
+            close(
+                t.unwrap() - want,
+                0.0,
+                0.1 * want_sd * want.max(1.0),
+                "ring",
+            );
+            close(s.unwrap() / want_sd, 1.0, 0.07, "spread of a ring");
+        }
+    }
+}
+
+#[test]
+fn a_k_needs_to_know_where_the_tissue_ends() {
+    let f = fixture();
+    let (d, _) = slide(&f);
+    let s = Settings {
+        from: "Immune cells".into(),
+        to: "Tumor".into(),
+        ..Settings::default()
+    };
+    let r = measure(&d, &[], Some(0.5), &s).unwrap().result;
+    let c = r.curves.as_ref().unwrap();
+    assert!(c.ripley.is_none() && c.g_corrected.is_none());
+    assert!(r.notes[0].starts_with("No Ripley's K: the tissue is not outlined"));
+    // The rest needs no area, and agrees with the numbers at one distance.
+    let p = r.pair.as_ref().unwrap();
+    close(c.g[5], p.percent_within, 1e-9, "G at 30 µm");
+    let beside = r.contact("Immune cells", "Tumor").unwrap().ratio.unwrap();
+    close(c.times_chance[5].unwrap(), beside, 1e-9, "pairs at 30 µm");
+    assert!(
+        r.csv(true)
+            .contains("Curve,G-cross by chance,Immune cells,Tumor,")
+    );
+    assert!(!r.csv(true).contains("Ripley's K,"));
+    // None were asked for.
+    let none = Settings { curve_um: 0.0, ..s };
+    let r = measure(&d, &[], Some(0.5), &none).unwrap().result;
+    assert!(r.curves.is_none() && r.notes.is_empty());
 }

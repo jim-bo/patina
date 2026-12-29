@@ -1,3 +1,8 @@
+<script module>
+  /// What was measured last on any slide, to ask the same of the next.
+  let before = null;
+</script>
+
 <script>
   // How near the cells of two classes lie, which classes are neighbours, and
   // cells per mm² in bands along an outline's border: the same commands and
@@ -9,6 +14,7 @@
   import { publicSite, viewOnly } from "../lib/session.svelte.js";
   import { loadOrganised, mayOrganise } from "../lib/organise.svelte.js";
   import { loadTables } from "../lib/patients.svelte.js";
+  import Curves from "./Curves.svelte";
   import PatientData from "./PatientData.svelte";
 
   const MOST = 8;
@@ -18,7 +24,7 @@
   const classes = $derived(Object.entries(ui.summary?.classes ?? {}).sort((a, b) => b[1] - a[1]).map(([c]) => c || "Unclassified"));
   const outlined = $derived([...new Set(ui.features.filter((f) => f.geometry?.type?.includes("Polygon")).map((f) => f.properties?.classification?.name).filter(Boolean))].sort());
 
-  let ask = $state({ from: "", to: "", radius_um: 30, within: "", border: "", band_um: 50 });
+  let ask = $state({ from: "", to: "", radius_um: 30, within: "", border: "", band_um: 50, curve_um: 100, ...before });
   let r = $state(null), busy = $state(false), every = $state(null);
   $effect(() => {
     const [c, o] = [classes, outlined];
@@ -37,14 +43,14 @@
     }).catch(() => gone || (r = null));
     return () => (gone = true);
   });
-  const ready = $derived(ask.from && ask.to && ask.radius_um >= 1 && (!ask.border || ask.band_um >= 1));
+  const ready = $derived(ask.from && ask.to && ask.radius_um >= 1 && (!ask.border || ask.band_um >= 1) && (ask.curve_um === 0 || (ask.curve_um >= 10 && ask.curve_um <= 500)));
   async function measure() {
     busy = true;
     // The work holds the page still for a moment on a slide of many cells:
     // let the button say so first.
     await new Promise((go) => setTimeout(go, 50));
     const got = await act("spatial.measure", $state.snapshot(ask));
-    if (got) r = got;
+    if (got) [r, before] = [got, $state.snapshot(ask)];
     busy = false;
   }
   async function save() {
@@ -91,10 +97,11 @@
           <label>To the nearest <select bind:value={ask.to}><option value="">Choose…</option>{#each classes as c (c)}<option>{c}</option>{/each}</select></label>
         </div>
         <label>Neighbours are within, in µm <input type="number" min="1" max="500" step="any" bind:value={ask.radius_um} /></label>
+        <label>Curves up to, in µm (10 to 500, or 0 for none) <input type="number" min="0" max="500" step="any" bind:value={ask.curve_um} /></label>
         <label>Which cells <select bind:value={ask.within}><option value="">All cells</option>{#each outlined as c (c)}<option value={c}>In outlines of {c}</option>{/each}</select></label>
         <label>Bands along the border of <select bind:value={ask.border}><option value="">No bands</option>{#each outlined as c (c)}<option>{c}</option>{/each}</select></label>
         {#if ask.border}<label>Each band is, in µm <input type="number" min="1" max="2000" step="any" bind:value={ask.band_um} /></label>{/if}
-        <button class="solid" disabled={!ready || busy} title={ready ? undefined : "Choose two classes of cells first. They may be the same."} onclick={measure}>{busy ? "Measuring…" : "Measure distances"}</button>
+        <button class="solid" disabled={!ready || busy} title={ready ? undefined : ask.from && ask.to ? "A distance above is missing, too small or too large. Curves go up to 10 to 500 µm, or 0 for none." : "Choose two classes of cells first. They may be the same."} onclick={measure}>{busy ? "Measuring…" : "Measure distances"}</button>
       </div>
     {/if}
     {#if r}
@@ -109,6 +116,7 @@
           <p>{r.pair.percent_within.toFixed(0)}% have one within {s.radius_um} µm; {r.pair.mean_count.toFixed(1)} each on average</p>
           <p class="facts">Cells: {n(r.pair.from_cells)} {s.from}, {n(r.pair.to_cells)} {s.to}{s.within ? `, inside outlines of ${s.within}` : ""}</p>
         {/if}
+        {#if r.curves}<Curves curves={r.curves} />{/if}
         {#if common.length > 1}
           <h4>Neighbours, against chance</h4>
           <div class="table-wrap"><table class="near" aria-label="Neighbours, against chance">
@@ -118,7 +126,7 @@
                 <td style:background={tint(c?.ratio)} title={c ? `${a} beside ${b}: ${n(c.pairs)} pairs, ${n(Math.round(c.expected))} by chance` : undefined}>{times(c?.ratio)}</td>{/each}</tr>
             {/each}</tbody>
           </table></div>
-          <p class="facts">1× is chance: the same cells with their classes dealt out at random.{common.length > MOST ? ` These are the ${MOST} most common classes; the CSV has them all.` : ""}</p>
+          <p class="facts">Pairs within {s.radius_um} µm. 1× is chance: the same cells with their classes dealt out at random.{common.length > MOST ? ` These are the ${MOST} most common classes; the CSV has them all.` : ""}</p>
         {/if}
         {#if r.bands.length}
           <h4>Along the border of {s.border}</h4>
@@ -148,5 +156,5 @@
 <style>
   .result { margin-top: 14px; font-size: 14px; } .result p { margin: 2px 0; } h4 { margin: 14px 0 4px; font-size: 14px; }
   .stale { color: #f5a524; } .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } .acts button { border: 1px solid var(--line); }
-  .near { border-collapse: separate; border-spacing: 2px; font-size: 13px; font-variant-numeric: tabular-nums; } .near th { text-align: left; font-weight: 500; padding: 4px 6px; white-space: nowrap; } .near td { padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
+  .near { border-collapse: separate; border-spacing: 2px; font-size: 13px; font-variant-numeric: tabular-nums; } .near th { text-align: left; font-weight: 500; padding: 4px 6px; white-space: nowrap; } .near thead th { white-space: normal; vertical-align: bottom; } .near td { padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
 </style>

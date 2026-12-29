@@ -304,6 +304,22 @@ fn numbers_of(
             "×",
             r.contact(from, to).and_then(|c| c.ratio),
         ));
+        if s.curve_um > 0.0 {
+            // What papers call the area under G-cross, over its width, so
+            // that it does not depend on the unit of distance.
+            let g = r.curves.as_ref().map(spatial::Curves::mean_g);
+            let upto = s.curve_um;
+            out.push((
+                format!("{from} with {to} near: mean of G-cross up to {upto} µm"),
+                "%",
+                g.map(|g| g[0]),
+            ));
+            out.push((
+                format!("{from} with {to} near: the same by chance"),
+                "%",
+                g.map(|g| g[1]),
+            ));
+        }
     }
     let mut shown = vec![&s.from, &s.to];
     shown.dedup();
