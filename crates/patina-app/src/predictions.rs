@@ -851,7 +851,7 @@ pub fn panel_section(
                         let left = egui::Layout::left_to_right(egui::Align::Center);
                         ui.with_layout(left, |ui| {
                             let name = egui::RichText::new(&layer.name).strong();
-                            ui.add(egui::Label::new(name).truncate());
+                            ui.add(egui::Label::new(name).wrap());
                         });
                     });
                 });
