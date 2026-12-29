@@ -33,6 +33,7 @@
 - [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
 - [Predicting an outcome from slides](slide-prediction.md)
+- [Which processors and graphics cards each method runs on](where-methods-run.md)
 - [Adding a method](new-methods.md)
 
 # Work and review

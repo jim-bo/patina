@@ -135,6 +135,9 @@ work reached the GPU from many threads at once
 a time uses the GPU. Apple GPUs have not been compared at all, so check a few
 regions against the processor before relying on one.
 
+[Which processors and graphics cards each method runs on](where-methods-run.md)
+keeps track of this for all methods.
+
 `scripts/gcp-gpu-test.mjs` makes this comparison on a rented GPU. It costs
 money (at most about $1).
 

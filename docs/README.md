@@ -33,6 +33,7 @@ copy for its own version at `/docs/`.
 | Use Patina in a browser | [Patina in the browser](web.md) |
 | Connect Claude or another agent | [Driving Patina from an AI agent](mcp.md) |
 | Run a reader study | [Reader studies](studies.md) |
+| See what runs on a GPU | [Which processors and graphics cards each method runs on](where-methods-run.md) |
 | Look up a command | [Command reference](commands.md) |
 
 Patina is in early development (v0.1). The server is optional: the desktop

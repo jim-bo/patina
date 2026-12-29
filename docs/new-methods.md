@@ -17,6 +17,8 @@ A method is anything that works out a result from a slide or a scan: finding cel
 
 A method can arrive in several pull requests. The one that adds it also adds a column to the table below, and each later one updates it. Where a row makes no sense for a method, say why instead of leaving it empty.
 
+**Say where it runs, too.** The pull request that adds a method gives it a row in [Which processors and graphics cards each method runs on](where-methods-run.md): the processor, NVIDIA GPUs and Mac GPUs, each tested, untried or not possible.
+
 ## Where each method stands
 
 | | Cell detection | Outlining anatomy on CT | Features of an outline on CT | Predicting an outcome from slides |
