@@ -862,10 +862,22 @@ const BEHAVIOURS = [
         const [cx, cy, zoom] = await page.evaluate(() => window.patina.page().place.view);
         // The pin stands just above its point.
         const [x, y] = [box.x + box.width / 2 + (at[0] - cx) * zoom, box.y + box.height / 2 + (at[1] - cy) * zoom - 14];
+        const from = Date.now();
         await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        return Date.now() - from;
+      };
+      // The viewer times a press by its frames, and one over 0.8 s is a hold,
+      // not a press. A busy machine can draw that slowly: only then, press again.
+      const pressed = async () => {
+        for (let tries = 0; tries < 5; tries++) {
+          if ((await press()) < 700) return;
+          await t.still();
+          if (await note.count()) return;
+        }
       };
       const note = page.locator(".notes .note.shown");
-      await press();
+      await pressed();
       await note.getByText("Note 1", { exact: true }).waitFor();
       await t.until("the note is in view", () => note.evaluate((e) => {
         const [n, s] = [e.getBoundingClientRect(), e.closest(".scroll, .card, section").getBoundingClientRect()];
@@ -876,7 +888,7 @@ const BEHAVIOURS = [
         // And again, once its sheet is closed.
         await page.getByRole("button", { name: "Close panel" }).click();
         await note.waitFor({ state: "detached" });
-        await press();
+        await pressed();
         await note.getByText("Note 1", { exact: true }).waitFor();
       }
     },
