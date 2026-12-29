@@ -174,7 +174,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo check -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown
       - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
 
   # The HTML shell around the browser viewer (web-shell/, Svelte) compiles.
@@ -221,9 +220,11 @@ jobs:
       # OME-TIFF and OME-Zarr layouts written by tifffile and zarr-python,
       # for crates/patina-slide/tests/ome_fixtures.rs. A few MB; seconds.
       - uses: actions/setup-python@v5
+        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-slide)') || contains(needs.changes.outputs.core, 'package(=patina-server)')
         with:
           python-version: "3.12"
       - name: Make OME fixtures
+        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-slide)')
         shell: bash
         run: |
           python -m pip install --quiet numpy tifffile imagecodecs "zarr>=3"
@@ -237,10 +238,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
           echo "PATINA_TEST_CARD=1" >> "$GITHUB_ENV"
-      # Orthanc, a Slurm cluster, MongoDB and PostgreSQL, which some tests need. Their
-      # downloads take one to six minutes, so they run while the tests
-      # compile; the step after that waits for them.
+      # Orthanc, a Slurm cluster, MongoDB and PostgreSQL, which patina-server
+      # and patina-dicom-store tests need. Their downloads take one to six
+      # minutes, so they run while the tests compile; the step after waits.
       - name: Start Orthanc, Slurm and the databases in the background
+        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-server)') || contains(needs.changes.outputs.core, 'package(=patina-dicom-store)')
         run: |
           (code=0; scripts/ci-test-services.sh > "$RUNNER_TEMP/services.log" 2>&1 || code=$?; echo $code > "$RUNNER_TEMP/services.exit") &
           echo "PATINA_TEST_ORTHANC=http://localhost:8043" >> "$GITHUB_ENV"
@@ -258,6 +260,7 @@ jobs:
       - if: needs.changes.outputs.cloud == 'namespace'
         run: scripts/source-times.sh save
       - name: Wait for Orthanc, Slurm and the databases
+        if: contains(needs.changes.outputs.core, 'all()') || contains(needs.changes.outputs.core, 'package(=patina-server)') || contains(needs.changes.outputs.core, 'package(=patina-dicom-store)')
         run: |
           for _ in $(seq 600); do [ -f "$RUNNER_TEMP/services.exit" ] && break; sleep 1; done
           cat "$RUNNER_TEMP/services.log"
