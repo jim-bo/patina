@@ -10,14 +10,23 @@ like cells, debris glows in several bands. Today people find these by eye and ma
 them by hand. The aim is a report for each slide that says, marker by marker, what
 can be used, what can't, and what a person should look at.
 
+**It is a starting point, not a certified method.** What counts as a fault depends on the
+use: a research study can lose some tissue that a clinical test can't, and the reverse.
+So Patina offers a workflow with sensible first settings and the means to check them, and
+each lab sets, validates and signs off its own version. In the United States a clinical
+lab that develops or changes a test has to
+[establish its performance](https://codes.findlaw.com/cfr/title-42-public-health/cfr-sect-42-493-1253/)
+before it reports results, whatever Patina has shown.
+
 ## Steps
 
 | Step | What it adds | Status |
 | --- | --- | --- |
-| 1. A public test set | Whole slides from several cancers, with drawn faults and areas that people excluded | Built. A specialist has not judged the areas yet |
+| 1. A public test set | Whole slides from several cancers, with drawn faults and areas that operators excluded | Built |
 | 2. Score what exists | Simple rules and QUALIFAI on that set | Built |
-| 3. A detector of our own | Only for faults that step 2 misses | Not agreed |
-| 4. In the app | Outlines and a report for each marker, on one slide and on many, with Undo | Not agreed |
+| 3. A workflow to adapt | The rules and QUALIFAI as a template: which faults matter, for which markers, how strict, and what a person must decide | Proposed |
+| 4. Validation by the lab | A sample of the lab's own slides, judged by its own people, a report with ranges, and a locked version | Proposed |
+| 5. A detector of our own | Only for faults that labs find missed | Not agreed |
 
 It is finished when all of [the list for new methods](../../docs/new-methods.md) is.
 
@@ -46,8 +55,8 @@ patches, antibody specks and a failed marker, and most of what operators outline
 - **Cut-offs must be set for each lab.** At its own cut-off QUALIFAI flags four in ten
   ordinary areas.
 
-A specialist's judgement of 100 areas comes before step 3: without it nobody knows how many
-of the outlines are faults.
+No specialist has judged the areas, so these scores say where to start, not how well the
+workflow does in a lab. The page of 100 areas stays as an example of a lab's own check.
 
 ## The public data
 
