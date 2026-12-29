@@ -783,8 +783,7 @@ impl ViewerApp {
         };
     }
 
-    /// Scrolls to the control the step points at, once: it may be further
-    /// down a list or a check than the window shows.
+    /// Scrolls to the control the step points at, once.
     fn guide_scroll(&mut self, ctx: &egui::Context, target: Option<(usize, ERect)>) {
         let run = self.state.guides.run.as_mut().expect("a run");
         let (Some((i, _)), Phase::Waiting) = (target, &run.phase) else {
@@ -796,18 +795,7 @@ impl ViewerApp {
         if run.scrolled.replace((run.step, i)) == Some((run.step, i)) {
             return;
         }
-        let controls = ctx.plugin::<Controls>();
-        let node = controls.lock().find(name).map(|c| c.node);
-        if let Some(target_node) = node {
-            use egui::accesskit::{Action, ActionRequest, TreeId};
-            let to = egui::Event::AccessKitActionRequest(ActionRequest {
-                action: Action::ScrollIntoView,
-                target_tree: TreeId::ROOT,
-                target_node,
-                data: None,
-            });
-            self.auto.input.extend([vec![to]]);
-        }
+        ctx.plugin::<Controls>().lock().scroll_to(name);
     }
 
     /// What the step points at now: which of its actions, and where.
