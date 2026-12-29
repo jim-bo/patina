@@ -55,9 +55,9 @@
     // public_tiles = true to ask for tiles not cached yet.
     "TILE_ORIGIN": "",
     // The server that keeps signed-in people's projects (src/accounts.js),
-    // with its secret in ACCOUNTS_SECRET (`wrangler secret put`). Empty:
-    // nobody signs in.
-    "ACCOUNTS_ORIGIN": "",
+    // with its secret in ACCOUNTS_SECRET (`wrangler secret put`). Without
+    // either, nobody signs in.
+    "ACCOUNTS_ORIGIN": "https://patina-accounts-vbyeoo57za-uk.a.run.app",
     "ACCOUNTS_PROVIDER": "auth0",
     // Limits (docs/view-only.md, "Limits"): US dollars a month for the tile
     // server and how many may run at once; gigabytes kept in R2 for

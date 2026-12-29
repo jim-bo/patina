@@ -52,7 +52,7 @@ Some of each is built. The page says what is left.
 | [Institutional storage and compute](storage-and-studies.md) | 2026-12-19 | Studies with approvals, more storage kinds, outside pipelines | [design](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj) |
 | [One compute layer](compute.md) | 2026-12-22 | Launchers for more clouds and batch systems, more training recipes | [interface](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE), [layer](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV) |
 | [Registration you can trust](registration.md) | 2026-12-22 | An error map, runs on the server, harder pairs | [plan](https://claude.ai/artifact/AnK8jDvhZ96gntXEhvxp5J) |
-| [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Turning it on for the live site | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
+| [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Letting others than the owner in | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
 | [Outlines, volumes and radiomics on scans](scan-outlines.md) | 2026-12-24 | Drawing across slices | [plan](https://claude.ai/artifact/QVQqGbhjsSaqBTwk314jAo) |
 | [All of HTAN's images and clinical data](htan-images.md) | 2026-12-27 | The General Commons, two formats | [plan](https://claude.ai/artifact/WuzdLBetbNBwe8S7iBqNbS) |
 | [A simulated clinician review](clinician-review.md) | 2026-12-28 | 22 bugs, the seven worst fixed, and 16 missing features in the backlog | [report](https://claude.ai/artifact/Q7nuL85nRq9Q61MPYzDgHq) |

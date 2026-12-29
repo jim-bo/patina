@@ -664,9 +664,9 @@ patina-server --test all publish::` writes one.
 ## Accounts
 
 The Worker can let people sign in and keep projects of their own, on a
-`patina-server` behind it. patina.bio does not do this yet. It is off while
-`ACCOUNTS_ORIGIN` in `wrangler.jsonc` is empty, and the site is then as
-described above.
+`patina-server` behind it. patina.bio does, for the few people on its list. It is off while
+`ACCOUNTS_ORIGIN` in `wrangler.jsonc` is empty or the Worker has no
+`ACCOUNTS_SECRET`, and the site is then as described above.
 
 | Setting | What |
 | --- | --- |
