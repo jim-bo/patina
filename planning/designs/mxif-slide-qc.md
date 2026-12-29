@@ -71,6 +71,10 @@ No other public set of whole multiplex slides with people's quality outlines was
 
 ## Turned down
 
+- **One central review by specialists, before anything else is built** (2026-12-29). It asks
+  pathologists for hours with little in it for them, and its answer would hold for one use
+  only: what is good enough for research may not be for a clinical test. A lab's own
+  reviewers do a check their lab needs anyway. Labs that want to publish could pool theirs.
 - **A large general model as the detector.** Nothing published shows that one finds these
   faults, and it would need a graphics card for each slide.
 - **Checking only the nuclear stain**, as most published detectors do. A failed marker
