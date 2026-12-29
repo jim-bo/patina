@@ -664,6 +664,63 @@ fn analysis_runs_on_the_server_and_results_come_back() {
     assert!(why.contains("nope"), "{why}");
 }
 
+/// Issue 738: a server's project keeps no registrations, and a registration
+/// there ended without a word and without a result.
+#[test]
+fn a_registration_in_a_servers_project_is_not_lost_in_silence() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let other = NewSlide {
+        name: "Multiplex".into(),
+        uri: "patina:demo-multiplex".into(),
+        ..Default::default()
+    };
+    let other = pollster::block_on(lab.alice.add_slide(&lab.project, other)).unwrap();
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    run(&mut h, "compare.layout", json!({ "rows": 1, "cols": 2 }));
+    run(&mut h, "compare.open", json!({ "pane": 1, "slide": other }));
+    settle(&mut h);
+    run(&mut h, "registration.run", json!({}));
+    settle(&mut h);
+    let status = run(&mut h, "registration.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    assert_eq!(status["saved"], false, "{status}");
+    h.get_by_label_contains("lasts until you close Patina");
+    let list = run(&mut h, "registration.list", json!({}));
+    assert_eq!(list[0]["id"], status["registration"], "{list}");
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+}
+
+/// Issue 736: what the server's detectors do badly on is said here too,
+/// before a run and in its answer.
+#[test]
+fn a_servers_detector_says_what_it_does_badly_on() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let of = |list: &Value| -> Value {
+        let all = list["server_detectors"].as_array().unwrap();
+        let d = all.iter().find(|d| d["id"] == "nuclei-threshold").unwrap();
+        d["cautions"].clone()
+    };
+    let list = run(&mut h, "analysis.detectors", json!({ "stain": "H&E" }));
+    assert_eq!(of(&list), json!([]));
+    let list = run(&mut h, "analysis.detectors", json!({ "stain": "H-DAB" }));
+    assert!(of(&list)[0].as_str().unwrap().contains("immunostain"));
+    let started = run(
+        &mut h,
+        "analysis.detect",
+        json!({ "detector": "nuclei-threshold", "on": "server", "rect": [20000, 15000, 3000, 2000],
+                "params": { "stain": "H-DAB" } }),
+    );
+    assert_eq!(started["on"], "server", "{started}");
+    assert_eq!(started["cautions"], of(&list), "{started}");
+    settle(&mut h);
+    let layers = run(&mut h, "detections.summary", json!({}));
+    assert_eq!(layers["runs"][0]["cautions"], of(&list), "{layers}");
+}
+
 /// The study setup tools work on a server project too, through the
 /// server's own routes and permissions.
 #[test]

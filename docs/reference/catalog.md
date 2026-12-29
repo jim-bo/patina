@@ -720,7 +720,7 @@ stains = ["H&E"]
 slides = 399                    # from the last resolve, for the list
 size_bytes = 762_000_000_000
 description = "…"
-organs = ["lymph node", "breast"]   # lower case; a search facet
+organs = ["lymph node", "breast"]   # terms of lists/filters.toml; a search facet
 contents = ["slides", "region-annotations", "slide-labels", "masks"]   # from the list above
 kb = "camelyon16"               # its page in the knowledge base (core/wiki/datasets/<kb>.md)
 state = "verified"              # loadable (default) | verified | retired
@@ -951,6 +951,7 @@ one adds or removes its term.
 | --- | --- |
 | `01OV007` | a word: in the case, slide, label or stain |
 | `organ:lung` | a field equals a value (any case); `"organ:lymph node"` keeps the space |
+| `"organ:head of pancreas"` | the publisher's own word, narrower than `organ:pancreas` ([shared terms](#shared-filter-terms)) |
 | `organ:lung organ:prostate` | one field, several values: either |
 | `organ:lung fixative:formalin` | different fields: both |
 | `-organ:lung` | not |
@@ -960,6 +961,27 @@ one adds or removes its term.
 (and words as `filter`); `catalog.slides` returns each slide's fields and the
 choices with counts (`facets`), so an agent can ask for, say, "the lung
 slides of CMB-PCA" with `where: "organ:lung"`.
+
+### Shared filter terms
+
+Publishers name one thing in many ways: "head of pancreas", "Pancreas, NOS",
+"tail of pancreas". Filters offer one term for all of them, from
+`catalog/lists/filters.toml`:
+
+- **Organ, Stain and Label** of a slide or scan, here and on the public site.
+  A value that names two places is under both: a scan of "chest and abdomen" is
+  found by either. Antibodies are under `IHC` and under their own name. "Site not
+  specific" holds values that name no organ, such as "genitourinary tract".
+- **Primary site, Sample site and Diagnosis** of [patients](clinical.md#on-screen).
+
+The published word is never changed. It stays in the slide's fields, is what
+the list shows beside a slide, and can be typed as a filter.
+
+A dataset whose organs or stains are not on the list fails
+`every_filter_value_is_a_shared_term` (`cargo test -p patina-catalog`). Add the
+word to the `also` of the term people would look for, or make a new term if there
+is none. An entry's own `organs` have to be terms. No pathologist or radiologist
+has checked the list.
 
 ## Lock files
 

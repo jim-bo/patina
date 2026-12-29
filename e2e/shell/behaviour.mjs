@@ -1029,6 +1029,32 @@ const BEHAVIOURS = [
     },
   },
   {
+    rule: "DLG-2",
+    title: "finding cells says first that the slide is too coarse or an immunostain, and so does the record",
+    slide: "H&E",
+    async play(t) {
+      const set = (command, a) => t.run(command, a);
+      const slide = String(t.project.slides["H&E"]);
+      const coarse = t.page.getByText(/^This slide is too coarse for this method: 2 µm per pixel/);
+      const brown = t.page.getByText(/^(On an immunostain this method|This model was trained on H&E)/);
+      await set("project.set-metadata", { slides: [slide], pairs: { Stain: "H&E" } });
+      await t.task("Cells");
+      await t.button("In view").waitFor();
+      await t.page.waitForTimeout(500);
+      check(!(await coarse.count()) && !(await brown.count()), "an H&E slide with fine pixels is warned about");
+      await t.task("Look");
+      await set("project.set-metadata", { slides: [slide], pairs: { Stain: "IHC: p16" } });
+      await set("project.update-slide", { slide, pixel_size: 2 });
+      await t.task("Cells");
+      await coarse.waitFor({ timeout: 10000 });
+      await brown.waitFor({ timeout: 10000 });
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 3000, 2000], params: { max_area_um2: 100000 } });
+      await t.still();
+      const summary = await t.run("detections.summary");
+      check(summary.runs.at(-1).cautions.length === 2, `the record has ${JSON.stringify(summary.runs.at(-1).cautions)}`);
+    },
+  },
+  {
     rule: "WORD-3",
     title: "Classify by one measurement waits until a measurement is chosen",
     slide: "Multiplex",

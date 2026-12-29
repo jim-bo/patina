@@ -211,7 +211,11 @@ fn how_found(run: &Value) -> String {
             parts.push(format!("{label}: {above}{x}{unit}"));
         }
     }
-    parts.join(", ")
+    let mut out = parts.join(", ");
+    for c in run["cautions"].as_array().into_iter().flatten() {
+        out += &format!("\nCaution: {}", c.as_str().unwrap_or_default());
+    }
+    out
 }
 
 /// The measurements and cut-offs the cells of a layer got their classes

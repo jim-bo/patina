@@ -105,6 +105,7 @@ The weight of a message matches what it asks of you.
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, only settings that change what that does, and Esc cancels it. | |
+| DLG-2 | When a method is known to do badly on what you give it, you read that before you start it, and in the result's record. It doesn't stop you. | Known for cell detection's pixel size and stain, and for registering two patients' slides; not for Cellpose-SAM's pixel size |
 
 ## Words
 

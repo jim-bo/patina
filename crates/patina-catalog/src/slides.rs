@@ -11,10 +11,13 @@
 //! -fixative:formalin      not
 //! objective:>=40 mpp:<0.3 numbers compare (> >= < <=)
 //! outlines:>0             scans that come with published outlines
+//! organ:pancreas          its parts too: "head of pancreas" (patina_core::terms)
 //! "organ:lymph node"      quotes keep spaces together
 //! ```
 
 use std::collections::BTreeMap;
+
+use patina_core::terms::{self, Kind};
 
 use crate::{Entry, Lock, LockRow};
 
@@ -36,9 +39,19 @@ const HIDDEN: &[&str] = &[
 #[derive(Debug, Clone)]
 pub struct SlideRow<'a> {
     pub lock: &'a LockRow,
-    /// Field name and value, lock fields first.
+    /// Field name and value as published, lock fields first.
     pub fields: Vec<(String, String)>,
+    /// The shared terms of the organ, stain and label fields, which filters
+    /// offer in place of the published words ([`patina_core::terms`]).
+    pub terms: Vec<(&'static str, String)>,
 }
+
+/// The fields that filter by shared terms.
+const SHARED: [(&str, Kind); 3] = [
+    ("label", Kind::Label),
+    ("stain", Kind::Stain),
+    ("organ", Kind::Organ),
+];
 
 impl SlideRow<'_> {
     pub fn get(&self, field: &str) -> Option<&str> {
@@ -46,6 +59,22 @@ impl SlideRow<'_> {
             .iter()
             .find(|(k, _)| k == field)
             .map(|(_, v)| v.as_str())
+    }
+
+    /// What a filter on `field` offers for this slide. None when the slide
+    /// has no such field; one empty value where it is not stated.
+    fn offered(&self, field: &str) -> Vec<&str> {
+        let shared: Vec<&str> = self
+            .terms
+            .iter()
+            .filter(|(k, _)| *k == field)
+            .map(|(_, t)| t.as_str())
+            .collect();
+        if shared.is_empty() {
+            self.get(field).into_iter().collect()
+        } else {
+            shared
+        }
     }
 }
 
@@ -62,6 +91,8 @@ pub fn slide_rows<'a>(entry: &Entry, lock: &'a Lock) -> Vec<SlideRow<'a>> {
         })
         .unwrap_or_default();
     let outlined = crate::outlines::counts();
+    // A dataset has thousands of slides and few different words.
+    let mut said: BTreeMap<(&str, String), Vec<String>> = BTreeMap::new();
     lock.rows
         .iter()
         .filter(|r| matches!(r.role.as_str(), "slide" | "series"))
@@ -84,7 +115,21 @@ pub fn slide_rows<'a>(entry: &Entry, lock: &'a Lock) -> Vec<SlideRow<'a>> {
                 let n = outlined.get(r.key.trim_end_matches('/')).unwrap_or(&0);
                 fields.push(("outlines".to_owned(), n.to_string()));
             }
-            SlideRow { lock: r, fields }
+            let mut shared = Vec::new();
+            for (field, kind) in SHARED {
+                let Some((_, v)) = fields.iter().find(|(k, _)| k == field) else {
+                    continue;
+                };
+                let found = said
+                    .entry((field, v.clone()))
+                    .or_insert_with(|| terms::terms(kind, v));
+                shared.extend(found.iter().map(|t| (field, t.clone())));
+            }
+            SlideRow {
+                lock: r,
+                fields,
+                terms: shared,
+            }
         })
         .collect()
 }
@@ -143,7 +188,11 @@ impl SlideQuery {
                 Test::Word(w) => ["case", "slide", "label", "stain"]
                     .iter()
                     .any(|f| row.get(f).is_some_and(|v| v.to_lowercase().contains(w))),
-                Test::Is(f, v) => row.get(f).is_some_and(|x| x.to_lowercase() == *v),
+                Test::Is(f, v) => row
+                    .get(f)
+                    .into_iter()
+                    .chain(row.offered(f))
+                    .any(|x| x.to_lowercase() == *v),
                 Test::Cmp(f, op, n) => {
                     row.get(f)
                         .and_then(|x| x.parse::<f64>().ok())
@@ -226,19 +275,22 @@ fn split_quoted(text: &str) -> Vec<String> {
 
 /// Fields worth offering as choices: those with 2 to 60 different values
 /// among `rows` (or one value left blank on some; 12 for numbers), with counts, most
-/// common first. Names, sizes and dimensions are left out.
+/// common first. Organs, stains and labels are counted by their shared terms,
+/// so a slide with two is under both. Names, sizes and dimensions are left out.
 pub fn slide_facets(rows: &[SlideRow<'_>]) -> Vec<(String, Vec<(String, usize)>)> {
     let mut by: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     let mut order: Vec<&str> = Vec::new();
     for r in rows {
-        for (k, v) in &r.fields {
+        for (k, _) in &r.fields {
             if ["case", "slide", "size", "width", "height", "images"].contains(&k.as_str()) {
                 continue;
             }
             if !by.contains_key(k.as_str()) {
                 order.push(k);
             }
-            *by.entry(k).or_default().entry(v).or_default() += 1;
+            for v in r.offered(k) {
+                *by.entry(k).or_default().entry(v).or_default() += 1;
+            }
         }
     }
     order
@@ -250,7 +302,10 @@ pub fn slide_facets(rows: &[SlideRow<'_>]) -> Vec<(String, Vec<(String, usize)>)
                 .keys()
                 .all(|v| v.is_empty() || v.parse::<f64>().is_ok());
             let most = if numbers { 12 } else { 60 };
-            let useful = (2..=most).contains(&vals.len()) && named > 0;
+            // A value that every slide has narrows nothing.
+            let useful = (2..=most).contains(&vals.len())
+                && named > 0
+                && vals.values().any(|n| *n < rows.len());
             useful.then(|| {
                 let mut v: Vec<(String, usize)> = vals
                     .iter()
@@ -302,6 +357,7 @@ mod tests {
                     ("size".into(), r.size.to_string()),
                     ("organ".into(), "lymph node".into()),
                 ],
+                terms: Vec::new(),
             })
             .collect();
         let hits = |q: &str| -> Vec<&str> {
@@ -335,6 +391,106 @@ mod tests {
             "x"
         );
         assert!(SlideQuery::parse("label:tumor").has("label", "Tumor"));
+    }
+
+    #[test]
+    fn slides_filter_by_shared_terms_and_published_words() {
+        let id = |id: &str| crate::builtin().into_iter().find(|e| e.id == id).unwrap();
+        let e = id("hcmi-cmdc");
+        let lock = crate::table::resolve_table(&e).unwrap();
+        let rows = slide_rows(&e, &lock);
+        let n = |q: &str| {
+            let q = SlideQuery::parse(q);
+            rows.iter().filter(|r| q.matches(r)).count()
+        };
+        // Its table has "pancreas", "head of pancreas" and four more.
+        let parts = rows
+            .iter()
+            .filter(|r| r.get("organ").unwrap().contains("pancreas"))
+            .count();
+        assert_eq!(n("organ:pancreas"), parts);
+        let head = n("\"organ:head of pancreas\"");
+        assert!(0 < head && head < parts);
+        let facets = slide_facets(&rows);
+        let organs = &facets.iter().find(|(k, _)| k == "organ").unwrap().1;
+        assert!(organs.contains(&("pancreas".to_owned(), parts)));
+        assert!(!organs.iter().any(|(o, _)| o == "head of pancreas"));
+        // The published word stays on the slide.
+        assert!(
+            rows.iter()
+                .any(|r| r.get("organ") == Some("head of pancreas"))
+        );
+
+        let e = id("cgci-htmcp-lc");
+        let lock = crate::table::resolve_table(&e).unwrap();
+        let facets = slide_facets(&slide_rows(&e, &lock));
+        let stains = &facets.iter().find(|(k, _)| k == "stain").unwrap().1;
+        assert!(stains.iter().any(|(s, _)| s == "IHC: TTF-1"), "{stains:?}");
+        assert!(stains.iter().any(|(s, _)| s == "IHC"), "{stains:?}");
+    }
+
+    /// A new dataset's own words must not become filters unnoticed: add them
+    /// to catalog/lists/filters.toml, under the term people would look for.
+    #[test]
+    fn every_filter_value_is_a_shared_term() {
+        let mut new = std::collections::BTreeSet::new();
+        // One group in two spellings, by its letters alone.
+        let mut labels: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+        for e in crate::builtin() {
+            for o in &e.organs {
+                if terms::terms(Kind::Organ, o) != [o.as_str()] {
+                    new.insert(format!("{}: organ {o} is not a term", e.id));
+                }
+            }
+            for s in &e.stains {
+                if terms::known(Kind::Stain, s).is_empty() {
+                    new.insert(format!("{}: stain {s}", e.id));
+                }
+            }
+            let Some(t) = crate::table::table(&e).unwrap() else {
+                continue;
+            };
+            let mut seen = std::collections::BTreeSet::new();
+            for r in &t.rows {
+                for (column, kind) in [
+                    ("organ", Kind::Organ),
+                    ("stain", Kind::Stain),
+                    ("dataset", Kind::Label),
+                ] {
+                    let v = t.get(r, column);
+                    if v.is_empty() || !seen.insert((column, v, t.get(r, "modality"))) {
+                        continue;
+                    }
+                    if kind == Kind::Label {
+                        for l in terms::terms(kind, v) {
+                            let letters = l
+                                .to_lowercase()
+                                .replace("tumour", "tumor")
+                                .replace(|c: char| !c.is_alphanumeric() && c != '+', "");
+                            labels.entry(letters).or_default().insert(l);
+                        }
+                    } else if terms::known(kind, v).is_empty() {
+                        new.insert(format!("{}: {column} {v}", e.id));
+                    } else if kind == Kind::Organ && matches!(t.get(r, "modality"), "" | "Slide") {
+                        // A scan names what was scanned, a slide what it is of.
+                        // Without this the list of datasets hides one that has the organ.
+                        for o in terms::known(kind, v) {
+                            let place = o != "broad site only" && o != "site not stated";
+                            if place && !e.organs.contains(&o) {
+                                new.insert(format!("{}: organs lacks {o}", e.id));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        new.extend(
+            labels
+                .values()
+                .filter(|l| l.len() > 1)
+                .map(|l| format!("one label in several spellings: {l:?}")),
+        );
+        assert!(new.is_empty(), "{new:#?}");
     }
 
     #[test]

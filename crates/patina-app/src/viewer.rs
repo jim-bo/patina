@@ -11418,6 +11418,7 @@ impl ViewerApp {
         if let Some(d) = self.state.analysis_dialog.take() {
             let names = self.state.channel_names();
             let region = analysis::region_name(&self.state);
+            let mpp = (self.state.slide.as_ref()).and_then(|s| s.info().microns_per_pixel);
             let server = self.state.server_name();
             let remote = self
                 .state
@@ -11442,7 +11443,7 @@ impl ViewerApp {
                 &self.state.detectors,
                 server.as_deref().map(|n| (n, &remote[..])),
                 (&clusters, selected),
-                (&names, self.state.brightfield()),
+                (&names, self.state.brightfield(), mpp),
                 region,
             );
             self.state.analysis_dialog = keep;
