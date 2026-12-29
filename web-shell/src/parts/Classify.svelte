@@ -29,7 +29,7 @@
     if (first) return;
     const at = Number(threshold);
     const r = await act("detections.classify", { measurement: by, threshold: at, above, below });
-    if (r) result = { at, counts: Object.entries(r) };
+    if (r) result = { by, at, counts: Object.entries(r) };
   }
 </script>
 {#if measurements.length}
@@ -54,7 +54,7 @@
         <label>Below <input bind:value={below} /></label>
       </div>
       <button class="solid" disabled={!!first} title={first} onclick={classify}>Classify cells</button>
-      {#if result}<p class="facts">Split at {result.at.toLocaleString(undefined, { maximumSignificantDigits: 6 })}: {result.counts.map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}
+      {#if result}<p class="facts">{result.by.replace("^2", "²")}, split at {result.at.toLocaleString(undefined, { maximumSignificantDigits: 6 })}: {result.counts.map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}
     </div>
   </details>
 {/if}

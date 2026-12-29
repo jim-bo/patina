@@ -31,6 +31,7 @@
   // of it.
   const short = $derived.by(() => {
     if (inside?.looked_in === "unsure") return "Cells may not have been looked for in all of this outline.";
+    if (inside?.looked_in === "nowhere") return "Cells have not been looked for in this outline yet.";
     if (inside?.looked_in !== "part") return null;
     const share = Math.min(99, Math.max(1, Math.round(inside.looked_in_share * 100)));
     return `Cells were looked for in only about ${share}% of this outline.`;
@@ -77,10 +78,10 @@
       <div class="tofinding">{#if other}<button class="add" onclick={() => toFinding(other.id)}><Icon name="link" size={15} />Add to {other.name}</button>{/if}<button class="add" onclick={() => toFinding(null)}><Icon name="plus" size={15} />Make it a finding</button></div>
     {/if}
     {#if inside && (total || short)}
-      <p class="big">{total.toLocaleString()} <small>cells inside</small>{#if short || inside.cautions?.length} <small class="warn">Caution, see below</small>{/if}</p>
+      {#if inside.looked_in !== "nowhere"}<p class="big">{total.toLocaleString()} <small>cells inside</small>{#if short || inside.cautions?.length} <small class="warn">Caution, see below</small>{/if}</p>{/if}
       {#if short}
         <p class="facts caution" role="note">{short}</p>
-        {#if canDetect() && !viewOnly()}<div class="line"><button class="quiet" onclick={findRest}>Find cells in all of it…</button></div>{/if}
+        {#if canDetect() && !viewOnly()}<div class="line"><button class="quiet" onclick={findRest}>{inside.looked_in === "nowhere" ? "Find cells in it…" : "Find cells in all of it…"}</button></div>{/if}
       {/if}
       {#each inside.cautions ?? [] as c (c)}<p class="facts caution" role="note">{c}</p>{/each}
       <ul class="bars">{#each top as [name, n]}<li><span>{name || "Unclassified"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>

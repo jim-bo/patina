@@ -1263,7 +1263,7 @@ const BEHAVIOURS = [
       const mine = String(Math.round(mean * 1.3));
       await value.fill(mine);
       await button.click();
-      const said = t.page.getByText(new RegExp(`^Split at ${mine}: [\\d,]+ (Positive|Negative), [\\d,]+ (Positive|Negative)\\.$`));
+      const said = t.page.getByText(new RegExp(`^Nucleus: Area µm², split at ${mine}: [\\d,]+ (Positive|Negative), [\\d,]+ (Positive|Negative)\\.$`));
       await said.waitFor({ timeout: 10000 });
       // The new classes are read a moment later. The number stays the one that made them (#827).
       await t.page.getByRole("button", { name: /^Positive/ }).first().waitFor();
@@ -1403,6 +1403,13 @@ const BEHAVIOURS = [
       const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 3000, 2000] });
       await t.run("objects.select", { ids: [id] });
       const count = page.locator(".details .big");
+      await count.waitFor();
+      // Beside it nobody looked: that is not the same as no cells.
+      const other = await t.run("objects.add", { rectangle: [30000, 20000, 1000, 1000] });
+      await t.run("objects.select", { ids: [other.id] });
+      await page.getByText("Cells have not been looked for in this outline yet.").waitFor();
+      check(!(await count.count()), "it gives a number for tissue that was never searched");
+      await t.run("objects.select", { ids: [id] });
       await count.waitFor();
       await page.getByText("Cells were looked for in only about 50% of this outline.").waitFor();
       check(!(await page.locator(".details").getByText(/too coarse/).count()), "a slide with fine pixels is warned about");

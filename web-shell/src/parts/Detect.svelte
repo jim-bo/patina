@@ -142,9 +142,10 @@
   {#if !publicSite()}
     <div class="line wrap">
       {#if area}<button class="solid" disabled={!!wait} title={wait} onclick={() => start("area")}>In the selected area</button>{/if}
-      <button class={area ? "quiet" : "solid"} disabled={!!wait} title={wait ?? "The part of the slide that no panel covers"} onclick={() => start("view")}>In view</button>
+      <button class={area ? "quiet" : "solid"} disabled={!!wait} title={wait} onclick={() => start("view")}>In view</button>
       <button class="quiet" disabled={!!wait} title={wait} onclick={() => start("slide")}>Whole slide</button>
     </div>
+    <p class="facts">In view leaves out what the panels cover.</p>
   {:else}
     {#if area}
       <div class="line wrap"><button class="solid" disabled={!!refused || !!wait} title={wait} onclick={() => start("area")}>Find cells in the selected area</button></div>
