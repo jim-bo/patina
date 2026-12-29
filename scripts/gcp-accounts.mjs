@@ -24,7 +24,7 @@
 //     "allowed_emails": ["@hospital.org", "jo@example.com"],
 //     "help": "To add your institution, write to ...",
 //     "detection": { "max_area_mm2": 2, "runs_per_day": 10, "runs_per_day_everyone": 50,
-//       "whole_slide": { "max_tissue_mm2": 400, "runs_per_day": 2, "runs_per_day_everyone": 3 } } }
+//       "whole_slide": { "max_tissue_mm2": 100, "runs_per_day": 2, "runs_per_day_everyone": 3 } } }
 // "detection" lets people find cells in their own projects: each run gets a
 // machine of its own for a minute or so, and with "whole_slide", which may be
 // left out, a whole slide gets up to 19 of them for ten minutes or so. Without
@@ -64,8 +64,8 @@ const SECOND = CPU * 0.000024 + MEMORY_GB * 0.0000025;
 /** The most the one copy can cost in a month, busy day and night. */
 export const mostAMonth = () => 31 * 86400 * SECOND;
 
-/** The machine that finds the cells of one run. Four CPUs do 2 mm² in 40
- * seconds on H&E and 75 on 19 channels, in 1.3 GB, and Google charges for a
+/** The machine that finds the cells of one run. Four CPUs do 2 mm² in about
+ * 160 seconds on H&E and 75 on 19 channels, in 1.3 GB, and Google charges for a
  * minute at least. A share of a whole slide with 36 channels takes 3 GB, its
  * cache included, and for moments over 4 (issue 543). */
 const CELLS = { cpu: 4, memory_gb: 8, most_seconds: 300 };
@@ -80,8 +80,10 @@ export const aRun = (seconds) => Math.max(60, seconds) * CELLS_SECOND;
 export const mostCellsAMonth = (d) => 31 * d.runs_per_day_everyone * aRun(CELLS.most_seconds);
 
 /** Whole slides are shared by machines like that one, each with about this
- * many tiles, for this long at most (crates/patina-server/src/cloud_run.rs). */
-const SHARE = { tiles: 600, most: 40, most_seconds: 1200, tile_mm2: 0.0369 };
+ * many tiles, and stopped after twice the time they should take
+ * (crates/patina-server/src/cloud_run.rs). The tiles are those of H&E, at
+ * 0.25 µm per pixel; a fluorescence slide has a quarter as many. */
+const SHARE = { tiles: 600, most: 40, least_seconds: 1200, tile_mm2: 0.0092 };
 
 /** What a whole slide costs with so much tissue: a second a tile at most, and
  * a machine's start; or, for the worst, each machine stopped for taking too
@@ -89,11 +91,11 @@ const SHARE = { tiles: 600, most: 40, most_seconds: 1200, tile_mm2: 0.0369 };
 export function aWholeSlide(mm2, worst = false) {
   const tiles = mm2 / SHARE.tile_mm2;
   const machines = Math.min(SHARE.most, Math.ceil(tiles / SHARE.tiles));
-  return machines * aRun(worst ? SHARE.most_seconds : 40 + tiles / machines);
+  return machines * aRun(worst ? Math.max(SHARE.least_seconds, 2 * tiles / machines) : 40 + tiles / machines);
 }
 /** The most that whole slides can cost in a month, on top. */
 export const mostWholeSlidesAMonth = (w, worst = false) => 31 * w.runs_per_day_everyone * aWholeSlide(w.max_tissue_mm2, worst);
-const LARGEST = { max_tissue_mm2: 400, runs_per_day_everyone: 3 };
+const LARGEST = { max_tissue_mm2: 100, runs_per_day_everyone: 3 };
 
 /** The parts of the settings that are missing or wrong. */
 export function check(s) {
@@ -435,7 +437,7 @@ async function main() {
      which stops when nobody uses it and answers only patina.bio's Worker.
 It stays. Unused it costs about $2 a month. If someone kept it busy day and night,
 the machine could cost up to $${mostAMonth().toFixed(0)} a month, and reads and writes come on top.
-With "detection" in the settings, finding cells costs $${aRun(60).toFixed(3)} to $${aRun(120).toFixed(3)} a run, and at 50 runs
+With "detection" in the settings, finding cells costs $${aRun(60).toFixed(3)} to $${aRun(160).toFixed(3)} a run, and at 50 runs
 a day at most $${mostCellsAMonth({ runs_per_day_everyone: 50 }).toFixed(0)} a month on top.
 With "whole_slide" as well, a slide with 100 mm² of tissue costs about $${aWholeSlide(100).toFixed(2)}, and one with 400
 mm² $${aWholeSlide(400).toFixed(2)}. With 3 of the largest every day that is $${mostWholeSlidesAMonth(LARGEST).toFixed(0)} a month on top, or $${mostWholeSlidesAMonth(LARGEST, true).toFixed(0)} if every

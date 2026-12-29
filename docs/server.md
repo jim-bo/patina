@@ -449,7 +449,7 @@ runs_per_day = 10                 # by one person
 runs_per_day_everyone = 50        # by all of them together
 
 [limits.detection.whole_slide]    # whole slides too; needs [jobs.cloud_run]
-max_tissue_mm2 = 400              # glass is not counted
+max_tissue_mm2 = 100              # glass is not counted
 runs_per_day = 2                  # counted apart from the others
 runs_per_day_everyone = 3
 
