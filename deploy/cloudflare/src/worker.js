@@ -415,19 +415,36 @@ async function api(request, env, ctx) {
   return blob(env, entry, request);
 }
 
+/** What every answer says to the browser, files included
+ * (public/_headers holds the same for those the Worker never sees): take
+ * the content type as given, show the site in no other site's frame, and
+ * come back over HTTPS. */
+export const HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "content-security-policy": "frame-ancestors 'none'",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "strict-transport-security": "max-age=31536000",
+};
+
+/** `res` with HEADERS, where it does not set them itself. */
+function withHeaders(res) {
+  const missing = Object.entries(HEADERS).filter(([name]) => !res.headers.has(name));
+  if (!missing.length) return res;
+  try {
+    for (const [name, value] of missing) res.headers.set(name, value);
+    return res;
+  } catch {
+    // From a cache or another server: its headers can't be changed.
+    const copy = new Response(res.body, res);
+    for (const [name, value] of missing) copy.headers.set(name, value);
+    return copy;
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/api/")) {
-      try {
-        return await api(request, env, ctx);
-      } catch (e) {
-        return error(500, "internal", String(e?.message ?? e));
-      }
-    }
-    if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
-    if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
-    return env.ASSETS.fetch(request);
+    return withHeaders(await answer(request, env, ctx));
   },
 
   /** Once a day (`triggers` in wrangler.jsonc): keep R2 within its limits. */
@@ -444,3 +461,18 @@ export default {
     console.log(`clean-up: ${JSON.stringify(done)}`);
   },
 };
+
+/** The answer, before HEADERS. */
+async function answer(request, env, ctx) {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith("/api/")) {
+    try {
+      return await api(request, env, ctx);
+    } catch (e) {
+      return error(500, "internal", String(e?.message ?? e));
+    }
+  }
+  if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
+  if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
+  return env.ASSETS.fetch(request);
+}

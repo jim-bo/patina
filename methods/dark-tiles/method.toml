@@ -1,0 +1,41 @@
+schema = 1
+id = "patina.dark-tiles"
+name = "Dark tiles"
+version = "1"
+licence = "MIT"
+description = "An example to copy. Scores each tile of a brightfield slide by how dark it is, from 0 (white) to 1 (black). It says nothing about the tissue."
+modalities = ["brightfield"]
+scope = "slide"
+
+[runtime]
+kind = "command"
+# uv installs what run.py lists at its top, the first time.
+argv = ["uv", "run", "--script", "run.py"]
+
+[inputs]
+slide = "file_ro"
+
+[outputs]
+prediction_map = true
+scored_points = true
+summary_table = true
+
+[params_schema]
+type = "object"
+[params_schema.properties.tile_px]
+type = "integer"
+title = "Tile size"
+default = 512
+minimum = 64
+maximum = 8192
+description = "Side of a tile, in full-size pixels."
+[params_schema.properties.top]
+type = "integer"
+title = "Tiles to mark"
+default = 10
+minimum = 0
+maximum = 1000
+description = "How many of the darkest tiles to mark with a point."
+
+[resources]
+max_wall_minutes = 30

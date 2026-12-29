@@ -924,7 +924,9 @@ impl Detections {
             let color = classes
                 .iter()
                 .find(|k| &k.name == c)
-                .map_or(UNCLASSIFIED_COLOR, |k| k.color);
+                .map(|k| k.color)
+                .or_else(|| PathClass::cell_type_color(c))
+                .unwrap_or(UNCLASSIFIED_COLOR);
             props.insert(
                 "classification".into(),
                 crate::geojson::class_json(c, color),
@@ -1296,8 +1298,11 @@ impl Detections {
     }
 
     /// Runs, gating and Explore data, as JSON: the end of every version.
+    /// What has no fixed fields is written by name, because the browser's
+    /// build orders those itself and the server's keeps them as they came:
+    /// the same set has to have the same bytes in both.
     fn put_tail(&self, w: &mut Vec<u8>) {
-        let runs = serde_json::to_string(&self.runs).unwrap_or_default();
+        let runs = serde_json::to_string(&by_name(&self.runs.clone().into())).unwrap_or_default();
         put_str(w, Some(&runs));
         let gating = self
             .gating
@@ -1307,6 +1312,9 @@ impl Detections {
         let mut explore = self.explore.clone();
         // Counted now: a set read without its measurements can't count.
         explore.classified = self.classified();
+        for e in &mut explore.embeddings {
+            e.params = by_name(&e.params);
+        }
         let explore = (!explore.is_empty())
             .then(|| serde_json::to_string(&explore).ok())
             .flatten();
@@ -1578,6 +1586,20 @@ const VALUES_MAGIC: &[u8; 4] = b"PDVM";
 
 fn put_u32(w: &mut Vec<u8>, v: u32) {
     w.extend_from_slice(&v.to_le_bytes());
+}
+
+/// `v` with the fields of every object in the order of their names.
+fn by_name(v: &serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Array(all) => all.iter().map(by_name).collect(),
+        Value::Object(o) => {
+            let sorted: std::collections::BTreeMap<_, _> = o.iter().collect();
+            let sorted = sorted.into_iter().map(|(k, v)| (k.clone(), by_name(v)));
+            Value::Object(sorted.collect())
+        }
+        other => other.clone(),
+    }
 }
 
 fn put_str(w: &mut Vec<u8>, s: Option<&str>) {

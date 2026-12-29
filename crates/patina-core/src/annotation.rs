@@ -452,6 +452,19 @@ impl PathClass {
             PathClass::new("Negative", [112, 112, 225]),
         ]
     }
+
+    /// The colour of a type of cell that a model names, where nobody chose
+    /// one. The names are PanNuke's.
+    pub fn cell_type_color(name: &str) -> Option<[u8; 3]> {
+        Some(match name {
+            "Neoplastic" => [200, 0, 0],
+            "Inflammatory" => [60, 200, 60],
+            "Connective" => [40, 110, 230],
+            "Dead" => [255, 215, 0],
+            "Epithelial" => [255, 130, 20],
+            _ => return None,
+        })
+    }
 }
 
 /// Colour of annotations with no class and no colour of their own.

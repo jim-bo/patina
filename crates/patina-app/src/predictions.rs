@@ -44,6 +44,8 @@ impl PredictionEntry {
         let (ranges, grid) = match &layer.data {
             PredictionData::Map(m) => (m.channel_ranges(), m.grid_layout()),
             PredictionData::Points(p) => (vec![p.score_range()], None),
+            // Kept with the cells: see cell_sets.rs.
+            PredictionData::Cells(_) => (Vec::new(), None),
         };
         Self {
             fingerprint: layer.content_fingerprint(),
@@ -84,6 +86,7 @@ impl PredictionEntry {
                 m.top_tiles(ch, usize::MAX)
             }
             PredictionData::Points(p) => p.top_points(usize::MAX),
+            PredictionData::Cells(_) => Vec::new(),
         };
         all.retain(|&(_, v)| v.is_finite() && d.threshold.is_none_or(|th| v >= th));
         if d.colormap == ColorMap::Diverging {
@@ -97,6 +100,7 @@ impl PredictionEntry {
         let count = match &self.layer.data {
             PredictionData::Map(m) => m.tiles.len(),
             PredictionData::Points(p) => p.points.len(),
+            PredictionData::Cells(c) => c.0.len(),
         };
         match self.layer.display.threshold {
             Some(_) => self.ranked().len(),
@@ -108,6 +112,7 @@ impl PredictionEntry {
         let (kind, count, channels) = match &self.layer.data {
             PredictionData::Map(m) => ("map", m.tiles.len(), m.channels.as_slice()),
             PredictionData::Points(p) => ("points", p.points.len(), [].as_slice()),
+            PredictionData::Cells(c) => ("cells", c.0.len(), [].as_slice()),
         };
         json!({
             "id": self.layer.id,
@@ -353,6 +358,7 @@ pub fn paint(
             continue;
         }
         match &entry.layer.data {
+            PredictionData::Cells(_) => {}
             PredictionData::Map(map) => {
                 if map.tiles.is_empty() || map.channels.is_empty() {
                     continue;
@@ -763,6 +769,7 @@ pub fn panel_section(
                     let (count, what) = match &layer.data {
                         PredictionData::Map(m) => (m.tiles.len(), "tiles"),
                         PredictionData::Points(p) => (p.points.len(), "points"),
+                        PredictionData::Cells(c) => (c.0.len(), "cells"),
                     };
                     let count_text = match entry.shown() {
                         n if n < count => format!("{n} of {count} {what}"),
@@ -888,6 +895,7 @@ pub fn panel_section(
                         let what = match &layer.data {
                             PredictionData::Map(_) => "Top tile",
                             PredictionData::Points(_) => "Top point",
+                            PredictionData::Cells(_) => "Top cell",
                         };
                         if ui.small_button(format!("{what} ◀")).clicked() {
                             let next = entry.top_index.map_or(0, |i| i.saturating_sub(1));

@@ -39,6 +39,9 @@ flate2 = "1"
 # Its transcripts come as Parquet.
 parquet = { version = "60", default-features = false, features = ["zstd", "snap"] }
 rayon = "1"
+# Explicit SIMD without unsafe code, chosen for the processor at run time.
+# candle's matrix products are built on it too.
+pulp = { version = "0.22", default-features = false, features = ["std", "x86-v3", "x86-v4"] }
 
 # On macOS, candle's matrix products go through Apple's Accelerate
 # framework (part of the system), several times faster than the portable

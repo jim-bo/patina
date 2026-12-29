@@ -33,9 +33,15 @@
 // and to change it. The secret shared with the Worker is made here. Neither is
 // printed.
 //
-// The project needs run, storage, firestore and secretmanager
+// The project needs run, storage, firestore, secretmanager and iam
 // (.googleapis.com) switched on; the key's account needs, beside the roles of
 // gcp-firestore-test.mjs, "Secret Manager Admin" and "Cloud Run Admin".
+//
+// The server does not run as that account but as one of its own, NAME-run,
+// which is given its own secrets, bucket, database and cells job and nothing
+// else in the project. Making it, and giving it the database, takes rights a
+// key for setting up seldom has: the script then prints the three commands
+// for the project's owner, who runs them once.
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -239,6 +245,59 @@ export function places(gcloud, { name, region }, bucket) {
   return database();
 }
 
+/** The account server `name` runs as, and the cells job with it: its own, so
+ * that what the server may do in the project is what is given here and by
+ * `give`, whoever set it up. */
+export const identity = (project, name) => `${name}-run@${project}.iam.gserviceaccount.com`;
+
+/** What the project's owner runs once when the key may not: make the account,
+ * let the key's account deploy with it, and give it the one database. */
+export function ownersSteps(gcloud, name) {
+  const account = identity(gcloud.project, name);
+  const project = `--project=${gcloud.project}`;
+  const steps = [`gcloud iam service-accounts create ${name}-run ${project} --display-name="${name}: what the server runs as"`];
+  if (gcloud.account) steps.push(`gcloud iam service-accounts add-iam-policy-binding ${account} ${project} --member=serviceAccount:${gcloud.account} --role=roles/iam.serviceAccountUser`);
+  steps.push(`gcloud projects add-iam-policy-binding ${gcloud.project} --member=serviceAccount:${account} --role=roles/datastore.user --condition='expression=resource.name=="projects/${gcloud.project}/databases/${name}",title=${name}-database'`);
+  return steps.map((s) => `  ${s}`).join("\n");
+}
+
+/** The server's account, made if it is not there and this sign-in may. The
+ * second answer is whether it could be given the database here. */
+export function ownAccount(gcloud, name) {
+  const account = identity(gcloud.project, name);
+  const there = () => gcloud.run(["iam", "service-accounts", "describe", account], { may_fail: true });
+  if (!there()) {
+    gcloud.run(["iam", "service-accounts", "create", `${name}-run`, `--display-name=${name}: what the server runs as`], { may_fail: true });
+    if (!there()) {
+      throw new Error(`The server runs as an account of its own, ${account}, which is not there, and this sign-in may not make it.
+The project's owner runs these once, then run this again:
+${ownersSteps(gcloud, name)}`);
+    }
+  }
+  const member = `--member=serviceAccount:${account}`;
+  const use = "--role=roles/iam.serviceAccountUser";
+  // To deploy with it, and for the server to start its cells job, which runs
+  // as the same account. Both may have been given already, project-wide.
+  if (gcloud.account) gcloud.run(["iam", "service-accounts", "add-iam-policy-binding", account, `--member=serviceAccount:${gcloud.account}`, use], { may_fail: true });
+  gcloud.run(["iam", "service-accounts", "add-iam-policy-binding", account, member, use], { may_fail: true });
+  const database = gcloud.run(
+    ["projects", "add-iam-policy-binding", gcloud.project, member, "--role=roles/datastore.user", `--condition=expression=resource.name=="projects/${gcloud.project}/databases/${name}",title=${name}-database`],
+    { may_fail: true },
+  );
+  return [account, !!database];
+}
+
+/** Give `account` what the server reads and writes, and no more: its secrets,
+ * its program and models, and the folder of people's files. */
+export function give(gcloud, account, bucket, secrets) {
+  const member = `--member=serviceAccount:${account}`;
+  for (const s of secrets) gcloud.run(["secrets", "add-iam-policy-binding", s, member, "--role=roles/secretmanager.secretAccessor"]);
+  const to = ["storage", "buckets", "add-iam-policy-binding", `gs://${bucket}`, member];
+  gcloud.run([...to, "--role=roles/storage.objectViewer"]);
+  // The program and the settings are in the same bucket: not to be written.
+  gcloud.run([...to, "--role=roles/storage.objectUser", `--condition=expression=resource.name.startsWith("projects/_/buckets/${bucket}/objects/files/"),title=files`]);
+}
+
 /** Keep `value` as the newest version of secret `name`. */
 export function keep(gcloud, work, name, value) {
   const file = join(work, "secret");
@@ -270,6 +329,8 @@ async function run(gcloud, o, settings, work) {
     if (!has(`${name}-jobs`)) keep(gcloud, work, `${name}-jobs`, randomBytes(32).toString("base64url"));
     await models(gcloud, work, bucket, o.models);
   }
+  const [account, hasDatabase] = ownAccount(gcloud, name);
+  give(gcloud, account, bucket, [`${name}-proxy`, `${name}-oidc`, ...(cells ? [`${name}-jobs`] : [])]);
 
   // Under names of their own, so a copy of the version before still finds its.
   const toml = serverToml(settings, { database: address(database, name), name, files: `gs://${bucket}/files`, prefixes, cells: `projects/${gcloud.project}/locations/${o.region}/jobs/${cells}` });
@@ -284,7 +345,7 @@ async function run(gcloud, o, settings, work) {
   gcloud.run(["storage", "cp", join(work, "roots.pem"), join(work, "start.sh"), join(work, "find-cells.sh"), `gs://${bucket}/`]);
   const anyMachine = [
     region, "--image=docker.io/library/ubuntu:24.04", "--command=bash",
-    ...(gcloud.account ? [`--service-account=${gcloud.account}`] : []),
+    `--service-account=${account}`,
     `--add-volume=name=work,type=cloud-storage,bucket=${bucket},readonly=true`, "--add-volume-mount=volume=work,mount-path=/work",
   ];
   const machine = [
@@ -296,7 +357,14 @@ async function run(gcloud, o, settings, work) {
   say("Making the indexes (about five minutes the first time)");
   gcloud.run(["run", "jobs", "delete", name, region], { may_fail: true });
   gcloud.run(["run", "jobs", "create", name, ...machine, "--tasks=1", "--max-retries=0", "--task-timeout=1200s"]);
-  await runJob(gcloud, { ...o, name }, [...start, "user", "list"]);
+  try {
+    await runJob(gcloud, { ...o, name }, [...start, "user", "list"]);
+  } catch (e) {
+    if (hasDatabase) throw e;
+    throw new Error(`${e.message}
+This sign-in could not give ${account} the database. If that is why, the project's owner runs the last of these once:
+${ownersSteps(gcloud, name)}`);
+  }
   gcloud.run(["run", "jobs", "delete", name, region]);
 
   say("Starting the server");
@@ -319,6 +387,8 @@ async function run(gcloud, o, settings, work) {
       `--set-env-vars=PATINA_SERVER=${url},PATINA_WORKER_NAME=detect,PATINA_MODELS=/work/models,PATINA_STREAM_CACHE_GB=1`,
       `--set-secrets=PATINA_TOKEN=${name}-jobs:latest,PATINA_PROXY_SECRET=${name}-proxy:latest`,
     ]);
+    // The server starts runs of this job and of no other.
+    gcloud.run(["run", "jobs", "add-iam-policy-binding", cells, region, `--member=serviceAccount:${account}`, "--role=roles/run.jobsExecutorWithOverrides"]);
   }
   const answers = async (headers) => (await fetch(`${url}/api/v1/server`, { headers, signal: AbortSignal.timeout(120_000) })).status;
   const secret = gcloud.text(["secrets", "versions", "access", "latest", `--secret=${name}-proxy`]);
@@ -355,14 +425,16 @@ async function main() {
       models: { type: "string" }, program: { type: "string" }, every: { type: "string", default: "10000" },
     },
   });
-  if (!/^[a-z][a-z0-9-]{3,40}$/.test(o.name)) throw new Error("--name takes small letters, digits and -");
+  // With "-run" it names an account, and Google takes 30 characters there.
+  if (!/^[a-z][a-z0-9-]{3,25}$/.test(o.name)) throw new Error("--name takes 4 to 26 small letters, digits and -");
   if (!o.run && !o.stop) {
     console.log(`This would, in ${o.region}, under the name ${o.name}:
   1. build the server here;
   2. make a Firestore database that can't be deleted by accident, a private
      bucket and two secrets, if they are not there yet;
-  3. start one copy of the server on Cloud Run (${CPU} CPU, ${MEMORY_GB} GB), which stops when
-     nobody uses it and answers only patina.bio's Worker.
+  3. make the account ${o.name}-run, which can reach those and nothing else;
+  4. start one copy of the server on Cloud Run (${CPU} CPU, ${MEMORY_GB} GB) as that account,
+     which stops when nobody uses it and answers only patina.bio's Worker.
 It stays. Unused it costs about $2 a month. If someone kept it busy day and night,
 the machine could cost up to $${mostAMonth().toFixed(0)} a month, and reads and writes come on top.
 With "detection" in the settings, finding cells costs $${aRun(60).toFixed(3)} to $${aRun(160).toFixed(3)} a run, and at 50 runs

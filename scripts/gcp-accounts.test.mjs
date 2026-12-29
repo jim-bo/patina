@@ -32,6 +32,9 @@ case "$*" in
   "storage buckets describe"*) [ -f "$there/bucket" ] || exit 1; echo "{}" ;;
   "storage cp"*) echo "$*" | grep -q "models/$" && touch "$there/$(basename "$3")"; true ;;
   "storage objects describe"*) [ -f "$there/$(basename "$4")" ] || exit 1; echo "{}" ;;
+  "iam service-accounts create"*) [ -f "${dir}/may-not" ] && exit 1; touch "$there/account" ;;
+  "iam service-accounts describe"*) [ -f "$there/account" ] || exit 1; echo "{}" ;;
+  "projects add-iam-policy-binding"*) [ -f "${dir}/may-not" ] && exit 1; echo "{}" ;;
   "secrets create"*) touch "$there/$3" ;;
   "secrets describe"*) [ -f "$there/$3" ] || exit 1; echo "{}" ;;
   "secrets versions access"*) echo "THE-PROXY-SECRET" ;;
@@ -150,3 +153,36 @@ test("settings that would let everyone in are refused", () => {
   assert.ok(mostAMonth() < 100);
   assert.ok(aRun(10) === aRun(60) && aRun(60) < 0.006 && mostCellsAMonth(detection) < 45);
 });
+
+test("the server runs as an account of its own, with only what is its", inFolder(async (dir) => {
+  // As if an earlier run had put the models there.
+  mkdirSync(join(dir, "there"), { recursive: true });
+  for (const m of ["stardist-he.json", "stardist-fluo.json"]) writeFileSync(join(dir, "there", m), "");
+  const r = await runWith({ dir, more: { settings: { detection: { max_area_mm2: 2, runs_per_day: 10, runs_per_day_everyone: 50 } } } });
+  assert.equal(r.status, 0, r.stderr);
+  const own = "patina-accounts-run@test-project.iam.gserviceaccount.com";
+  const as = `--service-account=${own}`;
+  for (const start of ["run deploy patina-accounts ", "run jobs create patina-accounts ", "run jobs deploy patina-accounts-cells "]) {
+    const call = r.calls.find((c) => c.startsWith(start));
+    assert.ok(call?.includes(as) && !call.includes("t@example.com"), `${start}: ${call}`);
+  }
+  const given = r.calls.filter((c) => c.includes("add-iam-policy-binding") && c.includes(`--member=serviceAccount:${own}`));
+  for (const what of [
+    "secrets add-iam-policy-binding patina-accounts-proxy ", "secrets add-iam-policy-binding patina-accounts-oidc ", "secrets add-iam-policy-binding patina-accounts-jobs ",
+    "storage buckets add-iam-policy-binding gs://test-project-patina-accounts --member=serviceAccount:" + own + " --role=roles/storage.objectViewer",
+    'objects/files/"),title=files', 'resource.name=="projects/test-project/databases/patina-accounts"',
+    "run jobs add-iam-policy-binding patina-accounts-cells ",
+  ]) assert.ok(given.some((c) => c.includes(what)), `${what}: ${given.join("\n")}`);
+  // Nothing project-wide but the one database, and no right to write the program.
+  for (const c of given) assert.ok(!/roles\/(owner|editor|\w+\.admin)\b/i.test(c), c);
+  assert.equal(given.filter((c) => c.startsWith("projects ")).length, 1);
+  assert.ok(!given.some((c) => c.includes("storage.objectUser") && !c.includes("--condition=")), "may write only people's files");
+}));
+
+test("a key that may not make the account says what the owner runs, and starts nothing", inFolder(async (dir) => {
+  writeFileSync(join(dir, "may-not"), "");
+  const r = await runWith({ dir });
+  assert.notEqual(r.status, 0);
+  for (const line of ["gcloud iam service-accounts create patina-accounts-run", "--role=roles/iam.serviceAccountUser", "--role=roles/datastore.user"]) assert.ok(r.stderr.includes(line), r.stderr);
+  assert.ok(!r.calls.some((c) => c.startsWith("run ")), r.calls.join("\n"));
+}));
