@@ -264,7 +264,14 @@ fn windows_hear_when_a_slide_is_saved() {
     assert!(rev >= 1);
 
     // Detections carry a fingerprint, so a window knows its own save.
-    let bytes = b"not really detections".to_vec();
+    let mut cells = patina_core::Detections::new();
+    let cell = patina_core::Detection {
+        id: 1,
+        nucleus: vec![[10.0, 10.0], [20.0, 10.0], [20.0, 20.0]],
+        ..Default::default()
+    };
+    cells.append(&[], vec![(cell, Vec::new())]);
+    let bytes = cells.encode();
     pollster::block_on(store.save_detections(&p.info.id, &slide, Some(bytes.clone()))).unwrap();
     woke.recv_timeout(Duration::from_secs(5)).expect("woken");
     let notes = patina_app::take_changed(&p.info.id, &slide);
