@@ -169,7 +169,7 @@ test("the server runs as an account of its own, with only what is its", inFolder
   const given = r.calls.filter((c) => c.includes("add-iam-policy-binding") && c.includes(`--member=serviceAccount:${own}`));
   for (const what of [
     "secrets add-iam-policy-binding patina-accounts-proxy ", "secrets add-iam-policy-binding patina-accounts-oidc ", "secrets add-iam-policy-binding patina-accounts-jobs ",
-    "storage buckets add-iam-policy-binding gs://test-project-patina-accounts --member=serviceAccount:" + own + " --role=roles/storage.objectViewer",
+    "storage buckets add-iam-policy-binding gs://test-project-patina-accounts --member=serviceAccount:" + own + " --role=roles/storage.objectViewer --condition=None",
     'objects/files/"),title=files', 'resource.name=="projects/test-project/databases/patina-accounts"',
     "run jobs add-iam-policy-binding patina-accounts-cells ",
   ]) assert.ok(given.some((c) => c.includes(what)), `${what}: ${given.join("\n")}`);

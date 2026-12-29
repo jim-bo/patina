@@ -312,9 +312,10 @@ ${ownersSteps(gcloud, name)}`);
  * its program and models, and the folder of people's files. */
 export function give(gcloud, account, bucket, secrets) {
   const member = `--member=serviceAccount:${account}`;
-  for (const s of secrets) gcloud.run(["secrets", "add-iam-policy-binding", s, member, "--role=roles/secretmanager.secretAccessor"]);
+  for (const s of secrets) gcloud.run(["secrets", "add-iam-policy-binding", s, member, "--role=roles/secretmanager.secretAccessor", "--condition=None"]);
   const to = ["storage", "buckets", "add-iam-policy-binding", `gs://${bucket}`, member];
-  gcloud.run([...to, "--role=roles/storage.objectViewer"]);
+  // Said outright: a policy that holds a condition takes no grant without one.
+  gcloud.run([...to, "--role=roles/storage.objectViewer", "--condition=None"]);
   // The program and the settings are in the same bucket: not to be written.
   gcloud.run([...to, "--role=roles/storage.objectUser", `--condition=expression=resource.name.startsWith("projects/_/buckets/${bucket}/objects/files/"),title=files`]);
 }
