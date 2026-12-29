@@ -66,6 +66,12 @@ drop the label and redact 1 region."
     copy to share (below);
   - otherwise **`deidentified`**: the signer certifies the slide as it
     stands. A slide the check found nothing on is signed off the same way.
+- **A sign-off is for the answers it was given to.** Changing or clearing one
+  ends it, with any second check and case approval: the slide goes back to
+  **To review**, its PHI status to `flagged`, and someone signs it off again.
+  On a server, whoever may annotate can do this, and the audit log says who did
+  and whose sign-off it was. An answer to a question that came up after the
+  sign-off changes nothing that was signed.
 - **Send for a second look** records the decision `unsure` with the note
   and leaves the PHI status as it is. The sheet then says "Sent for a
   second look", by whom and when, with the note, and the case shows as a
@@ -159,6 +165,10 @@ de-identified copy** (`review.make-copy`; on a server, the right to organise
 the project). Patina writes a new file from the reviewer's answers and
 leaves the original as it is:
 
+- **A copy is only made of what was signed.** The sign-off keeps what a copy
+  would leave out (`review.signed_plan`). If the answers or the boxes to black
+  out differ now, or the slide was signed off by a version that didn't keep
+  this, the sheet says so and offers **Sign off again** in place of the copy.
 - **Pyramid tiles are copied byte for byte**. Tiles that a `Redact` region
   or a mark answered *redact* touches are decoded, blacked out over the
   region and encoded again in the slide's own compression (JPEG, LZW,
@@ -390,7 +400,7 @@ can be finished in the desktop viewer and the other way round.
 | `POST .../review/candidates` | `review_import_candidates` | `slides`: slide id or name to GeoJSON (a FeatureCollection, a Feature or a list); replaces each slide's earlier `Candidate` boxes, except locked ones (`kept_locked`) |
 | `GET .../review/sheet?slide=` | `review_sheet` | One slide's decision sheet, as `review.sheet` returns it |
 | `GET .../review/values?slide=` | | The real values of its metadata fields, for the person reviewing in the viewer (needs the right to annotate; audited as `review_values`) |
-| `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it) |
+| `POST .../review/answer` | (none) | `slide`, `key`, `answer` (null clears it); changing an answer ends the sign-off |
 | `POST .../review/suggest` | `suggest_answers` | `slide`, `suggestions`: `{key, answer, why}`; suggested answers the reviewer accepts or overrules; audited as `review_suggest` |
 | `POST .../review/triage` | `suggest_triage` | `slides`: `{slide, tier, why}` (at most 200), `case` with `summary`, optional `case_tier`; `agent`, `model`, optional `prompt_version`; all or nothing; audited as `review_triage` per slide and `review_case_triage` |
 | `POST .../review/approve-case` | (none) | `case`, `slides` (as the person was shown them), optional `note`: take the standing suggestions and sign off every slide of the case, or none; refused to agents; each audited as `review_sign_off` with `case_approval: true` |

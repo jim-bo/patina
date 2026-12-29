@@ -1179,7 +1179,7 @@ pub fn paint(
 }
 
 /// A closed ring as quads `width` points wide, added to `mesh`.
-fn ring_quads(mesh: &mut egui::Mesh, ring: &[Pos2], width: f32, col: Color32) {
+pub fn ring_quads(mesh: &mut egui::Mesh, ring: &[Pos2], width: f32, col: Color32) {
     let n = ring.len();
     if n < 2 {
         return;

@@ -1308,9 +1308,17 @@ fn a_run_keeps_cells_someone_else_saved_outside_its_area() {
     assert_eq!(hers(&after), 2, "hers outside the area stay");
     assert!(after.len() > 2, "and bob's are saved with them");
     assert_eq!(h.state().state_json()["detections"], after.len());
+    // The one his run took the place of is in a set of its own, with the rest.
+    let kept = || {
+        let list = lab.alice.list_predictions(&lab.project, &lab.slide);
+        let list = pollster::block_on(list).unwrap();
+        list.iter().map(|k| k.count).collect::<Vec<_>>()
+    };
+    assert_eq!(kept(), [3]);
 
     // Undo takes back bob's run and leaves all of hers.
     run(&mut h, "edit.undo", json!({}));
+    assert_eq!(kept(), [0; 0]);
     let back = stored();
     assert_eq!((back.len(), hers(&back)), (3, 3));
 }

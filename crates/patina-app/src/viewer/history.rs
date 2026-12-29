@@ -12,6 +12,7 @@ use patina_core::detection::Marks;
 use patina_core::{ChannelDisplay, Detections, DisplaySettings, PatinaError, TileSource};
 use serde_json::Value;
 
+use super::cell_sets::SetChange;
 use super::compare::OnCanvas;
 use super::{OpenSlide, State};
 use crate::loader::block_on;
@@ -102,6 +103,13 @@ enum What {
         to: Option<Box<patina_core::PredictionLayer>>,
         now: Option<Box<patina_core::PredictionLayer>>,
     },
+    /// Kept sets of cells that changed, and with them the current cells:
+    /// what those were, or once undone, what they were after.
+    Sets {
+        slide: Weak<dyn TileSource>,
+        sets: Vec<SetChange>,
+        cells: Option<(Box<Detections>, Box<Marks>)>,
+    },
     Project {
         /// Where the project is, and its id there.
         project: (String, String),
@@ -148,6 +156,7 @@ impl State {
             What::Cells { slide, .. }
             | What::Swapped { slide, .. }
             | What::Finding { slide, .. }
+            | What::Sets { slide, .. }
             | What::Prediction { slide, .. } => self.slide.as_ref().is_some_and(|s| is(s, slide)),
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } => true,
@@ -260,6 +269,7 @@ impl State {
             | What::Cells { slide, .. }
             | What::Swapped { slide, .. }
             | What::Finding { slide, .. }
+            | What::Sets { slide, .. }
             | What::Prediction { slide, .. } => slide.strong_count() > 0,
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } | What::Anatomy { .. } => true,
@@ -499,6 +509,23 @@ impl State {
         self.add_step(label.into(), what);
     }
 
+    /// Sets of cells were changed, and with them the open slide's cells if
+    /// `cells` says what those were.
+    pub(super) fn remember_sets(
+        &mut self,
+        label: String,
+        sets: Vec<SetChange>,
+        cells: Option<(Detections, Marks)>,
+    ) {
+        let Some(s) = &self.slide else { return };
+        let what = What::Sets {
+            slide: Arc::downgrade(&s.source),
+            sets,
+            cells: cells.map(|(to, now)| (Box::new(to), Box::new(now))),
+        };
+        self.add_step(label, what);
+    }
+
     /// Undo the last change, or with `again` redo the last one undone.
     pub(super) fn go_back(&mut self, again: bool) -> Result<Option<String>, String> {
         let next = if again {
@@ -677,6 +704,36 @@ impl State {
                 self.notify(done_again(&label, verb));
                 Ok(())
             }
+            What::Sets { sets, cells, .. } => {
+                self.check_may_annotate()?;
+                let d = self.slide.as_ref().map(|s| &s.detections);
+                if let Some((_, now)) = cells
+                    && d.is_none_or(|d| d.marks() != **now)
+                {
+                    return Err(changed_since(&label, verb));
+                }
+                let turn = |sets: &mut Vec<SetChange>| {
+                    for c in sets {
+                        std::mem::swap(&mut c.to, &mut c.now);
+                    }
+                };
+                turn(sets);
+                let to = cells.as_ref().map(|(to, _)| (**to).clone());
+                match self.put_sets(sets, to) {
+                    Ok(was) => {
+                        *cells = was.map(|(to, now)| (Box::new(to), Box::new(now)));
+                        self.notify(done_again(&label, verb));
+                        Ok(())
+                    }
+                    Err(UndoDetectionsError::Conflict) => Err(changed_since(&label, verb)),
+                    Err(UndoDetectionsError::Other(e)) => {
+                        turn(sets);
+                        let h = &mut self.history;
+                        if again { &mut h.undone } else { &mut h.done }.insert(i, s);
+                        return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                    }
+                }
+            }
             What::Project { edits, .. } => {
                 let taken = std::mem::take(edits);
                 match self.make_edits(taken, &label, verb) {
@@ -827,6 +884,10 @@ fn keep_layers(steps: &mut Vec<Step>, most: usize) {
                 .map(|l| l.size())
                 .sum::<usize>(),
         ),
+        What::Sets { sets, .. } => {
+            let layers = sets.iter().flat_map(|c| [&c.to, &c.now]).flatten();
+            Some(layers.map(|l| l.size()).sum())
+        }
         _ => None,
     };
     let mut held: usize = steps.iter().filter_map(size).sum();
@@ -845,7 +906,12 @@ fn keep_layers(steps: &mut Vec<Step>, most: usize) {
 /// cells before the oldest can't be taken back once that is gone.
 fn keep_swapped(steps: &mut Vec<Step>) {
     let swapped = |s: &Step| match &s.what {
-        What::Swapped { slide, .. } => Some(slide.clone()),
+        What::Swapped { slide, .. }
+        | What::Sets {
+            slide,
+            cells: Some(_),
+            ..
+        } => Some(slide.clone()),
         _ => None,
     };
     if steps.iter().filter_map(swapped).count() <= SWAPPED_STEPS {
@@ -862,7 +928,13 @@ fn keep_swapped(steps: &mut Vec<Step>) {
     steps.retain(|s| {
         at += 1;
         let on_cells = match &s.what {
-            What::Cells { slide, .. } | What::Swapped { slide, .. } => slide.ptr_eq(&of),
+            What::Cells { slide, .. }
+            | What::Swapped { slide, .. }
+            | What::Sets {
+                slide,
+                cells: Some(_),
+                ..
+            } => slide.ptr_eq(&of),
             _ => false,
         };
         at > i + 1 || !on_cells
@@ -870,7 +942,7 @@ fn keep_swapped(steps: &mut Vec<Step>) {
 }
 
 /// "1 cell", "1,155 cells".
-pub(super) fn cells(n: usize) -> String {
+pub fn cells(n: usize) -> String {
     let word = if n == 1 { "cell" } else { "cells" };
     format!("{} {word}", crate::annotate::thousands(n))
 }

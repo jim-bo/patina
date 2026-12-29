@@ -33,3 +33,5 @@ A method can arrive in several pull requests. The one that adds it also adds a c
 | 8. Teaching | Manual page; no guided demo | Manual page; no guided demo | Yes | Manual page; no guided demo | Manual page; no guided demo |
 
 [Extending Patina](https://github.com/jim-bo/patina/blob/main/EXTENDING.md) shows how to write the command that puts a method in the menus and gives it to agents.
+
+A method written in Python, or in anything else that runs from a command line, will not have to become part of Patina: see [Outside methods](outside-methods.md). That work has started and can't be used in the app yet, so it has no column in the table above.

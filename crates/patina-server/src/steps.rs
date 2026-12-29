@@ -35,7 +35,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use patina_core::analysis::{CANCELLED, merge_detections, merge_measurements};
+use patina_core::analysis::{CANCELLED, merge_measurements};
 use patina_core::project::{KEY_EMBEDDING, SOURCE_EMBEDDING, Slide, SlideQuery};
 use patina_core::stain::Stain;
 use patina_core::{
@@ -895,11 +895,10 @@ impl Server {
         // The whole slide: these replace every cell there was.
         let all = Region::rect(f64::MIN, f64::MIN, f64::MAX, f64::MAX);
         let out = crate::worker::output_of(found);
-        let ((n, total), _) = self.update_detections(login, project, slide, |d| {
-            let n = merge_detections(d, &all, out);
-            (n, d.len())
-        })?;
-        Ok(json!({ "objects": n, "total": total }))
+        let mut r = self.put_cells(login, project, slide, &all, out)?;
+        // Of use only to a window that is following the job.
+        r.as_object_mut().map(|r| r.remove("before_fingerprint"));
+        Ok(r)
     }
 
     /// Keep where a slide's embedding is, with the slide.

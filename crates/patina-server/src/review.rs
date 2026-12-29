@@ -585,24 +585,23 @@ pub(crate) async fn answer(
     };
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
-    let (_, built) = sheet::load(&*h.store, &p_id(&h), &s.id).await?;
-    let new = sheet::answer(&built, &sheet::answers(&s), &b.key, a).map_err(ApiError::bad)?;
-    h.store
-        .set_metadata(
-            &p_id(&h),
-            std::slice::from_ref(&s.id),
-            SOURCE,
-            &sheet::person_answers(&s, &new, &[b.key.as_str()]),
-        )
-        .await?;
-    st.audit(
-        &c.user,
-        "review_answer",
-        Some(&p),
-        Some(&s.id),
-        json!({ "key": b.key, "answer": b.answer }),
-    )
-    .await;
+    let one = std::slice::from_ref(&s.id);
+    let status = sheet::write_answer(&*h.store, &p_id(&h), &s.id, &b.key, a)
+        .await
+        .map_err(|e| match e {
+            patina_core::PatinaError::Forbidden(why) => ApiError::bad(why),
+            e => e.into(),
+        })?;
+    let mut detail = json!({ "key": b.key, "answer": b.answer });
+    if let Some(state) = status {
+        let old = st.db.set_phi(&p, one, state, &c.user.login).await?;
+        detail["sign_off"] = json!("ended");
+        detail["signed_by"] = json!(rv::pair(&s, rv::KEY_BY));
+        detail["from"] = json!(old.first());
+        detail["to"] = json!(state);
+    }
+    st.audit(&c.user, "review_answer", Some(&p), Some(&s.id), detail)
+        .await;
     Ok(Json(sheet_json(&h, &s.id).await?))
 }
 

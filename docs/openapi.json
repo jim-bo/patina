@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.2.3"
+    "version": "0.2.4"
   },
   "paths": {
     "/api/v1/server": {
@@ -22864,11 +22864,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "`\"map\"` or `\"points\"`."
+            "description": "`\"map\"`, `\"points\"` or `\"cells\"`."
           },
           "count": {
             "type": "integer",
-            "description": "Number of tiles or points.",
+            "description": "Number of tiles, points or cells.",
             "minimum": 0
           },
           "channels": {
@@ -22876,7 +22876,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel names (for `\"map\"`) or empty (for `\"points\"`)."
+            "description": "Channel names (for `\"map\"`), otherwise empty."
           },
           "provenance": {
             "$ref": "#/components/schemas/PredictionProvenance"
