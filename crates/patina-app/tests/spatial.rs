@@ -123,7 +123,10 @@ fn project(dir: &std::path::Path) -> Harness<'static, ViewerApp> {
 fn an_agent_measures_reads_and_undoes() {
     let dir = temp_dir("spatial-agent");
     let mut h = project(&dir);
-    assert_eq!(run(&mut h, "spatial.get", json!({})), Value::Null);
+    assert_eq!(
+        run(&mut h, "spatial.get", json!({})),
+        json!({"measured": false})
+    );
     let why = fails(
         &mut h,
         "spatial.measure",
@@ -171,7 +174,10 @@ fn an_agent_measures_reads_and_undoes() {
     assert_eq!(run(&mut h, "spatial.get", json!({}))["current"], true);
 
     run(&mut h, "spatial.remove", json!({}));
-    assert_eq!(run(&mut h, "spatial.get", json!({})), Value::Null);
+    assert_eq!(
+        run(&mut h, "spatial.get", json!({})),
+        json!({"measured": false})
+    );
     run(&mut h, "edit.undo", json!({}));
     assert_eq!(run(&mut h, "spatial.get", json!({}))["current"], true);
 }

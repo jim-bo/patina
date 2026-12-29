@@ -163,6 +163,11 @@ pub struct Spatial {
     pub contacts: Vec<Contact>,
     /// From the deepest inside to the farthest outside.
     pub bands: Vec<Band>,
+    /// The cells of each class inside the outlines that the bands follow, at
+    /// any depth. Few of the class that the outlines are meant to hold says
+    /// that they miss some of it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inside: BTreeMap<String, usize>,
     /// What a reader should know about these numbers.
     pub notes: Vec<String>,
     /// The measurements of each cell that belong to this result.
@@ -395,7 +400,7 @@ fn contacts(names: &[String], sizes: &[usize], found: &[u64], degrees: &[u32]) -
                 b: names[j].clone(),
                 pairs,
                 expected,
-                ratio: (expected > 0.0).then(|| pairs as f64 / expected),
+                ratio: (expected > 0.0).then_some(pairs as f64 / expected),
                 z: spread.then(|| (pairs as f64 - expected) / variance.sqrt()),
             });
         }
@@ -439,6 +444,28 @@ fn fingerprint(d: &Detections, drawn: &[Annotation], s: &Settings) -> String {
 }
 
 impl Spatial {
+    /// How much of each of `classes` lies inside the outlines that the bands
+    /// follow, in words. None without bands, or where only some of the
+    /// slide's cells were looked at.
+    pub fn inside_text(&self, classes: &[String]) -> Option<String> {
+        if self.bands.is_empty() || !self.settings.within.is_empty() {
+            return None;
+        }
+        let share = |c: &String| {
+            let all = self.classes.get(c).filter(|n| **n > 0)?;
+            let n = self.inside.get(c).copied().unwrap_or(0);
+            Some(format!("{:.0}% of the {c}", 100.0 * n as f64 / *all as f64))
+        };
+        let shares: Vec<String> = classes.iter().filter_map(share).collect();
+        (!shares.is_empty()).then(|| {
+            format!(
+                "Inside the outlines of {}, at any depth: {}.",
+                self.settings.border,
+                shares.join(", ")
+            )
+        })
+    }
+
     /// Whether the cells, their classes and the outlines are still those
     /// that were measured.
     pub fn is_current(&self, d: &Detections, drawn: &[Annotation]) -> bool {
@@ -495,7 +522,10 @@ impl Spatial {
     }
 
     /// The method and every number as one table (CSV).
-    pub fn csv(&self) -> String {
+    ///
+    /// `current` is what [`Spatial::is_current`] says: numbers that no longer
+    /// describe the cells say so in the file too.
+    pub fn csv(&self, current: bool) -> String {
         let mut out = String::from("Kind,Name,Class,Other class,Value,Unit\n");
         let mut row = |cells: [&str; 6]| {
             let cells: Vec<String> = cells
@@ -511,6 +541,10 @@ impl Spatial {
         };
         for (k, v) in self.method() {
             row(["Method", &k, "", "", &v, ""]);
+        }
+        if !current {
+            let why = "the cells, their classes or the outlines have changed since";
+            row(["Method", "Out of date", "", "", why, ""]);
         }
         let s = &self.settings;
         if let Some(p) = &self.pair {
@@ -534,7 +568,14 @@ impl Spatial {
             say("Pairs", Some(c.pairs as f64));
             say("Pairs by chance", Some(c.expected));
             say("Times chance", c.ratio);
-            say("Standard deviations from chance", c.z);
+            say(
+                "Standard deviations from chance (no test of significance)",
+                c.z,
+            );
+        }
+        for (class, n) in &self.inside {
+            let n = n.to_string();
+            row(["Band", "All of the inside", class, "", &n, "cells"]);
         }
         for b in &self.bands {
             let name = b.name();
@@ -694,6 +735,7 @@ pub fn measure(
 
     // ---- bands along a border ----
     let mut bands = Vec::new();
+    let mut within_border: BTreeMap<String, usize> = BTreeMap::new();
     if let Some(border) = &border {
         let (looked, _) = searched(&d.runs, drawn);
         let rejected = d.runs.iter().any(|r| r["rejected"] == true);
@@ -717,7 +759,7 @@ pub fn measure(
                 None => looked,
             };
             if tissue.is_none() {
-                notes.push("No density outside the border: the tissue is not outlined, so a band could hold bare glass. Run slide QC to outline it.".into());
+                notes.push("No density outside the border: the tissue is not outlined, so a band could hold bare glass. Outline it with the class Tissue, by hand or with slide QC.".into());
             }
             let px = band_areas(
                 &inside,
@@ -748,6 +790,9 @@ pub fn measure(
             let far = inside.to_edge(p) * mpp;
             let is_in = inside.contains(p);
             each[i] = if is_in { -far as f32 } else { far as f32 };
+            if is_in {
+                *within_border.entry(names[class[k]].clone()).or_default() += 1;
+            }
             // Outside, cells count only where the area does too.
             if !is_in && tissue.as_ref().is_some_and(|t| !t.contains(p)) {
                 continue;
@@ -756,6 +801,10 @@ pub fn measure(
                 bands[b].cells += 1;
                 *bands[b].classes.entry(names[class[k]].clone()).or_default() += 1;
             }
+        }
+        if within.is_some() {
+            // Nobody looked there: that is not the same as none.
+            bands.retain(|b| b.cells > 0 || b.area_mm2.is_some_and(|a| a > 0.0));
         }
         columns.push(border_column(&s.border));
         values.push(each);
@@ -776,6 +825,7 @@ pub fn measure(
             pair,
             contacts,
             bands,
+            inside: within_border,
             notes,
             columns,
             microns_per_pixel: mpp,
@@ -912,6 +962,10 @@ pub fn schema() -> Value {
 pub fn describe(r: &Spatial, current: bool) -> Value {
     let mut v = json!(r);
     v["current"] = json!(current);
+    let s = &r.settings;
+    let mut asked = vec![s.from.clone(), s.to.clone()];
+    asked.dedup();
+    v["inside_text"] = json!(r.inside_text(&asked));
     v["bands"] = r
         .bands
         .iter()

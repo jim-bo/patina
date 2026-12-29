@@ -19,6 +19,8 @@ It works on any cells that have classes: from a detector that names them, from t
 | Which cells | All cells, or only those inside the outlines of one annotation class. The others are not looked at, not even as neighbours | All cells |
 | Each band is | How wide the bands on each side of the border are. There are four on each side | 50 µm |
 
+The numbers inside the outlines are only as good as the outlines, so the result also says how much of each class lies inside them. If the outlines are meant to hold the tumour and only 40% of its cells are inside, the outlines miss some of it, and the first bands "outside" are still tumour.
+
 You can then colour the cells by their distance, save the numbers as CSV with how they were measured, and measure every slide of the project in the same way. The distances are also measurements of each cell, to [plot](explore.md) or to [select by](explore.md#the-cell-selection). Undo takes everything back.
 
 Measuring starts at once and holds the window until it is done: about 4 seconds for a million cells in the Mac app. That is why it has no progress bar.
@@ -36,13 +38,15 @@ Measuring starts at once and holds the window until it is done: about 4 seconds 
 **Bands along a border.** Cells per mm² at 0 to 50 µm, 50 to 100 µm and so on, inside and outside the outlines. The border is the edge of the outlines, wherever someone or a model drew it, not the resection margin.
 
 - **A density needs an area.** Patina counts only the area where cells were searched for. If nothing says where that was, you get the number of cells and no density.
-- **Outside the outlines it also needs to know where the tissue is**, because a band could lie on bare glass. Run [slide QC](workflows.md#slide-qc) first: it outlines the tissue.
+- **Outside the outlines it also needs to know where the tissue is**, because a band could lie on bare glass. Outline it with the class `Tissue`, by hand or with [slide QC](workflows.md#slide-qc).
 
-If the cells, their classes or the outlines change later, the result says that it is out of date.
+- **Look at the area too.** A band deep inside a small outline holds little tissue, and a few cells there make a high density.
+
+If the cells, their classes or the outlines change later, the result says that it is out of date, and so does a file saved from it.
 
 ## Every slide of a project
 
-**Measure every slide like this…** uses the same settings on all slides and puts the numbers beside the [patient data](reference/clinical.md#cells-on-slides), one row for each slide. There you can compare them between patients, chart them and export them. Each set of settings has its own table. The report lists the slides that were left out, and why. On a server this is a job that you can stop.
+**Measure every slide like this…** uses the same settings on all slides and puts the numbers beside the [patient data](reference/clinical.md#cells-on-slides), one row for each slide. There you can compare them between patients, chart them and export them. Each set of settings has its own table. The report lists the slides that were left out, and why. A slide needs a case, which names its patient; so far cases are set in the Mac app. On a server this is a job that you can stop.
 
 - Each cell counts once, so a slide's median is the median of its cells. Compare slides or patients, not pooled cells.
 - An empty value is not zero: nobody looked for that class on that slide.

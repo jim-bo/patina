@@ -59,6 +59,10 @@ fn measure(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .map_err(|e| format!("this slide can't be measured: {e}"))?;
     m.result.author = Some(v.actor());
     m.result.created = v.now();
+    #[cfg(target_arch = "wasm32")]
+    if m.result.created.is_none() {
+        m.result.created = js_sys::Date::new_0().to_iso_string().as_string();
+    }
     let out = spatial::describe(&m.result, true);
     spatial::keep(v.detections_mut().ok_or("no slide open")?, m);
     Ok(out)
@@ -105,10 +109,10 @@ impl Extension for SpatialCommands {
                 }}),
                 |v, args| {
                     let Some((r, current)) = kept(v)? else {
-                        return Ok(Value::Null);
+                        return Ok(json!({"measured": false}));
                     };
                     if args["csv"] == true {
-                        return Ok(json!({"csv": r.csv(), "current": current}));
+                        return Ok(json!({"csv": r.csv(current), "current": current}));
                     }
                     Ok(spatial::describe(r, current))
                 },
@@ -117,7 +121,7 @@ impl Extension for SpatialCommands {
             .read_only()
             .hidden()
             .describe(
-                "The last result of spatial.measure on this slide, with its settings, or null. current is false when the cells, their classes or the outlines have changed since: measure again before using it.",
+                "The last result of spatial.measure on this slide, with its settings, or measured: false. current is false when the cells, their classes or the outlines have changed since: measure again before using it.",
             ),
         );
         r.add(
@@ -151,7 +155,7 @@ impl Extension for SpatialCommands {
                         return Ok(Value::Null);
                     };
                     // Spreadsheets read a file as UTF-8 only with the mark in front.
-                    std::fs::write(path, format!("\u{feff}{}", r.csv()))
+                    std::fs::write(path, format!("\u{feff}{}", r.csv(current)))
                         .map_err(|e| format!("{path}: {e}"))?;
                     Ok(json!({"path": path, "current": current}))
                 },

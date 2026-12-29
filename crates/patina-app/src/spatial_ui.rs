@@ -104,6 +104,15 @@ pub fn section(
             let now = (d.generation(), anns.generation());
             if st.seen.as_ref().map(|s| s.0) != Some(now) {
                 st.seen = Some((now, look(d, anns)));
+                // What was measured last, to change one thing about it.
+                if let Some(r) = &d.explore.spatial
+                    && st.from.is_empty()
+                    && st.to.is_empty()
+                {
+                    let s = r.settings.clone();
+                    (st.from, st.to, st.within, st.border) = (s.from, s.to, s.within, s.border);
+                    (st.radius, st.band) = (s.radius_um, s.band_um);
+                }
             }
             let seen = st.seen.as_ref().map(|s| s.1.clone()).unwrap_or_default();
             if may {
@@ -111,7 +120,9 @@ pub fn section(
             }
             match &d.explore.spatial {
                 Some(r) => {
-                    result(ui, r, seen.current, may, &mut edits);
+                    let colored = d.colored_by().map(|b| b.0.column.as_str())
+                        == r.columns.first().map(String::as_str);
+                    result(ui, r, colored, seen.current, may, &mut edits);
                     // Offered by the caller, where there are other slides.
                     if every.is_some() {
                         let b = ui.button("Measure every slide like this…");
@@ -229,7 +240,14 @@ pub fn times(ratio: Option<f64>) -> String {
     }
 }
 
-fn result(ui: &mut egui::Ui, r: &Spatial, current: bool, may: bool, edits: &mut Vec<Edit>) {
+fn result(
+    ui: &mut egui::Ui,
+    r: &Spatial,
+    colored: bool,
+    current: bool,
+    may: bool,
+    edits: &mut Vec<Edit>,
+) {
     let s = &r.settings;
     ui.add_space(6.0);
     if !current {
@@ -249,7 +267,7 @@ fn result(ui: &mut egui::Ui, r: &Spatial, current: bool, may: bool, edits: &mut 
             p.percent_within, s.radius_um, p.mean_count
         ));
         ui.weak(format!(
-            "{} {} and {} {} cells",
+            "Cells: {} {}, {} {}",
             p.from_cells, s.from, p.to_cells, s.to
         ));
         ui.add_space(6.0);
@@ -261,31 +279,46 @@ fn result(ui: &mut egui::Ui, r: &Spatial, current: bool, may: bool, edits: &mut 
         ui.add_space(6.0);
         ui.label(RichText::new(format!("Along the border of {}", s.border)).strong());
         let shown = bands_of(r);
-        egui::Grid::new("spatial-bands")
-            .num_columns(1 + shown.len())
-            .striped(true)
+        egui::ScrollArea::horizontal()
+            .id_salt("spatial-bands-scroll")
             .show(ui, |ui| {
-                ui.weak("Cells per mm²");
-                for c in &shown {
-                    ui.strong(c);
-                }
-                ui.end_row();
-                for b in &r.bands {
-                    ui.label(b.name());
-                    for c in &shown {
-                        let n = b.count(c);
-                        match b.density(c) {
-                            Some(v) => ui.label(format!("{v:.0}")),
-                            None => ui.weak(format!("{n} cells")),
-                        }
-                        .on_hover_text(match b.area_mm2 {
-                            Some(a) => format!("{n} cells in {a:.3} mm²"),
-                            None => format!("{n} cells; the area is not known"),
+                egui::Grid::new("spatial-bands")
+                    .num_columns(2 + shown.len())
+                    .striped(true)
+                    .show(ui, |ui| {
+                        ui.weak(match r.bands.iter().all(|b| b.area_mm2.is_some()) {
+                            true => "Cells per mm²",
+                            false => "Cells per mm², or a count",
                         });
-                    }
-                    ui.end_row();
-                }
+                        for c in &shown {
+                            ui.strong(c);
+                        }
+                        ui.weak("Area");
+                        ui.end_row();
+                        for b in &r.bands {
+                            ui.label(b.name());
+                            for c in &shown {
+                                let n = b.count(c);
+                                match b.density(c) {
+                                    Some(v) => ui.label(format!("{v:.0}")),
+                                    None => ui.weak(format!("{n} cells")),
+                                }
+                                .on_hover_text(match b.area_mm2 {
+                                    Some(a) => format!("{n} cells in {a:.3} mm²"),
+                                    None => format!("{n} cells; the area is not known"),
+                                });
+                            }
+                            ui.weak(match b.area_mm2 {
+                                Some(a) => format!("{a:.2} mm²"),
+                                None => "not known".into(),
+                            });
+                            ui.end_row();
+                        }
+                    });
             });
+        if let Some(text) = r.inside_text(&shown) {
+            ui.label(text);
+        }
     }
     for n in &r.notes {
         ui.weak(n);
@@ -304,11 +337,16 @@ fn result(ui: &mut egui::Ui, r: &Spatial, current: bool, may: bool, edits: &mut 
         }
         if let Some(c) = r.columns.first()
             && ui
-                .button("Colour cells by distance")
+                .button(if colored {
+                    "Colour cells by class"
+                } else {
+                    "Colour cells by distance"
+                })
                 .on_hover_text(c)
                 .clicked()
         {
-            edits.push(("detections.color-by", json!({"by": c})));
+            let by = if colored { "class" } else { c };
+            edits.push(("detections.color-by", json!({"by": by})));
         }
         if may
             && ui

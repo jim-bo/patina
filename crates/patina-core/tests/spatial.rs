@@ -264,6 +264,25 @@ fn only_the_cells_in_a_compartment() {
         )
         .contains("two classes")
     );
+    // Bands outside the compartment were not looked at: no zeros for them.
+    let along = Settings {
+        border: "Stroma".into(),
+        ..s.clone()
+    };
+    let r = measure(&d, &drawn, Some(1.0), &along).unwrap().result;
+    assert_eq!(r.bands.len(), 4);
+    assert!(r.bands.iter().all(|b| b.to_um <= 0.0));
+    assert_eq!(r.inside_text(&[immune()]), None);
+    let everywhere = Settings {
+        within: String::new(),
+        ..along
+    };
+    let r = measure(&d, &drawn, Some(1.0), &everywhere).unwrap().result;
+    assert_eq!(
+        r.inside_text(&[immune(), tumor()]).unwrap(),
+        "Inside the outlines of Stroma, at any depth: 100% of the Immune cells, 50% of the Tumor."
+    );
+    assert!(r.csv(false).contains("Out of date") && !r.csv(true).contains("Out of date"));
     // A class that isn't there is said, and the rest is measured.
     let r = measure(
         &d,
@@ -320,7 +339,7 @@ fn kept_replaced_and_taken_away() {
     drawn[0].shape = Shape::rect_from_corners([0.0, 0.0], [900.0, 900.0]);
     assert!(!r.is_current(&was, &drawn));
 
-    let csv = r.csv();
+    let csv = r.csv(true);
     assert!(csv.contains("Method,Cells found by,,,Net,"), "{csv}");
     assert!(csv.contains("Band,0 to 50 µm outside,Tumor,,"), "{csv}");
     assert!(remove(&mut d) && !remove(&mut d));

@@ -2,7 +2,7 @@
   // How near the cells of two classes lie, which classes are neighbours, and
   // cells per mm² in bands along an outline's border: the same commands and
   // the same result, kept with the cells, as in the Mac app.
-  import { run } from "../lib/viewer.svelte.js";
+  import { run, viewer } from "../lib/viewer.svelte.js";
   import { ui, act, keys, say } from "../lib/shell.svelte.js";
   import { projects } from "../lib/projects.svelte.js";
   import { route } from "../lib/router.svelte.js";
@@ -28,7 +28,12 @@
     keys.cells;
     ui.features;
     let gone = false;
-    run("spatial.get").then((got) => gone || (r = got)).catch(() => gone || (r = null));
+    run("spatial.get").then((got) => {
+      if (gone) return;
+      r = got.settings ? got : null;
+      // What was measured last, to change one thing about it.
+      if (r && !ask.from && !ask.to) for (const k in ask) ask[k] = got.settings[k];
+    }).catch(() => gone || (r = null));
     return () => (gone = true);
   });
   const ready = $derived(ask.from && ask.to && ask.radius_um >= 1 && (!ask.border || ask.band_um >= 1));
@@ -45,7 +50,7 @@
     try {
       const { csv } = await run("spatial.get", { csv: true });
       const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv" }));
-      Object.assign(document.createElement("a"), { href: url, download: "distances.csv" }).click();
+      Object.assign(document.createElement("a"), { href: url, download: `${(ui.slides.find((s) => s.key === String(route.slide))?.name ?? "slide").replace(/[^\p{L}\p{N} ._-]+/gu, "-")} distances.csv` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       say(e);
@@ -60,8 +65,9 @@
       say(e);
     }
   }
-  const common = $derived(Object.entries(r?.classes ?? {}).sort((a, b) => b[1] - a[1]).map(([c]) => c));
-  const beside = (a, b) => r.contacts.find((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a));
+  const coloured = $derived(!!r && viewer.page?.slide?.color_by?.column === r.columns[0]);
+  const commonOf = (r) => (Object.entries(r.classes).sort((a, b) => b[1] - a[1]).map(([c]) => c));
+  const beside = (r, a, b) => r.contacts.find((c) => (c.a === a && c.b === b) || (c.a === b && c.b === a));
   const times = (x) => (x == null ? "–" : x >= 10 ? `${x.toFixed(0)}×` : x < 0.05 ? "<0.1×" : `${x.toFixed(1)}×`);
   // Blue where a pair is rarer than chance, red where it is more common.
   function tint(x) {
@@ -69,7 +75,7 @@
     const far = Math.max(-1, Math.min(1, Math.log2(Math.max(x, 1e-3)) / 3));
     return `rgb(${far < 0 ? "60 120 220" : "210 80 60"} / ${Math.abs(far) * 0.7})`;
   }
-  const banded = $derived(r ? (r.settings.from ? [...new Set([r.settings.from, r.settings.to])] : common.slice(0, 3)) : []);
+  const bandedOf = (r) => (r.settings.from ? [...new Set([r.settings.from, r.settings.to])] : commonOf(r).slice(0, 3));
   const n = (x) => x.toLocaleString("en");
 </script>
 
@@ -91,6 +97,7 @@
       </div>
     {/if}
     {#if r}
+      {@const common = commonOf(r)}{@const banded = bandedOf(r)}
       {@const s = r.settings}
       <div class="result">
         {#if !r.current}<p class="stale" role="status">The cells or outlines have changed since this was measured.{may ? " Measure again." : ""}</p>{/if}
@@ -99,14 +106,14 @@
           <h4>{s.from} to the nearest {s.to}</h4>
           <p>Median <strong>{q2.toFixed(1)} µm</strong>; half of them between {q1.toFixed(1)} and {q3.toFixed(1)} µm</p>
           <p>{r.pair.percent_within.toFixed(0)}% have one within {s.radius_um} µm; {r.pair.mean_count.toFixed(1)} each on average</p>
-          <p class="facts">{n(r.pair.from_cells)} {s.from} and {n(r.pair.to_cells)} {s.to} cells{s.within ? `, inside outlines of ${s.within}` : ""}</p>
+          <p class="facts">Cells: {n(r.pair.from_cells)} {s.from}, {n(r.pair.to_cells)} {s.to}{s.within ? `, inside outlines of ${s.within}` : ""}</p>
         {/if}
         {#if common.length > 1}
           <h4>Neighbours, against chance</h4>
           <div class="table-wrap"><table class="near" aria-label="Neighbours, against chance">
             <thead><tr><td></td>{#each common.slice(0, MOST) as c (c)}<th scope="col">{c}</th>{/each}</tr></thead>
             <tbody>{#each common.slice(0, MOST) as a (a)}
-              <tr><th scope="row">{a}</th>{#each common.slice(0, MOST) as b (b)}{@const c = beside(a, b)}
+              <tr><th scope="row">{a}</th>{#each common.slice(0, MOST) as b (b)}{@const c = beside(r, a, b)}
                 <td style:background={tint(c?.ratio)} title={c ? `${a} beside ${b}: ${n(c.pairs)} pairs, ${n(Math.round(c.expected))} by chance` : undefined}>{times(c?.ratio)}</td>{/each}</tr>
             {/each}</tbody>
           </table></div>
@@ -115,18 +122,19 @@
         {#if r.bands.length}
           <h4>Along the border of {s.border}</h4>
           <div class="table-wrap"><table class="near" aria-label="Along the border of {s.border}">
-            <thead><tr><td class="facts">Cells per mm²</td>{#each banded as c (c)}<th scope="col">{c}</th>{/each}</tr></thead>
+            <thead><tr><td class="facts">{r.bands.every((b) => b.area_mm2 != null) ? "Cells per mm²" : "Cells per mm², or a count"}</td>{#each banded as c (c)}<th scope="col">{c}</th>{/each}<td class="facts">Area</td></tr></thead>
             <tbody>{#each r.bands as b (b.name)}
               <tr><th scope="row">{b.name}</th>{#each banded as c (c)}{@const v = b.density_per_mm2[c]}{@const k = b.classes[c] ?? 0}
-                <td title={b.area_mm2 == null ? `${n(k)} cells; the area is not known` : `${n(k)} cells in ${b.area_mm2.toFixed(3)} mm²`}>{v == null ? `${n(k)} cells` : n(Math.round(v))}</td>{/each}</tr>
+                <td title={b.area_mm2 == null ? `${n(k)} cells; the area is not known` : `${n(k)} cells in ${b.area_mm2.toFixed(3)} mm²`}>{v == null ? `${n(k)} cells` : n(Math.round(v))}</td>{/each}<td class="facts">{b.area_mm2 == null ? "not known" : `${b.area_mm2.toFixed(2)} mm²`}</td></tr>
             {/each}</tbody>
           </table></div>
+          {#if r.inside_text}<p>{r.inside_text}</p>{/if}
         {/if}
         {#each r.notes as t (t)}<p class="facts">{t}</p>{/each}
         <p class="facts">{r.checked === "no" ? "No one has checked these cells or their classes." : "Whether a person checked these cells and their classes is not stated."}</p>
         <div class="acts">
           <button class="quiet" onclick={save}>Save as CSV</button>
-          {#if r.columns[0]}<button class="quiet" title={r.columns[0]} onclick={() => act("detections.color-by", { by: r.columns[0] })}>Colour cells by distance</button>{/if}
+          {#if r.columns[0]}<button class="quiet" title={r.columns[0]} onclick={() => act("detections.color-by", { by: coloured ? "class" : r.columns[0] })}>{coloured ? "Colour cells by class" : "Colour cells by distance"}</button>{/if}
           {#if several}<button class="quiet" title="The other slides of the project, with the same settings, into the patient data" onclick={everySlide}>Measure every slide like this…</button>{/if}
           {#if may}<button class="quiet" title="The cells stay" onclick={() => act("spatial.remove")}>Remove result</button>{/if}
         </div>
