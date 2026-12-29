@@ -6,7 +6,7 @@ import { route, go, href } from "./router.svelte.js";
 import { images, linkTo } from "./images.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
 import { act, tell } from "./shell.svelte.js";
-import { examOf, sameExam } from "./exam.js";
+import { examOf, sameExam, sameLevels } from "./exam.js";
 
 /// The image last looked at, by patient and kind.
 const last = $state({});
@@ -64,9 +64,6 @@ const ask = (label, from, of) => {
   answer(null);
   return new Promise((done) => (which.asked = { label, from, of, done }));
 };
-/// What was answered before, by the scan it was asked from and the kind.
-const answered = new Map();
-
 /// The scan of a kind that belongs to the examination of `from`. `alone`:
 /// what to do where there is one only and nothing says that it does; it is
 /// asked about too, unless this is false. Null if the person chose none.
@@ -76,12 +73,30 @@ export async function inExam(kind, from, alone = true) {
   const [at, ...theirs] = await Promise.all([from, ...kind.of].map(examOf));
   const same = kind.of.filter((_, i) => sameExam(at, theirs[i]));
   if (same.length) return lastOf(same);
-  const key = `${from.key}|${kind.label}`;
-  const before = kind.of.find((i) => i.key === answered.get(key));
-  if (before) return before;
-  const chosen = await ask(kind.label, from, kind.of);
-  if (chosen) answered.set(key, chosen.key);
-  return chosen;
+  // Each time: an answer used again would look like a match.
+  return ask(kind.label, from, kind.of);
+}
+
+/// How far the nearest slice may be from a level and still show it, in mm.
+const NEAR = 10;
+let landing = null;
+/// Go to `mm` along the stack once the scan `to` is up, if that is the same
+/// place as on the scan `from`. Resolves to whether it is.
+export async function keepLevel(from, to, mm) {
+  landing = null;
+  if (mm == null || !sameLevels(...(await Promise.all([from, to].map(examOf))))) return false;
+  landing = { key: to.key, mm };
+  return true;
+}
+/// Where the open scan is along its stack, in mm.
+export const levelNow = () => run("series.state").then((s) => s.location_mm ?? null, () => null);
+/// The scan on screen is up: go to the level kept for it.
+export async function land() {
+  const at = landing;
+  if (!at || route.scan !== at.key) return;
+  landing = null;
+  const s = await run("series.slice", { location_mm: at.mm }).catch(() => null);
+  if (s?.location_mm != null && Math.abs(s.location_mm - at.mm) > NEAR) tell("This scan doesn't reach that level. It shows the nearest slice.");
 }
 
 /// The scan the switch leaves from: the one on screen or, from a slide, the
@@ -102,6 +117,8 @@ export async function openKind(kind) {
   const to = await inExam(kind, from, false);
   // They went elsewhere meanwhile.
   if (!to || location.hash !== at) return;
+  if (to.kind === "scan" && scanNow && from === scanNow) await keepLevel(from, to, await levelNow());
+  if (location.hash !== at) return;
   go(linkTo(route.project, to));
   if (to.kind === "scan" && from && !kind.of.includes(from) && kind.of.length === 1 && !sameExam(...(await Promise.all([from, to].map(examOf))))) {
     tell(`Nothing says that this ${kind.label} is of the same examination as the ${from.label}.`);

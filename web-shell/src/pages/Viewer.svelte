@@ -53,7 +53,7 @@
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
   import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
-  import { flip, remember, readExams, next, sideBySide, dropped } from "../lib/flip.svelte.js";
+  import { flip, remember, readExams, land, next, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { onScreen, offScreen } from "../lib/news.svelte.js";
@@ -313,7 +313,7 @@
   // The image a finding's button led to is up.
   $effect(() => {
     ui.featuresOf, findings.list.length;
-    if (!opening && (scanUp || route.slide)) untrack(() => { arrive(); settled(); });
+    if (!opening && (scanUp || route.slide)) untrack(() => { land(); arrive(); settled(); });
   });
   // The slide's tool was put away: the finding is not being drawn any more.
   $effect(() => {

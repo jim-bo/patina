@@ -65,7 +65,8 @@ tasks, card, strip of images and zoom buttons around them.
   second of two CTs, **PET** opens the PET of that examination. Patina takes two
   scans to be of one examination when their files name the same study or the same
   frame of reference. Where none does, it asks which one you mean or, with only
-  one to open, opens it and says so.
+  one to open, opens it and says so. If the two share a frame of reference, the
+  other opens at the level you were at.
 - The last button of the switch, or **\\**, shows a scan and a slide side by side (one above
   the other on a phone), at `#/projects/P/slides/S?with=study:UID` or
   `?with=idc:UUID`. Each moves on its own: Patina does not know where on the

@@ -14,8 +14,7 @@ import { api } from "./api.js";
 import { lengthOf, measured, named } from "./measure.js";
 import { route, go, href } from "./router.svelte.js";
 import { images, nameOf } from "./images.svelte.js";
-import { flip, inExam } from "./flip.svelte.js";
-import { examOf, sameLevels } from "./exam.js";
+import { flip, inExam, keepLevel, levelNow } from "./flip.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
 import { ui, act, say, tell, area } from "./shell.svelte.js";
 
@@ -234,10 +233,10 @@ export async function place(slide) {
 
 let later = null;
 /// Outline a finding on another of the patient's images: go there first.
-async function drawOn(image, id, level = null) {
+function drawOn(image, id) {
   const on = image.kind;
   if (image.key === (on === "scan" ? route.scan : route.slide)) return draw(on, id);
-  later = { on, key: image.key, id, level };
+  later = { on, key: image.key, id };
   if (ui.phone) ui.sheet = false;
   if (route.slide && route.scan) return go(on === "scan" ? href.beside(route.project, route.slide, image.key) : href.beside(route.project, image.key, route.scan));
   go(on === "scan" ? href.scan(route.project, image.key) : href.slide(route.project, image.key));
@@ -252,28 +251,20 @@ export async function outlineOn(kind, f) {
   const at = location.hash;
   const to = from ? await inExam(kind, from) : (kind.of.find((i) => i.key === route.scan) ?? kind.of[0]);
   if (!to || location.hash !== at) return;
-  let level = null;
-  if (from?.key === route.scan && to.key !== from.key && sameLevels(...(await Promise.all([from, to].map(examOf))))) {
+  if (from && to.key !== from.key && to.key !== route.scan) {
     // Its slice, which is not always the one shown.
-    level = await run("series.show-mark", { id: markId(f, f.marks.indexOf(m)) })
-      .then(() => run("series.state"))
-      .then((s) => s.location_mm ?? null)
-      .catch(() => null);
+    const level = from.key === route.scan ? await run("series.show-mark", { id: markId(f, f.marks.indexOf(m)) }).then(levelNow, () => null) : null;
+    const kept = await keepLevel(from, to, level);
     if (location.hash !== at) return;
+    if (!kept) tell("Scroll to the finding first: Patina can't tell which slice it is on here.");
   }
-  drawOn(to, f.id, level);
+  drawOn(to, f.id);
 }
-/// How far the nearest slice may be from a level and still show it, in mm.
-const NEAR = 10;
 /// The image asked for is up: start drawing on it.
-export async function settled() {
+export function settled() {
   const l = later;
   if (!l || (l.on === "scan" ? route.scan : route.slide) !== l.key || (l.on === "slide" && !annotationsRead())) return;
   later = null;
-  if (l.level != null) {
-    const s = await run("series.slice", { location_mm: l.level }).catch(() => null);
-    if (s?.location_mm != null && Math.abs(s.location_mm - l.level) > NEAR) tell("This scan doesn't reach the level of the outline. It shows the nearest slice.");
-  }
   draw(l.on, l.id);
 }
 

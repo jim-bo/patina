@@ -68,9 +68,13 @@ async function run(size, options) {
     await flip("PET");
     await opens(PET[k], `from CT ${k + 1} the switch opens the PET of that examination`);
   }
-  await open(PET[1]);
+  const pet = await open(PET[1], 192);
   await flip("CT");
   await opens(CT[1], "and from PET 2 the CT of its own");
+  const near = (what, a, b) => check(Math.abs(a.location_mm - b.location_mm) <= a.slice_spacing_mm, `${size}: ${what} (${a.location_mm.toFixed(1)} mm for ${b.location_mm.toFixed(1)} mm)`);
+  const state = () => page.evaluate(() => window.patina.run("series.state"));
+  await page.waitForTimeout(500);
+  near("at the level that was shown", await state(), pet);
 
   // A finding on CT 2, drawn on another slice than the one that is shown.
   const s = await open(CT[1], 250);
@@ -85,8 +89,7 @@ async function run(size, options) {
   await outline();
   await opens(PET[1], "a finding on CT 2 is outlined on the PET of that examination");
   await until(page, () => window.patina.page().series.marks?.drawing ?? document.querySelector(".stage-tip, .dock .wide"), null, 20000);
-  const at = await page.evaluate(() => window.patina.run("series.state"));
-  check(Math.abs(at.location_mm - s.location_mm) <= at.slice_spacing_mm, `${size}: at its level (${at.location_mm.toFixed(1)} mm for ${s.location_mm.toFixed(1)} mm)`);
+  near("at its level", await state(), s);
   await shot("outline");
   await page.keyboard.press("Escape");
   await fetch(`${base}/${made.id}`, { method: "DELETE", headers: auth });
@@ -103,6 +106,11 @@ async function run(size, options) {
   await flip("PET");
   await asked.getByRole("button", { name: /2nd with this name/ }).click();
   await opens(PET[1], "and opens the one chosen");
+  await open(ALONE);
+  await flip("PET");
+  await asked.waitFor({ timeout: 20000 }).then(() => check(true, `${size}: it asks again the next time`), () => check(false, `${size}: it asks again the next time`));
+  await asked.getByRole("button", { name: /2nd with this name/ }).click();
+  await opens(PET[1], "and again opens the one chosen");
   await flip("CT");
   await opens(CT[1], "whose own CT is the one it goes back to");
   check(!errors.length, `${size}: no page errors (${errors.join("; ")})`);
