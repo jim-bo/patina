@@ -19,8 +19,9 @@ labelled by people outside this project it finds 53% of the out-of-focus area,
 | 2. A model that tells tissue from glass | Done | [#276](https://github.com/jim-bo/patina/pull/276) |
 | 3. Hide the background, or the flagged areas | Done | [#273](https://github.com/jim-bo/patina/pull/273) |
 | 4. Two or three people judge 96 slides: accept, rescan or exclude | Waiting for people | [#280](https://github.com/jim-bo/patina/issues/280) |
-| 5. Stop calling dark blood and cartilage a fold | Not agreed | |
-| 6. Clean tissue outline under pen strokes | Not started | [#307](https://github.com/jim-bo/patina/issues/307) |
+| 5. Accept, rescan or exclude in the browser and on a phone, and a trial of the whole workflow on a real server | In progress | [#810](https://github.com/jim-bo/patina/issues/810), [how](../docs/testing.md#a-whole-workflow-on-a-real-server) |
+| 6. Stop calling dark blood and cartilage a fold | Not agreed | |
+| 7. Clean tissue outline under pen strokes | Not started | [#307](https://github.com/jim-bo/patina/issues/307) |
 
 The current held-out slides have been looked at, so the next change to the
 model needs fresh ones.

@@ -313,6 +313,11 @@ On a server project, **Set up review…** offers the workflow to follow;
 the measurements as a server job (`workflow.run`, MCP
 `run_workflow_steps`). Opening a slide shows its QC check in a window
 beside it; **Save** keeps the answers (`workflow.answer`, a person only).
+The check says which limit the slide is outside of and lists what was measured.
+In the browser, on a phone too, **Work** opens the slide with the same check
+under **Review**. Saving it goes on to the next slide of the run that waits for
+you, and **Back to** the one before lets you change that answer. Setting a run up
+and starting its measurements is done in the Mac app or by an agent.
 On a library project, **Set up workflow…** starts the same run (see
 [On this computer](#on-this-computer)); **Analyze > Slide QC…** measures
 library slides without a run: pick the smallest piece that counts, then
