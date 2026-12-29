@@ -447,8 +447,10 @@ What that means:
 - **Normal epidermis was called Neoplastic** more often (49%) than Epithelial (22%) in
   the melanoma images. Next to a tumour, check the epithelium yourself.
 - **Histiocytes** went to Connective as often as to Inflammatory.
-- **Finding nuclei** holds up better than naming them. On the melanoma images, StarDist with its usual
-  settings found 39% of the labelled nuclei and KongNet 79%.
+- **Finding nuclei** holds up better than naming them. On the 205 melanoma images KongNet found
+  79% of the labelled nuclei. Scored the same way on 50 of them, drawn at random, StarDist found 87%
+  with [its settings since December 2026](#how-many-nuclei-stardist-finds-on-he), and 91% of what it
+  outlined was labelled. With its earlier settings it found 39% on all 205.
 
 To see whether it can be trusted on your slides:
 
