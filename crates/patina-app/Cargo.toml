@@ -62,6 +62,8 @@ patina-predict.workspace = true
 # `patina anatomy`: outlines of organs and bones on CT.
 patina-radiomics.workspace = true
 patina-anatomy.workspace = true
+# Outside methods: other people's programs, run beside the app.
+patina-methods.workspace = true
 # Guided demos of scans: a zipped series.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # `patina serve`: the optional server, run on this computer.

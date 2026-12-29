@@ -451,10 +451,12 @@ whole slide. One machine would take hours, so several share it:
   glass and dark background (the detector's `skip_empty`). `POST
   .../analysis/estimate` says how much tissue there is, and how many machines
   and minutes it takes, without starting anything.
-- **How many.** One for every 600 tiles of 0.037 mm² (`tiles_per_machine` in
-  `[jobs.cloud_run]`), 40 at most. It is one Cloud Run execution with as many
+- **How many.** One for every 600 tiles (`tiles_per_machine` in
+  `[jobs.cloud_run]`), 40 at most. A tile is 0.009 mm² on H&E and 0.037 mm² on
+  fluorescence. It is one Cloud Run execution with as many
   tasks, and each machine takes the part with its number
-  (`CLOUD_RUN_TASK_INDEX`). A machine may take 20 minutes, whatever the job's
+  (`CLOUD_RUN_TASK_INDEX`). A machine may take twice as long as its tiles should,
+  and 20 minutes at least, whatever the job's
   own timeout is, and the project's CPU quota has to allow four for each.
 - **Joining.** The machines leave their parts with the server, among its large
   pieces. The one that is done last puts them together, and finds what one

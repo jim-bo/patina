@@ -117,7 +117,7 @@ tiles = 4096            # most tiles of a patient in one round, drawn anew each 
 patina predict test study.toml --out results
 ```
 
-This scores the test set with the mean of all the models and writes the report again. **Do it once, at the end.** Every time is
+This scores the test set with all the models together and writes the report again. **Do it once, at the end.** Every time is
 counted and shown in the report, because settings changed after a look at the test set make its result too good.
 
 ## Read the report
@@ -125,7 +125,13 @@ counted and shown in the report, because settings changed after a look at the te
 - **AUROC** is the chance that a positive patient scores higher than a negative one: 0.5 is guessing, 1 is perfect. It comes with
   a 95% interval over patients. Training patients are compared within their fold, because each fold has its own model.
 - **Sensitivity and specificity** use a cut-off chosen on the training patients, never on the test set.
-- **Are the scores true as percentages?** Of patients who score about 30%, about 30% should be positive.
+- **Other cut-offs** shows what finding more or fewer of the positive patients would cost, and how far that could move with other
+  patients. **Read it before you open the test set.** If the report says that the cut-off is not settled, don't expect it to hold: set
+  a lower `sensitivity` and run `train` again, or find more positive patients. The models are kept as long as only `sensitivity`
+  changes and the test set has not been opened.
+- **Are the scores true as percentages?** Of patients who score about 30%, about 30% should be positive. Each model is sure of itself
+  in its own way, so its scores are first brought to a common scale, fitted on the training patients it had not seen
+  (Platt scaling). That leaves the order of a model's scores as it was.
 - **By hospital** shows whether the result holds everywhere or comes from one place.
 - **Furthest off** lists the patients whose slides to look at first.
 - **How it was done** has the settings, the encoder and its licence. Some licences also cover models trained on an encoder's
@@ -156,8 +162,23 @@ settings were the usual ones, chosen before the run.
 - **The order of the scores is good.** A [large benchmark](https://arxiv.org/abs/2408.15823) reports 0.89 to 0.90 for this question
   with attention pooling over other encoders. With 24 positive patients the interval is wide, so this does not show that Patina does
   better.
-- **The cut-off and the percentages can't be used.** The models are too sure of themselves, and each puts its scores on its own scale
-  ([issue 857](https://github.com/jim-bo/patina/issues/857)).
+- **The cut-off did not hold.** This run was made before scores were brought to a common scale. CPTAC has not been opened again since,
+  so the table shows what happened then.
+
+The common scale was then tried on TCGA alone: trained on 379 patients, tested on the 119 of the largest hospital (16 MSI-H), whom
+the models had not seen. The AUROC there was 0.97 (0.93 to 1.00).
+
+| Positive training patients to find | Found at the hospital | Specificity there, before | Specificity there, on a common scale |
+| --- | --- | --- | --- |
+| 90%, the usual setting | 16 of 16 | 13% | **26%** |
+| 80% | 16 of 16 | 50% | 73% |
+| 70% | 15 of 16 before, 14 of 16 after | 77% | 94% |
+
+- **It helps, and at 90% it is not enough.** The models miss a few MSI-H tumors altogether. To find 90%, the cut-off has to go down
+  among the MSS patients, and where it lands hangs on a handful of patients. The report now warns of this from the training patients
+  alone: here, a specificity anywhere from 29% to 80%.
+- The rows for 80% and 70% were worked out after the hospital was opened, so they are a guide and not a test.
+- A cut-off that holds has not been shown on fresh patients yet ([issue 857](https://github.com/jim-bo/patina/issues/857)).
 - Training took 2 hours 12 minutes on 4 processors, without a GPU.
 
 A good result for this outcome promises nothing for others: microsatellite instability is known to change how a tumor looks.

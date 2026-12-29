@@ -14,7 +14,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
 tempfile = "3"
-toml = "1"
+# Parameters are shown in the order they are written.
+toml = { version = "1", features = ["preserve_order"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }

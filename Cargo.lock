@@ -6291,6 +6291,7 @@ dependencies = [
  "patina-ext-example",
  "patina-figure",
  "patina-macos",
+ "patina-methods",
  "patina-phi",
  "patina-predict",
  "patina-project",

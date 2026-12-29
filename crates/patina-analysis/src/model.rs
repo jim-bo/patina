@@ -172,7 +172,22 @@ impl ModelCard {
         let mut card: ModelCard =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         card.dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        card.update();
         Ok(card)
+    }
+
+    /// A card installed before issue 828 has StarDist's H&E model run at
+    /// 0.5 µm per pixel, which finds under half of the nuclei on a clear slide
+    /// (docs/analysis.md). It gets the catalogue's settings, unless
+    /// somebody has changed either of the two.
+    fn update(&mut self) {
+        if self.name == "stardist-he"
+            && self.pixel_size_um == 0.5
+            && (self.prob_threshold - 0.692_478_24).abs() < 1e-6
+        {
+            self.pixel_size_um = 0.25;
+            self.prob_threshold = 0.5;
+        }
     }
 
     /// The weights file.
@@ -268,6 +283,39 @@ pub fn find_models(dirs: &[PathBuf]) -> Vec<ModelCard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Issue 828: the models people have already downloaded are put right too.
+    #[test]
+    fn an_older_he_card_gets_the_new_settings() {
+        let now: serde_json::Value = serde_json::from_str(include_str!("catalogue.json")).unwrap();
+        let now = now["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["name"] == "stardist-he")
+            .unwrap()["card"]
+            .clone();
+        let dir = std::env::temp_dir().join(format!("patina-old-card-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = |um: f64, threshold: f64| {
+            let mut card = now.clone();
+            card["pixel_size_um"] = um.into();
+            card["prob_threshold"] = threshold.into();
+            let path = dir.join("stardist-he.json");
+            std::fs::write(&path, card.to_string()).unwrap();
+            let c = ModelCard::read(&path).unwrap();
+            (c.pixel_size_um, c.prob_threshold)
+        };
+        let new = (
+            now["pixel_size_um"].as_f64().unwrap(),
+            now["prob_threshold"].as_f64().unwrap() as f32,
+        );
+        assert_eq!(read(0.5, 0.692_478_254_138_208_4), new);
+        assert_eq!(read(new.0, f64::from(new.1)), new);
+        // Somebody's own choice stays.
+        assert_eq!(read(0.5, 0.4), (0.5, 0.4));
+        std::fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn reads_cards_and_first_name_wins() {

@@ -89,6 +89,9 @@
         {#if prov}
           <p class="pred-prov">{prov}</p>
         {/if}
+        {#if p.provenance?.run?.limits}
+          <p class="pred-limits">{p.provenance.run.limits}</p>
+        {/if}
 
         {#if p.visible !== false}
           <div class="pred-controls">
@@ -251,6 +254,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .pred-limits {
+    margin: 0;
+    font-size: 12px;
   }
   .pred-controls {
     display: flex;

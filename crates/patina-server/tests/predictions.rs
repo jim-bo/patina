@@ -169,6 +169,7 @@ fn prediction_layers_rest_store_exports_and_rbac() {
             created_at: "2026-12-28T00:00:00Z".into(),
             created_by: "alice".into(),
             reviewed: false,
+            run: Default::default(),
         },
         display: PredictionDisplay {
             colormap: ColorMap::Magma,

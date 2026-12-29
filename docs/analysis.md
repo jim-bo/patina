@@ -50,21 +50,29 @@ keeps it (`cautions`):
 - **Coarse pixels.** StarDist needs 1 µm per pixel or finer, Nuclei by
   threshold 0.6, and KongNet 0.5, the coarsest [it was tried at](#the-types-kongnet-gives).
 - **Immunostains.** The H&E model was trained on H&E only. On Ki-67 it
-  outlined the dark brown nuclei and left out most of the blue, negative ones,
-  so a percentage of positive cells comes out too high. Nuclei by threshold
-  misses many strongly brown nuclei. KongNet doesn't run on immunostains.
+  outlines most nuclei, brown and blue, but not all, and nobody has measured
+  how that changes a percentage of positive cells. Nuclei by threshold misses
+  many strongly brown nuclei. KongNet doesn't run on immunostains.
 
 Nothing is said for Cellpose-SAM, which was not measured, or when the slide's
 pixel size or stain isn't known.
 
-The limits come from small tests in December 2026 on public slides of the
-CGCI collections (400 × 400 µm fields, scanned at 0.25 µm per pixel and made
-coarser). They compare counts with the count on fine pixels; nobody marked
-the nuclei by hand.
+The limits come from small tests in December 2026. For StarDist, six
+melanoma images with nuclei marked by hand
+([PUMA](https://zenodo.org/records/15050523)) were made coarser. Their nuclei
+are large, so expect more to be missed among small ones, such as lymphocytes:
+
+| StarDist H&E | 0.23 µm | 0.46 µm | 0.69 µm | 0.92 µm | 1.4 µm |
+| --- | --- | --- | --- | --- | --- |
+| Marked nuclei that were found | 90% | 91% | 90% | 90% | 86% |
+| Outlines that were a marked nucleus | 92% | 91% | 91% | 90% | 88% |
+
+For Nuclei by threshold, public slides of the CGCI collections (400 × 400 µm
+fields, scanned at 0.25 µm per pixel) were made coarser. This compares counts
+with the count on fine pixels; nobody marked those nuclei by hand.
 
 | Nuclei found, two H&E fields | 0.25 µm | 0.5 µm | 0.75 µm | 1 µm | 1.5 µm | 2 µm |
 | --- | --- | --- | --- | --- | --- | --- |
-| StarDist H&E | 792, 708 | 791, 708 | 811, 707 | 764, 678 | 600, 544 | 428, 457 |
 | Nuclei by threshold | 424, 386 | 440, 395 | 229, 263 | 132, 187 | 54, 112 | 25, 76 |
 
 On immunostains, Nuclei by threshold separates haematoxylin from DAB, not from
@@ -78,6 +86,38 @@ two fields of a marker that also stains cytoplasm:
 
 In all four fields many strongly brown nuclei have no outline either way, so a
 percentage of positive cells from it is not reliable.
+
+### How many nuclei StarDist finds on H&E
+
+StarDist's H&E model learned from slides scanned at 40×, so Patina gives it
+0.25 µm per pixel, and enlarges a slide scanned at 20×. It keeps nuclei with a
+probability of 0.5 or more. Until December 2026 it used 0.5 µm and the model's
+published threshold of 0.69, and missed more than half of the nuclei
+([issue 828](https://github.com/jim-bo/patina/issues/828)). Compared with
+nuclei marked by hand, none of them in the model's training images, a match
+being an overlap (intersection over union) of at least 0.5:
+
+| Images | Settings | Count, of those marked | Marked nuclei found | Outlines that were a marked nucleus |
+| --- | --- | --- | --- | --- |
+| Melanoma, 20 images, 10,459 nuclei ([PUMA](https://zenodo.org/records/15050523)) | before | 43% | 41% | 97% |
+| | now | 98% | 89% | 91% |
+| 23 human organs, 48 images, 2,241 nuclei ([NuInsSeg](https://zenodo.org/records/10518968)) | before | 44% | 37% | 84% |
+| | now | 73% | 49% | 67% |
+
+- **Look at the outlines.** Results differ a lot between tissues and scanners.
+  NuInsSeg has thicker and less sharp sections, and half of its nuclei were
+  not matched. Its pixel size isn't stated; 0.25 µm was assumed.
+- **The threshold was chosen on 10 of the melanoma images.** On the other
+  10 the result was the same to within 1 percentage point.
+- **Runs take about four times as long as before**, because there are four
+  times as many tiles. The times further down for StarDist on H&E were
+  measured before. To go back, set the pixel size to 0.5 µm and the
+  probability threshold to 0.69 in the desktop window, or in a command's
+  `params` (`pixel_size_um`, `prob_threshold`).
+- **Don't compare counts across the change.** Each run's record has the two
+  settings it used.
+- **Models that were already downloaded** use the new settings too, unless
+  their card was edited.
 
 ### Installing the models
 
@@ -230,7 +270,7 @@ drawing classes.
 
 StarDist:
 
-- The region is read at the model's pixel size (0.5 µm for H&E, 1 µm by
+- The region is read at the model's pixel size (0.25 µm for H&E, 0.5 µm by
   default for fluorescence) in 512-pixel tiles with 64 pixels of overlap,
   reflect-padded at the slide edge as StarDist pads its input.
 - Intensities are normalised once for the whole region (1st to 99.8th
@@ -407,8 +447,10 @@ What that means:
 - **Normal epidermis was called Neoplastic** more often (49%) than Epithelial (22%) in
   the melanoma images. Next to a tumour, check the epithelium yourself.
 - **Histiocytes** went to Connective as often as to Inflammatory.
-- **Finding nuclei** holds up better than naming them. On the melanoma images, StarDist with its usual
-  settings found 39% of the labelled nuclei and KongNet 79%.
+- **Finding nuclei** holds up better than naming them. On the 205 melanoma images KongNet found
+  79% of the labelled nuclei. Scored the same way on 50 of them, drawn at random, StarDist found 87%
+  with [its settings since December 2026](#how-many-nuclei-stardist-finds-on-he), and 91% of what it
+  outlined was labelled. With its earlier settings it found 39% on all 205.
 
 To see whether it can be trusted on your slides:
 

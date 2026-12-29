@@ -36,6 +36,11 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
   below a transformer, and slide encoders helped only when training data were few.
 - **Training patients are compared within their fold.** Each fold is scored by its
   own model. Pooled, the scores of a study with nothing to find come out below 0.5.
+- **The models share one scale.** Each fold's scores are fitted to the patients it
+  held back, and a test patient gets the mean log-odds. Without this, one model's
+  scores decided the mean.
+- **The report says when a cut-off is not settled**, from the training patients, so
+  that it is known before the test set is opened.
 - **Every look at the test set is counted**, and the report says how many there were.
 - **In Rust, with no new dependency.** Models that need Python come through the
   [outside methods proposal](https://github.com/jim-bo/patina/pull/761), which leaves
