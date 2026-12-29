@@ -498,13 +498,19 @@ impl Detector for StarDistDetector {
         &self.description
     }
 
+    fn seconds_a_tile(&self) -> usize {
+        // Nine pieces for the network, at 0.8 s each on four cores.
+        if self.typed() { 7 } else { 1 }
+    }
+
     fn about(&self) -> &str {
         if !self.typed() {
             return "";
         }
         "Gives each nucleus a type: Neoplastic, Inflammatory, Connective, Dead or Epithelial (not \
-         neoplastic). The types are the model's guess, so check some before you count them. Slow \
-         without a graphics card: about 5 minutes for each mm² of tissue."
+         neoplastic). The types are the model's guess, and how often they are right depends on the \
+         tissue and the stain, so check some before you count them. Slow without a graphics card: \
+         about 5 minutes for each mm² of tissue."
     }
 
     fn params(&self) -> Value {
@@ -726,6 +732,7 @@ impl Detector for StarDistDetector {
             "prob_threshold": p.prob_threshold,
             "nms_threshold": p.nms_threshold,
             "types": self.typed().then(|| types(card)),
+            "check": self.typed().then_some("The types are the model's guess. Nobody has checked them."),
             "cell_expansion_um": p.cell_expansion_um,
             "skip_empty": p.skip_empty,
             "compact": p.compact,

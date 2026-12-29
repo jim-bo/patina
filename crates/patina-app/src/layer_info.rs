@@ -285,7 +285,12 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
                 format!(
                     "Cells found by {} in Patina{}.",
                     if behind.len() > 1 { &d.title } else { name },
-                    if typed { ", then classified" } else { "" }
+                    match typed {
+                        // The model said so itself.
+                        true if run["types"].is_array() => ", which gave each its type",
+                        true => ", then classified",
+                        false => "",
+                    }
                 )
             })
         });
@@ -567,6 +572,35 @@ pub fn register(r: &mut patina_api::Registry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn types_a_model_gave_say_that_nobody_checked_them() {
+        let mut dets = Detections::default();
+        let nucleus = vec![[0.0, 0.0], [9.0, 0.0], [9.0, 9.0]];
+        let cell = |class: &str| patina_core::Detection {
+            nucleus: nucleus.clone(),
+            class: Some(class.into()),
+            ..Default::default()
+        };
+        let out = patina_core::DetectorOutput {
+            columns: Vec::new(),
+            rows: vec![(cell("Neoplastic"), vec![]), (cell("Dead"), vec![])],
+            run: json!({"detector": "kongnet-he", "model": "KongNet",
+                "types": ["Neoplastic", "Dead"], "check": "Nobody has checked the types."}),
+        };
+        analysis::apply(
+            &mut dets,
+            &patina_api::Region::rect(0.0, 0.0, 20.0, 20.0),
+            out,
+        );
+        let set = Annotations::default();
+        let r = record(Some(&set), Some(&dets), &[], OTHER_DETECTIONS).unwrap();
+        assert_eq!(
+            r["description"],
+            "Cells found by KongNet in Patina, which gave each its type."
+        );
+        assert_eq!(r["check"], "Nobody has checked the types.");
+    }
 
     /// The same model finds more cells at a lower threshold, so a reader
     /// needs it to say how a count was made.

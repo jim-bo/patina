@@ -2,7 +2,9 @@
 
 Patina finds nuclei with [StarDist](https://github.com/stardist/stardist)
 and grows a cell around each one, or finds whole cells with
-[Cellpose-SAM](https://github.com/MouseLand/cellpose), and measures shape
+[Cellpose-SAM](https://github.com/MouseLand/cellpose). On H&E,
+[KongNet](https://github.com/Jiaqi-Lv/KongNet_Inference_Main) finds nuclei and
+[suggests what type each one is](#the-types-kongnet-gives). Patina measures shape
 and per-channel intensity, with the same measurement names QuPath uses. It
 works on brightfield H&E and on fluorescence or multiplex images, runs in
 the background with progress and cancel, and keeps the results with the
@@ -16,6 +18,7 @@ do all of it.
 | StarDist `2D_versatile_he` | H&E nuclei | `stardist-he` | BSD-3-Clause, 5.8 MB ([Zenodo 11127229](https://zenodo.org/records/11127229)) | MoNuSeg 2018 (CC BY-NC-SA 4.0) and TNBC |
 | StarDist `2D_versatile_fluo` | DAPI / Hoechst nuclei | `stardist-fluo` | BSD-3-Clause, 5.8 MB ([Zenodo 6348085](https://zenodo.org/records/6348085)) | DSB 2018 subset (CC0) |
 | Cellpose-SAM (`cpsam`) | Whole cells, brightfield or fluorescence | `cellpose-sam` | BSD-3-Clause, 1.2 GB ([Hugging Face mouseland/cellpose-sam](https://huggingface.co/mouseland/cellpose-sam)) | Cellpose-SAM training set; includes datasets under non-commercial licences (TissueNet, LIVECell CC BY-NC 4.0) |
+| KongNet, trained on PanNuke | H&E nuclei and [their types](#the-types-kongnet-gives) | `kongnet-he` | CC BY-NC-SA 4.0, 2.1 GB ([Hugging Face TIACentre/KongNet_pretrained_weights](https://huggingface.co/TIACentre/KongNet_pretrained_weights)) | PanNuke (CC BY-NC-SA 4.0): about 190,000 nuclei in 19 tissues, mostly from TCGA |
 | DINOv2 small | Tissue classes, through a [pixel classifier](pixel-classifier.md); it detects no cells | `dinov2-small` | Apache-2.0, 88 MB ([Hugging Face facebook/dinov2-small](https://huggingface.co/facebook/dinov2-small)) | LVD-142M: photographs Meta gathered from the web, not published; no pathology images |
 | UNI2-h | Slides in numbers ([embedding](compute.md#pathology-encoders)); it detects no cells | `uni2-h` | CC BY-NC-ND 4.0, 2.7 GB, only for people the authors approve ([Hugging Face MahmoodLab/UNI2-h](https://huggingface.co/MahmoodLab/UNI2-h)) | Over 200 million H&E and IHC tiles, not published |
 | CONCH v1.5 | The same, for slide-level models | `conch-v1.5` | CC BY-NC-ND 4.0, 1.2 GB, only for people the authors approve ([Hugging Face MahmoodLab/conchv1_5](https://huggingface.co/MahmoodLab/conchv1_5)) | 1.17 million histopathology images with captions, not published |
@@ -55,7 +58,7 @@ Zenodo record (as the BioImage Model Zoo publishes it), and Cellpose-SAM's
 `cpsam` at a fixed Hugging Face commit. For a machine with no internet, or
 a mirror inside a hospital network, put the files under the catalogue's
 names (`stardist-he.h5`, `stardist-fluo.h5`, `cellpose-sam.pt`,
-`dinov2-small.safetensors`, `uni2-h.bin`, `conch-v1.5.bin`) in a folder
+`kongnet-he.pth`, `dinov2-small.safetensors`, `uni2-h.bin`, `conch-v1.5.bin`) in a folder
 or at a URL and set `PATINA_MODELS_URL` to it (or pass `source` to the
 commands); they are checked against the catalogue just the same. A source
 with its own `models.json` offers its own models. Downloads use the
@@ -95,13 +98,18 @@ nothing is converted beforehand and there is no runtime to install:
   5 s per 256 × 256 tile on 4 cloud cores (PyTorch takes about 1 s there),
   so a 1 × 1 mm region of 12 µm cells (about 40 tiles) takes a few minutes.
   On macOS, candle uses Apple's Accelerate framework.
+- **KongNet**: an EfficientNetV2-L encoder with six decoders, read from the
+  PyTorch file. Its outputs match PyTorch's to 4e-5. On a processor its
+  convolutions run in Patina's own code, because candle's took several times as
+  long: about 0.8 s per 256 × 256 tile on 4 cloud cores (PyTorch takes 0.33 s
+  there), or 5 minutes for each mm² of tissue.
 
 Any ONNX model with a card (`"format": "onnx"`) runs through
 [tract](https://github.com/sonos/tract), on the CPU.
 
 ### On a GPU
 
-StarDist, Cellpose-SAM and the DINOv2 embedding (networks candle runs) can run on a GPU in a
+StarDist, Cellpose-SAM, KongNet and the DINOv2 embedding (networks candle runs) can run on a GPU in a
 build that has one compiled in:
 
 ```sh
@@ -150,6 +158,7 @@ money (at most about $1).
    probability threshold and how far to grow cells. For Cellpose-SAM set the
    typical cell diameter, the cytoplasm (or membrane) and nuclear channels
    on fluorescence slides, and the cell probability and flow thresholds.
+   For KongNet set the probability threshold and how far to grow cells.
    Tick **Whole slide** to skip the annotation.
 3. **Detect cells.** A note at the bottom left shows progress with a Cancel button; you can keep
    panning. Cancelling leaves the detections as they were.
@@ -219,6 +228,19 @@ Cellpose-SAM, following `CellposeModel.eval` in Cellpose 4 step by step:
 - Each mask becomes an outline along its pixel edges. Cells are whole-cell
   detections (no separate nucleus).
 
+KongNet, following [TIAToolbox](https://github.com/TissueImageAnalytics/tiatoolbox), which has the authors' own version, step by step:
+
+- The region is read at 0.25 µm per pixel (about 40x) in 704-pixel tiles with 48 pixels of
+  overlap. Colours go in as they are: nothing is normalised.
+- Each tile is cut into overlapping 256-pixel tiles whose outputs are averaged with
+  tapered weights. For all nuclei and for each type, the network says how
+  likely each pixel is to be inside a nucleus, on its edge, or at its centre.
+- Centres at or above the probability threshold (0.5, the authors' value) become nuclei,
+  and each grows until it reaches an edge or the next one. A nucleus gets the type with the highest
+  probability inside it.
+- At the edge of a slide the tile is cut, not padded or mirrored.
+- Cells grow from each nucleus as they do with StarDist.
+
 ### Measurements
 
 For each object, named as QuPath names them:
@@ -231,6 +253,9 @@ For each object, named as QuPath names them:
   `DAB OD` for IHC):
   `Nucleus: <channel> mean`, `std`, `min`, `max`; `Cytoplasm: <channel>
   mean`, `std`; `Cell: <channel> mean`, `std`, `min`, `max`
+
+KongNet's cells also carry the probability of each type:
+`Probability: Neoplastic`, `Probability: Inflammatory` and so on.
 
 Cellpose-SAM cells carry `Cell probability` (the mean over the cell), the
 shape measurements without a prefix (`Area µm^2`, ...) and `<channel> mean`,
@@ -256,6 +281,36 @@ Without a pixel size on the slide, lengths and areas are in pixels (`px`,
   under `properties.measurements`. QuPath imports it with
   File > Import objects. `detections.import-geojson` reads it back, and
   also reads detections and cells exported from QuPath.
+
+## The types KongNet gives
+
+KongNet puts each nucleus in one of the five classes of
+[PanNuke](https://arxiv.org/abs/2003.10778), the data it learned from. Patina
+keeps the names as published:
+
+| Class | What the makers of PanNuke put in it |
+| --- | --- |
+| Neoplastic | Cells of any tumour, benign or malignant: carcinoma, sarcoma, melanoma, lymphoma |
+| Epithelial | Epithelial cells outside a tumour. Dysplasia was put here, not under Neoplastic |
+| Inflammatory | Lymphocytes, plasma cells, neutrophils, macrophages |
+| Connective | Cells of soft tissue, such as fibroblasts and endothelial cells |
+| Dead | Dead cells, of a tumour or not |
+
+**A type is the model's guess, and nobody has checked it.** It is not a
+diagnosis: "Neoplastic" doesn't say malignant, and a slide with no
+Neoplastic cells is not shown to be free of tumour. The layer's
+details and every run's record say so.
+
+(Accuracy: being measured.)
+
+To see whether it can be trusted on your slides:
+
+1. Run it on a few small areas with different tissue, before the whole slide.
+2. Fill the cells by class (**G**) and compare them with what you see.
+3. Look first at tumour cells called Inflammatory or Connective: on images it doesn't
+   know, that is how it goes wrong most.
+4. Look at the `Probability:` columns in the measurement table. Two types with
+   nearly the same number are a coin toss.
 
 ## Commands (and MCP tools)
 
@@ -378,6 +433,9 @@ python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nucle
 - `crates/patina-analysis/tests/cellpose.rs` runs the Cellpose pipeline
   (blocks, tiles, flows, masks, outlines, measurements, cancel) with a
   stand-in network, since the real weights are 1.2 GB.
+- `crates/patina-analysis/tests/kongnet.rs` runs the KongNet pipeline (tiles, seams,
+  the edge of the slide, types, cancel) with a stand-in network, since the
+  real weights are 2.1 GB.
 - `fetch.rs` tests install from a local folder and check the catalogue;
   CI never downloads models. To check the catalogue's addresses by hand,
   run the `fetch_models` example.

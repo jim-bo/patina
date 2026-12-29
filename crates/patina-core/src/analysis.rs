@@ -420,6 +420,11 @@ pub trait Detector: Send + Sync {
     fn about(&self) -> &str {
         ""
     }
+    /// About how long one tile of [`Self::plan`] takes without a graphics
+    /// card, to say beforehand how long a whole slide will take.
+    fn seconds_a_tile(&self) -> usize {
+        1
+    }
     /// JSON Schema of the parameters object.
     fn params(&self) -> Value {
         serde_json::json!({ "type": "object" })

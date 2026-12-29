@@ -68,7 +68,13 @@ fn check(models: &str, slide: &str) -> Result<Value> {
         eprintln!("{id}: {} cells, {seconds:.1?} s", cells.len());
         out[id] = json!({ "seconds": seconds, "cells": cells, "classes": classes });
     }
-    let net = patina_analysis::dinov2::open(patina_analysis::dinov2::SMALL, &dirs)?;
+    let net = match patina_analysis::dinov2::open(patina_analysis::dinov2::SMALL, &dirs) {
+        Ok(net) => net,
+        Err(e) => {
+            eprintln!("no embedding: {e}");
+            return Ok(out);
+        }
+    };
     let params = Params::from_value(&json!({ "pixel_size_um": 0.5 }))?;
     let mut seconds = Vec::new();
     let mut made = None;
@@ -116,6 +122,9 @@ fn compare(a: &Value, b: &Value) -> Result<Value> {
             "farthest_apart_px": same.iter().map(|s| s.2).fold(0.0, f64::max),
             "seconds": [a[id]["seconds"], b[id]["seconds"]],
         });
+    }
+    if a["embedding"].is_null() || b["embedding"].is_null() {
+        return Ok(out);
     }
     let get = |v: &Value| -> Result<Vec<f64>> {
         serde_json::from_value(v["embedding"]["features"].clone()).map_err(|e| e.to_string())

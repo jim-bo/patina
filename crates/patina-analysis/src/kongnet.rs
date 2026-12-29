@@ -409,7 +409,7 @@ impl KongNet {
             return Ok(maps.concat());
         }
         let mut x = Vec::with_capacity(pixels.len());
-        for tile in pixels.chunks_exact(TILE * TILE * 3) {
+        for tile in pixels.as_chunks::<{ TILE * TILE * 3 }>().0 {
             for c in 0..3 {
                 let plane = tile.iter().skip(c).step_by(3);
                 x.extend(plane.map(|v| (v / 255.0 - MEAN[c]) / SD[c]));
@@ -483,7 +483,7 @@ impl Stitched {
             for (w, t) in self.weight[at..].iter_mut().zip(taper) {
                 *w += t;
             }
-            for (m, map) in maps.chunks_exact(TILE * TILE).enumerate() {
+            for (m, map) in maps.as_chunks::<{ TILE * TILE }>().0.iter().enumerate() {
                 let to = self.sum[m * n + at..].iter_mut();
                 for ((v, new), t) in to.zip(&map[y * TILE..][..TILE]).zip(taper) {
                     *v += new * t;

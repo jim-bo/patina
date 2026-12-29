@@ -27,7 +27,7 @@ pub fn each_channel(x: &Tensor, weight: &Tensor, stride: usize) -> Result<Tensor
                 padded[(y + before) * wide + before..][..w].copy_from_slice(row);
             }
             for (y, out) in out.chunks_exact_mut(ow).enumerate() {
-                for (j, k) in k.chunks_exact(3).enumerate() {
+                for (j, k) in k.as_chunks::<3>().0.iter().enumerate() {
                     let row = &padded[(y * stride + j) * wide..][..wide];
                     if stride == 1 {
                         let near = row.windows(3);
@@ -84,7 +84,7 @@ impl Weights {
             .par_chunks_mut(each)
             .enumerate()
             .for_each(|(p, packed)| {
-                for (at, k) in values.chunks_exact(9).enumerate() {
+                for (at, k) in values.as_chunks::<9>().0.iter().enumerate() {
                     let (row, column) = (G[p / IN], G[p % IN]);
                     let parts = k.iter().enumerate();
                     let sum: f64 = parts
@@ -266,6 +266,7 @@ pub fn conv3(x: &Tensor, weights: &Weights) -> Result<Tensor> {
                                 }
                             }
                             let rows = d.each_ref().map(|d| into(d.each_ref()));
+                            #[allow(clippy::needless_range_loop)]
                             for i in 0..IN {
                                 let column = into(std::array::from_fn(|j| &rows[j][i]));
                                 for (j, v) in column.iter().enumerate() {
@@ -293,6 +294,7 @@ pub fn conv3(x: &Tensor, weights: &Weights) -> Result<Tensor> {
                             let rows: [[Row; OUT]; IN] = std::array::from_fn(|j| {
                                 back(std::array::from_fn(|i| &rows_of[(j * IN + i) * high + c]))
                             });
+                            #[allow(clippy::needless_range_loop)]
                             for i in 0..OUT {
                                 let column = back(std::array::from_fn(|j| &rows[j][i]));
                                 for (lane, (line, sx)) in (0..many).map(place).enumerate() {
