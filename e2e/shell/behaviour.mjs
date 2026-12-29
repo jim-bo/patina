@@ -562,7 +562,8 @@ const BEHAVIOURS = [
       await go("Projects");
       await t.page.getByRole("heading", { name: "Projects", level: 1 }).waitFor();
       await go("Work");
-      await t.page.getByText("Nothing is waiting for you.").waitFor();
+      // What it lists depends on the behaviours beside this one: one hands out a case.
+      await t.page.getByRole("heading", { name: "Work", level: 1 }).waitFor();
       await now("Work");
       await go("Home");
       await t.page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
@@ -816,6 +817,8 @@ const BEHAVIOURS = [
       await t.run("objects.select", { ids: [] });
       await t.run("view.set", { center: [10000, 10000], zoom: 0.05 });
       await t.task("Review");
+      // The slide makes room for the sheet a frame later.
+      await t.still();
       const box = page.getByRole("textbox", { name: "Write a note", exact: true });
       const begin = async () => {
         await box.fill("Pale here");
@@ -863,10 +866,10 @@ const BEHAVIOURS = [
         // The pin stands just above its point.
         const [x, y] = [box.x + box.width / 2 + (at[0] - cx) * zoom, box.y + box.height / 2 + (at[1] - cy) * zoom - 14];
         await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        await note.getByText("Note 1", { exact: true }).waitFor();
       };
       const note = page.locator(".notes .note.shown");
       await press();
-      await note.getByText("Note 1", { exact: true }).waitFor();
       await t.until("the note is in view", () => note.evaluate((e) => {
         const [n, s] = [e.getBoundingClientRect(), e.closest(".scroll, .card, section").getBoundingClientRect()];
         return n.top >= s.top - 1 && n.bottom <= Math.min(s.bottom, innerHeight) + 1;
@@ -876,8 +879,9 @@ const BEHAVIOURS = [
         // And again, once its sheet is closed.
         await page.getByRole("button", { name: "Close panel" }).click();
         await note.waitFor({ state: "detached" });
+        // The slide moves into the room the sheet leaves a frame later.
+        await t.still();
         await press();
-        await note.getByText("Note 1", { exact: true }).waitFor();
       }
     },
   })),
@@ -1139,6 +1143,9 @@ const BEHAVIOURS = [
       check(await error.isVisible(), "the error went by itself");
       await t.button("Close message").click();
       await error.waitFor({ state: "detached", timeout: 5000 });
+      // The server takes one run at a time, so the next behaviour would wait for this one.
+      await t.button("Stop").click();
+      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
     },
   },
   {
@@ -1213,6 +1220,8 @@ const BEHAVIOURS = [
   {
     rule: "MSG-5",
     title: "the cell plot switches to the measurements the new cells have",
+    // Its cells would wait behind another behaviour's whole slide.
+    wholeSlide: true,
     async play(t) {
       await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
       await t.until("there are cells", async () => (await t.look()).cells > 0, 60000);

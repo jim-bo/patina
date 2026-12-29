@@ -3244,7 +3244,14 @@ fn pane_header(st: &State, k: usize) -> String {
             .filter_map(|k| st.pane_case(k))
             .any(|x| x != case)
     {
-        name = format!("{name}\nPatient {case}{TWO_PATIENTS}");
+        // Some catalogs have no patient, only the slide's name in its place.
+        let slide = st.name_on_canvas(OnCanvas::Pane(k));
+        let whose = if slide.is_some_and(|n| n.trim() == case) {
+            "Another patient".to_owned()
+        } else {
+            format!("Patient {case}")
+        };
+        name = format!("{name}\n{whose}{TWO_PATIENTS}");
     }
     // How they move belongs to the others: they follow the first.
     if k == 0 {

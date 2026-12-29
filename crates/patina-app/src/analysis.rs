@@ -159,7 +159,28 @@ pub fn cell_look(dets: &Detections, classes: &[PathClass], i: usize) -> ([u8; 3]
         let class = dets.items()[i].class.as_deref();
         return (det_color(dets, classes, class), FILL);
     };
+    if !by.with.is_empty() {
+        let (rgb, _) = genes_look(dets, by, i);
+        return (rgb, crate::genes::TOGETHER_FILL);
+    }
     measured_look(by.place(dets.value(i, column)))
+}
+
+/// The colour of a cell in which several genes are shown, and whether it
+/// has a count of any.
+pub fn genes_look(
+    dets: &Detections,
+    by: &patina_core::genes::ColorBy,
+    i: usize,
+) -> ([u8; 3], bool) {
+    let mut counted = false;
+    let places = by.together().filter_map(|(column, max, color)| {
+        let v = dets.value(i, dets.column_index(column)?);
+        counted |= v.is_finite();
+        v.is_finite().then(|| ((v / max).clamp(0.0, 1.0), color))
+    });
+    let (rgb, _) = crate::genes::together(places);
+    (if counted { rgb } else { UNTYPED_COLOR }, counted)
 }
 
 /// The look of a cell at this place of the scale; grey without a value.
@@ -1005,9 +1026,9 @@ pub fn paint(
     opacity: f32,
     filter: &DetectionFilter,
     gpu: Option<&mut crate::outlines::OutlineGpu>,
-) -> Option<f32> {
+) -> Vec<f32> {
     if dets.is_empty() {
-        return None;
+        return Vec::new();
     }
     let vis = vp.visible_slide_rect(screen);
     let rect = [
@@ -1063,7 +1084,7 @@ pub fn paint(
             ring_quads(&mut top, &line(&d.nucleus), 2.0, SELECTED);
         }
         painter.add(top);
-        return None;
+        return Vec::new();
     }
     let mut idx = dets.in_rect(rect);
     if !filter.is_empty() {
@@ -1125,7 +1146,7 @@ pub fn paint(
     painter.add(fills);
     painter.add(lines);
     painter.add(top);
-    None
+    Vec::new()
 }
 
 /// A closed ring as quads `width` points wide, added to `mesh`.

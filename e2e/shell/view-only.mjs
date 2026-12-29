@@ -545,7 +545,9 @@ try {
 
   // ---- where people look is counted, said, and can be turned off ----
   {
-    const looks = () => rows.filter((r) => r.blobs[0] === "look");
+    // The parts above can leave a look too: pressing an annotation's row moves the view.
+    const earlier = rows.length;
+    const looks = () => rows.slice(earlier).filter((r) => r.blobs[0] === "look");
     const { page, context, errors } = await freshPage();
     let moved = "";
     const look = async () => {
