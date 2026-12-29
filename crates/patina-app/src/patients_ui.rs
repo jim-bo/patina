@@ -1593,7 +1593,7 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
                     Some(uid) => {
                         json!({ "project": p.id.to_string(), "study": uid, "server": p.server_url })
                     }
-                    None => json!({ "source": key }),
+                    None => json!({ "source": key, "project": p.id.to_string() }),
                 },
             ));
         }

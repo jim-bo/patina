@@ -4,7 +4,7 @@
   // go into the project's patient data; the main ones are shown here.
   import { route, href } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
-  import { say, tell } from "../lib/shell.svelte.js";
+  import { ui, say, tell } from "../lib/shell.svelte.js";
   let { state: at, reload } = $props();
 
   /// The numbers shown for each structure: the rest is in the table.
@@ -24,6 +24,7 @@
     if (at.job && followed !== at.job.id) follow(at.job);
   });
   async function follow(job) {
+    const image = ui.image;
     followed = job.id;
     const { series } = at;
     try {
@@ -34,16 +35,17 @@
         job = await api(`/jobs/${job.id}`);
       }
       at.job = null;
-      if (job.state === "failed") say(new Error(`It could not be measured: ${job.error}`));
+      if (job.state === "failed") say(new Error(`It could not be measured: ${job.error}`), image);
       if (job.state !== "done") return;
       await reload();
       tell("Measured. The numbers are in the project's patient data.");
     } catch (e) {
       at.job = null;
-      say(e);
+      say(e, image);
     }
   }
   async function start() {
+    const image = ui.image;
     const cut = pick.indexOf(" ");
     const file = at.outlines[Number(pick.slice(0, cut))];
     busy = true;
@@ -51,7 +53,7 @@
       const body = { study: at.study, series: at.series, outlines: file.outlines, structures: [pick.slice(cut + 1)], settings };
       at.job = (await api(base, { method: "POST", body })).jobs[0];
     } catch (e) {
-      say(e);
+      say(e, image);
     }
     busy = false;
   }

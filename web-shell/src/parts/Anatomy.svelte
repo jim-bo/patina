@@ -6,7 +6,7 @@
   import { route } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { say, tell } from "../lib/shell.svelte.js";
+  import { ui, say, tell } from "../lib/shell.svelte.js";
   let { state: at, reload } = $props();
 
   let fast = $state(false);
@@ -36,6 +36,7 @@
     if (at.job && followed !== at.job.id) follow(at.job);
   });
   async function follow(job) {
+    const image = ui.image;
     followed = job.id;
     const { series } = at;
     try {
@@ -46,22 +47,23 @@
         job = await api(`/jobs/${job.id}`);
       }
       at.job = null;
-      if (job.state === "failed") say(new Error(`The anatomy could not be outlined: ${job.error}`));
+      if (job.state === "failed") say(new Error(`The anatomy could not be outlined: ${job.error}`), image);
       if (job.state !== "done") return;
       await refresh();
       tell(`${job.result.structures} structures outlined. Nobody has checked them.`);
     } catch (e) {
       at.job = null;
-      say(e);
+      say(e, image);
     }
   }
   async function start() {
+    const image = ui.image;
     busy = true;
     try {
       const r = await api(base, { method: "POST", body: { study: at.study, series: at.series, fast } });
       at.job = r.jobs[0];
     } catch (e) {
-      say(e);
+      say(e, image);
     }
     busy = false;
   }

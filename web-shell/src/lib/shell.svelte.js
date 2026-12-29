@@ -55,6 +55,9 @@ export const ui = $state({
   notice: null,
   /// Errors, newest last. Each stays until it is closed.
   problems: [],
+  /// What is on screen, { scan, slide, name }, and the one each problem came up on.
+  image: null,
+  about: {},
   /// The viewer's own messages (`page.messages`) that were closed, by id.
   closed: [],
   /// What the first scroll or drag did, and the other thing it could do.
@@ -93,8 +96,11 @@ export const keys = {
   get cellSelection() { return selectionKey; },
 };
 
-export function say(e) {
+/// Show an error. It is about the image on screen, or the one it was asked
+/// of where the answer came later.
+export function say(e, image = ui.image) {
   const text = String(e?.message || e);
+  ui.about[text] = image;
   ui.problems = [...ui.problems.filter((p) => p !== text), text];
 }
 let told = null;
@@ -103,7 +109,8 @@ let told = null;
 /// until it is closed.
 export function sayUnsaved(u) {
   if (told && !told.lost && told.n !== u?.n) ui.problems = ui.problems.filter((p) => p !== told.text);
-  if (u && u.n !== told?.n) say(u.text);
+  // It names what it is about itself.
+  if (u && u.n !== told?.n) say(u.text, null);
   told = u;
 }
 /// What the viewer says, such as how a cell detection ended or what an agent
@@ -117,7 +124,16 @@ export function tell(text) {
 }
 /// Run a command; show its error, if any, and resolve to its value (or
 /// undefined when it failed).
-export const act = (id, args) => run(id, args).catch(say);
+export const act = (id, args) => {
+  const image = ui.image;
+  return run(id, args).catch((e) => say(e, image));
+};
+/// The name of the image a problem is about, unless that is on screen.
+export function elsewhere(text) {
+  const [of, now] = [ui.about[text], ui.image];
+  if (!of || (of.scan && of.scan === now?.scan) || (of.slide && of.slide === now?.slide)) return null;
+  return of.name;
+}
 
 export const slideState = () => viewer.page?.slide;
 export const selectedIds = () => new Set(viewer.page?.slide?.selected ?? []);

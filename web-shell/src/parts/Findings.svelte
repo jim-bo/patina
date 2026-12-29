@@ -3,7 +3,7 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, goTo, draw, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, goTo, draw, pickShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
@@ -82,7 +82,7 @@
 {#if findings.canAdd}
   <div class="newfinding">
     <div class="seg" role="group" aria-label="Shape to draw">
-      {#each SHAPES as s (s.id)}<button aria-pressed={findings.shape === s.id} aria-label={s.name} title={s.name} onclick={() => (findings.shape = s.id)}><Icon name={s.icon} size={18} /></button>{/each}
+      {#each SHAPES as s (s.id)}<button aria-pressed={findings.shape === s.id} aria-label={s.name} title={s.name} onclick={() => pickShape(s.id)}><Icon name={s.icon} size={18} /></button>{/each}
     </div>
     {#each onScreen as [kind, label] (kind)}<button class="add" onclick={() => draw(kind)}><Icon name="plus" size={15} />New finding on the {label}</button>{/each}
     {#if next}

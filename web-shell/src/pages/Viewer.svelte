@@ -18,7 +18,7 @@
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, say, sayUnsaved, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, say, sayUnsaved, elsewhere, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -341,6 +341,15 @@
   // Which of the scans with its name: on the line above, where it isn't cut off.
   const numbered = $derived(scanOnly && !missing && flip.scan && flip.scan.name !== flip.scan.label ? flip.scan.which : null);
   const slideName = $derived(missing ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
+  // What an error now would be about. The patient is named too: two can have
+  // scans of one name.
+  $effect(() => {
+    const image = [flip.scan, flip.slide].filter(Boolean);
+    const who = flip.patient?.name;
+    const name = image.map(nameOf).join(" and ") || slideName;
+    ui.image = name ? { scan: route.scan, slide: route.slide, name: who && !name.includes(who) ? `“${name}” of ${who}` : `“${name}”` } : null;
+    return () => (ui.image = null);
+  });
   $effect(() => {
     document.title = slideName ? `${slideName} – Patina` : "Patina";
   });
@@ -726,7 +735,7 @@
     {/if}
     <div class="toasts">
     {#each ui.problems.slice(-3) as text (text)}
-      <div class="toast ask problem" role="alert"><span>{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
+      <div class="toast ask problem" role="alert"><span>{#if elsewhere(text)}<b>About {elsewhere(text)}, not the image shown:</b>{" "}{/if}{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
     {#each messages().filter((m) => m.error).slice(-3) as m (m.id)}
       <div class="toast ask problem" role="alert"><span>{m.text}</span>{#if closed(route.project).length}<button onclick={() => (hf.asked = true)}>Get access…</button>{/if}<button class="shut" aria-label="Close message" title="Close" onclick={() => { closeMessage(m); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>

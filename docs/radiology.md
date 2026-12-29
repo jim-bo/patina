@@ -318,6 +318,8 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   picture, and measures on one of two CT series with the same name, at both sizes.
 - `node e2e/radiology/same-exam.mjs` goes between the CTs and PETs of a patient with
   two examinations, and outlines a finding on the PET of its own, at both sizes.
+- `node e2e/radiology/finding-tools.mjs` changes the shape while drawing, on a scan and on a slide,
+  and checks that a message about one scan names it over another.
 - `node e2e/radiology/zoom-in.mjs` puts a slide's box on a real CT, and zooms
   into the slide and back out with the buttons, the wheel and a pinch.
 - `node e2e/radiology/series-perf.mjs [--phone] [--mbps 50]` times opening,

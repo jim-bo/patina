@@ -204,6 +204,13 @@ export async function draw(on, id = null) {
   }
 }
 
+/// Pick the shape to draw, also of what is being drawn.
+export async function pickShape(id) {
+  findings.shape = id;
+  const d = findings.drawing;
+  if (d && !d.place) await draw(d.on, d.id);
+}
+
 /// Width and height of a slide's scanned area in mm, where it says.
 async function sizeMm(slide) {
   const image = slide.uri?.match(/\/images\/([0-9a-f]{20})$/)?.[1];

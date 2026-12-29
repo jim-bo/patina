@@ -985,6 +985,8 @@ pub(crate) struct State {
     /// whether opening one leaves the other open (`series.open` with
     /// `show`; only in shell mode).
     series_show: crate::series::Show,
+    /// The project the open series was opened from; none for one from disk.
+    series_project: Option<String>,
     series_keep: bool,
     /// What the wheel, a drag and a swipe do over any series opened here.
     series_gestures: crate::series::Gestures,
@@ -1814,6 +1816,7 @@ impl State {
             &self.ctx,
         )?;
         self.show_series(view);
+        self.series_project = None;
         Ok(())
     }
 
@@ -1870,6 +1873,7 @@ impl State {
                 "the browser opens series from the server only (project and study), not {path}"
             ));
         }
+        self.series_project = text("project").map(str::to_owned);
         Ok(())
     }
 
@@ -6582,6 +6586,7 @@ impl ViewerApp {
                 want_open_folder: false,
                 series_pending: None,
                 series_show: Default::default(),
+                series_project: None,
                 series_keep: false,
                 series_gestures: Default::default(),
                 series_rect: None,
@@ -14172,6 +14177,20 @@ impl State {
             },
             Place::Viewer => {
                 let mut v = Vec::new();
+                // A scan by itself: its project is the one it came from, not
+                // whichever is open.
+                if self.slide.is_none()
+                    && let Some(s) = &self.series
+                {
+                    let of = self.series_project.as_deref();
+                    if let Some(p) = &self.project
+                        && of == Some(p.id.to_string().as_str())
+                    {
+                        v.push(crumb(&p.info.name, Some("go.projects")));
+                    }
+                    v.push(crumb(&s.series().label(), None));
+                    return v;
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 let from_catalog = self.catalog_slide();
                 #[cfg(target_arch = "wasm32")]

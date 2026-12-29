@@ -1063,3 +1063,49 @@ fn a_missing_slice_is_said_over_the_picture() {
         h.snapshot_options("series_missing_slice", &opts);
     }
 }
+
+#[test]
+fn a_scan_from_disk_is_not_shown_under_the_open_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let scan = dir.path().join("ct");
+    std::fs::create_dir(&scan).unwrap();
+    let p = Phantom {
+        slices: 6,
+        size: 64,
+        ..Phantom::default()
+    };
+    write_phantom(&scan, &p).unwrap();
+    let mut h = harness();
+    settle(&mut h);
+    let project = dir.path().join("other.patina");
+    run(
+        &mut h,
+        "project.new",
+        json!({ "name": "Another patient", "path": project.to_string_lossy() }),
+    );
+    settle(&mut h);
+    assert!(
+        h.query_all_by_label_contains("Another patient")
+            .next()
+            .is_some()
+    );
+    run(
+        &mut h,
+        "series.open",
+        json!({ "path": scan.to_string_lossy() }),
+    );
+    settle(&mut h);
+    let label = series(&h)["series"][0]["label"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        h.query_all_by_label(&label).next().is_some(),
+        "its own name"
+    );
+    assert!(
+        h.query_all_by_label_contains("Another patient")
+            .next()
+            .is_none()
+    );
+}
