@@ -1,0 +1,50 @@
+# A lab's own check of the multiplex slide QC: its people judge a sample of
+# areas from its own slides, without being told what the rules said. The
+# report says what was caught and missed. A person then locks the version,
+# and `mxif-qc` runs are set up from it.
+id = "mxif-qc-check"
+version = 1
+name = "Check the multiplex QC"
+description = "Tests the multiplex slide QC on your lab's own slides: people judge a sample of areas without being told what was flagged, a report says what was caught and missed, and a person locks the version that your lab will use."
+unit = "slide"
+roles = ["reviewer"]
+sources = [
+  { title = "42 CFR 493.1253: establishing the performance of a test a laboratory develops or modifies", url = "https://codes.findlaw.com/cfr/title-42-public-health/cfr-sect-42-493-1253/" },
+]
+
+[settings]
+faults = { type = "markers", default = [], help = "Faults that matter: blur, fold, debris, glow, specks, dim, lost, weak-stain (blank: all). Write fold: strict to set one apart" }
+strictness = { type = "text", default = "standard", help = "lenient, standard or strict. On the public slides these flagged up to about 3, 7 and 14% of ordinary tissue areas" }
+markers = { type = "markers", default = [], help = "Markers that matter, by channel name (blank: all but the nuclear stain and autofluorescence)" }
+nuclear = { type = "text", default = "", help = "The nuclear stain's channel, if Patina doesn't recognise it" }
+autofluorescence = { type = "text", default = "", help = "The autofluorescence channel, if Patina doesn't recognise it" }
+areas_per_slide = { type = "number", default = 20, help = "Areas a person judges on each slide, 2 to 40: half of them flagged where there are enough" }
+min_slides = { type = "number", default = 10, help = "Slides that must be judged before the version can be locked" }
+min_caught = { type = "number", default = 0.8, help = "Share of the bad areas that the checks must catch. Set it before you start, for what the slides are used for" }
+max_false_alarms = { type = "number", default = 0.1, help = "Share of the good areas that may be flagged" }
+
+[[step]]
+id = "checks"
+name = "Check the areas"
+kind = "auto"
+on = "slide"
+command = "qc.multiplex"
+outputs = ["annotations:tissue", "annotations:artefacts", "pairs:qc"]
+basis = "patina"
+cite = "Eight simple rules, scored on public slides in e2e/mxif-qc-benchmark"
+
+[[step]]
+id = "judge"
+name = "Judge the areas"
+kind = "human"
+on = "slide"
+needs = ["checks"]
+role = "reviewer"
+sign_off = "person"
+basis = "patina"
+help = "Say of each area whether your lab could use it, for the purpose you have in mind. You are not told what the checks said. Turn markers on and off as you would in your own work."
+
+[step.sheet]
+items = [
+  { id = "areas", type = "areas", question = "Can this area be used?", from = "checks", count = "settings.areas_per_slide" },
+]

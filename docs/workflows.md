@@ -158,6 +158,8 @@ lists the templates Patina ships with:
 | --- | --- | --- |
 | `phi-review` | slide | yes |
 | `slide-qc` | slide | yes |
+| [`mxif-qc`](multiplex-qc.md) | slide | yes, on multiplex slides |
+| [`mxif-qc-check`](multiplex-qc.md#test-it-on-your-own-slides) | slide | projects on a server only |
 | `he-tumour` | slide | library projects only |
 | `tissue-teach` | slide | library projects only |
 | `mif-immunoprofile` | case | library projects only, on unmixed images |
@@ -301,6 +303,9 @@ that it doesn't look like empty glass. Only the view changes: the slide file,
 copies and exports keep every pixel. This is not the blackout that removes patient details from a copy. Some tissue can still be
 hidden with the glass, mostly pale areas and small loose pieces that QC
 missed. Draw round it and give it the class `Tissue` to bring it back.
+
+This is for brightfield slides such as H&E. Fluorescence slides have
+[checks of their own](multiplex-qc.md), marker by marker.
 
 The outlines can be wrong or missing, and some things are not looked for at
 all: read [How well slide QC works](slide-qc-evidence.md) before relying on

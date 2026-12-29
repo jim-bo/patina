@@ -3,7 +3,8 @@
 How well do existing methods find what spoils a whole multiplex immunofluorescence
 (mxIF) slide? The reasons and the plan are in
 [Quality checks for whole multiplex slides](../../planning/designs/mxif-slide-qc.md).
-Nothing here is in the app.
+The rules are in the app as [quality checks for multiplex slides](../../docs/multiplex-qc.md);
+QUALIFAI is not.
 
 ## The set
 
@@ -71,6 +72,30 @@ What these numbers can't show:
   slide is glass, the published way turned the tissue white: at QUALIFAI's own cut-off it
   flagged 29 of the 40 plain areas, against 10 with the contrast from the tissue.
 
+## Faults wider than an area
+
+The rules compare the parts of an area with each other, so a fault that covers all of it
+hides itself. The app also compares each area with the middle of its slide, for blur only.
+`wide.py` drew each fault over whole areas, with cut-offs that flag 1, 2 and 4% of the plain
+areas of the `tune` slides. On the held-out slides, 200 areas of each:
+
+| Over the whole area | Found | Plain areas flagged |
+| --- | --- | --- |
+| Out of focus | 200, 200, 200 | 2, 6, 12 |
+| Dim | 87, 90, 102 | 4, 5, 6 |
+| One stain fails | 15, 16, 29 | 1, 1, 3 |
+
+Blur is in. Dim areas and failed stains are not: ordinary tissue differs as much. The rule for
+blur was chosen after looking at these held-out numbers, so they flatter it a little; its
+cut-offs come from the `tune` slides alone.
+
+## In the app
+
+- `strictness.py` prints the cut-offs behind **lenient**, **standard** and **strict**, and what
+  each flags.
+- `parity.py` compares the app's Rust rules with `rules.py` on 160-odd areas of a slide. The
+  largest difference was under 0.0001.
+
 ## Run it
 
 ```sh
@@ -85,6 +110,11 @@ for s in $(python -c 'import remote; print(*[s["slide"] for s in remote.SLIDES])
 done
 python score.py                          # writes results/scores.json
 
+python strictness.py
+python wide.py                           # two minutes
+cargo build --release -p patina-phi --example multiplex_qc_area
+python parity.py ../../target/release/examples/multiplex_qc_area
+
 python review.py make review.html        # 100 areas for a specialist, without saying which are which
 python review.py score ANSWERS.csv
 ```
@@ -97,5 +127,6 @@ python review.py score ANSWERS.csv
   `make.py` puts them on the areas. All choices are fixed by the slide's name.
 - `rules.py` has eight simple rules. `qualifai.py` runs QUALIFAI's published classifiers in
   PyTorch. `score.py` sets the cut-offs and scores both.
+- `strictness.py`, `wide.py` and `parity.py` are for the app: see above.
 - `review.py` and `review.html` make the page for a specialist.
 - `results/scores.json` has every number, slide by slide and rule by rule.

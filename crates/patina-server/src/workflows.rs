@@ -52,6 +52,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use patina_core::Action;
+use patina_core::multiplex_qc;
 use patina_core::project::{Slide, SlideQuery};
 use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, TemplateSummary};
@@ -146,6 +147,10 @@ async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
     if let Some(t) = wft::template_of(w) {
         v["template_summary"] = json!(TemplateSummary::of(&t, true));
         v["grid"] = json!(wft::run_grid(&t, w, &all, &a));
+        let multiplex = multiplex_state(st, w, &t, &all).await;
+        if !multiplex.is_null() {
+            v["multiplex_qc"] = multiplex;
+        }
         if wft::on_scans(&t) {
             let jobs = crate::scan_runs::jobs_of(st, &t, w, &all).await;
             v["jobs"] = jobs["jobs"].clone();
@@ -409,6 +414,158 @@ pub(crate) struct NewWorkflow {
     template_version: Option<u32>,
     #[serde(default)]
     settings: BTreeMap<String, Value>,
+    /// Take the settings of a lab's own check that a person has signed
+    /// (template `mxif-qc-check`), for a run of `mxif-qc`. A setting given
+    /// here instead of taken from it shows as changed since the check.
+    #[serde(default)]
+    checked_by: Option<CheckedBy>,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct CheckedBy {
+    project: String,
+    workflow: String,
+}
+
+/// The signed version of check `from`, with its settings put into `w`.
+async fn take_checked(
+    st: &Server,
+    c: &Caller,
+    from: &CheckedBy,
+    w: &mut Workflow,
+) -> ApiResult<()> {
+    if w.template != wft::MULTIPLEX_QC {
+        return Err(ApiError::bad(format!(
+            "checked_by goes with the template {}",
+            wft::MULTIPLEX_QC
+        )));
+    }
+    st.visible(&c.user, &from.project).await?;
+    let check = workflow_of(st, &from.project, &from.workflow).await?;
+    let (Some(lock), Some(t)) = (&check.lock, wft::template_of(&check)) else {
+        return Err(ApiError::bad(format!(
+            "nobody has signed the check {:?} yet",
+            check.name
+        )));
+    };
+    for k in multiplex_qc::SETTINGS {
+        w.settings
+            .entry(k.to_owned())
+            .or_insert_with(|| wft::setting(&t, &check, k));
+    }
+    w.lock = Some(lock.clone());
+    Ok(())
+}
+
+/// What a run of the multiplex slide QC, or a lab's check of it, says of
+/// itself.
+async fn multiplex_state(st: &Server, w: &Workflow, t: &wft::Template, all: &[Slide]) -> Value {
+    let Ok(settings) = multiplex_qc::Settings::of_run(t, w) else {
+        return Value::Null;
+    };
+    if w.template == wft::MULTIPLEX_QC {
+        let (holds, text) = multiplex_qc::standing(&settings, w.lock.as_ref());
+        return json!({ "checked": holds, "text": text, "settings": settings.text(), "lock": w.lock });
+    }
+    if w.template != wft::MULTIPLEX_CHECK {
+        return Value::Null;
+    }
+    // Once signed, it says what was signed.
+    let limits = wft::check_limits(t, w);
+    let tally = match &w.lock {
+        Some(l) => l.tally.clone(),
+        None => wft::check_tally(t, w, all).unwrap_or_default(),
+    };
+    let mut people = BTreeMap::new();
+    for login in tally.people.iter().chain(w.lock.as_ref().map(|l| &l.by)) {
+        if let Ok(u) = st.db.user_by_login(login).await {
+            people.insert(login.clone(), u.display_name);
+        }
+    }
+    json!({
+        "tally": tally,
+        "limits": limits,
+        "unmet": limits.unmet(&tally),
+        "settings": settings.text(),
+        "names": people,
+        "lock": w.lock,
+        "fault_names": multiplex_qc::FAULTS.iter().map(|f| (f.key, f.name)).collect::<BTreeMap<_, _>>(),
+    })
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct LockBody {
+    /// What the version is for, in the signer's words.
+    scope: String,
+}
+
+/// A person signs the version that a lab's check has tested: its settings,
+/// the rules' version, the report and what it is for are kept. Refused while
+/// slides are still to judge or the run's own limits are not met. There is no
+/// tool for agents that does this.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/workflows/{w}/lock",
+    tag = "work",
+    summary = "Sign the version of the multiplex slide QC that a lab's check has tested",
+    params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
+    request_body = LockBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn lock(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, id)): UrlPath<(String, String)>,
+    Json(b): Json<LockBody>,
+) -> ApiResult<Json<Value>> {
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Organise).await?;
+    let mut w = workflow_of(&st, &p, &id).await?;
+    let t =
+        wft::template_of(&w).ok_or_else(|| ApiError::bad(format!("no template {}", w.template)))?;
+    if w.template != wft::MULTIPLEX_CHECK {
+        return Err(ApiError::bad("only a check of the multiplex QC is signed here"));
+    }
+    if let Some(l) = &w.lock {
+        return Err(ApiError::bad(format!(
+            "signed already, by {} on {}: start another check to change it",
+            l.by, l.at
+        )));
+    }
+    let scope = b.scope.trim();
+    if scope.is_empty() {
+        return Err(ApiError::bad("say what the version is for"));
+    }
+    let limits = wft::check_limits(&t, &w);
+    let tally = wft::check_tally(&t, &w, &units(&st, &h, &w).await?).unwrap_or_default();
+    let unmet = limits.unmet(&tally);
+    if !unmet.is_empty() || tally.slides == 0 {
+        return Err(ApiError::bad(format!(
+            "this version can't be signed yet: {}",
+            unmet.join("; ")
+        )));
+    }
+    let settings = multiplex_qc::Settings::of_run(&t, &w).map_err(ApiError::bad)?;
+    w.lock = Some(multiplex_qc::Lock {
+        project: p.clone(),
+        workflow: w.id.clone(),
+        name: w.name.clone(),
+        by: c.user.login.clone(),
+        at: db::now(),
+        scope: scope.to_owned(),
+        made_with: settings.fingerprint(),
+        limits,
+        tally,
+    });
+    st.db.save_workflow(&w).await?;
+    st.audit(
+        &c.user,
+        "workflow_lock",
+        Some(&p),
+        Some(&w.id),
+        json!({ "name": w.name, "scope": scope, "made_with": settings.fingerprint() }),
+    )
+    .await;
+    Ok(Json(detail(&st, &h, &w).await?))
 }
 
 #[utoipa::path(
@@ -450,7 +607,11 @@ pub(crate) async fn create(
         template_version: b.template_version.unwrap_or(1),
         settings: b.settings,
         records: BTreeMap::new(),
+        lock: None,
     };
+    if let Some(from) = &b.checked_by {
+        take_checked(&st, &c, from, &mut w).await?;
+    }
     if !wft::offered_on_server(&w.template, wft::experimental()) {
         return Err(ApiError::bad(format!(
             "template {} is not offered on a server: set it up on a project of your computer",
@@ -758,9 +919,10 @@ pub(crate) struct RunBody {
 }
 
 /// The automatic steps a server runs itself.
-const RUNS_HERE: [&str; 5] = [
+const RUNS_HERE: [&str; 6] = [
     "qc.tissue",
     "qc.metrics",
+    wft::QC_MULTIPLEX,
     "phi.check",
     crate::scan_runs::COMMANDS[0],
     crate::scan_runs::COMMANDS[1],
@@ -849,7 +1011,26 @@ pub(crate) async fn run(
             .collect();
     let qc = due.remove("qc").unwrap_or_default();
     let phi = due.remove("phi.check").unwrap_or_default();
+    let multiplex = due.remove(wft::QC_MULTIPLEX).unwrap_or_default();
     let mut jobs = Vec::new();
+    if !multiplex.is_empty()
+        && let Some(s) = t
+            .steps
+            .iter()
+            .find(|s| s.command.as_deref() == Some(wft::QC_MULTIPLEX))
+    {
+        let settings = multiplex_qc::Settings::of_run(&t, &w).map_err(ApiError::bad)?;
+        let mut step = crate::steps::Step::slide_qc(&patina_phi::qc::Options {
+            multiplex: Some(settings),
+            ..Default::default()
+        });
+        step.params[crate::steps::FOR_RUN] =
+            json!({ "workflow": w.id, "step": s.id, "template": t.key() });
+        jobs.extend(
+            st.start_step(&c.user, &p, step, multiplex.clone())
+                .await,
+        );
+    }
     if !qc.is_empty() {
         let options = patina_phi::qc::Options::from_value(&wft::setting(&t, &w, "min_part_mm2"))
             .map_err(ApiError::bad)?;
@@ -864,10 +1045,10 @@ pub(crate) async fn run(
         "workflow_run",
         Some(&p),
         Some(&w.id),
-        json!({ "step": b.step, "qc": qc.len(), "phi_check": phi.len() }),
+        json!({ "step": b.step, "qc": qc.len() + multiplex.len(), "phi_check": phi.len() }),
     )
     .await;
-    let mut out = json!({ "jobs": jobs, "slides": qc.len() + phi.len() });
+    let mut out = json!({ "jobs": jobs, "slides": qc.len() + phi.len() + multiplex.len() });
     if !elsewhere.is_empty() {
         out["elsewhere"] = json!(elsewhere);
     }
@@ -888,14 +1069,37 @@ fn runs_elsewhere(id: &str, name: &str, cmd: &str) -> String {
 }
 
 impl Server {
-    /// Keep the QC of a slide with it.
+    /// Keep the QC of a slide with it, and with the workflow step `run`
+    /// names, if any.
     pub(crate) fn keep_qc(
         &self,
         login: &str,
         project: &str,
         slide: &str,
         r: &patina_phi::qc::QcReport,
+        run: &Value,
     ) -> Result<Value, String> {
+        let step = match (run["workflow"].as_str(), run["step"].as_str()) {
+            (Some(w), Some(s)) => {
+                let m = r
+                    .multiplex
+                    .as_ref()
+                    .ok_or("these checks read multiplex slides only")?;
+                let rec = wft::StepRecord {
+                    state: wft::TaskState::Done,
+                    by: login.to_owned(),
+                    at: db::now(),
+                    template: run["template"].as_str().unwrap_or_default().to_owned(),
+                    outputs: m.summary.outputs(),
+                    note: String::new(),
+                    inputs: String::new(),
+                    agent: false,
+                };
+                let value = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
+                Some((wft::record_key(w, s), value))
+            }
+            _ => None,
+        };
         let user = crate::sync::wait(self.db.user_by_login(login)).map_err(|e| e.to_string())?;
         let (_, _, h) = crate::sync::wait(self.visible(&user, project)).map_err(|e| e.message)?;
         {
@@ -907,6 +1111,15 @@ impl Server {
                 r,
             ))
             .map_err(|e| e.to_string())?;
+            if let Some(pair) = step {
+                crate::sync::wait(h.store.set_metadata(
+                    &p_id(&h),
+                    &[slide.to_owned()],
+                    wft::SOURCE,
+                    &[pair],
+                ))
+                .map_err(|e| e.to_string())?;
+            }
         }
         crate::sync::wait(self.audit(
             &user,
@@ -921,6 +1134,7 @@ impl Server {
             "usable_mm2": r.mm2(r.usable_mm2),
             "blur": r.blur,
             "pen_marks": r.pen_marks,
+            "multiplex": r.multiplex.as_ref().map(|m| m.summary.lines()),
         }))
     }
 }
@@ -971,6 +1185,11 @@ pub(crate) async fn answer(
             "{} is not one of this run's reviewers",
             c.user.login
         )));
+    }
+    if w.template == wft::MULTIPLEX_CHECK && w.lock.is_some() {
+        return Err(ApiError::bad(
+            "this check is signed: its answers can't change. Start another check",
+        ));
     }
     // Counts the slide answers itself are counted here, not taken on
     // trust.
@@ -1091,6 +1310,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/{{w}}/assign"), post(assign))
         .route(&format!("{base}/{{w}}/distribute"), post(distribute))
         .route(&format!("{base}/{{w}}/run"), post(run))
+        .route(&format!("{base}/{{w}}/lock"), post(lock))
         .route(&format!("{base}/{{w}}/answer"), post(answer))
         .route(
             "/api/v1/projects/{p}/slides/{s}/person-steps",

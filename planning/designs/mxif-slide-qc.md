@@ -1,7 +1,7 @@
 # Quality checks for whole multiplex slides
 
-**Started.** Designed 2026-12-29. Steps 1 and 2 are built as a benchmark; nothing is in
-the app, and the later steps are not agreed.
+**Started.** Designed 2026-12-29. Steps 1 to 4 are built: a benchmark, and two workflows in
+the app ([manual](../../docs/multiplex-qc.md)). Step 5 is not agreed.
 The benchmark and its scores: [e2e/mxif-qc-benchmark](../../e2e/mxif-qc-benchmark/README.md).
 
 Patina's slide QC works on H&E. A multiplex immunofluorescence (mxIF) slide can be
@@ -24,8 +24,8 @@ before it reports results, whatever Patina has shown.
 | --- | --- | --- |
 | 1. A public test set | Whole slides from several cancers, with drawn faults and areas that operators excluded | Built |
 | 2. Score what exists | Simple rules and QUALIFAI on that set | Built |
-| 3. A workflow to adapt | The rules and QUALIFAI as a template: which faults matter, for which markers, how strict, and what a person must decide | Proposed |
-| 4. Validation by the lab | A sample of the lab's own slides, judged by its own people, a report with ranges, and a locked version | Proposed |
+| 3. A workflow to adapt | The rules as a template, `mxif-qc`: which faults matter, for which markers, how strict, and what a person must decide | Built; QUALIFAI not yet |
+| 4. Validation by the lab | A sample of the lab's own slides, judged by its own people, a report with ranges, and a locked version: the template `mxif-qc-check` | Built |
 | 5. A detector of our own | Only for faults that labs find missed | Not agreed |
 
 It is finished when all of [the list for new methods](../../docs/new-methods.md) is.
@@ -43,6 +43,21 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
 - **Drawn faults are not enough.** They have exact answers, but a method can do well on
   them and miss the real thing. Areas that people excluded are scored next to them.
 - **An unsure area goes to a person.** The report never excludes tissue by itself.
+
+- **The settings, the rules and the report are signed together.** A run says "Checked by
+  your lab" only while its settings and Patina's rules are those that were signed. Patina
+  never says "validated" or "certified": that is the lab's word.
+- **Limits come before results.** A lab sets what its check must reach when it sets the
+  check up, and can't sign below that.
+- **The judges are not told what was flagged.** Half of the areas they see are flagged,
+  half are not, and the outlines are hidden.
+- **Rules first, QUALIFAI later.** QUALIFAI finds more blur and debris, but needs 2.4 GB of
+  weights and minutes a slide. It fits better as an
+  [outside method](../../docs/outside-methods.md), which the workflow could then name.
+- **An area is also compared with its slide, for blur.** The rules compare the parts of an
+  area with each other, so an area that was out of focus all over passed. Trying the same
+  for dim areas and failed stains flagged too much ordinary tissue
+  ([scores](../../e2e/mxif-qc-benchmark/README.md#faults-wider-than-an-area)).
 
 ## What the first scores say
 

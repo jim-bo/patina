@@ -5,14 +5,16 @@
   // workflow asks about the slide comes first. Below,
   // the notes on the slide: the person's own, and what agents said.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
+  import { ui, act, drawn, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import SlideCheck from "./SlideCheck.svelte";
   import { checks } from "../lib/checks.svelte.js";
   import { route } from "../lib/router.svelte.js";
 
-  const list = $derived(ui.features);
+  // Outlines that the checks made are left out while someone judges them.
+  const blind = $derived(checks.list.some((c) => c.items.some((i) => i.type === "areas")));
+  const list = $derived(blind ? drawn() : ui.features);
   const sel = $derived(selectedIds());
   const i = $derived(list.findIndex((f) => sel.has(f.id)));
   const f = $derived(i >= 0 ? list[i] : null);

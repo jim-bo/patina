@@ -25,6 +25,10 @@
 //! Xenium writes one per stain), opens whole from any of them: the others
 //! are read from the same folder.
 //!
+//! Files without OME-XML that it reads: plain pyramids, NDPI, and
+//! fluorescence QPTIFF, where PerkinElmer's and Akoya's scanners keep each
+//! channel, and each smaller copy of it, as an image of the main list.
+//!
 //! Not supported yet: old-style JPEG compression, and picking another Z, T
 //! or image.
 
@@ -117,10 +121,10 @@ pub struct OmeTiffSlide {
     images: Vec<Vec<Mutex<Option<Arc<Image>>>>>,
     /// Number of levels stored in the file; the rest are averaged.
     stored_levels: usize,
-    /// A plain pyramidal TIFF (no OME-XML): the IFDs of levels 1 and up,
-    /// in the main chain rather than in SubIFDs. Their images may be
-    /// padded to whole tiles.
-    chain_levels: Option<Vec<u64>>,
+    /// Without OME-XML: the IFDs of levels 1 and up, in the main chain
+    /// rather than in SubIFDs. One list for each channel. Their images may
+    /// be padded to whole tiles.
+    chain_levels: Option<Vec<Vec<u64>>>,
     /// A Hamamatsu NDPI file: see [`Tiff::ndpi_level`].
     ndpi: bool,
     level0_tiled: bool,
@@ -188,6 +192,24 @@ pub fn is_one_image(path: &Path) -> bool {
     })
 }
 
+/// The scanner software of PerkinElmer and Akoya describes each image of its
+/// QPTIFF files with XML of this name.
+fn is_qpi(description: &str) -> bool {
+    description.contains("<PerkinElmer-QPI-ImageDescription")
+}
+
+/// A fluorescence QPTIFF: a file of [`is_qpi`] with an image for each
+/// channel. wsi-rs shows its first channel only (#878); the brightfield
+/// ones, in colour, it reads well.
+pub fn is_fluorescence_qptiff(path: &Path) -> bool {
+    let Ok(t) = Tiff::open(path) else {
+        return false;
+    };
+    let first = t.first_ifd();
+    matches!(t.description(first), Ok(Some(d)) if is_qpi(&d))
+        && t.image(first).is_ok_and(|i| i.samples_per_pixel == 1)
+}
+
 impl OmeTiffSlide {
     pub fn open(path: &Path) -> Result<Self> {
         Self::from_tiff(Tiff::open(path)?)
@@ -211,17 +233,24 @@ impl OmeTiffSlide {
         let first = *ifds.first().ok_or_else(|| bad("no IFDs"))?;
         let file_name = tiff.source().name().to_owned();
         let ndpi = tiff.ndpi(first)?.is_some();
-        let (ome, associated_idx, chain) =
-            match tiff.description(first)?.filter(|d| d.contains("<OME")) {
-                Some(xml) => {
-                    let (ome, assoc) = parse_ome(&xml, &file_name)?;
-                    (ome, assoc, None)
-                }
-                None => plain_pyramid(&tiff, &ifds, &file_name)?,
-            };
-        let chain_levels = chain
-            .as_ref()
-            .map(|c: &Vec<(u64, f64)>| c.iter().map(|l| l.0).collect::<Vec<u64>>());
+        let xml = tiff.description(first)?.unwrap_or_default();
+        let mut chain_levels = None;
+        let mut qptiff = false;
+        let (ome, associated_idx, chain) = if xml.contains("<OME") {
+            let (ome, assoc) = parse_ome(&xml, &file_name)?;
+            (ome, assoc, None)
+        } else if is_qpi(&xml) && tiff.image(first)?.samples_per_pixel == 1 {
+            let q = parse_qptiff(&tiff, &ifds, &file_name)?;
+            chain_levels = Some(q.levels);
+            qptiff = true;
+            (q.image, q.associated, Some(q.chain))
+        } else {
+            let (ome, assoc, chain) = plain_pyramid(&tiff, &ifds, &file_name)?;
+            chain_levels = chain
+                .as_ref()
+                .map(|c| vec![c.iter().map(|l| l.0).collect()]);
+            (ome, assoc, chain)
+        };
 
         let ifd_at = |i: usize| -> Result<u64> {
             ifds.get(i).copied().ok_or_else(|| {
@@ -402,6 +431,7 @@ impl OmeTiffSlide {
             vendor: Some(
                 match (ndpi, &chain) {
                     (true, _) => "Hamamatsu NDPI",
+                    _ if qptiff => "QPTIFF",
                     (false, Some(_)) => "TIFF",
                     (false, None) => "OME-TIFF",
                 }
@@ -453,7 +483,7 @@ impl OmeTiffSlide {
     /// For a plain pyramid (no OME-XML): the IFD offsets of levels 1 and
     /// up. `None` for OME-TIFF, whose levels are SubIFDs.
     pub fn chain_level_ifds(&self) -> Option<&[u64]> {
-        self.chain_levels.as_deref()
+        self.chain_levels.as_ref()?.first().map(Vec::as_slice)
     }
 
     /// 8-bit RGB stored in tiles: a layout wsi-rs reads well, so
@@ -491,7 +521,7 @@ impl OmeTiffSlide {
         let img = if level == 0 {
             base
         } else if let Some(chain) = &self.chain_levels {
-            level_image(tiff, self.ndpi, chain[level - 1])?
+            level_image(tiff, self.ndpi, chain[channel][level - 1])?
         } else {
             let off = *base
                 .sub_ifds
@@ -1186,6 +1216,97 @@ fn level_image(tiff: &Tiff, ndpi: bool, off: u64) -> Result<Image> {
 /// A plain pyramidal TIFF as an [`OmeImage`], with the main-chain IFDs of
 /// its levels (offset, downsample) and its associated images.
 #[allow(clippy::type_complexity)]
+struct Qptiff {
+    image: OmeImage,
+    associated: Vec<(String, usize)>,
+    /// Channel 0's levels 1 and up, with how much smaller each is.
+    chain: Vec<(u64, f64)>,
+    /// Every channel's.
+    levels: Vec<Vec<u64>>,
+}
+
+/// The images of a fluorescence QPTIFF, all in the main chain: one a channel
+/// at full resolution, the same channels again at each smaller size, and
+/// between them a thumbnail, an overview and a label.
+fn parse_qptiff(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Qptiff> {
+    let mut channels = Vec::new();
+    let mut full = Vec::new();
+    let mut associated = Vec::new();
+    // By size, in the file's order.
+    let mut smaller: Vec<((u64, u64), Vec<u64>)> = Vec::new();
+    for (i, &off) in ifds.iter().enumerate() {
+        let xml = tiff.description(off)?.unwrap_or_default();
+        let xml = xml.trim_start_matches('\u{feff}');
+        let doc = roxmltree::Document::parse(xml)
+            .map_err(|e| bad(format!("image {i} of the QPTIFF: {e}")))?;
+        let says = |name: &str| {
+            let mut all = doc.root_element().children();
+            let text = all.find(|n| n.has_tag_name(name)).and_then(|n| n.text());
+            text.map(str::trim).filter(|t| !t.is_empty())
+        };
+        match says("ImageType").unwrap_or_default() {
+            "FullResolution" => {
+                let name = says("Biomarker").or_else(|| says("Name"));
+                channels.push(ChannelInfo {
+                    name: name.map_or_else(|| format!("Channel {}", full.len() + 1), str::to_owned),
+                    color: says("Color").and_then(|c| {
+                        let v: Vec<u8> = c.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                        // Black, which the scanner gives autofluorescence,
+                        // would show nothing.
+                        <[u8; 3]>::try_from(v).ok().filter(|c| *c != [0; 3])
+                    }),
+                    ..Default::default()
+                });
+                full.push(i);
+            }
+            "ReducedResolution" => {
+                let img = tiff.image(off)?;
+                let size = (img.width, img.height);
+                match smaller.iter_mut().find(|(s, _)| *s == size) {
+                    Some((_, v)) => v.push(off),
+                    None => smaller.push((size, vec![off])),
+                }
+            }
+            "Thumbnail" => associated.push(("thumbnail".to_owned(), i)),
+            "Overview" => associated.push(("macro".to_owned(), i)),
+            "Label" => associated.push(("label".to_owned(), i)),
+            _ => {}
+        }
+    }
+    let first = *full.first().ok_or_else(|| bad("the QPTIFF has no full-resolution image"))?;
+    let base = tiff.image(ifds[first])?;
+    let mut chain = Vec::new();
+    let mut levels = vec![Vec::new(); full.len()];
+    let mut before = 1.0;
+    for ((width, _), offs) in smaller {
+        let ds = 2f64.powi((base.width as f64 / width as f64).log2().round() as i32);
+        // A size that some channels lack is averaged instead.
+        if offs.len() != full.len() || ds <= before {
+            continue;
+        }
+        before = ds;
+        chain.push((offs[0], ds));
+        for (l, off) in levels.iter_mut().zip(offs) {
+            l.push(off);
+        }
+    }
+    Ok(Qptiff {
+        image: OmeImage {
+            name: file_name.to_owned(),
+            width: base.width,
+            height: base.height,
+            channels,
+            samples_per_channel: 1,
+            ifd_index: full,
+            elsewhere: Vec::new(),
+            mpp: tiff.mpp(ifds[first])?,
+        },
+        associated,
+        chain,
+        levels,
+    })
+}
+
 fn plain_pyramid(
     tiff: &Tiff,
     ifds: &[u64],
@@ -1851,6 +1972,94 @@ mod tests {
 
     /// Issue 655: strips two bytes too long lost their tiles, and there was
     /// nothing to zoom out to.
+    /// A QPTIFF as the scanners write it, with uncompressed images: `ty`,
+    /// name, colour, width, height and the grey level of all its pixels.
+    fn qptiff(images: &[(&str, &str, &str, u32, u32, u8)]) -> Vec<u8> {
+        let mut out = b"II*\0\0\0\0\0".to_vec();
+        let mut link = 4;
+        for (ty, name, color, w, h, grey) in images {
+            let pixels = out.len() as u32;
+            out.extend(vec![*grey; (w * h) as usize]);
+            let xml = format!(
+                "<?xml version=\"1.0\" encoding=\"utf-16\"?>\r\n<PerkinElmer-QPI-ImageDescription><ImageType>{ty}</ImageType><Barcode /><Name>{name}</Name><Color>{color}</Color><Responsivity><Filter><Name>other</Name></Filter></Responsivity></PerkinElmer-QPI-ImageDescription>\0"
+            );
+            let text = out.len() as u32;
+            out.extend(xml.bytes());
+            // Pixels to a centimetre: 0.5 µm.
+            let resolution = out.len() as u32;
+            out.extend([20_000u32, 1].iter().flat_map(|v| v.to_le_bytes()));
+            let ifd = out.len() as u32;
+            out[link..link + 4].copy_from_slice(&ifd.to_le_bytes());
+            let tags: [(u16, u16, u32, u32); 12] = [
+                (256, 4, 1, *w),
+                (257, 4, 1, *h),
+                (258, 3, 1, 8),
+                (259, 3, 1, 1),
+                (262, 3, 1, 1),
+                (270, 2, xml.len() as u32, text),
+                (273, 4, 1, pixels),
+                (277, 3, 1, 1),
+                (278, 4, 1, *h),
+                (279, 4, 1, w * h),
+                (282, 5, 1, resolution),
+                (296, 3, 1, 3),
+            ];
+            out.extend((tags.len() as u16).to_le_bytes());
+            for (tag, kind, count, value) in tags {
+                out.extend(tag.to_le_bytes());
+                out.extend(kind.to_le_bytes());
+                out.extend(count.to_le_bytes());
+                out.extend(value.to_le_bytes());
+            }
+            link = out.len();
+            out.extend([0; 4]);
+        }
+        out
+    }
+
+    /// #878: only the first channel was shown.
+    #[test]
+    fn a_fluorescence_qptiff_opens_with_all_its_channels() {
+        let (full, half) = ("FullResolution", "ReducedResolution");
+        let file = qptiff(&[
+            (full, "DAPI", "0,0,255", 1200, 800, 10),
+            (full, "Opal 570", "255,255,0", 1200, 800, 20),
+            (full, "Sample AF", "0,0,0", 1200, 800, 30),
+            ("Thumbnail", "", "", 60, 40, 1),
+            (half, "DAPI", "0,0,255", 600, 400, 11),
+            (half, "Opal 570", "255,255,0", 600, 400, 21),
+            (half, "Sample AF", "0,0,0", 600, 400, 31),
+            ("Overview", "", "", 90, 60, 2),
+            ("Label", "", "", 50, 50, 3),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.qptiff");
+        std::fs::write(&path, file).unwrap();
+        let slide = crate::open(&path).unwrap();
+        let info = slide.info();
+        let Channels::Multi { channels, .. } = &info.channels else {
+            panic!("a multiplex slide")
+        };
+        let names: Vec<_> = channels.iter().map(|c| (c.name.as_str(), c.color)).collect();
+        let want = [
+            ("DAPI", Some([0, 0, 255])),
+            ("Opal 570", Some([255, 255, 0])),
+            ("Sample AF", None),
+        ];
+        assert_eq!(names, want);
+        assert_eq!(info.associated, ["label", "macro", "thumbnail"]);
+        assert_eq!(info.microns_per_pixel, Some(0.5));
+        // Full size, the copy in the file, and one averaged from that.
+        for (level, grey) in [(0, [10, 20, 30]), (1, [11, 21, 31]), (2, [11, 21, 31])] {
+            let tile = pollster::block_on(slide.tile(TileKey::new(level, 0, 0))).unwrap();
+            let TileData::Channels { planes, .. } = &tile.data else {
+                panic!("a multiplex tile")
+            };
+            let first: Vec<u8> = planes.iter().map(|p| p[0]).collect();
+            assert_eq!(first, grey, "level {level}");
+        }
+    }
+
     #[test]
     fn one_image_in_long_lzw_strips_opens_whole_and_zooms_out() {
         let (w, h) = (2700usize, 2100usize);

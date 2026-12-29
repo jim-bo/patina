@@ -56,6 +56,9 @@ use crate::worker::{Client, HasJob, Named, conflict, reporting, urlencode, worke
 pub const DETECT: &str = "detect";
 pub const MEASURE: &str = "measure";
 pub const SLIDE_QC: &str = "slide_qc";
+/// The setting that says which workflow's step a check is for: its
+/// `workflow`, `step` and `template`. What it measured is kept with that step.
+pub const FOR_RUN: &str = "for_run";
 pub const PHI_CHECK: &str = "phi_check";
 
 pub const EMBED: &str = "embed";
@@ -306,8 +309,10 @@ pub(crate) fn compute(
         }
         SLIDE_QC => {
             readable(&slide.uri)?;
-            let options = patina_phi::qc::Options::from_value(&params["min_part_mm2"])?;
-            let r = patina_phi::qc::check_path(Path::new(&slide.uri), &options)?;
+            let options = patina_phi::qc::Options::from_params(params)?;
+            let r = patina_phi::qc::check_path_with(Path::new(&slide.uri), &options, &|_| {
+                !progress.cancelled()
+            })?;
             Ok(Outcome::Qc(Box::new(r)))
         }
         PHI_CHECK => {
@@ -576,7 +581,7 @@ impl Step {
         Self {
             kind: SLIDE_QC,
             label: "Slide QC".into(),
-            params: json!({ "min_part_mm2": options.min_part_mm2 }),
+            params: options.to_params(),
             ..Self::default()
         }
     }
@@ -871,7 +876,9 @@ impl Server {
                     r
                 })
             }
-            Outcome::Qc(r) => self.keep_qc(login, project, slide, &r),
+            Outcome::Qc(r) => {
+                self.keep_qc(login, project, slide, &r, &task["params"][FOR_RUN])
+            }
             Outcome::Phi(r) => self.keep_phi(login, project, slide, &r),
             Outcome::Embedded(f) => self.keep_embedding(login, project, slide, task, &f),
         };
@@ -957,9 +964,13 @@ impl Server {
                         .iter()
                         .any(|kv| kv.source == "qc" && kv.key == key && kv.value == value)
                 };
-                let size = step.params["min_part_mm2"].as_f64().unwrap_or(-1.0);
-                is("QC rules", patina_phi::qc::RULES)
-                    && is("QC smallest piece mm2", &patina_phi::qc::round(size, 4))
+                let Ok(o) = patina_phi::qc::Options::from_params(&step.params) else {
+                    return false;
+                };
+                let size = patina_phi::qc::round(o.min_part_mm2, 4);
+                (is("QC rules", patina_phi::qc::RULES) && is("QC smallest piece mm2", &size))
+                    || o.multiplex
+                        .is_some_and(|m| is(patina_phi::qc::KEY_MADE_WITH, &m.fingerprint()))
             }
             PHI_CHECK => {
                 let Some(r) = record().and_then(|s| patina_phi::record::stored_report(&s)) else {
@@ -1167,7 +1178,7 @@ pub(crate) async fn start_run(
     let step = match kind {
         PHI_CHECK => Step::phi_check(),
         SLIDE_QC => Step::slide_qc(
-            &patina_phi::qc::Options::from_value(&params["min_part_mm2"]).map_err(ApiError::bad)?,
+            &patina_phi::qc::Options::from_params(&params).map_err(ApiError::bad)?,
         ),
         EMBED => {
             let id = body

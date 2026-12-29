@@ -47,6 +47,7 @@
   import Here from "../parts/Here.svelte";
   import { here, join, loadAgents, point, stopFollowing, tellThem } from "../lib/here.svelte.js";
   import Pointers from "../parts/Pointers.svelte";
+  import AreaBox from "../parts/AreaBox.svelte";
   import Reading from "../parts/Reading.svelte";
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
@@ -765,7 +766,7 @@
     <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => crossing(e) || (!e.ctrlKey && notice(e, "scroll"))} ontouchstartcapture={touches} ontouchendcapture={touches} ontouchcancelcapture={touches} ontouchmovecapture={crossing} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} onpointermove={mouse} onpointerleave={() => point(null)} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
     </div>
-    {#if route.slide && !opening && !missing}<Pointers />{/if}
+    {#if route.slide && !opening && !missing}<AreaBox /><Pointers />{/if}
     {#if viewer.status === "loading"}
       <div class="loading" role="status">Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB</div>
     {:else if viewer.status === "failed"}

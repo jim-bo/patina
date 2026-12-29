@@ -127,6 +127,9 @@ opt-level = 3
 # Filters every voxel around a tumour many times.
 [profile.dev.package.patina-radiomics]
 opt-level = 3
+# Filters every area of a multiplex slide's QC in every channel.
+[profile.dev.package.patina-phi]
+opt-level = 3
 # Runs 3D networks over whole scans.
 [profile.dev.package.patina-anatomy]
 opt-level = 3

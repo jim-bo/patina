@@ -4,8 +4,9 @@
   // the questions, and on to the next slide that waits.
   import { tick } from "svelte";
   import { go, href, route } from "../lib/router.svelte.js";
-  import { answer, checks, loadChecks, unsaved, waiting, waits } from "../lib/checks.svelte.js";
+  import { answer, checks, forget, keep, loadChecks, unsaved, waiting, waits } from "../lib/checks.svelte.js";
   import { say, tell, ui } from "../lib/shell.svelte.js";
+  import JudgeAreas from "./JudgeAreas.svelte";
   let { project, slide, step } = $props();
 
   // Each check starts at its top, however far down the last one was read.
@@ -21,15 +22,15 @@
   const kept = $derived(step.state === "stale" ? {} : $state.snapshot(step.answers));
   const key = $derived([project, slide, step.workflow, step.step].join("/"));
   $effect.pre(() => {
-    given = structuredClone(unsaved.get(key) ?? kept);
+    given = structuredClone(unsaved(key) ?? kept);
   });
   const said = (a) => JSON.stringify(Object.entries(a).filter(([, v]) => !empty(v)).sort());
   const changed = $derived(said(given) !== said(kept));
   /// What is picked but not saved is still there on coming back to the slide.
   function pick(item, value) {
     given[item.id] = value;
-    if (said(given) === said(kept)) unsaved.delete(key);
-    else unsaved.set(key, $state.snapshot(given));
+    if (said(given) === said(kept)) forget(key);
+    else keep(key, $state.snapshot(given), item.type === "areas");
   }
   // On a phone the reasons and Save open below the edge of the sheet.
   let last = $state();
@@ -39,7 +40,7 @@
     last?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
 
-  const HERE = ["choice", "checklist", "text", "number"];
+  const HERE = ["choice", "checklist", "text", "number", "areas"];
   const elsewhere = $derived(step.items.some((i) => !HERE.includes(i.type)));
   const choice = $derived(step.items.find((i) => i.type === "choice"));
   const verdict = $derived(choice && given[choice.id]);
@@ -47,7 +48,8 @@
   // accepted needs no reasons.
   const shown = $derived(step.items.filter((i) => i === choice || !choice || (verdict && !(i.type === "checklist" && verdict === "accept"))));
   const empty = (v) => v == null || v === "" || v.length === 0;
-  const ready = $derived(shown.every((i) => i.optional || !empty(given[i.id])));
+  const judged = (i) => (i.areas ?? []).every((a) => given[i.id]?.some((j) => j.area === a.area && (j.verdict !== "some" || j.markers?.length)));
+  const ready = $derived(shown.every((i) => i.optional || (!empty(given[i.id]) && (i.type !== "areas" || judged(i)))));
 
   // A step's name ends in a colon; with one step there is nothing to tell apart.
   const names = $derived(step.facts.filter((f) => f.endsWith(":")));
@@ -72,7 +74,7 @@
     const answers = Object.fromEntries(shown.map((i) => [i.id, given[i.id]]).filter(([, v]) => !empty(v)));
     try {
       await answer(project, at, step, answers);
-      unsaved.delete(key);
+      forget(key);
       const word = verdict ? words(verdict) : "Saved";
       checks.last = { project, workflow: step.workflow, slide: at, name, said: word };
       const next = waiting(project, step, at)[0];
@@ -111,6 +113,8 @@
         <div class="choices" role="group" aria-label={item.question}>
           {#each item.options as o (o)}<button aria-pressed={given[item.id] === o} onclick={() => decide(item, o)}>{words(o)}</button>{/each}
         </div>
+      {:else if item.type === "areas"}
+        {#key key}<JudgeAreas {item} {slide} value={given[item.id]} pick={(v) => pick(item, v)} />{/key}
       {:else if item.type === "checklist"}
         <p class="facts ask">{item.question}{item.optional ? " (optional)" : ""}</p>
         <div class="chips" role="group" aria-label={item.question}>

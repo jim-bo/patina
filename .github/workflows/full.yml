@@ -291,8 +291,9 @@ jobs:
           save-if: false
       - run: cargo build --release -p patina-app -p patina-server --features patina-server/postgres
       - run: cargo build --release -p patina-core --example synthetic_data
+      - run: cargo build --release -p patina-phi --example multiplex_qc_slide
       # A tar keeps the programs executable.
-      - run: tar czf release-app.tar.gz target/release/patina target/release/patina-server target/release/examples/synthetic_data
+      - run: tar czf release-app.tar.gz target/release/patina target/release/patina-server target/release/examples/synthetic_data target/release/examples/multiplex_qc_slide
       - uses: actions/upload-artifact@v4
         with:
           name: release-app
@@ -407,6 +408,10 @@ jobs:
       - name: Slide QC's check in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/slide-qc.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell
+      # A lab's own check of the multiplex QC: set up, judged on a phone, read.
+      - name: Multiplex QC and a lab's check of it in the browser
+        if: matrix.part == 'app and browser'
+        run: timeout 300 node e2e/shell/multiplex-qc.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell target/release/examples/multiplex_qc_slide
       # Faces of who is on a slide, their pointers, and following one.
       - name: Who is on a slide in the browser
         if: matrix.part == 'app and browser'
