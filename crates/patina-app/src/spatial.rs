@@ -5,12 +5,16 @@
 
 use std::collections::BTreeSet;
 
-use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
+use patina_api::{Command, Extension, Layer, Menu, Registry, Value, Viewer, json};
+use patina_core::spatial::groups::{self, Groups};
 use patina_core::spatial::{self, Settings, Spatial};
 
 /// The commands that change what is kept, and so make a step of undo.
 pub const MEASURE: &str = "spatial.measure";
 pub const REMOVE: &str = "spatial.remove";
+const GROUP: &str = "spatial.group";
+const UNGROUP: &str = "spatial.remove-groups";
+pub const KEEPS: [&str; 4] = [MEASURE, REMOVE, GROUP, UNGROUP];
 
 pub struct SpatialCommands;
 
@@ -25,6 +29,19 @@ pub fn settings(args: &Value) -> Result<Settings, String> {
     for name in [&mut s.from, &mut s.to, &mut s.within, &mut s.border] {
         *name = name.trim().to_owned();
     }
+    s.check()?;
+    Ok(s)
+}
+
+/// The same for groups by neighbourhood.
+pub fn group_settings(args: &Value) -> Result<groups::Settings, String> {
+    let given = if args.is_null() {
+        json!({})
+    } else {
+        args.clone()
+    };
+    let mut s: groups::Settings = serde_json::from_value(given).map_err(|e| e.to_string())?;
+    s.within = s.within.trim().to_owned();
     s.check()?;
     Ok(s)
 }
@@ -58,14 +75,46 @@ fn measure(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let mut m = spatial::measure(d, drawn, mpp, &s)
         .map_err(|e| format!("this slide can't be measured: {e}"))?;
     m.result.author = Some(v.actor());
-    m.result.created = v.now();
-    #[cfg(target_arch = "wasm32")]
-    if m.result.created.is_none() {
-        m.result.created = js_sys::Date::new_0().to_iso_string().as_string();
-    }
+    m.result.created = now(v);
     let out = spatial::describe(&m.result, true);
     spatial::keep(v.detections_mut().ok_or("no slide open")?, m);
     Ok(out)
+}
+
+fn group(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    let s = group_settings(args)?;
+    let mpp = v.slide_info().ok_or("no slide open")?.microns_per_pixel;
+    let name = v.slide_name().unwrap_or_default();
+    let drawn = v.annotations().ok_or("no slide open")?.all();
+    let d = v.detections().ok_or("no slide open")?;
+    let (mut r, each) = groups::group(d, drawn, mpp, &s)
+        .map_err(|e| format!("this slide's cells can't be grouped: {e}"))?;
+    if r.learned_on.is_none() {
+        r.model.learned_on = name;
+    }
+    r.author = Some(v.actor());
+    r.created = now(v);
+    let out = groups::describe(&r, true);
+    groups::keep(v.detections_mut().ok_or("no slide open")?, (r, each));
+    // Colours that nobody sees would look like a failure.
+    v.set_layer_visible(Layer::Detections, true);
+    v.set_layer_visible(Layer::DetectionFill, true);
+    Ok(out)
+}
+
+fn now(v: &dyn Viewer) -> Option<String> {
+    let now = v.now();
+    #[cfg(target_arch = "wasm32")]
+    let now = now.or_else(|| js_sys::Date::new_0().to_iso_string().as_string());
+    now
+}
+
+/// The groups kept with the cells, and whether they still describe them.
+fn grouped(v: &dyn Viewer) -> Result<Option<(&Groups, bool)>, String> {
+    let d = v.detections().ok_or("no slide open")?;
+    let drawn = v.annotations().ok_or("no slide open")?.all();
+    let r = d.explore.groups.as_ref();
+    Ok(r.map(|r| (r, r.is_current(d, drawn))))
 }
 
 /// The result kept with the cells, and whether it still describes them.
@@ -163,6 +212,86 @@ impl Extension for SpatialCommands {
             .needs_slide()
             .read_only()
             .describe("Write the last result of spatial.measure as CSV, with what found the cells, the settings, gates and versions."),
+        );
+        r.add(
+            Command::with_args(
+                GROUP,
+                "Group cells by neighbourhood",
+                Menu::Analyze,
+                json!({"type": "object", "properties": groups::schema()}),
+                group,
+            )
+            .needs_slide()
+            .requires(patina_core::Action::Annotate)
+            .hidden()
+            .describe(
+                "Put the slide's cells in groups by who their neighbours are (cellular neighbourhoods): each cell is described by the classes of the cells nearest to it, itself among them, and k-means puts alike surroundings together. groups: for each, the cells in it, their percent, and around, the percent of each class among the cells near them; the names say what is most common there, and are no diagnosis: suggest what a group may be, and let a person look. The number of groups is a choice, not a finding. To compare slides, give the model of one result as like on the next, or use clinical.count-cells with groups for a whole project. The result is kept with the cells, replaces the one before, colours the cells and adds each one's group as a measurement, and can be undone.",
+            ),
+        );
+        r.add(
+            Command::with_args(
+                "spatial.groups",
+                "Neighbourhood groups",
+                Menu::Analyze,
+                json!({"type": "object", "properties": {
+                    "csv": {"type": "boolean", "description": "Give the method and the numbers as CSV text"}
+                }}),
+                |v, args| {
+                    let Some((r, current)) = grouped(v)? else {
+                        return Ok(json!({"grouped": false}));
+                    };
+                    if args["csv"] == true {
+                        return Ok(json!({"csv": r.csv(current), "current": current}));
+                    }
+                    Ok(groups::describe(r, current))
+                },
+            )
+            .needs_slide()
+            .read_only()
+            .hidden()
+            .describe(
+                "The last result of spatial.group on this slide, or grouped: false. current is false when the cells, their classes or the outlines have changed since: group again before using it.",
+            ),
+        );
+        r.add(
+            Command::new(
+                UNGROUP,
+                "Remove neighbourhood groups",
+                Menu::Analyze,
+                |v| {
+                    if let Some(d) = v.detections_mut() {
+                        groups::remove(d);
+                    }
+                },
+            )
+            .needs_slide()
+            .requires(patina_core::Action::Annotate)
+            .hidden()
+            .describe("Take the groups of spatial.group off the slide's cells. The cells stay, and Undo brings the groups back."),
+        );
+        r.add(
+            Command::with_args(
+                "spatial.export-groups",
+                "Export neighbourhood groups…",
+                Menu::Analyze,
+                json!({"type": "object", "properties": {
+                    "path": {"type": "string", "description": "Where to write CSV. Without it, a file dialog opens."}
+                }}),
+                |v, args| {
+                    let (r, current) =
+                        grouped(v)?.ok_or("the cells of this slide have not been grouped")?;
+                    let Some(path) = args["path"].as_str() else {
+                        v.request_analysis_dialog("export-groups");
+                        return Ok(Value::Null);
+                    };
+                    std::fs::write(path, format!("\u{feff}{}", r.csv(current)))
+                        .map_err(|e| format!("{path}: {e}"))?;
+                    Ok(json!({"path": path, "current": current}))
+                },
+            )
+            .needs_slide()
+            .read_only()
+            .describe("Write the groups of spatial.group as CSV: how many cells each has and what is around them, with the settings, gates and versions."),
         );
     }
 }

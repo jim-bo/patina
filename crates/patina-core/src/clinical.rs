@@ -367,6 +367,11 @@ pub struct Measured {
     pub checked_column: String,
     /// The unit of each measured column. Empty where the number has none.
     pub units: BTreeMap<String, String>,
+    /// The groups of cells that the columns count, for finding the same ones
+    /// on a slide ([`crate::spatial::groups::Model`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<Object>))]
+    pub groups: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -256,19 +256,22 @@ export const planImport = (what) => ask(pts.project, "/import", { ...what, dry_r
 export const importTable = (what) => edit(`Import ${what.name}`, `Imported ${what.name}`, (p) => ask(p, "/import", what));
 /// Count the cells that were detected on the slides, inside the outlines of a
 /// class or all of them ({ within }), or measure how they are arranged
-/// ({ distances }), as a job. `told` gets the job each time it is asked
+/// ({ distances }) or grouped by neighbourhood ({ groups }), as a job. `told` gets the job each time it is asked
 /// after; `done` gets what came of it.
 export const countCells = (what, told, done) =>
-  edit(what.distances ? "Measure distances" : "Count cells", what.distances ? "Measured the distances between cells" : "Counted the cells on the slides", async (p) => {
+  edit(what.groups ? "Group cells" : what.distances ? "Measure distances" : "Count cells", what.groups ? "Grouped the cells on the slides" : what.distances ? "Measured the distances between cells" : "Counted the cells on the slides", async (p) => {
     let job = await ask(p, "/cells", what);
     while (["queued", "running", "cancelling"].includes(job.state)) {
       told(job);
       await new Promise((go) => setTimeout(go, 500));
       job = await api(`/jobs/${job.id}`);
     }
-    if (job.state !== "done") throw new Error(job.state === "cancelled" ? "Stopped. Nothing was changed." : `The cells could not be ${what.distances ? "measured" : "counted"}: ${job.error}`);
+    if (job.state !== "done") throw new Error(job.state === "cancelled" ? "Stopped. Nothing was changed." : `The cells could not be ${what.groups ? "grouped" : what.distances ? "measured" : "counted"}: ${job.error}`);
     done(job.result);
   });
+/// Where groups by neighbourhood were learned and how, as Model::title in the
+/// core has it.
+export const groupsTitle = (m) => `${m.centres.length} groups (${m.near} nearest cells) learned on ${m.learned_on}`;
 export const stopCounting = (job) => api(`/jobs/${job.id}/cancel`, { method: "POST" });
 export const removeTable = (t) =>
   edit(`Remove ${t.name}`, `Removed ${t.name}; the slides and scans stay`, (p) => api(table(p, t.id), { method: "DELETE" }));

@@ -1258,6 +1258,7 @@ fn measured_numbers_are_charted_plotted_and_saved() {
             version: "1.0".into(),
             scan_column: "Slide".into(),
             outlines_column: "Outlined by".into(),
+            groups: None,
             checked_column: CHECKED.into(),
             units: [("Cell density".to_owned(), "per mm²".to_owned())].into(),
         }),

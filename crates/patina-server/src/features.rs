@@ -194,6 +194,7 @@ fn row(
             version: env!("CARGO_PKG_VERSION").into(),
             scan_column: SCAN.into(),
             outlines_column: DRAWN.into(),
+            groups: None,
             checked_column: CHECKED.into(),
             units,
         }),

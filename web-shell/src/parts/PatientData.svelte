@@ -5,7 +5,7 @@
   import { org } from "../lib/organise.svelte.js";
   import * as d from "../lib/patients.svelte.js";
   import Dialog from "./Dialog.svelte";
-  let { start = "tables", may, onclose, distances = null } = $props();
+  let { start = "tables", may, onclose, distances = null, groups = null, show = null } = $props();
   const { pts, many } = d;
   // svelte-ignore state_referenced_locally
   let step = $state(start);
@@ -67,13 +67,19 @@
   let within = $state("");
   let job = $state(null);
   let counted = $state(null);
+  let box = $state(null);
   const sayDistances = (s) => [
     s.from && `${s.from} to the nearest ${s.to}, neighbours within ${s.radius_um} µm`,
     s.border && `bands of ${s.band_um} µm along the border of ${s.border}`,
   ].filter(Boolean).join(", and ") + (s.within ? `, inside outlines of ${s.within}` : "");
+  // New groups for all slides, or those of the open slide on the others.
+  let again = $state(false);
+  // svelte-ignore state_referenced_locally
+  let fresh = $state({ near: groups?.near, groups: groups?.groups });
+  const what = () => (groups ? { groups: again ? { like: groups.like, within: groups.within } : { ...fresh, within: groups.within } } : distances ? { distances } : { within });
   async function count() {
     failed = null;
-    const ok = await went(d.countCells(distances ? { distances } : { within }, (j) => (job = j), (r) => (counted = r)));
+    const ok = await went(d.countCells(what(), (j) => (job = j), (r) => (counted = r)));
     job = null;
     if (ok) step = "counted";
     // What came of it is still to be read.
@@ -124,8 +130,14 @@
     {@render wrong()}
   </Dialog>
 {:else if step === "cells"}
-  <Dialog title={distances ? "Measure distances on every slide" : "Count cells on slides"} wide action={distances ? "Measure" : "Count"} cancel={job ? "Close" : "Cancel"} onsubmit={count} {onclose}>
-    {#if distances}
+  <Dialog title={groups ? "Group cells on every slide" : distances ? "Measure distances on every slide" : "Count cells on slides"} wide action={groups ? "Group" : distances ? "Measure" : "Count"} cancel={job ? "Close" : "Cancel"} onsubmit={count} {onclose}>
+    {#if groups}
+    <p class="muted">Puts the cells already detected on every slide in groups by the classes of the cells around them, and the share of each group beside its patient's data. It detects no new cells, and leaves the groups kept on this slide as they are.</p>
+    <label class="pick"><input type="radio" bind:group={again} value={false} disabled={!!job} /><span>New groups, learned on all slides together<small>Each slide counts the same, however many cells it has</small></span></label>
+    {#if !again}<div class="match under"><label>Nearest cells, itself among them<input type="number" min="3" max="100" step="1" required bind:value={fresh.near} disabled={!!job} /></label><label>Groups (2 to 12)<input type="number" min="2" max="12" step="1" required bind:value={fresh.groups} disabled={!!job} /></label></div>{/if}
+    <label class="pick"><input type="radio" bind:group={again} value={true} disabled={!!job} /><span>The {d.groupsTitle(groups.like)}<small>Surroundings that no cell of that slide has go to the nearest of its groups</small></span></label>
+    {#if groups.within}<p class="muted small">Only cells in outlines of {groups.within}.</p>{/if}
+    {:else if distances}
     <p class="muted">Measures {sayDistances(distances)} on each slide of the project that has cells, and puts the numbers beside its patient's data. It detects no new cells, and leaves the result kept on this slide as it is.</p>
     <p class="muted small">A slide without these classes or outlines is left out, and you are told why.</p>
     {:else}
@@ -133,12 +145,24 @@
     <label>Which cells<select bind:value={within} disabled={!!job}><option value="">All detected cells of a slide</option>{#each pts.outlined ?? [] as c (c)}<option value={c}>Only those in outlines of {c}</option>{/each}</select></label>
     <p class="muted small">{within ? "Overlapping outlines are counted once. There is no number per mm² where the cells were not searched for in all of the outlines." : "A slide searched as a whole has bare glass on it, so it gets no number per mm². Choose a class of outline to compare densities."}</p>
     {/if}
-    {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `${distances ? "Measuring" : "Counting"}: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
+    {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `${groups ? "Grouping" : distances ? "Measuring" : "Counting"}: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
     {@render wrong()}
   </Dialog>
 {:else if step === "counted"}
-  <Dialog title={counted.name} wide cancel="Close" {onclose}>
-    <p>{distances ? "Measured" : "Counted the cells of"} <strong>{many(counted.slides, "slide")}</strong>. {distances ? "The numbers are with the project's patients: choose them" : "Choose the numbers to show"} next to <em>Measured</em>, above the charts. No one has checked these cells.</p>
+  <Dialog bind:this={box} title={counted.name} wide cancel="Close" {onclose}>
+    <p>{groups ? "Grouped the cells of" : distances ? "Measured" : "Counted the cells of"} <strong>{many(counted.slides, "slide")}</strong>. {distances || groups ? "The numbers are with the project's patients: choose them" : "Choose the numbers to show"} next to <em>Measured</em>, above the charts. No one has checked these cells.</p>
+    {#if counted.compared}{@const c = counted.compared}
+      <div class="wide-table"><table>
+        <caption>The share of each slide's cells in each group</caption>
+        <thead><tr><th scope="col">Mostly around the cells</th>{#each c.slides as s (s.slide)}<th scope="col" title={s.patient}>{s.name}</th>{/each}</tr></thead>
+        <tbody>{#each c.groups as [name, color], g (g)}
+          <tr><th scope="row"><i class="dot" style:background="rgb({color})"></i> {g + 1}&ensp;{name}</th>{#each c.slides as s (s.slide)}<td>{s.percent[g].toFixed(1)}%</td>{/each}</tr>
+        {/each}</tbody>
+      </table></div>
+      {#if c.caution}<p class="warn">{c.caution}</p>{/if}
+      {#if counted.slides > c.slides.length}<p class="muted small">These are the first {c.slides.length} slides.</p>{/if}
+      {#if show}<p><button type="button" class="show" onclick={async () => (await show(counted.groups)) && box.close()}>Show these groups on this slide</button></p>{/if}
+    {/if}
     {#each [[counted.left_out, counted.left_out_count, "left out"], [counted.no_density, counted.no_density_count, "without a number per mm²"]] as [list, n, what] (what)}
       {#if n}
         <details><summary>{many(n, "slide")} {what}</summary>
@@ -165,9 +189,11 @@
 <style>
   .offer { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; } .row { display: flex; align-items: center; gap: 12px; }
   .offer ul { margin: 0 0 8px; padding-left: 20px; font-size: 14px; } .grow { overflow-wrap: anywhere; } details { margin-bottom: 8px; } summary { cursor: pointer; } details ul { padding-left: 20px; font-size: 14px; overflow-wrap: anywhere; }
-  .pick { flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text); font-size: 15px; min-height: 32px; margin: 0 0 6px; } .pick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .pick span { overflow-wrap: anywhere; min-width: 0; }
+  .pick { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text); font-size: 15px; min-height: 32px; margin: 0 0 6px; } .pick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .pick span { overflow-wrap: anywhere; min-width: 0; }
   small { display: block; color: var(--muted); font-size: 13px; } h3 { font-size: 15px; margin: 16px 0 4px; }
   .match { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; } .match label { margin: 0; flex: 1; min-width: 140px; } .match select { width: 100%; }
+.wide-table { overflow-x: auto; margin: 10px 0; } table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 4px; } th, td { padding: 5px 14px 5px 0; border-top: 1px solid var(--line); } thead th { border: 0; } th { text-align: left; font-weight: 500; } td, th + th { text-align: right; white-space: nowrap; } .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .under { margin: 0 0 12px 30px; } .show { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; }
   .warn { border-left: 3px solid #d28e05; padding-left: 10px; } .add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 44px; } summary { padding: 12px 0; } .pick { min-height: 44px; } }
 </style>

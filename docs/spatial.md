@@ -1,6 +1,6 @@
 # Distances between cells
 
-How near do the immune cells lie to the tumour? Do two cell types sit side by side more often than chance would put them there? How does cell density change across the tumour border? Patina measures all three on the cells of a slide, on one slide or on every slide of a project, and draws the first two as curves over distance: G-cross, Ripley's K and co-occurrence. It needs no model and no download.
+How near do the immune cells lie to the tumour? Do two cell types sit side by side more often than chance would put them there? How does cell density change across the tumour border? Patina measures all three on the cells of a slide, on one slide or on every slide of a project, and draws the first two as curves over distance: G-cross, Ripley's K and co-occurrence. It needs no model and no download. To put cells in groups by the mix of cells around them, see [Cellular neighbourhoods](neighbourhoods.md).
 
 It works on any cells that have classes: from a detector that names them, from the [gates and phenotypes](multiplex.md) of a multiplex slide, from a [Xenium run](xenium.md), or imported.
 
@@ -70,7 +70,7 @@ If the cells, their classes or the outlines change later, the result says that i
 
 ## Every slide of a project
 
-**Measure every slide like this…** uses the same settings on all slides and puts the numbers beside the [patient data](reference/clinical.md#cells-on-slides), one row for each slide. There you can compare them between patients, chart them and export them. Each set of settings has its own table. The report lists the slides that were left out, and why. A slide needs a case, which names its patient; so far cases are set in the Mac app. On a server this is a job that you can stop.
+**Measure every slide like this…** uses the same settings on all slides and puts the numbers beside the [patient data](reference/clinical.md#cells-on-slides), one row for each slide. There you can compare them between patients, chart them and export them. Each set of settings has its own table. The report lists the slides that were left out, and why. A slide needs a case, which names its patient; cases are set in the Mac app or by an agent on the server, not in the browser yet. On a server this is a job that you can stop.
 
 - Each cell counts once, so a slide's median is the median of its cells. Compare slides or patients, not pooled cells.
 - An empty value is not zero: nobody looked for that class on that slide.
@@ -111,6 +111,5 @@ This shows that the arithmetic is right. It doesn't show that any distance means
 
 ## Not yet
 
-- Grouping cells by their neighbourhood.
 - A [workflow](workflows.md) step, and a guided demo.
 - Reviewing the gates of every slide before measuring a project.

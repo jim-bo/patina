@@ -401,6 +401,11 @@ pub fn default_inputs(d: &Detections) -> Vec<usize> {
         .flat_map(|e| &e.columns)
         .chain(d.explore.spatial.iter().flat_map(|s| &s.columns))
         .collect();
+    let embedded: Vec<&str> = embedded
+        .into_iter()
+        .map(String::as_str)
+        .chain([patina_core::spatial::groups::COLUMN])
+        .collect();
     let cols = d.columns();
     for prefix in ["Cell: ", "Nucleus: "] {
         let hits: Vec<usize> = (0..cols.len())
@@ -411,7 +416,7 @@ pub fn default_inputs(d: &Detections) -> Vec<usize> {
         }
     }
     (0..cols.len())
-        .filter(|&c| !embedded.contains(&&cols[c]))
+        .filter(|&c| !embedded.contains(&cols[c].as_str()))
         .collect()
 }
 

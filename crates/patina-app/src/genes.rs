@@ -278,6 +278,16 @@ pub fn legend(painter: &egui::Painter, by: &ColorBy, afar: &[f32], canvas: Rect,
     if !by.with.is_empty() {
         return legend_together(painter, by, afar, o + Vec2::new(0.0, 46.0));
     }
+    if !by.groups.is_empty() {
+        let rows = by.groups.iter().enumerate();
+        let rows = rows.map(|(g, (name, c))| (format!("{}  {name}", g + 1), *c));
+        return key(
+            painter,
+            "Neighbourhood group: around its cells",
+            rows,
+            o + Vec2::new(0.0, 46.0),
+        );
+    }
     let afar = afar.first().copied();
     let [min, max] = match afar {
         Some(top) => ["0".to_owned(), or_more(top)],
@@ -288,24 +298,31 @@ pub fn legend(painter: &egui::Painter, by: &ColorBy, afar: &[f32], canvas: Rect,
 
 /// Each gene's colour and the count that has it in full, above `bottom`.
 fn legend_together(painter: &egui::Painter, by: &ColorBy, afar: &[f32], bottom: egui::Pos2) {
-    use crate::theme::tokens;
-    let font = egui::FontId::proportional(11.0);
-    let text = |t: String, c| painter.layout_no_wrap(t, font.clone(), c);
     let what = if afar.is_empty() {
         "Transcripts per cell for full colour"
     } else {
         "Average per cell for full colour"
     };
+    let rows = by.together().enumerate().map(|(k, (column, max, color))| {
+        let top = full(afar.get(k).copied().unwrap_or(max));
+        let color = GENE_COLORS[color % GENE_COLORS.len()];
+        (format!("{}  {top}", short(column)), color)
+    });
+    key(painter, what, rows, bottom);
+}
+
+/// A list of colours and what they stand for, above `bottom`.
+fn key(
+    painter: &egui::Painter,
+    what: &str,
+    rows: impl Iterator<Item = (String, [u8; 3])>,
+    bottom: egui::Pos2,
+) {
+    use crate::theme::tokens;
+    let font = egui::FontId::proportional(11.0);
+    let text = |t: String, c| painter.layout_no_wrap(t, font.clone(), c);
     let title = text(what.to_owned(), tokens::TEXT_SECONDARY);
-    let rows: Vec<_> = by
-        .together()
-        .enumerate()
-        .map(|(k, (column, max, color))| {
-            let top = full(afar.get(k).copied().unwrap_or(max));
-            let row = text(format!("{}  {top}", short(column)), tokens::TEXT);
-            (row, GENE_COLORS[color % GENE_COLORS.len()])
-        })
-        .collect();
+    let rows: Vec<_> = rows.map(|(t, c)| (text(t, tokens::TEXT), c)).collect();
     let width = rows
         .iter()
         .map(|r| r.0.size().x + 14.0)
@@ -364,6 +381,19 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     let Some(by) = &c.by else { return };
     if !by.with.is_empty() {
         return gene_rows(ui, by, run);
+    }
+    if !by.groups.is_empty() {
+        for (g, (name, [r, g2, b])) in by.groups.iter().enumerate() {
+            ui.horizontal(|ui| {
+                let (at, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
+                let color = egui::Color32::from_rgb(*r, *g2, *b);
+                ui.painter().circle_filled(at.center(), 5.0, color);
+                ui.add(egui::Label::new(format!("{}  {name}", g + 1)).truncate());
+            });
+        }
+        let what = "What is most common around the cells of each group. Grey: in none.";
+        ui.label(egui::RichText::new(what).small().weak());
+        return;
     }
     let width = ui.available_width().min(180.0);
     let (bar, _) = ui.allocate_exact_size(Vec2::new(width, 8.0), Sense::hover());
@@ -734,6 +764,7 @@ mod tests {
             max: 7.0,
             color: 0,
             with: Vec::new(),
+            groups: Vec::new(),
         }
     }
 

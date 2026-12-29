@@ -9,8 +9,8 @@ use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use patina_core::analysis::{CANCELLED, JobStatus};
-use patina_core::slide_cells::{self, OnSlide};
-use patina_core::spatial::Settings;
+use patina_core::slide_cells::{self, OnSlide, What};
+use patina_core::spatial::{Settings, groups};
 use patina_core::{Action, Progress, Slide, SlideQuery};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -38,8 +38,21 @@ pub(crate) struct Ask {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<Object>)]
     distances: Option<Settings>,
+    /// In place of counting: put the cells in groups by the classes of the
+    /// cells nearest to them, and give the share of each group. The groups are
+    /// learned on all the slides together, or are those of `like`, the `model`
+    /// of an earlier result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    groups: Option<groups::Settings>,
     /// Slide ids (default: every slide of the project).
     slides: Vec<String>,
+}
+
+impl Ask {
+    fn what(&self) -> Result<What, String> {
+        What::of(&self.within, self.distances.clone(), self.groups.clone())
+    }
 }
 
 impl Server {
@@ -108,6 +121,7 @@ fn work(st: Arc<Server>, user: User, p: String, ask: Ask) -> Work {
         let _runtime = crate::sync::runtime().enter();
         let said = |e: ApiError| e.message;
         let slides = wait(st.to_count(&user, &p, &ask)).map_err(said)?;
+        let what = ask.what()?;
         pr.set_total(slides.len());
         pr.set_message("Counting cells");
         let read = |s: &Slide| {
@@ -126,7 +140,7 @@ fn work(st: Arc<Server>, user: User, p: String, ask: Ask) -> Work {
             }
             Ok(on)
         };
-        let done = slide_cells::run(&slides, &ask.within, ask.distances.as_ref(), read, |_| {
+        let done = slide_cells::run(&slides, &what, read, |_| {
             pr.step();
             match pr.cancelled() {
                 true => Err(CANCELLED.into()),
@@ -144,7 +158,7 @@ fn work(st: Arc<Server>, user: User, p: String, ask: Ask) -> Work {
     path = "/api/v1/projects/{p}/patient-data/cells",
     tag = "clinical",
     summary = "Count the cells of slides into the patient data",
-    description = "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. With `distances`, measures instead how near the cells of one class lie to those of another, how often they are neighbours against chance, and densities in bands along a border. The numbers go into the project's patient data, one table for each `within` or set of `distances` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
+    description = "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. With `distances`, measures instead how near the cells of one class lie to those of another, how often they are neighbours against chance, and densities in bands along a border. With `groups`, puts the cells of all the slides in groups by the classes of the cells nearest to them, and gives the share of each group on each slide; the job's `result` then has the groups too. The numbers go into the project's patient data, one table for each `within` or set of `distances` or `groups` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
     params(("p" = String, Path, description = "Project id")),
     request_body = Ask,
     responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "They are being counted already", body = ErrorBody))
@@ -156,18 +170,13 @@ pub(crate) async fn start(
     Json(mut ask): Json<Ask>,
 ) -> ApiResult<Json<JobStatus>> {
     ask.within = ask.within.trim().to_owned();
-    if let Some(d) = &ask.distances {
-        d.check().map_err(ApiError::bad)?;
-    }
+    let what = ask.what().map_err(ApiError::bad)?;
     st.to_count(&c.user, &p, &ask).await?;
     let busy = under_way(&st, KIND).await;
     let same = |j: &Arc<Job>| {
         let of = j.spec.task.as_ref();
         let of = of.and_then(|t| serde_json::from_value::<Ask>(t.clone()).ok());
-        j.spec.project.as_ref() == Some(&p)
-            && of.is_some_and(|o| {
-                (o.within, o.distances) == (ask.within.clone(), ask.distances.clone())
-            })
+        j.spec.project.as_ref() == Some(&p) && of.is_some_and(|o| o.what().as_ref() == Ok(&what))
     };
     if busy.iter().any(same) {
         return Err(ApiError::new(
@@ -180,10 +189,7 @@ pub(crate) async fn start(
         kind: KIND.into(),
         user: c.user.login.clone(),
         project: Some(p.clone()),
-        label: match &ask.distances {
-            Some(d) => slide_cells::distances_name(d).1,
-            None => slide_cells::table_name(&ask.within).1,
-        },
+        label: what.table_name().1,
         task: Some(detail.clone()),
         ..JobSpec::default()
     };

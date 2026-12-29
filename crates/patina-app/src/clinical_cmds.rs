@@ -13,6 +13,8 @@ use patina_core::project::KvCondition;
 use patina_core::project::{Slide, SlideQuery};
 #[cfg(not(target_arch = "wasm32"))]
 use patina_core::slide_cells::{self, Report, Work};
+#[cfg(not(target_arch = "wasm32"))]
+use patina_core::spatial::groups::Model;
 
 use crate::loader::block_on;
 use crate::project_cmds::{Ctx, changed, e, obj, opt_str, project, remember};
@@ -373,6 +375,13 @@ pub(crate) fn keep_cells(v: &mut dyn Viewer, work: Work) -> Result<Report, Strin
     Ok(report)
 }
 
+/// The groups by neighbourhood that the project's slides were put in.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn group_models(p: &crate::project::Session) -> Vec<Model> {
+    let tables = block_on(p.store.list_clinical(&p.id)).unwrap_or_default();
+    slide_cells::models(&tables)
+}
+
 /// Count the cells of slides into the patient data.
 #[cfg(not(target_arch = "wasm32"))]
 fn count_cells(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
@@ -393,13 +402,18 @@ fn count_cells(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         }
     }
     let within = opt_str(args, "within").unwrap_or_default();
+    let groups = match &args["groups"] {
+        Value::Null => None,
+        g => Some(crate::spatial::group_settings(g)?),
+    };
     let read = |s: &Slide| crate::slide_cells_ui::read(ctx.0.as_ref(), &ctx.1, s);
     let distances = match &args["distances"] {
         Value::Null => None,
         d => Some(crate::spatial::settings(d)?),
     };
     let step = |_: &Slide| Ok(());
-    let work = slide_cells::run(&slides, within.trim(), distances.as_ref(), read, step)?;
+    let what = slide_cells::What::of(&within, distances, groups)?;
+    let work = slide_cells::run(&slides, &what, read, step)?;
     let report = keep_cells(v, work)?;
     serde_json::to_value(report).map_err(|err| err.to_string())
 }
@@ -537,6 +551,7 @@ impl Extension for ClinicalCommands {
                     json!({
                         "within": {"type": "string", "description": "Count only inside the outlines of this annotation class, exactly as it is on the slides, such as Tumor"},
                         "distances": {"type": "object", "properties": patina_core::spatial::schema(), "description": "In place of counting, measure how the cells are arranged on each slide, with the settings of spatial.measure: two classes, a border, or both. Its own table for each set of settings"},
+                        "groups": {"type": "object", "properties": patina_core::spatial::groups::schema(), "description": "In place of counting, put the cells in groups by who their neighbours are, as spatial.group does, and give the share of each group on each slide. The groups are learned on all the slides together, each slide counting the same, and come back as groups in the answer: give them to spatial.group as like to see them on a slide. With like, those groups are found again"},
                         "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids (default: every slide of the project)"}
                     }),
                     &[],

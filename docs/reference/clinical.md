@@ -239,6 +239,7 @@ You can undo it in the window in which you did it, and remove the table later.
   and the outlines. Look at some slides first, and compare only slides on which
   cells were found in the same way: **Cells found by** in the saved table says
   how.
+- **Neighbourhoods go there too.** [Group every slide…](../neighbourhoods.md#compare-slides) adds the share of each group on each slide.
 - **Distances go there too.** [Measure every slide like this…](../spatial.md#every-slide-of-a-project)
   puts how near two classes lie, and densities along a border, in tables of
   their own.

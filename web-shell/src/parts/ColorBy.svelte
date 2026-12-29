@@ -97,6 +97,8 @@
       <ul class="genes" aria-label="Genes in colour">
         {#each all as g, i (g.column)}<li><i class="dot" style:background={colour(g)}></i><b class="grow">{bare(g.column)}</b><small>full at {top(g, i)}</small><button class="icon" aria-label="Take away {bare(g.column)}" title="Take away {bare(g.column)}" disabled={!!reading} onclick={() => drop(g)}><Icon name="close" size={14} /></button></li>{/each}
       </ul>
+    {:else if by?.groups?.length}
+      <div class="line"><span class="grow">Coloured by <b>neighbourhood group</b></span><button class="quiet" onclick={() => show([])}>Clear</button></div>
     {:else if by}
       <div class="line"><span class="grow">Coloured by <b>{name}</b></span><button class="quiet" onclick={() => show([])}>Clear</button></div>
       <i class="ramp" aria-hidden="true"></i>

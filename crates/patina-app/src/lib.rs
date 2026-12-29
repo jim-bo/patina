@@ -40,6 +40,7 @@ mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod figure;
 mod genes;
+pub mod groups_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod help;

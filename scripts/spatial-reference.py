@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Numbers from other people's programs that patina-core/tests/spatial.rs is held to.
 
-Needs squidpy, scipy, shapely, and R with spatstat and jsonlite. Makes up a field of cells and a ring-shaped
+Needs squidpy, scipy, scikit-learn, shapely, and R with spatstat and jsonlite. Makes up a field of cells and a ring-shaped
 outline, and writes both with the results to the fixture:
 
     python3 scripts/spatial-reference.py crates/patina-core/tests/fixtures/spatial.json
@@ -25,6 +25,7 @@ import pandas as pd
 import shapely
 import squidpy as sq
 from scipy.spatial import cKDTree
+from sklearn.cluster import KMeans
 
 MPP, RADIUS, BAND, BANDS = 0.5, 30.0, 50.0, 3
 NAMES = ["Immune cells", "Stroma", "Tumor"]
@@ -116,6 +117,21 @@ def brief(v):
 
 
 out["curves"] = brief(curves)
+
+# scikit-learn: k-means on the classes of the ten cells nearest to each, itself
+# among them. Of cells equally far, the first counts.
+NEAR, GROUPS = 10, 8 if real else 4
+_, by = cKDTree(xy).query(xy, k=NEAR + 6)
+square = ((xy[by] - xy[:, None]) ** 2).sum(axis=2)
+square[by == np.arange(len(xy))[:, None]] = -1
+by = np.take_along_axis(by, np.lexsort((by, square)), axis=1)[:, :NEAR]
+mix = np.stack([(kind[by] == c).sum(axis=1) for c in range(len(NAMES))], axis=1)
+fit = KMeans(GROUPS, n_init=20, random_state=1).fit(mix / NEAR)
+order = np.argsort(-np.bincount(fit.labels_))
+out["groups"] = brief({
+    "near": NEAR, "around": mix.sum(axis=0).tolist(), "different": len(np.unique(mix, axis=0)),
+    "cost": fit.inertia_ / len(xy), "centres": fit.cluster_centers_[order].tolist(), "cells": np.bincount(fit.labels_)[order].tolist(),
+})
 
 # shapely: the area of each band, and each cell's distance to the border.
 if not real:

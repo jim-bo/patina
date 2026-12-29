@@ -14,11 +14,13 @@ Papers on the tumour microenvironment ask how cells are arranged, not only how m
 - **Curves are compared with dealt-out classes, not with an even field.** Tissue has parts, so against πr² nearly every class is clustered. Chance has a closed form for the curves too: join counts at each distance for K, and a hypergeometric count for G-cross. No simulation.
 - **Border correction for Ripley's K.** It holds for a tissue outline of any shape, and a person can follow it: cells too near the edge are not asked. It needs the outline, and without one there is no K.
 - **One number for a slide from the curves:** the mean of G-cross up to the chosen distance, and what chance gives.
+- **Neighbourhood groups as papers make them:** the 10 nearest cells and k-means (Schürch and others, 2020), so that a methods section can cite it. A person picks the number of groups; Patina does not suggest a best one, because a good fit does not say that a group means something.
+- **Groups can be found again.** A result keeps the mean mix of each group, and another slide is put into those. For a project they are learned on all slides, each counting the same, or a slide of many cells would decide alone.
 - **The result stays with the cells** and says when they changed since. The export carries the model, thresholds, settings and version.
 - **For a project, the same settings on each slide**, into the patient data beside the cell counts, so charts, filters and export were there already.
 - **Rust, in the app's own process.** One new direct dependency, `rstar`, which was in the tree through `geo`. A million cells take about 8 seconds with bands and curves.
 
 ## Left out for now
 
-- Grouping cells by neighbourhood: a clustering whose groups someone has to name.
+- A name of one's own for each neighbourhood group.
 - Reviewing the gates of every slide first, which #717 also asks for.

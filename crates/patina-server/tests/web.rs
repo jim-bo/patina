@@ -1703,6 +1703,17 @@ dataset = "{label}"
     let far = json!({"from": "Lymphocyte", "to": "Tumor", "radius": 5});
     let r = count(json!({"project": p, "distances": far}));
     assert_eq!(r["isError"], true, "{r}");
+    let few = json!({"near": 3, "groups": 2});
+    let r = count(json!({"project": p, "groups": few}));
+    let error = r["error"].as_str().unwrap_or_default();
+    assert!(error.contains("ask for fewer groups"), "{r}");
+    let model = json!({"near": 3, "classes": ["Lymphocyte", "Tumor"], "centres": [[0.0, 1.0], [0.5, 0.5]], "learned_on": "it"});
+    let r = count(json!({"project": p, "groups": {"like": model}}));
+    assert_eq!(r["result"]["groups"], model, "{r}");
+    let field = "Group 2 (Lymphocyte 50%, Tumor 50%): share of cells";
+    assert!(look()["measured"].to_string().contains(field));
+    let r = count(json!({"project": p, "within": "Tumor", "groups": few}));
+    assert_eq!(r["isError"], true, "{r}");
     let r = call(
         &t,
         at,
