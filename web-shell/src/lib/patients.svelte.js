@@ -255,17 +255,18 @@ export const readFields = () => (sharedFields ??= api("/patient-fields").catch((
 export const planImport = (what) => ask(pts.project, "/import", { ...what, dry_run: true });
 export const importTable = (what) => edit(`Import ${what.name}`, `Imported ${what.name}`, (p) => ask(p, "/import", what));
 /// Count the cells that were detected on the slides, inside the outlines of a
-/// class or all of them, as a job. `told` gets the job each time it is asked
+/// class or all of them ({ within }), or measure how they are arranged
+/// ({ distances }), as a job. `told` gets the job each time it is asked
 /// after; `done` gets what came of it.
-export const countCells = (within, told, done) =>
-  edit("Count cells", "Counted the cells on the slides", async (p) => {
-    let job = await ask(p, "/cells", { within });
+export const countCells = (what, told, done) =>
+  edit(what.distances ? "Measure distances" : "Count cells", what.distances ? "Measured the distances between cells" : "Counted the cells on the slides", async (p) => {
+    let job = await ask(p, "/cells", what);
     while (["queued", "running", "cancelling"].includes(job.state)) {
       told(job);
       await new Promise((go) => setTimeout(go, 500));
       job = await api(`/jobs/${job.id}`);
     }
-    if (job.state !== "done") throw new Error(job.state === "cancelled" ? "Stopped. Nothing was changed." : `The cells could not be counted: ${job.error}`);
+    if (job.state !== "done") throw new Error(job.state === "cancelled" ? "Stopped. Nothing was changed." : `The cells could not be ${what.distances ? "measured" : "counted"}: ${job.error}`);
     done(job.result);
   });
 export const stopCounting = (job) => api(`/jobs/${job.id}/cancel`, { method: "POST" });

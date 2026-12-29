@@ -1697,6 +1697,12 @@ dataset = "{label}"
         (&json!("66.67 %"), &json!("no")),
         "{r}"
     );
+    let near = json!({"from": "Lymphocyte", "to": "Tumor"});
+    let r = count(json!({"project": p, "distances": near}));
+    assert_eq!(r["state"], "failed", "no microns per pixel: {r}");
+    let far = json!({"from": "Lymphocyte", "to": "Tumor", "radius": 5});
+    let r = count(json!({"project": p, "distances": far}));
+    assert_eq!(r["isError"], true, "{r}");
     let r = call(
         &t,
         at,

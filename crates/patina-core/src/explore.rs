@@ -519,6 +519,9 @@ pub struct ExploreData {
     /// [`Detections::classified`], which counts the cells as they are now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) classified: Vec<crate::detection::ThresholdRule>,
+    /// How the cells are arranged, as last measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spatial: Option<crate::spatial::Spatial>,
 }
 
 impl ExploreData {
@@ -528,6 +531,7 @@ impl ExploreData {
             && self.embeddings.is_empty()
             && self.color_by.is_none()
             && self.classified.is_empty()
+            && self.spatial.is_none()
     }
 
     pub fn population(&self, name: &str) -> Option<&Population> {

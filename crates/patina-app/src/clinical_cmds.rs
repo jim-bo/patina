@@ -394,7 +394,12 @@ fn count_cells(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     }
     let within = opt_str(args, "within").unwrap_or_default();
     let read = |s: &Slide| crate::slide_cells_ui::read(ctx.0.as_ref(), &ctx.1, s);
-    let work = slide_cells::run(&slides, within.trim(), read, |_| Ok(()))?;
+    let distances = match &args["distances"] {
+        Value::Null => None,
+        d => Some(crate::spatial::settings(d)?),
+    };
+    let step = |_: &Slide| Ok(());
+    let work = slide_cells::run(&slides, within.trim(), distances.as_ref(), read, step)?;
     let report = keep_cells(v, work)?;
     serde_json::to_value(report).map_err(|err| err.to_string())
 }
@@ -531,6 +536,7 @@ impl Extension for ClinicalCommands {
                 obj(
                     json!({
                         "within": {"type": "string", "description": "Count only inside the outlines of this annotation class, exactly as it is on the slides, such as Tumor"},
+                        "distances": {"type": "object", "properties": patina_core::spatial::schema(), "description": "In place of counting, measure how the cells are arranged on each slide, with the settings of spatial.measure: two classes, a border, or both. Its own table for each set of settings"},
                         "slides": {"type": "array", "items": {"type": "string"}, "description": "Slide ids (default: every slide of the project)"}
                     }),
                     &[],

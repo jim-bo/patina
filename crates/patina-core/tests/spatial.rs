@@ -1,0 +1,388 @@
+//! Spatial statistics against squidpy, SciPy and shapely on the same cells
+//! and outlines. `scripts/spatial-reference.py` makes the fixture.
+
+use patina_core::annotation::{Annotation, Shape};
+use patina_core::detection::{Detection, Detections};
+use patina_core::spatial::{Measured, Settings, keep, measure, remove};
+use serde_json::{Value, json};
+
+fn fixture() -> Value {
+    let Some(other) = std::env::var_os("PATINA_SPATIAL_REFERENCE") else {
+        return serde_json::from_str(include_str!("fixtures/spatial.json")).unwrap();
+    };
+    serde_json::from_slice(&std::fs::read(other).unwrap()).unwrap()
+}
+
+fn numbers(v: &Value) -> Vec<f64> {
+    let all = v.as_array().unwrap().iter();
+    all.map(|n| n.as_f64().unwrap()).collect()
+}
+
+fn points(v: &Value) -> Vec<[f64; 2]> {
+    let all = v.as_array().unwrap().iter();
+    all.map(|p| numbers(p).try_into().unwrap()).collect()
+}
+
+fn cells(at: impl IntoIterator<Item = ([f64; 2], String)>) -> Detections {
+    let mut d = Detections::new();
+    let rows = at.into_iter().map(|([x, y], class)| {
+        let [x, y] = [x as f32, y as f32];
+        // Its centroid is x, y exactly.
+        let nucleus = vec![
+            [x - 2.0, y - 2.0],
+            [x + 2.0, y - 2.0],
+            [x + 2.0, y + 2.0],
+            [x - 2.0, y + 2.0],
+        ];
+        let class = (!class.is_empty()).then_some(class);
+        (
+            Detection {
+                nucleus,
+                class,
+                ..Detection::default()
+            },
+            Vec::new(),
+        )
+    });
+    d.append(&[], rows.collect());
+    d.runs
+        .push(json!({ "model": "Net", "region": [0.0, 0.0, 4000.0, 4000.0] }));
+    d
+}
+
+fn outline(id: &str, class: &str, rings: Value) -> Annotation {
+    let f = json!({ "type": "FeatureCollection", "features": [{
+        "type": "Feature", "id": id,
+        "geometry": { "type": "Polygon", "coordinates": rings },
+        "properties": { "objectType": "annotation", "classification": { "name": class } },
+    }] });
+    patina_core::geojson::parse(&f).unwrap().0.remove(0)
+}
+
+fn closed(ring: &Value) -> Value {
+    let mut r = ring.as_array().unwrap().clone();
+    r.push(r[0].clone());
+    r.into()
+}
+
+fn slide(f: &Value) -> (Detections, Vec<Annotation>) {
+    let kinds = f["class"].as_array().unwrap().iter();
+    let kinds = kinds.map(|k| {
+        f["names"][k.as_u64().unwrap() as usize]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    });
+    let d = cells(points(&f["xy"]).into_iter().zip(kinds));
+    if f["star"].is_null() {
+        return (d, Vec::new());
+    }
+    let drawn = vec![
+        outline(
+            "t",
+            "Tumor",
+            json!([closed(&f["star"]), closed(&f["hole"])]),
+        ),
+        outline("g", "Tissue", json!([closed(&f["tissue"])])),
+    ];
+    (d, drawn)
+}
+
+fn close(a: f64, b: f64, by: f64, what: &str) {
+    assert!((a - b).abs() <= by, "{what}: {a}, and {b} in the reference");
+}
+
+#[test]
+fn distances_agree_with_scipy() {
+    let f = fixture();
+    let (d, drawn) = slide(&f);
+    for (pair, want) in f["nearest"].as_object().unwrap() {
+        let (from, to) = pair.split_once('-').unwrap();
+        let name = |k: &str| {
+            f["names"][k.parse::<usize>().unwrap()]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let s = Settings {
+            from: name(from),
+            to: name(to),
+            ..Settings::default()
+        };
+        let p = measure(&d, &drawn, f["mpp"].as_f64(), &s)
+            .unwrap()
+            .result
+            .pair
+            .unwrap();
+        let [a, b, c] = p.quartiles;
+        for (got, want) in [a, b, c, p.mean, p.percent_within, p.mean_count]
+            .into_iter()
+            .zip(numbers(want))
+        {
+            close(got, want, 1e-3, pair);
+        }
+    }
+}
+
+#[test]
+fn neighbours_agree_with_squidpy() {
+    let f = fixture();
+    let (d, drawn) = slide(&f);
+    let r = measure(&d, &drawn, f["mpp"].as_f64(), &Settings::default())
+        .unwrap()
+        .result;
+    for (i, a) in f["names"].as_array().unwrap().iter().enumerate() {
+        for (j, b) in f["names"].as_array().unwrap().iter().enumerate() {
+            let c = r.contact(a.as_str().unwrap(), b.as_str().unwrap()).unwrap();
+            // squidpy counts the pairs within a class from both ends.
+            let ends = if i == j { 2.0 } else { 1.0 };
+            let count = f["squidpy"]["count"][i][j].as_f64().unwrap();
+            close(c.pairs as f64 * ends, count, 0.0, &format!("{a} and {b}"));
+            // Its z comes from random draws, ours from all of them. These
+            // are 4.5 standard errors of its mean and standard deviation.
+            let draws = f["squidpy"]["draws"].as_f64().unwrap();
+            let z = f["squidpy"]["zscore"][i][j].as_f64().unwrap();
+            close(
+                c.z.unwrap(),
+                z,
+                4.5 / draws.sqrt() + 4.5 / (2.0 * draws).sqrt() * z.abs(),
+                &format!("{a} and {b}, z"),
+            );
+        }
+    }
+}
+
+#[test]
+fn bands_agree_with_shapely() {
+    let f = fixture();
+    let (d, drawn) = slide(&f);
+    let s = Settings {
+        border: "Tumor".into(),
+        bands: 3,
+        ..Settings::default()
+    };
+    let Measured { result: r, values } = measure(&d, &drawn, Some(0.5), &s).unwrap();
+    assert_eq!(r.notes, Vec::<String>::new());
+    assert_eq!(r.bands.len(), 6);
+    assert_eq!(r.bands[0].name(), "100 to 150 µm inside");
+    assert_eq!(r.bands[3].name(), "0 to 50 µm outside");
+    for (k, b) in r.bands.iter().enumerate() {
+        let want = f["bands"]["area_mm2"][k].as_f64().unwrap();
+        close(b.area_mm2.unwrap(), want, want * 0.002, &b.name());
+        for (c, name) in f["names"].as_array().unwrap().iter().enumerate() {
+            let want = f["bands"]["count"][k][c].as_u64().unwrap() as usize;
+            assert_eq!(
+                b.count(name.as_str().unwrap()),
+                want,
+                "{name}, {}",
+                b.name()
+            );
+        }
+    }
+    assert_eq!(r.columns, ["Distance to Tumor border µm"]);
+    for (got, want) in values[0].iter().zip(numbers(&f["border_um"])) {
+        close(f64::from(*got), want, 1e-2, "distance to the border");
+    }
+}
+
+#[test]
+fn a_density_needs_a_known_area() {
+    let f = fixture();
+    let (mut d, drawn) = slide(&f);
+    let s = Settings {
+        border: "Tumor".into(),
+        ..Settings::default()
+    };
+    // Nobody outlined the tissue.
+    let r = measure(&d, &drawn[..1], Some(0.5), &s).unwrap().result;
+    let known: Vec<bool> = r.bands.iter().map(|b| b.area_mm2.is_some()).collect();
+    assert_eq!(known, [true, true, true, true, false, false, false, false]);
+    assert!(r.notes[0].contains("slide QC"), "{:?}", r.notes);
+    assert!(r.bands[5].cells > 0, "the cells are counted all the same");
+    // Nobody knows where cells were looked for.
+    d.runs = vec![json!({ "model": "Published" })];
+    let r = measure(&d, &drawn, Some(0.5), &s).unwrap().result;
+    assert!(r.bands.iter().all(|b| b.area_mm2.is_none()));
+    assert!(r.notes[0].contains("not known where"), "{:?}", r.notes);
+}
+
+#[test]
+fn only_the_cells_in_a_compartment() {
+    let tumor = || "Tumor".to_owned();
+    let immune = || "Immune cells".to_owned();
+    // The nearest tumour cell of the second immune cell lies outside.
+    let d = cells([
+        ([100.0, 100.0], immune()),
+        ([110.0, 100.0], tumor()),
+        ([480.0, 100.0], immune()),
+        ([520.0, 100.0], tumor()),
+        ([900.0, 100.0], String::new()),
+    ]);
+    let ring = json!([[[0, 0], [500, 0], [500, 500], [0, 500], [0, 0]]]);
+    let drawn = [outline("s", "Stroma", ring)];
+    let s = Settings {
+        from: immune(),
+        to: tumor(),
+        within: "Stroma".into(),
+        ..Settings::default()
+    };
+    let r = measure(&d, &drawn, Some(1.0), &s).unwrap();
+    let p = r.result.pair.unwrap();
+    assert_eq!((r.result.cells, p.from_cells, p.to_cells), (3, 2, 1));
+    assert_eq!(p.mean, (10.0 + 370.0) / 2.0);
+    assert!(r.values[0][3].is_nan() && r.values[0][4].is_nan());
+
+    let err = |s: Settings, mpp| measure(&d, &drawn, mpp, &s).err().unwrap();
+    assert!(err(s.clone(), None).contains("pixel size"));
+    assert!(
+        err(
+            Settings {
+                within: "Necrosis".into(),
+                ..s.clone()
+            },
+            Some(1.0)
+        )
+        .contains("Necrosis")
+    );
+    assert!(
+        err(
+            Settings {
+                radius_um: 0.0,
+                ..s.clone()
+            },
+            Some(1.0)
+        )
+        .contains("radius_um")
+    );
+    assert!(
+        err(
+            Settings {
+                to: String::new(),
+                ..s.clone()
+            },
+            Some(1.0)
+        )
+        .contains("two classes")
+    );
+    // Bands outside the compartment were not looked at: no zeros for them.
+    let along = Settings {
+        border: "Stroma".into(),
+        ..s.clone()
+    };
+    let r = measure(&d, &drawn, Some(1.0), &along).unwrap().result;
+    assert_eq!(r.bands.len(), 4);
+    assert!(r.bands.iter().all(|b| b.to_um <= 0.0));
+    assert_eq!(r.inside_text(&[immune()]), None);
+    let everywhere = Settings {
+        within: String::new(),
+        ..along
+    };
+    let r = measure(&d, &drawn, Some(1.0), &everywhere).unwrap().result;
+    assert_eq!(
+        r.inside_text(&[immune(), tumor()]).unwrap(),
+        "Inside the outlines of Stroma, at any depth: 100% of the Immune cells, 50% of the Tumor."
+    );
+    assert!(r.csv(false).contains("Out of date") && !r.csv(true).contains("Out of date"));
+    // A class that isn't there is said, and the rest is measured.
+    let r = measure(
+        &d,
+        &drawn,
+        Some(1.0),
+        &Settings {
+            to: "B cell".into(),
+            ..s
+        },
+    )
+    .unwrap();
+    assert!(r.result.pair.is_none() && r.result.notes[0].contains("B cell"));
+    assert_eq!(r.result.contacts.len(), 3);
+}
+
+#[test]
+fn kept_replaced_and_taken_away() {
+    let f = fixture();
+    let (mut d, mut drawn) = slide(&f);
+    let s = |to: &str| Settings {
+        from: "Immune cells".into(),
+        to: to.into(),
+        border: "Tumor".into(),
+        ..Settings::default()
+    };
+    let m = measure(&d, &drawn, Some(0.5), &s("Tumor")).unwrap();
+    keep(&mut d, m);
+    assert_eq!(
+        d.columns(),
+        [
+            "Distance to nearest Tumor µm",
+            "Distance to Tumor border µm"
+        ]
+    );
+    let m = measure(&d, &drawn, Some(0.5), &s("Stroma")).unwrap();
+    keep(&mut d, m);
+    assert_eq!(
+        d.columns(),
+        [
+            "Distance to nearest Stroma µm",
+            "Distance to Tumor border µm"
+        ]
+    );
+
+    // It is stored with the cells, and knows when they or the outlines change.
+    let mut d = Detections::decode(&d.encode()).unwrap();
+    let r = d.explore.spatial.clone().unwrap();
+    assert!(r.is_current(&d, &drawn));
+    let mut classes: Vec<_> = d.items().iter().map(|c| c.class.clone()).collect();
+    classes[0] = Some("Stroma".into());
+    let was = d.clone();
+    d.set_classes(classes);
+    assert!(!r.is_current(&d, &drawn));
+    drawn[0].shape = Shape::rect_from_corners([0.0, 0.0], [900.0, 900.0]);
+    assert!(!r.is_current(&was, &drawn));
+
+    let csv = r.csv(true);
+    assert!(csv.contains("Method,Cells found by,,,Net,"), "{csv}");
+    assert!(csv.contains("Band,0 to 50 µm outside,Tumor,,"), "{csv}");
+    assert!(remove(&mut d) && !remove(&mut d));
+    assert!(d.columns().is_empty() && d.explore.spatial.is_none());
+}
+
+/// Prints how long a million cells take, with a border of 20,000 points.
+#[test]
+#[ignore = "speed check; run in release"]
+fn a_million_cells() {
+    let mut rng = patina_core::explore::Rng::new(1);
+    let side = 28_000.0;
+    let at = (0..1_000_000).map(|_| {
+        let class = ["Tumor", "Tumor", "Stroma", "Immune cells"][rng.below(4)];
+        ([rng.unit() * side, rng.unit() * side], class.to_owned())
+    });
+    let mut d = cells(at.collect::<Vec<_>>());
+    d.runs = vec![json!({ "model": "Net", "region": [0.0, 0.0, side, side] })];
+    let ring: Vec<[f64; 2]> = (0..=20_000)
+        .map(|i| {
+            let t = f64::from(i % 20_000) / 20_000.0 * std::f64::consts::TAU;
+            let r = 9_000.0 + 2_000.0 * (t * 9.0).sin() + 60.0 * (t * 900.0).sin();
+            [14_000.0 + r * t.cos(), 14_000.0 + r * t.sin()]
+        })
+        .collect();
+    let edge = json!([[[0, 0], [28_000, 0], [28_000, 28_000], [0, 28_000], [0, 0]]]);
+    let drawn = [
+        outline("t", "Tumor", json!([ring])),
+        outline("g", "Tissue", edge),
+    ];
+    for (border, name) in [("", "neighbours"), ("Tumor", "and bands")] {
+        let s = Settings {
+            from: "Immune cells".into(),
+            to: "Tumor".into(),
+            border: border.into(),
+            ..Settings::default()
+        };
+        let t = std::time::Instant::now();
+        let r = measure(&d, &drawn, Some(0.5), &s).unwrap().result;
+        println!(
+            "{name}: {:?}, {:?}",
+            t.elapsed(),
+            r.pair.unwrap().mean_count
+        );
+    }
+}

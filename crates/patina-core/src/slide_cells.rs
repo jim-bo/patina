@@ -10,17 +10,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geo::{Area, MultiPolygon, Rect, unary_union};
+use geo::{Area, MultiPolygon, Rect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::analysis::Region;
-use crate::annotation::{Annotation, difference};
+use crate::annotation::{Annotation, difference, union_all};
 use crate::clinical::{Measured, Origin, Row, Table};
 use crate::detection::Detections;
 use crate::multiplex::{RegionCounts, region_counts};
 use crate::project::Slide;
 use crate::setup::CASE_KEY;
+use crate::spatial::{self, Settings, Spatial};
 
 const SLIDE: &str = "Slide";
 const BY: &str = "Cells found by";
@@ -70,17 +71,17 @@ pub fn patient(s: &Slide) -> Result<&str, &'static str> {
     case.ok_or("it has no case, so its cells can't join a patient")
 }
 
-fn areas<'a>(all: impl Iterator<Item = &'a Annotation>) -> MultiPolygon<f64> {
+pub(crate) fn areas<'a>(all: impl Iterator<Item = &'a Annotation>) -> MultiPolygon<f64> {
     let areas: Vec<MultiPolygon<f64>> = all
         .filter(|a| a.shape.is_area())
         .filter_map(|a| a.shape.to_multi_polygon())
         .collect();
-    unary_union(&areas)
+    union_all(&areas)
 }
 
 /// Where the runs that left these cells looked for them, as far as they say,
 /// and whether every run kept to an outline that is still there.
-fn searched(runs: &[Value], drawn: &[Annotation]) -> (MultiPolygon<f64>, bool) {
+pub(crate) fn searched(runs: &[Value], drawn: &[Annotation]) -> (MultiPolygon<f64>, bool) {
     let mut out = Vec::new();
     let mut outlined = !runs.is_empty();
     for r in runs {
@@ -98,7 +99,7 @@ fn searched(runs: &[Value], drawn: &[Annotation]) -> (MultiPolygon<f64>, bool) {
             ));
         }
     }
-    (unary_union(&out), outlined)
+    (union_all(&out), outlined)
 }
 
 fn region(area: &MultiPolygon<f64>) -> Option<Region> {
@@ -116,7 +117,7 @@ fn region(area: &MultiPolygon<f64>) -> Option<Region> {
     })
 }
 
-fn found_by(runs: &[Value]) -> (String, &'static str) {
+pub(crate) fn found_by(runs: &[Value]) -> (String, &'static str) {
     let names: BTreeSet<&str> = runs
         .iter()
         .filter_map(|r| r["model"].as_str().or_else(|| r["detector"].as_str()))
@@ -239,6 +240,160 @@ fn line(patient: &str, slide: &str, c: &Counted) -> Line {
         }
     }
     (patient.to_owned(), v)
+}
+
+/// The id and name of the table that distances measured this way go in.
+pub fn distances_name(s: &Settings) -> (String, String) {
+    let text = serde_json::to_string(s).unwrap_or_default();
+    let hash = Detections::fingerprint(text.as_bytes());
+    let mut name = match (s.from.is_empty(), s.border.is_empty()) {
+        (false, true) => format!("{} to the nearest {}, {} µm", s.from, s.to, s.radius_um),
+        (false, false) => format!(
+            "{} to the nearest {}, {} µm, and along the border of {}, {} µm bands",
+            s.from, s.to, s.radius_um, s.border, s.band_um
+        ),
+        (true, _) => format!(
+            "Cells along the border of {}, {} µm bands",
+            s.border, s.band_um
+        ),
+    };
+    if !s.within.is_empty() {
+        name.push_str(&format!(", in outlines of {}", s.within));
+    }
+    (format!("distances-{hash}"), name)
+}
+
+/// The numbers of one slide, each with its column and unit.
+fn numbers_of(
+    r: &Spatial,
+    known: &BTreeSet<(&str, &str)>,
+) -> Vec<(String, &'static str, Option<f64>)> {
+    let s = &r.settings;
+    let mut out = vec![(CELLS.to_owned(), "", Some(r.cells as f64))];
+    // A class that this slide lacks is none of its cells where the same
+    // model gave it to another one's. Otherwise nobody looked for it.
+    let looked_for = |c: &str| known.contains(&(r.found_by.as_str(), c));
+    if !s.from.is_empty() {
+        let (from, to, um) = (&s.from, &s.to, s.radius_um);
+        let p = r.pair.as_ref();
+        let n = |c: &String| {
+            let n = r.classes.get(c).copied().unwrap_or(0) as f64;
+            looked_for(c).then_some(n)
+        };
+        out.push((format!("Cells of {from}"), "", n(from)));
+        if to != from {
+            out.push((format!("Cells of {to}"), "", n(to)));
+        }
+        out.push((
+            format!("{from} to the nearest {to}: median distance"),
+            "µm",
+            p.map(|p| p.quartiles[1]),
+        ));
+        out.push((
+            format!("{from} with {to} within {um} µm"),
+            "%",
+            p.map(|p| p.percent_within),
+        ));
+        out.push((
+            format!("{to} within {um} µm of {from}: mean number"),
+            "",
+            p.map(|p| p.mean_count),
+        ));
+        out.push((
+            format!("{from} beside {to}: times chance"),
+            "×",
+            r.contact(from, to).and_then(|c| c.ratio),
+        ));
+    }
+    let mut shown = vec![&s.from, &s.to];
+    shown.dedup();
+    let all: Vec<&String> = r.classes.keys().collect();
+    let shown = if s.from.is_empty() { all } else { shown };
+    for b in &r.bands {
+        for c in &shown {
+            let (at, border) = (b.name(), &s.border);
+            out.push((
+                format!("{c}, {at} the border of {border}: density"),
+                PER_MM2,
+                b.density(c).filter(|_| looked_for(c)),
+            ));
+        }
+    }
+    out
+}
+
+/// The table of distances, with the slides that were measured now beside
+/// those it has of other slides. As in [`table`].
+fn distances_table(
+    old: Option<&Table>,
+    s: &Settings,
+    asked: &BTreeSet<String>,
+    measured: &[(String, String, Spatial)],
+) -> Table {
+    let mut headers = [SLIDE, BY, CHECKED].map(str::to_owned).to_vec();
+    let mut units: BTreeMap<String, String> = BTreeMap::new();
+    let mut lines: Vec<Line> = Vec::new();
+    if let Some(t) = old {
+        headers.clone_from(&t.headers);
+        if let Some(m) = &t.measured {
+            units.clone_from(&m.units);
+        }
+        for r in &t.rows {
+            let v = t.headers.iter().cloned().zip(r.values.iter().cloned());
+            let v: BTreeMap<String, String> = v.collect();
+            if v.get(SLIDE).is_some_and(|s| !asked.contains(s)) {
+                lines.push((r.patient.clone(), v));
+            }
+        }
+    }
+    let known: BTreeSet<(&str, &str)> = measured
+        .iter()
+        .flat_map(|(_, _, r)| r.classes.keys().map(|c| (r.found_by.as_str(), c.as_str())))
+        .collect();
+    for (patient, slide, r) in measured {
+        let mut v = BTreeMap::from([
+            (SLIDE.to_owned(), slide.clone()),
+            (BY.to_owned(), r.found_by.clone()),
+            (CHECKED.to_owned(), r.checked.clone()),
+        ]);
+        for (name, unit, value) in numbers_of(r, &known) {
+            if !headers.contains(&name) {
+                headers.push(name.clone());
+            }
+            units.insert(name.clone(), unit.to_owned());
+            v.insert(name, value.map(number).unwrap_or_default());
+        }
+        lines.push((patient.clone(), v));
+    }
+    lines.sort_by(|a, b| (&a.0, &a.1[SLIDE]).cmp(&(&b.0, &b.1[SLIDE])));
+    let rows = lines.into_iter().map(|(patient, mut v)| Row {
+        patient,
+        sample: String::new(),
+        values: headers
+            .iter()
+            .map(|h| v.remove(h).unwrap_or_default())
+            .collect(),
+    });
+    let (id, name) = distances_name(s);
+    Table {
+        id,
+        name,
+        origin: Origin {
+            from: "Measured by Patina on the project's slides, between the centres of cells".into(),
+            ..Origin::default()
+        },
+        rows: rows.collect(),
+        headers,
+        measured: Some(Measured {
+            by: "Patina".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            scan_column: SLIDE.into(),
+            outlines_column: BY.into(),
+            checked_column: CHECKED.into(),
+            units,
+        }),
+        ..Table::default()
+    }
 }
 
 /// The table with the slides that were counted now, beside those it has of
@@ -368,18 +523,35 @@ pub fn pixel_size(s: &Slide) -> Option<f64> {
     s.pixel_size.map(|[x, y]| (x + y) / 2.0)
 }
 
-/// Count slide after slide, then make the table. `read` gives what
-/// is on a slide; `step` is called after each and stops the work
+/// Count slide after slide, then make the table: the cells `within`
+/// outlines, or their distances where `distances` says which. `read` gives
+/// what is on a slide; `step` is called after each and stops the work
 /// with an error.
-pub fn run<R, S>(slides: &[Slide], within: &str, mut read: R, mut step: S) -> Result<Work, String>
+pub fn run<R, S>(
+    slides: &[Slide],
+    within: &str,
+    distances: Option<&Settings>,
+    mut read: R,
+    mut step: S,
+) -> Result<Work, String>
 where
     R: FnMut(&Slide) -> Result<OnSlide, String>,
     S: FnMut(&Slide) -> Result<(), String>,
 {
+    if let Some(d) = distances {
+        d.check()?;
+        if d.from.is_empty() && d.border.is_empty() {
+            return Err("name two classes of cells, a border, or both".into());
+        }
+        if !within.is_empty() {
+            return Err("give within with the distances, not beside them".into());
+        }
+    }
     let mut out = Work {
         within: within.to_owned(),
+        distances: distances.cloned(),
         report: Report {
-            name: table_name(within).1,
+            name: distances.map_or_else(|| table_name(within).1, |d| distances_name(d).1),
             ..Report::default()
         },
         ..Work::default()
@@ -392,23 +564,47 @@ where
         };
         let one = patient(s).map_err(str::to_owned).and_then(|p| {
             let on = read(s)?;
-            let c = count(&on.cells, &on.drawn, within, on.microns_per_pixel)?;
-            Ok((p, c))
+            let mpp = on.microns_per_pixel;
+            Ok(match distances {
+                None => (
+                    p,
+                    Numbers::Counted(Box::new(count(&on.cells, &on.drawn, within, mpp)?)),
+                ),
+                Some(d) => {
+                    let r = spatial::measure(&on.cells, &on.drawn, mpp, d)?.result;
+                    if r.pair.is_none() && r.bands.is_empty() {
+                        return Err(r.notes.join(" "));
+                    }
+                    (p, Numbers::Distances(Box::new(r)))
+                }
+            })
         });
         match one {
-            Ok((p, c)) => {
+            Ok((p, Numbers::Distances(r))) => {
+                if !r.bands.is_empty() && r.bands.iter().any(|b| b.area_mm2.is_none()) {
+                    out.report.no_density.push(left(&r.notes.join(" ")));
+                }
+                out.measured.push((p.to_owned(), s.id.clone(), *r));
+            }
+            Ok((p, Numbers::Counted(c))) => {
                 if let Some(why) = c.no_density {
                     out.report.no_density.push(left(why));
                 }
-                out.counted.push((p.to_owned(), s.id.clone(), c));
+                out.counted.push((p.to_owned(), s.id.clone(), *c));
             }
             Err(why) => out.report.left_out.push(left(&why)),
         }
         out.asked.insert(s.id.clone());
         step(s)?;
     }
-    out.report.slides = out.counted.len();
+    out.report.slides = out.counted.len() + out.measured.len();
     Ok(out)
+}
+
+/// What one slide gave.
+enum Numbers {
+    Counted(Box<Counted>),
+    Distances(Box<Spatial>),
 }
 
 /// Slides counted and not stored yet.
@@ -417,6 +613,9 @@ pub struct Work {
     within: String,
     asked: BTreeSet<String>,
     counted: Vec<(String, String, Counted)>,
+    /// In place of counting: what was measured, and on which slides.
+    distances: Option<Settings>,
+    measured: Vec<(String, String, Spatial)>,
     pub report: Report,
 }
 
@@ -424,7 +623,7 @@ impl Work {
     /// The table to store in place of the one in `had`, and what to report.
     /// No slide counted is an error that says why.
     pub fn table(mut self, had: &[Table]) -> Result<(Table, Report), String> {
-        if self.counted.is_empty() {
+        if self.report.slides == 0 {
             let mut why: BTreeMap<&str, usize> = BTreeMap::new();
             for l in &self.report.left_out {
                 *why.entry(&l.why).or_default() += 1;
@@ -435,15 +634,14 @@ impl Work {
                 false => format!("no slide could be counted: {}", why.join("; ")),
             });
         }
-        let id = table_name(&self.within).0;
-        let asked = self.asked.iter().map(String::as_str).collect();
-        let refs: Vec<(&str, &str, Counted)> = self
-            .counted
-            .iter()
-            .map(|(p, s, c)| (p.as_str(), s.as_str(), c.clone()))
-            .collect();
-        let t = table(had.iter().find(|t| t.id == id), &self.within, &asked, &refs);
-        self.report.table = Some(id);
+        let t = if let Some(s) = &self.distances {
+            let id = distances_name(s).0;
+            let old = had.iter().find(|t| t.id == id);
+            distances_table(old, s, &self.asked, &self.measured)
+        } else {
+            self.counts_table(had)
+        };
+        self.report.table = Some(t.id.clone());
         for (list, n) in [
             (&mut self.report.left_out, &mut self.report.left_out_count),
             (
@@ -455,6 +653,17 @@ impl Work {
             list.truncate(NAMED);
         }
         Ok((t, self.report))
+    }
+
+    fn counts_table(&self, had: &[Table]) -> Table {
+        let id = table_name(&self.within).0;
+        let asked = self.asked.iter().map(String::as_str).collect();
+        let refs: Vec<(&str, &str, Counted)> = self
+            .counted
+            .iter()
+            .map(|(p, s, c)| (p.as_str(), s.as_str(), c.clone()))
+            .collect();
+        table(had.iter().find(|t| t.id == id), &self.within, &asked, &refs)
     }
 }
 
@@ -514,6 +723,24 @@ mod tests {
         assert_eq!((c.by.as_str(), c.checked), ("Net", "no"));
         let err = count(&cells(&at, whole()), &drawn, "Necrosis", Some(1.0)).unwrap_err();
         assert!(err.contains("Necrosis"), "{err}");
+    }
+
+    #[test]
+    fn a_hole_is_a_hole_whichever_way_it_runs() {
+        let ring = |[a, b]: [f64; 2]| vec![[a, a], [b, a], [b, b], [a, b], [a, a]];
+        let mut hole = ring([400.0, 600.0]);
+        for _ in 0..2 {
+            let f = json!({ "type": "FeatureCollection", "features": [{
+                "type": "Feature", "id": "a",
+                "geometry": { "type": "Polygon", "coordinates": [ring([0.0, 1000.0]), hole] },
+                "properties": { "objectType": "annotation", "classification": { "name": "Tumor" } },
+            }] });
+            let drawn = crate::geojson::parse(&f).unwrap().0;
+            let at = [(100.0, 100.0, ""), (500.0, 500.0, "")];
+            let c = count(&cells(&at, whole()), &drawn, "Tumor", Some(1.0)).unwrap();
+            assert_eq!((c.counts.cells, c.counts.area), (1, Some(960_000.0)));
+            hole.reverse();
+        }
     }
 
     #[test]
@@ -594,6 +821,57 @@ mod tests {
         assert_eq!(t.rows.len(), 3);
         assert_eq!(get(&t, "s1", "T cell: share of cells"), "100");
         assert!(t.rows.iter().all(|r| r.values[0] != "s4"));
+    }
+
+    #[test]
+    fn distances_go_into_a_table_of_their_own() {
+        let drawn = [outline("a", "Tumor", [0.0, 0.0, 1000.0, 1000.0])];
+        let on = |at: &[(f32, f32, &str)], model: &str| {
+            let mut run = whole();
+            run["model"] = model.into();
+            let s = Settings {
+                from: "Immune cells".into(),
+                to: "Tumor".into(),
+                border: "Tumor".into(),
+                bands: 1,
+                ..Settings::default()
+            };
+            let r = spatial::measure(&cells(at, run), &drawn, Some(1.0), &s).unwrap();
+            (s, r.result)
+        };
+        let near = [(980.0, 500.0, "Tumor"), (990.0, 500.0, "Immune cells")];
+        let (s, one) = on(&near, "Net");
+        let measured = [
+            ("P1".to_owned(), "s1".to_owned(), one),
+            ("P2".into(), "s2".into(), on(&near[..1], "Net").1),
+            ("P3".into(), "s3".into(), on(&near[..1], "Other").1),
+        ];
+        let asked = ["s1", "s2", "s3"].map(str::to_owned).into();
+        let t = distances_table(None, &s, &asked, &measured);
+        t.check().unwrap();
+        let median = "Immune cells to the nearest Tumor: median distance";
+        assert_eq!(get(&t, "s1", median), "10");
+        assert_eq!(t.measured.as_ref().unwrap().units[median], "µm");
+        let density = "Immune cells, 0 to 50 µm inside the border of Tumor: density";
+        let inside: f64 = get(&t, "s1", density).parse().unwrap();
+        // One cell in a ring of 1000² - 900² µm².
+        assert!((inside - 1.0 / 0.19).abs() < 0.01, "{inside}");
+        // None there, by a model that finds them elsewhere, and by one that
+        // may not know them.
+        assert_eq!(get(&t, "s2", "Cells of Immune cells"), "0");
+        assert_eq!((get(&t, "s2", median), get(&t, "s2", density)), ("", "0"));
+        assert_eq!(get(&t, "s3", "Cells of Immune cells"), "");
+        assert_eq!(get(&t, "s3", density), "");
+
+        // One slide again leaves the others; other settings, another table.
+        let again = distances_table(Some(&t), &s, &["s1".to_owned()].into(), &measured[..1]);
+        assert_eq!(again.rows.len(), 3);
+        let wider = Settings {
+            radius_um: 60.0,
+            ..s.clone()
+        };
+        assert_ne!(distances_name(&wider).0, t.id);
+        assert_ne!(t.id, table_name("Tumor").0);
     }
 
     #[test]

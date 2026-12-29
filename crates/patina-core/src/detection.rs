@@ -598,6 +598,18 @@ impl Detections {
         self.generation += 1;
     }
 
+    /// Take away these columns and what is in them.
+    pub fn drop_columns(&mut self, names: &[String]) {
+        let keep: Vec<bool> = self.columns.iter().map(|c| !names.contains(c)).collect();
+        if keep.iter().all(|k| *k) {
+            return;
+        }
+        let mut at = keep.iter().cycle();
+        self.values.retain(|_| *at.next().expect("a column"));
+        self.columns.retain(|c| !names.contains(c));
+        self.generation += 1;
+    }
+
     /// Remove everything, keeping no columns.
     pub fn clear(&mut self) {
         let next = self.next_id;

@@ -152,6 +152,7 @@ pub const EXPORTS: &[(&str, &str)] = &[
     ("registration.export", "a registration"),
     ("registration.picture", "a picture of a registration"),
     ("review.export", "the review decisions"),
+    ("spatial.export", "the distances between cells"),
     ("study.export", "the study's results"),
     ("trident.export-outlines", "the tissue outlines"),
 ];
@@ -393,6 +394,7 @@ mod tests {
             "project.delete-tag",
             "project.remove-metadata",
             "project.remove-slides",
+            "spatial.remove",
         ];
         let nothing_lost = [
             // Empties the selection, not the cells.

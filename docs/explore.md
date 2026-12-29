@@ -170,9 +170,9 @@ drawn on the reference Mac, which has not been measured yet.
 ## Not yet
 
 - AnnData/Zarr import (CSV only for now).
-- SEAL-style image cut-outs at embedding positions, neighbourhood
-  statistics and searches (Visinity), and comparing two populations side by
-  side.
+- SEAL-style image cut-outs at embedding positions, searches by
+  neighbourhood (Visinity), and comparing two populations side by side.
+  Distances and neighbours are in [Distances between cells](spatial.md).
 - Plots of one slide at a time; nothing across a project yet.
 - The scatter draws points with egui meshes; a GPU point renderer would
   allow every point to be drawn beyond 30,000.

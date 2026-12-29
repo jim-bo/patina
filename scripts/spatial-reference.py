@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Numbers from other people's programs that patina-core/tests/spatial.rs is held to.
+
+Needs squidpy, scipy and shapely. Makes up a field of cells and a ring-shaped
+outline, and writes both with the results to the fixture:
+
+    python3 scripts/spatial-reference.py crates/patina-core/tests/fixtures/spatial.json
+
+With the cells and a clustering of a Xenium run, distances and neighbours on
+real cells (docs/spatial.md, "Checked against other programs"):
+
+    python3 scripts/spatial-reference.py lung.json cells.csv.gz clusters.csv
+    PATINA_SPATIAL_REFERENCE=$PWD/lung.json cargo test --release -p patina-core \\
+        --test spatial -- distances_agree neighbours_agree
+"""
+import json
+import sys
+
+import anndata
+import numpy as np
+import pandas as pd
+import shapely
+import squidpy as sq
+from scipy.spatial import cKDTree
+
+MPP, RADIUS, BAND, BANDS = 0.5, 30.0, 50.0, 3
+NAMES = ["Immune cells", "Stroma", "Tumor"]
+real = sys.argv[2:]
+DRAWS = 1000 if real else 5000
+
+rng = np.random.default_rng(717)
+# Pixels. Tumour cells in nests, immune cells about their edges, stroma anywhere.
+nests = rng.uniform(600, 3400, (6, 2))
+tumor = np.concatenate([rng.normal(c, 130, (90, 2)) for c in nests])
+turn = rng.uniform(0, 2 * np.pi, 220)
+immune = nests[rng.integers(0, 6, 220)] + (rng.normal(300, 60, 220) * [np.cos(turn), np.sin(turn)]).T
+stroma = rng.uniform(100, 3900, (500, 2))
+xy = np.round(np.concatenate([immune, stroma, tumor]) * 4) / 4
+kind = np.repeat([0, 1, 2], [220, 500, 540])
+if real:
+    at = pd.read_csv(real[0]).merge(pd.read_csv(real[1]), left_on="cell_id", right_on="Barcode")
+    # On quarter pixels, which both programs hold exactly.
+    MPP, xy = 0.2125, np.round(at[["x_centroid", "y_centroid"]].to_numpy() / 0.2125 * 4) / 4
+    kind = at["Cluster"].to_numpy() - 1
+    NAMES = [f"Cluster {k + 1}" for k in range(kind.max() + 1)]
+um = xy * MPP
+
+# A star with a hole, inside a tissue outline that the slide's edge cuts.
+a = np.linspace(0, 2 * np.pi, 41)[:-1]
+r = np.where(np.arange(40) % 2, 900, 1300)
+star = np.round(np.c_[2000 + r * np.cos(a), 2000 + r * np.sin(a)])
+hole = [[1800, 1800], [2200, 1800], [2200, 2200], [1800, 2200]]
+tissue = [[300, 200], [3800, 300], [3700, 3300], [500, 3600]]
+border = shapely.Polygon(star, [hole])
+ground = shapely.Polygon(tissue)
+
+out = {"mpp": MPP, "radius_um": RADIUS, "band_um": BAND, "bands": BANDS, "names": NAMES}
+out |= {"xy": xy.tolist(), "class": kind.tolist(), "star": star.tolist(), "hole": hole, "tissue": tissue}
+
+# scipy: the nearest of each class.
+near = {}
+for f in range(3):
+    for t in range(3):  # Of a real slide, the three largest clusters.
+        d, _ = cKDTree(um[kind == t]).query(um[kind == f], k=2 if f == t else 1)
+        d = d[:, 1] if f == t else d
+        n = cKDTree(um[kind == t]).query_ball_point(um[kind == f], RADIUS, return_length=True) - (f == t)
+        near[f"{f}-{t}"] = [*np.quantile(d, [0.25, 0.5, 0.75]), d.mean(), 100 * (d <= RADIUS).mean(), n.mean()]
+out["nearest"] = near
+
+# squidpy: neighbours within a radius, and its permutations.
+data = anndata.AnnData(np.zeros((len(um), 1)), obs=pd.DataFrame({"class": pd.Categorical.from_codes(kind, NAMES)}, index=map(str, range(len(um)))))
+data.obsm["spatial"] = um
+sq.gr.spatial_neighbors(data, coord_type="generic", radius=RADIUS)
+sq.gr.nhood_enrichment(data, "class", n_perms=DRAWS, seed=1, n_jobs=1, show_progress_bar=False)
+got = data.uns["class_nhood_enrichment"]
+out["squidpy"] = {"version": sq.__version__, "count": np.asarray(got["count"]).tolist(), "draws": DRAWS, "zscore": np.asarray(got["zscore"]).tolist()}
+
+# shapely: the area of each band, and each cell's distance to the border.
+if not real:
+    steps = [k * BAND / MPP for k in range(-BANDS, BANDS + 1)]
+    grown = [border.buffer(s, quad_segs=64) for s in steps]
+    area, count = [], []
+    line, points = border.boundary, shapely.points(xy)
+    far = shapely.distance(points, line) * np.where(shapely.contains(border, points), -1, 1)
+    for k in range(2 * BANDS):
+        ring = grown[k + 1].difference(grown[k])
+        if k >= BANDS:
+            ring = ring.intersection(ground)
+        area.append(ring.area * MPP**2 / 1e6)
+        on = (far >= steps[k]) & (far < steps[k + 1])
+        if k >= BANDS:
+            on &= shapely.contains(ground, points)
+        count.append([int((on & (kind == c)).sum()) for c in range(3)])
+    out["bands"] = {"area_mm2": area, "count": count}
+    out["border_um"] = (far * MPP).round(4).tolist()
+with open(sys.argv[1], "w") as f:
+    json.dump(out, f, separators=(",", ":"))
+    f.write("\n")

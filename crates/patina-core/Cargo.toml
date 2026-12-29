@@ -14,6 +14,7 @@ thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 geo.workspace = true
+rstar.workspace = true
 toml = "1"
 # Small, and builds for the browser: patient details in names and labels.
 regex-lite = "0.1"

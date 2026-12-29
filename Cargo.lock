@@ -6377,6 +6377,7 @@ dependencies = [
  "patina-stats",
  "pollster",
  "regex-lite",
+ "rstar",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -10,6 +10,7 @@ use eframe::egui::{self, Ui};
 use patina_core::analysis::CANCELLED;
 use patina_core::project::{ProjectId, ProjectStore, Slide};
 use patina_core::slide_cells::{self, Left, OnSlide, Report, Work};
+use patina_core::spatial::Settings;
 
 use crate::loader::block_on;
 use crate::project::Session;
@@ -46,15 +47,26 @@ struct Job {
 #[derive(Default)]
 pub struct CellCount {
     within: String,
+    /// In place of counting: measure distances, as on the open slide.
+    distances: Option<Settings>,
     job: Option<Job>,
     outcome: Option<Result<Report, String>>,
 }
 
 impl CellCount {
+    /// The window that measures every slide as one was.
+    pub fn of_distances(s: Settings) -> Self {
+        Self {
+            distances: Some(s),
+            ..Self::default()
+        }
+    }
+
     fn start(&mut self, p: &Session, ctx: &egui::Context) {
         let (tx, rx) = channel();
         let (store, id): (Arc<dyn ProjectStore>, _) = (p.store.clone(), p.id.clone());
         let (slides, within, ctx) = (p.slides.clone(), self.within.clone(), ctx.clone());
+        let distances = self.distances.clone();
         self.outcome = None;
         self.job = Some(Job {
             done: 0,
@@ -64,7 +76,7 @@ impl CellCount {
         std::thread::spawn(move || {
             let look = |s: &Slide| read(store.as_ref(), &id, s);
             // Nobody listens any more once it was stopped.
-            let work = slide_cells::run(&slides, &within, look, |_| {
+            let work = slide_cells::run(&slides, &within, distances.as_ref(), look, |_| {
                 ctx.request_repaint();
                 tx.send(News::Counted).map_err(|_| CANCELLED.to_owned())
             });
@@ -134,10 +146,18 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session) {
     let mut open = !crate::dialog::escape(ctx);
     let classes = p.slides.iter().flat_map(|s| s.annotation_counts.keys());
     let classes: BTreeSet<&String> = classes.filter(|c| !c.is_empty()).collect();
-    crate::dialog::window("Count cells on slides", ctx)
+    let title = match d.distances {
+        Some(_) => "Measure distances on every slide",
+        None => "Count cells on slides",
+    };
+    crate::dialog::window(title, ctx)
         .default_width(460.0)
         .resizable(false)
         .show(ctx, |ui| {
+            if let Some(s) = &d.distances {
+                ui.label(slide_cells::distances_name(s).1);
+                ui.weak("Measures the cells already detected on every slide of the project in the same way, and puts the numbers beside its patient's data, a row for each slide. It detects no new cells.");
+            } else {
             ui.weak("Puts the cells already detected on each slide beside its patient's data: how many there are, the share of each class, and how many per mm². It detects no new cells.");
             ui.add_space(8.0);
             let every = "All detected cells of a slide";
@@ -163,12 +183,13 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session) {
             } else {
                 "Overlapping outlines are counted once. There is no number per mm² where the cells were not searched for in all of the outlines."
             });
+            }
             ui.add_space(8.0);
             let mut stop = false;
             if let Some(j) = &d.job {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(format!("{} of {} counted", j.done, slides(j.total)));
+                    ui.label(format!("{} of {} done", j.done, slides(j.total)));
                     stop = ui.button("Stop").clicked();
                 });
             }
@@ -178,7 +199,7 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session) {
             }
             match &d.outcome {
                 Some(Ok(r)) => {
-                    ui.colored_label(tokens::SUCCESS, format!("Counted the cells of {}.", slides(r.slides)));
+                    ui.colored_label(tokens::SUCCESS, format!("{} {}.", if d.distances.is_some() { "Measured" } else { "Counted the cells of" }, slides(r.slides)));
                     ui.label("Choose the numbers to show next to Measured, above the charts. No one has checked these cells.");
                     left(ui, &r.left_out, r.left_out_count, "left out");
                     left(ui, &r.no_density, r.no_density_count, "without a number per mm²");
@@ -190,7 +211,7 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session) {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let ready = d.job.is_none();
-                if ui.add_enabled(ready, crate::theme::primary_button("Count")).clicked() {
+                if ui.add_enabled(ready, crate::theme::primary_button(if d.distances.is_some() { "Measure" } else { "Count" })).clicked() {
                     d.start(p, ctx);
                 }
                 if ui.button("Close").clicked() {

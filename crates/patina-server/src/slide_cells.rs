@@ -10,9 +10,10 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use patina_core::analysis::{CANCELLED, JobStatus};
 use patina_core::slide_cells::{self, OnSlide};
+use patina_core::spatial::Settings;
 use patina_core::{Action, Progress, Slide, SlideQuery};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::anatomy::under_way;
 use crate::db::User;
@@ -30,6 +31,13 @@ pub(crate) struct Ask {
     /// Count only inside the outlines of this annotation class, such as
     /// `Tumor`. Without it, all the cells of a slide.
     within: String,
+    /// In place of counting: measure how near the cells lie to each other or
+    /// to a border. `from` and `to` name two classes of cells, `radius_um` how
+    /// near neighbours are, `border` an annotation class and `band_um` how
+    /// wide the bands along it are. `within` goes in here then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    distances: Option<Settings>,
     /// Slide ids (default: every slide of the project).
     slides: Vec<String>,
 }
@@ -118,7 +126,7 @@ fn work(st: Arc<Server>, user: User, p: String, ask: Ask) -> Work {
             }
             Ok(on)
         };
-        let done = slide_cells::run(&slides, &ask.within, read, |_| {
+        let done = slide_cells::run(&slides, &ask.within, ask.distances.as_ref(), read, |_| {
             pr.step();
             match pr.cancelled() {
                 true => Err(CANCELLED.into()),
@@ -136,7 +144,7 @@ fn work(st: Arc<Server>, user: User, p: String, ask: Ask) -> Work {
     path = "/api/v1/projects/{p}/patient-data/cells",
     tag = "clinical",
     summary = "Count the cells of slides into the patient data",
-    description = "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. The numbers go into the project's patient data, one table for each `within` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
+    description = "A background job. Counts the cells that were detected on each slide: how many there are, the share of each class and of each positive marker, and how many there are per mm² where the area they were searched for in is known. With `distances`, measures instead how near the cells of one class lie to those of another, how often they are neighbours against chance, and densities in bands along a border. The numbers go into the project's patient data, one table for each `within` or set of `distances` with a row for each slide, in place of earlier rows of the same slides. The job's `result` names the table, the slides left out and those without a density, and says why.",
     params(("p" = String, Path, description = "Project id")),
     request_body = Ask,
     responses((status = 200, body = JobStatus), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody), (status = 409, description = "They are being counted already", body = ErrorBody))
@@ -148,11 +156,18 @@ pub(crate) async fn start(
     Json(mut ask): Json<Ask>,
 ) -> ApiResult<Json<JobStatus>> {
     ask.within = ask.within.trim().to_owned();
+    if let Some(d) = &ask.distances {
+        d.check().map_err(ApiError::bad)?;
+    }
     st.to_count(&c.user, &p, &ask).await?;
     let busy = under_way(&st, KIND).await;
     let same = |j: &Arc<Job>| {
-        let within = j.spec.task.as_ref().map(|t| &t["within"]);
-        j.spec.project.as_ref() == Some(&p) && within == Some(&Value::from(&*ask.within))
+        let of = j.spec.task.as_ref();
+        let of = of.and_then(|t| serde_json::from_value::<Ask>(t.clone()).ok());
+        j.spec.project.as_ref() == Some(&p)
+            && of.is_some_and(|o| {
+                (o.within, o.distances) == (ask.within.clone(), ask.distances.clone())
+            })
     };
     if busy.iter().any(same) {
         return Err(ApiError::new(
@@ -165,7 +180,10 @@ pub(crate) async fn start(
         kind: KIND.into(),
         user: c.user.login.clone(),
         project: Some(p.clone()),
-        label: slide_cells::table_name(&ask.within).1,
+        label: match &ask.distances {
+            Some(d) => slide_cells::distances_name(d).1,
+            None => slide_cells::table_name(&ask.within).1,
+        },
         task: Some(detail.clone()),
         ..JobSpec::default()
     };

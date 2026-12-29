@@ -1100,6 +1100,51 @@ const BEHAVIOURS = [
       await t.page.getByText(/^Classified by Nucleus: Area µm² at or above 40: \d+ Positive; below: \d+ Negative \(by /).waitFor({ timeout: 10000 });
     },
   },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `distances between cells are measured, named with their units, marked out of date and undone, on ${on}`,
+    slide: "Multiplex",
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [10000, 5000, 2000, 1500] });
+      await t.until("there are cells", async () => (await t.page.evaluate(() => window.patina.page())).slide?.detections > 0, 60000);
+      await act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 40, above: "Large", below: "Small" });
+      await t.run("objects.add", { rectangle: [10400, 5400, 11400, 6100], class: "Tumor" });
+      await t.task("Cells");
+      await t.page.getByText("Distances between cells").click({ timeout: 15000 });
+      const measure = t.button("Measure distances");
+      check(await measure.isDisabled(), "it waits until two classes are chosen");
+      await t.page.getByLabel("From each").selectOption("Small");
+      await t.page.getByLabel("To the nearest").selectOption("Large");
+      await t.page.getByLabel("Bands along the border of").selectOption("Tumor");
+      await measure.click();
+      await t.page.getByRole("heading", { name: "Small to the nearest Large" }).waitFor({ timeout: 10000 });
+      await t.page.getByText(/^Median [\d.]+ µm; half of them between [\d.]+ and [\d.]+ µm$/).waitFor();
+      await t.page.getByText("No one has checked these cells or their classes.").waitFor();
+      await t.until("the page is no wider than the window", () => t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.page.getByText(/^Inside the outlines of Tumor, at any depth: \d+% of the Small, \d+% of the Large\.$/).waitFor();
+      await t.button("Colour cells by distance").click();
+      await t.button("Colour cells by class").click();
+      await t.button("Colour cells by distance").waitFor();
+      const saved = t.page.waitForEvent("download");
+      await t.button("Save as CSV").click();
+      const csv = readFileSync(await (await saved).path(), "utf8");
+      check((await saved).suggestedFilename() === "Multiplex distances.csv", "the file is named after its slide");
+      check(csv.includes("Small") && csv.includes("at most 30 µm apart"), csv.slice(0, 600));
+      await t.page.screenshot({ path: `${out}/distances-${size.width}.png` });
+      await act("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 60, above: "Large", below: "Small" });
+      await t.page.getByText(/^The cells or outlines have changed since/).waitFor();
+      await act("edit.undo");
+      await t.page.getByText(/^The cells or outlines have changed since/).waitFor({ state: "detached" });
+      await t.button("Remove result").click();
+      await t.page.getByRole("heading", { name: "Along the border of Tumor" }).waitFor({ state: "detached" });
+      await t.page.getByRole("heading", { name: "Small to the nearest Large" }).waitFor({ state: "detached" });
+      await act("edit.undo");
+      await t.page.getByRole("heading", { name: "Along the border of Tumor" }).waitFor();
+    },
+  })),
   {
     rule: "DLG-2",
     title: "finding cells says first that the slide is too coarse or an immunostain, and so does the record",

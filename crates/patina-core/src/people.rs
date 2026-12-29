@@ -81,8 +81,8 @@ impl Differences {
                 None => left_out += 1,
             }
         }
-        let first = geo::unary_union(&first);
-        let second = geo::unary_union(&second);
+        let first = crate::annotation::union_all(&first);
+        let second = crate::annotation::union_all(&second);
         Self {
             both: first.intersection(&second).unsigned_area(),
             first: first.unsigned_area(),

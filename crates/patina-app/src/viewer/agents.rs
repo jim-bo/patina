@@ -109,7 +109,9 @@ fn command_shows(id: &str) -> Shows {
         "analysis" | "anatomy" | "cellsets" | "channels" | "compare" | "density" | "detections"
         | "edit" | "embedding" | "explore" | "features" | "genes" | "image" | "layers" | "lens"
         | "multiplex" | "notes" | "objects" | "population" | "predictions" | "select"
-        | "selection" | "series" | "state" | "stats" | "tools" | "view" => Shows::Slides,
+        | "spatial" | "selection" | "series" | "state" | "stats" | "tools" | "view" => {
+            Shows::Slides
+        }
         "mapping" | "phi" | "project" | "qc" | "registration" | "review" => Shows::Project,
         // Figures, classifiers, reader studies, work, workflows, the
         // library, servers, and whatever is added later.
@@ -424,7 +426,7 @@ mod tests {
             "work", "workflow",
         ];
         assert_eq!(closed.into_iter().collect::<Vec<_>>(), expect);
-        for id in ["state.get", "view.set", "notes.post"] {
+        for id in ["state.get", "view.set", "notes.post", "spatial.get"] {
             assert_eq!(command_shows(id), Shows::Slides, "{id}");
         }
         assert_eq!(command_shows("review.sheet"), Shows::Project);

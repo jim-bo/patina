@@ -58,6 +58,7 @@ pub mod scans;
 pub mod setup;
 pub mod slide_cells;
 pub mod source;
+pub mod spatial;
 pub mod stain;
 pub mod study;
 pub mod study_results;

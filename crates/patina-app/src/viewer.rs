@@ -1233,6 +1233,7 @@ pub(crate) struct State {
     /// The gating panel's view state.
     gating_ui: crate::multiplex_ui::GatingUi,
     explore_ui: crate::explore_ui::ExploreUi,
+    spatial_ui: crate::spatial_ui::SpatialUi,
     /// The channel lens.
     lens: crate::lens::Lens,
     /// Viewer choices kept between sessions (the overview's corner).
@@ -7376,6 +7377,7 @@ impl ViewerApp {
                 measure_dialog: None,
                 gating_ui: Default::default(),
                 explore_ui: Default::default(),
+                spatial_ui: Default::default(),
                 lens: crate::lens::Lens::new(cc.wgpu_render_state.as_ref().map(TileRenderer::new)),
                 prefs,
                 toasts: crate::toasts::Toasts::default(),
@@ -7717,6 +7719,10 @@ impl ViewerApp {
         let cells = (!c.read_only && changes_cells(id))
             .then(|| self.state.cell_marks())
             .flatten();
+        // Every cell has its distances: the cells as they were come back.
+        let swapped = matches!(id, crate::spatial::MEASURE | crate::spatial::REMOVE)
+            .then(|| self.state.detections().cloned())
+            .flatten();
         let finding = (id == "notes.review")
             .then(|| self.state.finding_now(args["id"].as_str()?))
             .flatten();
@@ -7727,6 +7733,12 @@ impl ViewerApp {
         }
         if let Some(before) = cells {
             self.state.remember_cells(c.label, args, before);
+        }
+        if let Some(before) = swapped
+            && let Some(d) = self.state.detections()
+            && d.generation() != before.generation()
+        {
+            self.state.remember_swapped(c.label.to_owned(), before);
         }
         if source == Source::Agent && result.is_ok() {
             crate::notes::agent_looked(&mut self.state, id, args);
@@ -11481,6 +11493,27 @@ impl ViewerApp {
             view_rect,
         );
         self.pending.extend(edits);
+        let may = st
+            .project
+            .as_ref()
+            .is_none_or(|p| p.access.allows(patina_core::Action::Annotate));
+        let (d, anns) = (&s.detections, &s.annotations);
+        let mut every = None;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(p) = &st.project
+            && p.access.allows(patina_core::Action::Organise)
+            && p.slides.len() > 1
+        {
+            every = Some(patina_core::spatial::Settings::default());
+        }
+        let edits = crate::spatial_ui::section(ui, d, anns, may, &mut every, &mut st.spatial_ui);
+        self.pending.extend(edits);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Some(p), Some(s)) = (&mut st.project, every)
+            && !(s.from.is_empty() && s.border.is_empty())
+        {
+            p.ui.cell_count = Some(crate::slide_cells_ui::CellCount::of_distances(s));
+        }
     }
 
     /// The measurement table, under the canvas.
@@ -11613,6 +11646,11 @@ impl ViewerApp {
                     .set_file_name(format!("{stem}-phenotype-counts.csv"))
                     .save_file()
                     .map(|p| ("multiplex.export-counts", p)),
+                "export-spatial" => rfd::FileDialog::new()
+                    .add_filter("CSV", &["csv"])
+                    .set_file_name(format!("{stem}-distances.csv"))
+                    .save_file()
+                    .map(|p| ("spatial.export", p)),
                 "save-gating" => rfd::FileDialog::new()
                     .add_filter("Gating", &["json"])
                     .set_file_name(format!("{stem}.gating.json"))
@@ -15115,6 +15153,7 @@ fn reads_measurements(id: &str) -> bool {
     ["detections.", "explore.", "multiplex.", "cells."]
         .iter()
         .any(|p| id.starts_with(p))
+        || matches!(id, crate::spatial::MEASURE | crate::spatial::REMOVE)
         || matches!(id, "layers.describe" | "objects.get" | "objects.properties")
 }
 

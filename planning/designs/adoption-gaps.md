@@ -72,7 +72,9 @@ daily trust:
 Patina covers part of what scientists use QuPath, HALO and Vitessce for, then
 stops where spatial biology papers begin:
 
-- **Spatial microenvironment statistics** ([explore.md](../../docs/explore.md#not-yet),
+- **Spatial microenvironment statistics** (started: distances, neighbours and
+  bands are in [spatial.md](../../docs/spatial.md), the curves and the
+  clustering are not;
   [#717](https://github.com/jim-bo/patina/issues/717)): distance-to-boundary
   and invasive-margin bands (such as immune cell density in 50 µm bins inside
   and outside a tumour border), nearest-neighbour and co-occurrence metrics

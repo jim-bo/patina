@@ -16,6 +16,7 @@
 
 use std::collections::BTreeSet;
 
+use geo::orient::{Direction, Orient};
 use geo::{
     Area, BooleanOps, BoundingRect, ConvexHull, Coord, LineString, MultiPolygon, Polygon, Simplify,
 };
@@ -418,6 +419,13 @@ pub fn union(a: &MultiPolygon<f64>, b: &impl BooleanOps<Scalar = f64>) -> MultiP
 /// `a` minus `b`.
 pub fn difference(a: &MultiPolygon<f64>, b: &impl BooleanOps<Scalar = f64>) -> MultiPolygon<f64> {
     a.difference(b)
+}
+
+/// Everything that any of these covers. A hole stays a hole whichever way
+/// its ring runs, which `geo::unary_union` alone goes by.
+pub fn union_all(all: &[MultiPolygon<f64>]) -> MultiPolygon<f64> {
+    let wound: Vec<MultiPolygon<f64>> = all.iter().map(|m| m.orient(Direction::Default)).collect();
+    geo::unary_union(&wound)
 }
 
 /// A classification: a name and the colour annotations of that class are

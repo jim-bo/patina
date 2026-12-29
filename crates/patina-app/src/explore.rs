@@ -399,6 +399,7 @@ pub fn default_inputs(d: &Detections) -> Vec<usize> {
         .embeddings
         .iter()
         .flat_map(|e| &e.columns)
+        .chain(d.explore.spatial.iter().flat_map(|s| &s.columns))
         .collect();
     let cols = d.columns();
     for prefix in ["Cell: ", "Nucleus: "] {

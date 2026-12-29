@@ -5,7 +5,7 @@
   import { org } from "../lib/organise.svelte.js";
   import * as d from "../lib/patients.svelte.js";
   import Dialog from "./Dialog.svelte";
-  let { start = "tables", may, onclose } = $props();
+  let { start = "tables", may, onclose, distances = null } = $props();
   const { pts, many } = d;
   // svelte-ignore state_referenced_locally
   let step = $state(start);
@@ -67,9 +67,13 @@
   let within = $state("");
   let job = $state(null);
   let counted = $state(null);
+  const sayDistances = (s) => [
+    s.from && `${s.from} to the nearest ${s.to}, neighbours within ${s.radius_um} µm`,
+    s.border && `bands of ${s.band_um} µm along the border of ${s.border}`,
+  ].filter(Boolean).join(", and ") + (s.within ? `, inside outlines of ${s.within}` : "");
   async function count() {
     failed = null;
-    const ok = await went(d.countCells(within, (j) => (job = j), (r) => (counted = r)));
+    const ok = await went(d.countCells(distances ? { distances } : { within }, (j) => (job = j), (r) => (counted = r)));
     job = null;
     if (ok) step = "counted";
     // What came of it is still to be read.
@@ -120,16 +124,21 @@
     {@render wrong()}
   </Dialog>
 {:else if step === "cells"}
-  <Dialog title="Count cells on slides" wide action="Count" cancel={job ? "Close" : "Cancel"} onsubmit={count} {onclose}>
+  <Dialog title={distances ? "Measure distances on every slide" : "Count cells on slides"} wide action={distances ? "Measure" : "Count"} cancel={job ? "Close" : "Cancel"} onsubmit={count} {onclose}>
+    {#if distances}
+    <p class="muted">Measures {sayDistances(distances)} on each slide of the project that has cells, and puts the numbers beside its patient's data. It detects no new cells, and leaves the result kept on this slide as it is.</p>
+    <p class="muted small">A slide without these classes or outlines is left out, and you are told why.</p>
+    {:else}
     <p class="muted">Puts the cells already detected on each slide beside its patient's data: how many there are, the share of each class, and how many per mm². It detects no new cells.</p>
     <label>Which cells<select bind:value={within} disabled={!!job}><option value="">All detected cells of a slide</option>{#each pts.outlined ?? [] as c (c)}<option value={c}>Only those in outlines of {c}</option>{/each}</select></label>
     <p class="muted small">{within ? "Overlapping outlines are counted once. There is no number per mm² where the cells were not searched for in all of the outlines." : "A slide searched as a whole has bare glass on it, so it gets no number per mm². Choose a class of outline to compare densities."}</p>
-    {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `Counting: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
+    {/if}
+    {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `${distances ? "Measuring" : "Counting"}: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
     {@render wrong()}
   </Dialog>
 {:else if step === "counted"}
   <Dialog title={counted.name} wide cancel="Close" {onclose}>
-    <p>Counted the cells of <strong>{many(counted.slides, "slide")}</strong>. Choose the numbers to show next to <em>Measured</em>, above the charts. No one has checked these cells.</p>
+    <p>{distances ? "Measured" : "Counted the cells of"} <strong>{many(counted.slides, "slide")}</strong>. {distances ? "The numbers are with the project's patients: choose them" : "Choose the numbers to show"} next to <em>Measured</em>, above the charts. No one has checked these cells.</p>
     {#each [[counted.left_out, counted.left_out_count, "left out"], [counted.no_density, counted.no_density_count, "without a number per mm²"]] as [list, n, what] (what)}
       {#if n}
         <details><summary>{many(n, "slide")} {what}</summary>

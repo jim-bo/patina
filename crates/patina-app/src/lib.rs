@@ -103,6 +103,8 @@ mod servers;
 mod share_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod slide_cells_ui;
+pub mod spatial;
+pub mod spatial_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod study;
 #[cfg(not(target_arch = "wasm32"))]
