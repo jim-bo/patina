@@ -5,14 +5,18 @@
   // workflow asks about the slide comes first. Below,
   // the notes on the slide: the person's own, and what agents said.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
+  import { ui, act, drawn, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import SlideCheck from "./SlideCheck.svelte";
-  import { checks } from "../lib/checks.svelte.js";
+  import { checks, isBlind, waits } from "../lib/checks.svelte.js";
   import { route } from "../lib/router.svelte.js";
 
-  const list = $derived(ui.features);
+  // Outlines that the checks made are left out while someone judges them.
+  const blind = $derived(isBlind(checks.list));
+  // What waits comes first. Another check's results wait until the areas are judged.
+  const asked = $derived(checks.list.filter((c) => !blind || c.items.some((i) => i.type === "areas")).sort((a, b) => waits(b) - waits(a)));
+  const list = $derived(blind ? drawn() : ui.features);
   const sel = $derived(selectedIds());
   const i = $derived(list.findIndex((f) => sel.has(f.id)));
   const f = $derived(i >= 0 ? list[i] : null);
@@ -33,7 +37,8 @@
 </script>
 <div class="review">
   {#if checks.error}<p class="error" role="alert">What workflows ask about this slide could not be read: {checks.error}</p>{/if}
-  {#each checks.list as c (c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
+  {#each asked as c (route.slide + c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
+  {#if blind && asked.length < checks.list.length}<p class="facts">Another check of this slide is shown once you have judged its areas.</p>{/if}
   <div class="line">
     <button class="icon" aria-label="Previous annotation" disabled={!list.length} onclick={() => step(-1)}><Icon name="left" /></button>
     <strong>{f ? `Annotation ${i + 1} of ${list.length}` : list.length ? `${list.length} annotation${list.length === 1 ? "" : "s"}` : "No annotations"}</strong>

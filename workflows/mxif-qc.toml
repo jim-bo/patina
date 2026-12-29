@@ -1,0 +1,87 @@
+# Quality checks for whole multiplex slides: a workflow to adapt. The rules
+# flag areas of tissue that can't be trusted, marker by marker, and a person
+# decides. Its first settings come from ten public slides. A lab checks its
+# own version with `mxif-qc-check` before relying on it.
+id = "mxif-qc"
+version = 1
+name = "Multiplex slide QC"
+description = "Flags areas of a multiplex slide with blur, folds, debris, antibody specks or a weak stain, says how much of the tissue each marker can be read in, then a person accepts the slide, asks for a new stain or scan, or excludes it. The settings are a starting point: check them on your own slides first."
+unit = "slide"
+roles = ["reviewer"]
+sources = [
+  { title = "QUALIFAI and the IMMUcan slides (Cell Rep Methods 2025)", url = "https://doi.org/10.1016/j.crmeth.2025.101170" },
+  { title = "SITC best practices for mIHC/IF image analysis (Taube et al. 2025)", url = "https://doi.org/10.1136/jitc-2024-008875" },
+]
+
+[settings]
+faults = { type = "markers", default = [], help = "Faults that matter: blur, fold, debris, glow, specks, dim, lost, weak-stain (blank: all). Write fold: strict to set one apart" }
+strictness = { type = "text", default = "standard", help = "lenient, standard or strict. On the public slides these flagged up to about 3, 7 and 14% of ordinary tissue areas" }
+markers = { type = "markers", default = [], help = "Markers that matter, by channel name (blank: all but the nuclear stain and autofluorescence)" }
+nuclear = { type = "text", default = "", help = "The nuclear stain's channel, if Patina doesn't recognise it" }
+autofluorescence = { type = "text", default = "", help = "The autofluorescence channel, if Patina doesn't recognise it" }
+min_tissue_mm2 = { type = "number", default = 1.0, help = "Less tissue than this sends the slide to a person as outside the limits" }
+max_flagged = { type = "number", default = 0.2, help = "Share of the tissue areas that may be flagged" }
+min_usable = { type = "number", default = 0.8, help = "Share of the tissue areas in which every marker that matters must be usable" }
+
+[[step]]
+id = "checks"
+name = "Check the areas"
+kind = "auto"
+on = "slide"
+command = "qc.multiplex"
+outputs = ["annotations:tissue", "annotations:artefacts", "pairs:qc"]
+basis = "patina"
+cite = "Eight simple rules, scored on public slides in e2e/mxif-qc-benchmark"
+
+[[step]]
+id = "tissue"
+name = "Enough tissue?"
+kind = "gate"
+on = "slide"
+needs = ["checks"]
+when = "checks.tissue_mm2 >= settings.min_tissue_mm2"
+on_fail = "send_back:review"
+basis = "assumed"
+help = "The run's min_tissue_mm2 setting."
+
+[[step]]
+id = "clean"
+name = "Few areas flagged?"
+kind = "gate"
+on = "slide"
+needs = ["checks"]
+when = "checks.flagged <= settings.max_flagged"
+on_fail = "send_back:review"
+basis = "assumed"
+help = "The run's max_flagged setting."
+
+[[step]]
+id = "usable"
+name = "Every marker usable?"
+kind = "gate"
+on = "slide"
+needs = ["checks"]
+when = "checks.least_usable >= settings.min_usable"
+on_fail = "send_back:review"
+basis = "assumed"
+help = "The run's min_usable setting."
+
+[[step]]
+id = "review"
+name = "QC check"
+kind = "human"
+on = "slide"
+needs = ["tissue", "clean", "usable"]
+role = "reviewer"
+sign_off = "person"
+basis = "patina"
+help = "Look at the outlines, then at each marker over the whole slide. Each area is compared with the rest of its own slide, so a marker that failed everywhere, or a slide that is out of focus throughout, is not flagged. Folds, dim patches and antibody specks are often missed too."
+
+[step.sheet]
+items = [
+  { id = "verdict", type = "choice", question = "What happens to this slide?", options = ["accept", "repeat", "exclude"] },
+  { id = "reasons", type = "checklist", question = "Why?", options = ["out of focus", "fold", "debris", "antibody specks", "weak or failed stain", "tissue lost", "too little tissue"], optional = true },
+  { id = "not_usable", type = "text", question = "Markers not to use on this slide", optional = true },
+  { id = "note", type = "text", question = "Note", optional = true },
+]
+outcome = { from = "verdict", stop_on = ["repeat", "exclude"] }

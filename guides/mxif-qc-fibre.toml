@@ -1,0 +1,123 @@
+schema = 1
+id = "mxif-qc-fibre"
+title = "Multiplex slide QC: accept or repeat"
+area = "Slide QC"
+workflow = "mxif-qc"
+library = true
+about = "Two multiplex immunofluorescence slides go through slide QC, one of them with a fibre on it. Patina checks the tissue area by area, says how much of it each marker can be read in, and you decide."
+minutes = 3
+credit = "Pancreas, PhenoCycler: Domanskyi 2025, doi 10.5281/zenodo.15757766, CC BY 4.0. Cut out, 3 of 39 channels; the fibre was added for this demo."
+open = "Pancreas 1"
+
+[[slides]]
+file = "pancreas-multiplex.ome.tif"
+name = "Pancreas 1"
+
+[[slides]]
+file = "pancreas-multiplex-fibre.ome.tif"
+name = "Pancreas 2"
+
+[[steps]]
+title = "Two multiplex slides"
+say = """
+Pancreas stained for DAPI, keratin 19 and collagen I. A fault can spoil one marker, or one part of the tissue, and leave the rest fit to read.
+
+Both slides are the same public cut-out. A fibre was added to the second, so what should be found is known."""
+
+[[steps]]
+title = "Go to the project"
+do = "Press **Projects** on the left."
+click = ["Projects"]
+done = { "place" = "projects" }
+
+[[steps]]
+title = "Start a workflow"
+do = "Press **Details**, then **Set up workflow…**"
+click = ["Details", "Set up workflow…"]
+done = { "work.choosing" = { any = true } }
+
+[[steps]]
+title = "Choose the one for multiplex slides"
+do = "Open the list beside **Workflow** and choose **Multiplex slide QC**."
+click = ["Workflow", "Multiplex slide QC"]
+done = { "work.choosing" = "mxif-qc" }
+
+[[steps]]
+title = "Set it up"
+say = "The settings are a starting point: which faults matter, which markers matter, and how much may be flagged. A laboratory sets its own and tests them on its own slides."
+do = "Leave the settings as they are and press **Set up**."
+click = ["Set up"]
+done = { "work.setup.slides" = 2 }
+
+[[steps]]
+title = "Open its progress"
+do = "Press **Workflow progress…**"
+click = ["Workflow progress…"]
+done = { "work.progress" = true }
+see = "Five steps. The first four are automatic; the last, the QC check, is the reviewer's."
+
+[[steps]]
+title = "Run the automatic steps"
+say = "Patina cuts the tissue into areas of 333 µm and compares each with the rest of its own slide."
+do = "Press **Run automatic steps** and wait a few seconds."
+click = ["Run automatic steps"]
+done = { "work.running" = false, "work.setup.counts.review" = 1 }
+expect = { "work.setup.counts.sent_back" = 1 }
+expect_say = "One slide should be within the limits and one sent back for review."
+see = "One slide is within the limits. The other is sent back: more than 20% of its tissue areas are flagged."
+
+[[steps]]
+title = "Close the window"
+do = "Press **Close**."
+click = ["Close"]
+done = { "work.progress" = false }
+
+[[steps]]
+title = "Open your worklist"
+do = "Press **Work** on the left."
+click = ["Work"]
+done = { "work.open" = true }
+see = "Two slides, with the one that was sent back at the top."
+
+[[steps]]
+title = "Review the slide outside the limits"
+do = "Press **Continue** in the first row."
+click = ["Continue"]
+done = { "work.case.active" = true }
+expect = { "work.case.current.case" = "Pancreas 2" }
+expect_say = "The slide with the fibre should come first."
+see = "The areas crossed by the fibre are outlined as debris. One of them is also outlined as out of focus, which it is not: the outlines can be wrong, so look at the tissue."
+
+[[steps]]
+title = "Ask for a repeat"
+say = "The fibre is bright in every channel, so no marker can be read under it. Whether it can be cleaned off and the slide scanned again, or needs a new section, is for the laboratory to see on the glass."
+do = "Choose **repeat**."
+click = ["repeat"]
+done = { "work.answers.verdict" = "repeat" }
+
+[[steps]]
+title = "Record the reason"
+do = "Tick **debris**."
+click = ["debris"]
+done = { "work.answers.reasons" = { count = 1 } }
+
+[[steps]]
+title = "Save your decision"
+do = "Press **Save**."
+click = ["Save"]
+done = { "work.case.cases_done" = 1 }
+see = "Your decision is saved, and the next slide opens."
+
+[[steps]]
+title = "Accept the other slide"
+say = "No area was flagged here. That does not clear the slide: a fault over the whole slide, such as a stain that failed everywhere, is not flagged, so look at each marker too."
+do = "Choose **accept** and press **Save**."
+click = ["accept", "Save"]
+done = { "work.case.cases_done" = 2 }
+
+[[steps]]
+title = "Test it on your own slides"
+say = """
+One slide accepted and one to be repeated, each recorded with the reviewer.
+
+Before a laboratory relies on this, it should test the check on its own slides. On a Patina server, **Check the multiplex QC** has people judge areas without seeing what was flagged, and reports what was caught and missed."""

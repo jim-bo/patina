@@ -14,6 +14,7 @@
   import { deleteProject } from "../lib/projects.svelte.js";
   import { cover } from "../lib/catalog.svelte.js";
   import { arrived, coming, fill } from "../lib/adding.svelte.js";
+  import { isMultiplex } from "../lib/multiplexqc.svelte.js";
   import * as o from "../lib/organise.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
@@ -31,6 +32,7 @@
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
   import Picture from "../parts/Picture.svelte";
+  import MultiplexQc from "../parts/MultiplexQc.svelte";
   import ScanRuns from "../parts/ScanRuns.svelte";
   import Share from "../parts/Share.svelte";
   import Patient from "./Patient.svelte";
@@ -293,6 +295,7 @@
   {/if}
   <div class="main">
   {#if !publicSite() && images.project === id && images.scans.some((s) => s.key.startsWith("study:"))}{#key id}<ScanRuns project={id} may={canOrganise} />{/key}{/if}
+  {#if !publicSite() && images.project === id && ui.slides.some(isMultiplex)}{#key id}<MultiplexQc project={id} may={canOrganise} />{/key}{/if}
   {#if dataset || tag}
     {@const [kind, thing] = dataset ? ["dataset", dataset] : ["tag", tag]}
     <div class="bar here">

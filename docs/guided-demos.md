@@ -39,6 +39,7 @@ For a computer without internet access, copy that folder over and point
 | A slide of good quality | Tissue area, a check for artefacts, and masking the glass |
 | A slide with artefacts | Focus loss, folds and pen, how to confirm them, and masking them |
 | Slide QC of a cohort: accept or rescan | The slide QC workflow on a project: the slide outside the limits comes first, and you decide |
+| Multiplex slide QC: accept or repeat | The multiplex slide QC workflow: a fibre that spoils every marker under it, and what the check cannot tell you |
 
 | PHI review | What it shows |
 |---|---|
@@ -161,6 +162,8 @@ add a new demo to the list in `deploy/cloudflare/scripts/guides.py`.
 ![A demo in which slide QC finds out-of-focus tissue, folds and pen](img/guide-slide-qc-damaged.gif)
 
 ![A demo of the slide QC workflow on a project](img/guide-slide-qc-sort.gif)
+
+![A demo of multiplex slide QC, in which a slide with a fibre on it is sent back](img/guide-mxif-qc-fibre.gif)
 
 ![A demo in which a slide of good quality passes slide QC](img/guide-slide-qc-good.gif)
 

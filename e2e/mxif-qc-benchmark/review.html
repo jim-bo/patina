@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which of these areas have a fault?</title>
+<meta name="claude:search" content="A review page of 100 small areas from public multiplex immunofluorescence slides, each shown in four stains. A specialist picks the fault in each area, or nothing wrong, then copies the answers.">
+<style>
+:root{color-scheme:dark;--bg:#14171a;--card:#1e2327;--ink:#eef1f3;--dim:#aab4bb;--line:#39424a;--on:#2f6f73}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px 16px 110px}h1{font-size:24px;line-height:1.25}h2{font-size:16px;margin:0 0 8px}
+p{max-width:70ch}.dim{color:var(--dim)}section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin:16px 0;scroll-margin-top:8px}
+img{width:100%;height:auto;display:block;border-radius:4px}.o{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+label{border:1px solid var(--line);border-radius:6px;padding:9px 12px;cursor:pointer}label:has(:checked){background:var(--on);border-color:var(--on)}label:has(:focus-visible){outline:2px solid var(--ink)}
+input{accent-color:var(--ink)}footer{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center}
+button{font:inherit;color:#fff;background:var(--on);border:0;border-radius:6px;padding:10px 16px;cursor:pointer}
+textarea{width:100%;height:160px;display:none;margin-top:12px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+@media(max-width:600px){section{padding:8px}.v{overflow-x:auto}img{width:230%;max-width:none}}
+</style></head><body><main>
+<h1>Which of these areas have a fault?</h1>
+<p>{{COUNT}} small areas from ten public six-stain tissue slides, 333 µm across. For each one, choose the fault you would leave out of an analysis, or “Nothing wrong”. If there are several, choose the worst.</p>
+<p class="dim">Each picture shows the same area four times, left to right: {{BANDS}}. Brightness is set per slide. Some areas were picked because someone or something marked them and others at random. The page doesn't say which.</p>
+<p class="dim">Images: IMMUcan multiplex immunofluorescence, zenodo.org/records/12699335, CC BY 4.0, cropped and brightened.</p>
+{{CARDS}}
+<textarea id="t" readonly aria-label="Your answers"></textarea>
+</main><footer><span id="n" aria-live="polite">0 of {{COUNT}} answered</span><button id="next">Next unanswered</button><button id="copy">Copy my answers</button></footer>
+<script>
+const all=[...document.querySelectorAll('section')],K='mxif-qc-review';let a={};
+try{a=JSON.parse(localStorage.getItem(K)||'{}')}catch{}
+const show=()=>{document.getElementById('n').textContent=Object.keys(a).length+' of '+all.length+' answered'};
+for(const[k,v]of Object.entries(a)){const i=[...document.getElementsByName(k)].find(i=>i.value===v);if(i)i.checked=true}
+document.addEventListener('change',e=>{if(e.target.type!=='radio')return;a[e.target.name]=e.target.value;try{localStorage.setItem(K,JSON.stringify(a))}catch{}show()});
+document.getElementById('next').addEventListener('click',()=>{const s=all.find(s=>!a['a'+s.id.slice(1)]);if(s)s.scrollIntoView({behavior:'smooth'})});
+document.getElementById('copy').addEventListener('click',async()=>{const t='area,answer\n'+Object.entries(a).map(([k,v])=>k.slice(1)+','+v).join('\n');const b=document.getElementById('t');b.value=t;b.style.display='block';b.select();
+let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{ok=document.execCommand('copy')}
+document.getElementById('n').textContent=ok?'Copied. Send them to whoever gave you this page.':'Copy the text at the bottom of the page.';b.scrollIntoView()});
+show();
+</script></body></html>

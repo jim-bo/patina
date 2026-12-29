@@ -44,6 +44,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../guides/slide-qc-sort.toml"),
     ),
     (
+        "mxif-qc-fibre",
+        include_str!("../../../guides/mxif-qc-fibre.toml"),
+    ),
+    (
         "phi-review-clean",
         include_str!("../../../guides/phi-review-clean.toml"),
     ),
@@ -326,13 +330,18 @@ pub struct Control {
     pub name: String,
     pub rect: egui::Rect,
     pub enabled: bool,
+    pub node: egui::accesskit::NodeId,
 }
 
 /// Keeps the names and places of the controls drawn in the last frame, from
 /// what egui prepares for screen readers. So a demo can point at any control
 /// without the code that draws it knowing.
 #[derive(Default)]
-pub struct Controls(Vec<Control>);
+pub struct Controls {
+    drawn: Vec<Control>,
+    /// The control to scroll to in the next frame.
+    scroll_to: Option<egui::accesskit::NodeId>,
+}
 
 impl Controls {
     /// The control called `name`; `name #2` is the second one of that name.
@@ -341,13 +350,32 @@ impl Controls {
             Some((name, n)) => (name, n.parse().unwrap_or(1)),
             None => (name, 1),
         };
-        self.0.iter().filter(|c| c.name == name).nth(n - 1)
+        self.drawn.iter().filter(|c| c.name == name).nth(n - 1)
+    }
+
+    /// Scrolls the control called `name` into view, as a screen reader would:
+    /// it may be further down a list or a check than the window shows.
+    pub fn scroll_to(&mut self, name: &str) {
+        self.scroll_to = self.find(name).map(|c| c.node);
     }
 }
 
 impl egui::Plugin for Controls {
     fn debug_name(&self) -> &'static str {
         "guide controls"
+    }
+
+    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        use egui::accesskit::{Action, ActionRequest, TreeId};
+        if let Some(target_node) = self.scroll_to.take() {
+            let to = egui::Event::AccessKitActionRequest(ActionRequest {
+                action: Action::ScrollIntoView,
+                target_tree: TreeId::ROOT,
+                target_node,
+                data: None,
+            });
+            input.events.push(to);
+        }
     }
 
     fn output_hook(&mut self, _: &egui::Context, out: &mut egui::FullOutput) {
@@ -359,8 +387,8 @@ impl egui::Plugin for Controls {
             let (_, n) = tree.nodes.iter().find(|(i, _)| *i == id)?;
             n.label().or(n.value()).map(str::to_owned)
         };
-        self.0.clear();
-        for (_, n) in &tree.nodes {
+        self.drawn.clear();
+        for (node, n) in &tree.nodes {
             if !matches!(
                 n.role(),
                 Role::Button
@@ -378,10 +406,11 @@ impl egui::Plugin for Controls {
             };
             if let (Some(name), Some(b)) = (name, n.bounds()) {
                 let p = |x: f64, y: f64| egui::pos2(x as f32, y as f32);
-                self.0.push(Control {
+                self.drawn.push(Control {
                     name,
                     rect: egui::Rect::from_min_max(p(b.x0, b.y0), p(b.x1, b.y1)),
                     enabled: !n.is_disabled(),
+                    node: *node,
                 });
             }
         }
