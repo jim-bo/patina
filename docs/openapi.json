@@ -25138,6 +25138,14 @@
                 "type": "null"
               }
             ]
+          },
+          "is_copy": {
+            "type": "boolean",
+            "description": "True when this row is a de-identified copy riding along in its\noriginal's case for a blackout second check, not an original slide."
+          },
+          "copy_made": {
+            "type": "boolean",
+            "description": "True when a de-identified copy has been made for this slide's current\nsign-off."
           }
         }
       },

@@ -395,7 +395,11 @@ impl ReviewMode {
                     (_, Stage::SecondLook) => second_look += 1,
                     (_, Stage::Check) => waiting += 1,
                     (_, Stage::SecondCheck) => checking += 1,
-                    (_, Stage::SignedOff) => signed_off += 1,
+                    // De-identified copies ride along in their original's case only to have
+                    // their blackouts second-checked; once confirmed they are not an extra
+                    // signed-off slide.
+                    (_, Stage::SignedOff) if !s.is_copy => signed_off += 1,
+                    (_, Stage::SignedOff) => {}
                 }
             }
         }
@@ -419,18 +423,28 @@ impl ReviewMode {
                 .filter(|e| e.key.role == Role::Review)
                 .flat_map(|e| &e.item.case.slides)
         };
-        let outcome = |o: &str| mine().filter(|s| s.outcome.as_deref() == Some(o)).count();
+        // De-identified copies that stayed in the case for blackout second-checking
+        // are not separate slides to count as signed off or de-identified as they stand.
+        let originals = || mine().filter(|s| !s.is_copy);
+        let signed = |s: &&SlideRow| matches!(s.stage, Stage::SignedOff | Stage::SecondCheck);
         json!({
             "workflow": self.name,
             "cases": self.cases.iter().filter(|e| e.key.role == Role::Review).count(),
-            "slides": mine().count(),
-            "signed_off": mine().filter(|s| matches!(s.stage, Stage::SignedOff | Stage::SecondCheck)).count(),
-            "contains_phi": outcome("contains_phi"),
-            "deidentified": outcome("deidentified"),
-            "second_looks": mine().filter(|s| s.stage == Stage::SecondLook).count(),
+            "slides": originals().count(),
+            "signed_off": originals().filter(signed).count(),
+            "contains_phi": originals()
+                .filter(|s| signed(s) && s.outcome.as_deref() == Some("contains_phi") && !s.copy_made)
+                .count(),
+            "copied": originals()
+                .filter(|s| signed(s) && s.outcome.as_deref() == Some("contains_phi") && s.copy_made)
+                .count(),
+            "deidentified": originals()
+                .filter(|s| signed(s) && s.outcome.as_deref() == Some("deidentified"))
+                .count(),
+            "second_looks": originals().filter(|s| s.stage == Stage::SecondLook).count(),
             "sent_back": mine().filter(|s| s.stage == Stage::SentBack).count(),
-            "waiting_for_check": mine().filter(|s| s.stage == Stage::Check && !s.stale).count(),
-            "check_again": mine().filter(|s| s.stale).count(),
+            "waiting_for_check": originals().filter(|s| s.stage == Stage::Check && !s.stale).count(),
+            "check_again": originals().filter(|s| s.stale).count(),
             "second_checks": self.cases.iter().filter(|e| e.key.role == Role::SecondCheck).count(),
             "finished": self.finished(),
         })
@@ -973,6 +987,13 @@ pub fn summary_window(ctx: &egui::Context, m: &ReviewMode, pending: &mut Vec<Edi
                         n("contains_phi"),
                         tokens::WARNING,
                     );
+                    if n("copied") > 0 {
+                        row(
+                            "  contain PHI (de-identified copy made)",
+                            n("copied"),
+                            tokens::SUCCESS,
+                        );
+                    }
                     row(
                         "  de-identified as they stand",
                         n("deidentified"),
@@ -1033,6 +1054,8 @@ mod tests {
             note: None,
             stale: false,
             tier: None,
+            is_copy: false,
+            copy_made: false,
         }
     }
 
@@ -1260,5 +1283,108 @@ mod tests {
         assert_eq!(m.next_after("p", "b1"), Some((1, "a1".into())));
         m.order(false);
         assert_eq!(order(&m), "ABC0");
+    }
+
+    #[test]
+    fn copies_are_not_counted_as_signed_off_slides() {
+        use patina_core::project::{KeyValue, Slide};
+        use patina_core::{review, review_sheet, work as core_work};
+
+        let kv = |source: &str, key: &str, value: &str| KeyValue {
+            key: key.into(),
+            value: value.into(),
+            source: source.into(),
+        };
+        let slide = |id: &str, name: &str, pairs: &[(&str, &str, &str)]| Slide {
+            id: id.into(),
+            name: name.into(),
+            uri: format!("file:///{name}"),
+            metadata: pairs.iter().map(|(s, k, v)| kv(s, k, v)).collect(),
+            ..Default::default()
+        };
+        let checked = ("phi-check", "phi.check", "flagged");
+
+        // Exact #861 flow: two original slides signed off (one with PHI + blacked-out copy,
+        // one de-identified as it stands + non-blacked-out copy).
+        let orig_phi = slide(
+            "s2",
+            "demo-slide-2.svs",
+            &[
+                checked,
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "contains_phi"),
+                (review::SOURCE, review_sheet::KEY_COPY, "made"),
+                (review::SOURCE, review_sheet::KEY_COPY_SLIDE, "c2"),
+            ],
+        );
+        let copy_phi = slide(
+            "c2",
+            "demo-slide-2-deid.svs",
+            &[
+                checked,
+                (review::SOURCE, "review.copy_profile", "default"),
+                (review::SOURCE, review_sheet::KEY_COPY_BLACKOUTS, "1"),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+            ],
+        );
+        let orig_clean = slide(
+            "s1",
+            "demo-slide-1.svs",
+            &[
+                checked,
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+                (review::SOURCE, review_sheet::KEY_COPY, "made"),
+                (review::SOURCE, review_sheet::KEY_COPY_SLIDE, "c1"),
+            ],
+        );
+        let copy_clean = slide(
+            "c1",
+            "demo-slide-1-deid.svs",
+            &[
+                checked,
+                (review::SOURCE, "review.copy_profile", "default"),
+                (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified"),
+            ],
+        );
+
+        let slides = vec![
+            orig_phi.clone(),
+            copy_phi.clone(),
+            orig_clean.clone(),
+            copy_clean.clone(),
+        ];
+        let items = core_work::local_items("ann", "p", "Demo", &slides);
+        let w = core_work::my_work("ann", items);
+        assert_eq!(w.counts.done, 2, "My work should not count the copy");
+
+        let m = ReviewMode::new(None, None, &w, "PHI review");
+        let c = m.counts();
+        let s = m.summary();
+        assert_eq!(c["signed_off"], 2, "{c}");
+        assert_eq!(c["waiting_for_second_check"], 1, "{c}");
+        assert_eq!(s["slides"], 2, "{s}");
+        assert_eq!(s["signed_off"], 2, "{s}");
+        assert_eq!(s["contains_phi"], 0, "{s}");
+        assert_eq!(s["copied"], 1, "{s}");
+        assert_eq!(s["deidentified"], 1, "{s}");
+
+        // Once the blacked-out copy is confirmed by a second checker it reaches Stage::SignedOff;
+        // bar and summary must still count only the 2 original slides.
+        let mut copy_confirmed = copy_phi;
+        copy_confirmed
+            .metadata
+            .push(kv(review::SOURCE, review_sheet::KEY_SECOND, "confirmed"));
+        let confirmed_slides = vec![orig_phi, copy_confirmed, orig_clean, copy_clean];
+        let w2 = core_work::my_work(
+            "ann",
+            core_work::local_items("ann", "p", "Demo", &confirmed_slides),
+        );
+        assert_eq!(w2.counts.done, 2);
+        let m2 = ReviewMode::new(None, None, &w2, "PHI review");
+        assert_eq!(m2.counts()["signed_off"], 2);
+        assert_eq!(m2.counts()["waiting_for_second_check"], 0);
+        assert_eq!(m2.summary()["signed_off"], 2);
+        assert_eq!(m2.summary()["contains_phi"], 0);
+        assert_eq!(m2.summary()["copied"], 1);
+        assert_eq!(m2.summary()["deidentified"], 1);
     }
 }
