@@ -1720,6 +1720,16 @@ pub async fn make_copy(
             ],
         )
         .await?;
+    // A copy of this copy is held to what came across.
+    let (_, made) = sheet::load(store, project, &id).await?;
+    store
+        .set_metadata(
+            project,
+            one,
+            patina_core::review::SOURCE,
+            &[sheet::signed_plan_pair(&made.plan)],
+        )
+        .await?;
     store
         .set_metadata(
             project,

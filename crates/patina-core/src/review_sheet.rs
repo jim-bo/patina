@@ -53,6 +53,9 @@ pub const KEY_SECOND: &str = "review.second_check";
 pub const KEY_SECOND_BY: &str = "review.second_by";
 pub const KEY_SECOND_AT: &str = "review.second_at";
 pub const KEY_SECOND_NOTE: &str = "review.second_note";
+/// What a copy would leave out as it was signed: the [`CopyPlan`] of the
+/// sign-off, as JSON. A copy is only made while the sheet still says this.
+pub const KEY_SIGNED_PLAN: &str = "review.signed_plan";
 /// On a de-identified copy, whose sign-off it shows: [`SIGN_OFF_CARRIED`]
 /// for the one its original had, or [`SIGN_OFF_OWN`] once a person signs the
 /// copy itself off.
@@ -358,6 +361,13 @@ pub struct Sheet {
     /// ([`crate::phi_rules`]). Answers given so far stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outdated: Option<String>,
+    /// Why the sign-off doesn't cover what a copy would leave out now:
+    /// no copy is made until the slide is signed off again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_again: Option<String>,
+    /// What a copy would leave out, going by the answers so far.
+    #[serde(skip)]
+    pub plan: CopyPlan,
     /// How risky an agent's triage found the slide ([`crate::review_triage`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_tier: Option<Tier>,
@@ -464,6 +474,17 @@ pub struct Outcome {
 impl Sheet {
     pub fn section(&self, s: Section) -> impl Iterator<Item = &Item> {
         self.items.iter().filter(move |i| i.section == s)
+    }
+
+    /// This sheet with `answers` in place of its own, none of which marks
+    /// anything new to black out.
+    pub fn with_answers(&self, answers: &BTreeMap<String, Answer>) -> Sheet {
+        let mut out = self.clone();
+        for i in &mut out.items {
+            i.answer = answers.get(&i.key).copied();
+        }
+        out.plan = plan_of(answers.clone(), &out.items, out.plan.redact);
+        out
     }
 
     pub fn item(&self, key: &str) -> Option<&Item> {
@@ -920,12 +941,19 @@ pub fn build_under(
             .map(str::to_owned),
     });
     let Some(report) = report else {
+        let plan = plan_now(slide, features, &[]);
+        let sign_again = signed_off
+            .as_ref()
+            .and_then(|_| not_as_signed(slide, &plan))
+            .map(str::to_owned);
         return Sheet {
             checked: false,
             checked_at: None,
             items: Vec::new(),
             signed_off,
             outdated: None,
+            sign_again,
+            plan,
             agent_tier: None,
             copy,
         };
@@ -1171,12 +1199,19 @@ pub fn build_under(
         .is_none()
         .then(|| crate::phi_rules::outdated_under(slide, rules))
         .flatten();
+    let plan = plan_now(slide, features, &items);
+    let sign_again = signed_off
+        .as_ref()
+        .and_then(|_| not_as_signed(slide, &plan))
+        .map(str::to_owned);
     Sheet {
         checked: true,
         checked_at: report.checked_at,
         items,
         signed_off,
         outdated,
+        sign_again,
+        plan,
         agent_tier: crate::review_triage::of(slide).map(|t| t.tier),
         copy,
     }
@@ -1409,6 +1444,7 @@ pub fn sign_off(
     if sheet.copy.is_some() {
         pairs.push((KEY_COPY_SIGN_OFF.to_owned(), SIGN_OFF_OWN.to_owned()));
     }
+    pairs.push(signed_plan_pair(&sheet.plan));
     // A new sign-off starts any second check afresh.
     pairs.push((KEY_SECOND.to_owned(), String::new()));
     pairs.push((crate::case_approval::KEY_APPROVED.to_owned(), String::new()));
@@ -1728,32 +1764,51 @@ pub fn copy_plan(slide: &Slide, features: &Value) -> Result<CopyPlan, String> {
             slide.name
         ));
     }
-    let mut plan = CopyPlan::default();
-    // A field question that covers several fields answers for each.
     let sheet = build(slide, features);
-    let mut given = answers(slide);
-    for item in &sheet.items {
-        if let Some(a) = given.get(&item.key).copied() {
-            for loc in item.also.iter() {
-                given.entry(format!("field:{loc}")).or_insert(a);
-            }
-        }
+    if let Some(why) = sheet.sign_again {
+        return Err(format!("no copy was made of {}: {why}", slide.name));
     }
-    for (k, a) in given {
-        if let Some(loc) = k.strip_prefix("field:") {
-            match a {
-                Answer::Keep => plan.keep.push(loc.to_owned()),
-                Answer::Strip => plan.strip.push(loc.to_owned()),
-                _ => {}
-            }
-        } else if let Some(name) = k.strip_prefix("image:") {
-            match a {
-                Answer::Keep => plan.keep_images.push(name.to_owned()),
-                Answer::Crop => plan.crop_images.push(name.to_owned()),
-                _ => {}
-            }
+    Ok(sheet.plan)
+}
+
+/// Why the sign-off on `slide` doesn't cover `plan`, if it doesn't.
+fn not_as_signed(slide: &Slide, plan: &CopyPlan) -> Option<&'static str> {
+    match review::pair(slide, KEY_SIGNED_PLAN) {
+        Some(p) if serde_json::from_str(p).is_ok_and(|p| same_plan(&p, plan)) => None,
+        Some(p) if !p.is_empty() => {
+            Some("its answers or marked areas changed since it was signed off. Sign it off again")
         }
+        _ => Some(
+            "it was signed off before Patina kept what was signed. Look through its answers and sign it off again",
+        ),
     }
+}
+
+/// Whether two plans leave out the same. An open slide's boxes are held less
+/// exactly than the stored ones, so a pixel's difference is none: a blackout
+/// is wider than its box by more.
+fn same_plan(a: &CopyPlan, b: &CopyPlan) -> bool {
+    let near = |x: &[f64; 4], y: &[f64; 4]| x.iter().zip(y).all(|(x, y)| (x - y).abs() <= 1.0);
+    let covered =
+        |x: &CopyPlan, y: &CopyPlan| x.redact.iter().all(|r| y.redact.iter().any(|q| near(r, q)));
+    let fields = |p: &CopyPlan| CopyPlan {
+        redact: Vec::new(),
+        ..p.clone()
+    };
+    fields(a) == fields(b) && a.redact.len() == b.redact.len() && covered(a, b) && covered(b, a)
+}
+
+/// The pair keeping what a copy leaves out, as signed.
+pub fn signed_plan_pair(plan: &CopyPlan) -> (String, String) {
+    (
+        KEY_SIGNED_PLAN.to_owned(),
+        serde_json::to_string(plan).unwrap_or_default(),
+    )
+}
+
+/// What a copy of `slide` would leave out, by the answers on it now.
+fn plan_now(slide: &Slide, features: &Value, items: &[Item]) -> CopyPlan {
+    let mut redact = Vec::new();
     for f in review::slide_redactions(slide, features) {
         let mut b = [
             f64::INFINITY,
@@ -1776,16 +1831,222 @@ pub fn copy_plan(slide: &Slide, features: &Value) -> Result<CopyPlan, String> {
         }
         walk(&f["geometry"]["coordinates"], &mut b);
         if b[0] < b[2] && b[1] < b[3] {
-            plan.redact.push(b);
+            redact.push(b);
         }
     }
-    Ok(plan)
+    plan_of(answers(slide), items, redact)
+}
+
+/// The plan `given` makes, with the regions `redact` blacked out.
+fn plan_of(mut given: BTreeMap<String, Answer>, items: &[Item], redact: Vec<[f64; 4]>) -> CopyPlan {
+    let mut plan = CopyPlan {
+        redact,
+        ..Default::default()
+    };
+    // A field question that covers several fields answers for each.
+    for item in items {
+        if let Some(a) = given.get(&item.key).copied() {
+            for loc in item.also.iter() {
+                given.entry(format!("field:{loc}")).or_insert(a);
+            }
+        }
+    }
+    for (k, a) in given {
+        if let Some(loc) = k.strip_prefix("field:") {
+            match a {
+                Answer::Keep => plan.keep.push(loc.to_owned()),
+                Answer::Strip => plan.strip.push(loc.to_owned()),
+                _ => {}
+            }
+        } else if let Some(name) = k.strip_prefix("image:") {
+            match a {
+                Answer::Keep => plan.keep_images.push(name.to_owned()),
+                Answer::Crop => plan.crop_images.push(name.to_owned()),
+                _ => {}
+            }
+        }
+    }
+    plan
+}
+
+/// What an answer writes: pairs to set, keys to remove and, when it ends a
+/// sign-off, the PHI status the slide returns to.
+pub type Answered = (Pairs, Vec<String>, Option<&'static str>);
+
+/// What giving `answer` to `key` writes. A sign-off is for the answers it
+/// was given to, so a changed answer ends it, with any second check and case
+/// approval. A first answer to a question that came up since leaves the
+/// sign-off to its second check (#773). On a copy nobody signed off itself there is no sign-off to end,
+/// but a check already done was of the old answers.
+pub fn write_of_answer(
+    slide: &Slide,
+    sheet: &Sheet,
+    key: &str,
+    given: Option<Answer>,
+) -> Result<Answered, String> {
+    let old = answers(slide);
+    let new = answer(sheet, &old, key, given)?;
+    let mut pairs = person_answers(slide, &new, &[key]);
+    // A question that came up since the sign-off had no answer to change.
+    let changed = old.contains_key(key) && new != old;
+    if !changed || sheet.signed_off.is_none() {
+        return Ok((pairs, Vec::new(), None));
+    }
+    let carried = sheet.copy.as_ref().is_some_and(|c| !c.signed_itself);
+    if carried {
+        pairs.push((KEY_SECOND.to_owned(), String::new()));
+        return Ok((pairs, Vec::new(), None));
+    }
+    let ended = [
+        KEY_OUTCOME,
+        KEY_COPY,
+        KEY_SIGNED_PLAN,
+        KEY_SECOND,
+        KEY_SECOND_BY,
+        KEY_SECOND_AT,
+        KEY_SECOND_NOTE,
+        crate::case_approval::KEY_APPROVED,
+        review::KEY_DECISION,
+        review::KEY_BY,
+        review::KEY_AT,
+    ];
+    let ended = ended
+        .into_iter()
+        .filter(|k| review::pair(slide, k).is_some())
+        .map(str::to_owned)
+        .collect();
+    Ok((pairs, ended, Some(SENT_BACK_STATUS)))
+}
+
+/// Record an answer on `store`, ending the sign-off it changes. Returns the
+/// PHI status to set, if any, as [`write_second_check`] does.
+pub async fn write_answer(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+    key: &str,
+    given: Option<Answer>,
+) -> crate::Result<Option<&'static str>> {
+    let (s, sheet) = load(store, project, slide).await?;
+    let (pairs, ended, status) =
+        write_of_answer(&s, &sheet, key, given).map_err(crate::PatinaError::Forbidden)?;
+    let one = std::slice::from_ref(slide);
+    // The sign-off goes first: a failure between the two leaves no
+    // sign-off on answers it was not given to.
+    if !ended.is_empty() {
+        store
+            .remove_metadata(project, one, Some(review::SOURCE), &ended)
+            .await?;
+    }
+    store
+        .set_metadata(project, one, review::SOURCE, &pairs)
+        .await?;
+    Ok(status)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::project::KeyValue;
+
+    fn put(s: &mut Slide, pairs: Pairs) {
+        for (key, value) in pairs {
+            s.metadata.retain(|kv| kv.key != key);
+            let source = review::SOURCE.to_owned();
+            s.metadata.push(KeyValue { key, value, source });
+        }
+    }
+
+    /// A slide with one box of writing answered `mark`, signed off, and the
+    /// box.
+    fn signed(mark: &str) -> (Slide, Value) {
+        let report = json!({"findings": [
+            {"location": "image/overview/text[0]", "kind": "slide-writing", "severity": "high"},
+        ], "regions": [{"image": "slide", "kind": "text", "bbox": [0, 0, 10, 10], "excerpt": ""}]});
+        let mut s = slide(report, &[("mark:phi-0", mark)]);
+        let boxes = json!({"type": "FeatureCollection", "features": [{
+            "type": "Feature", "id": "phi-0",
+            "properties": {"classification": {"name": "Candidate"}, "phi": {"kind": "text"}},
+            "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]},
+        }]});
+        let sheet = build(&s, &boxes);
+        put(&mut s, sign_off(&sheet, "ann", None, None).unwrap().1);
+        (s, boxes)
+    }
+
+    #[test]
+    fn a_changed_answer_ends_the_sign_off() {
+        let (mut s, boxes) = signed("redact");
+        assert_eq!(copy_plan(&s, &boxes).unwrap().redact.len(), 1);
+        let sheet = build(&s, &boxes);
+        assert_eq!(sheet.sign_again, None);
+        let same = write_of_answer(&s, &sheet, "mark:phi-0", Some(Answer::Redact)).unwrap();
+        assert_eq!((same.1.len(), same.2), (0, None));
+        for a in [Some(Answer::PenMark), Some(Answer::Unsure), None] {
+            let (_, ended, status) = write_of_answer(&s, &sheet, "mark:phi-0", a).unwrap();
+            assert_eq!(status, Some(SENT_BACK_STATUS));
+            for k in [KEY_OUTCOME, KEY_SIGNED_PLAN, KEY_SECOND, review::KEY_BY] {
+                assert!(ended.iter().any(|e| e == k), "{k}");
+            }
+        }
+        // Written past the review, as an earlier version did: no copy.
+        put(
+            &mut s,
+            vec![answers_pair(&BTreeMap::from([(
+                "mark:phi-0".to_owned(),
+                Answer::PenMark,
+            )]))],
+        );
+        let e = copy_plan(&s, &boxes).unwrap_err();
+        assert!(e.contains("changed since it was signed off"), "{e}");
+    }
+
+    #[test]
+    fn a_box_read_less_exactly_is_the_same_box() {
+        let (s, mut boxes) = signed("redact");
+        boxes["features"][0]["geometry"]["coordinates"] =
+            json!([[[0.01, 0], [10, 0], [10, 9.98], [0, 10], [0.01, 0]]]);
+        assert_eq!(build(&s, &boxes).sign_again, None);
+        assert_eq!(copy_plan(&s, &boxes).unwrap().redact.len(), 1);
+    }
+
+    #[test]
+    fn a_moved_or_deleted_box_needs_a_new_sign_off() {
+        let (mut s, boxes) = signed("redact");
+        let mut moved = boxes.clone();
+        moved["features"][0]["geometry"]["coordinates"] =
+            json!([[[50, 50], [60, 50], [60, 60], [50, 60], [50, 50]]]);
+        for now in [moved, json!({"type": "FeatureCollection", "features": []})] {
+            let e = copy_plan(&s, &now).unwrap_err();
+            assert!(e.contains("Sign it off again"), "{e}");
+        }
+        // Signed off before what was signed was kept.
+        s.metadata.retain(|kv| kv.key != KEY_SIGNED_PLAN);
+        let e = copy_plan(&s, &boxes).unwrap_err();
+        assert!(e.contains("before Patina kept"), "{e}");
+    }
+
+    #[test]
+    fn an_answer_on_a_copy_starts_its_second_check_afresh() {
+        let (mut s, boxes) = signed("redact");
+        put(
+            &mut s,
+            [
+                (crate::work::KEY_COPY_PROFILE, "p"),
+                (KEY_COPY_SIGN_OFF, SIGN_OFF_CARRIED),
+                (KEY_COPY_BLACKOUTS, "1"),
+                (KEY_SECOND, "confirmed"),
+            ]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .into(),
+        );
+        let sheet = build(&s, &boxes);
+        let (pairs, ended, status) =
+            write_of_answer(&s, &sheet, "mark:phi-0", Some(Answer::PenMark)).unwrap();
+        assert_eq!((ended.len(), status), (0, None));
+        put(&mut s, pairs);
+        assert!(blackouts_unchecked(&s));
+    }
 
     fn slide(report: Value, answers: &[(&str, &str)]) -> Slide {
         let mut s = Slide {
