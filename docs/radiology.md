@@ -70,7 +70,7 @@ tasks, card, strip of images and zoom buttons around them.
 - The last button of the switch, or **\\**, shows a scan and a slide side by side (one above
   the other on a phone), at `#/projects/P/slides/S?with=study:UID` or
   `?with=idc:UUID`. Each moves on its own: Patina does not know where on the
-  scan the slide was cut.
+  scan the slide was cut. Both are of one patient: an image of another opens on its own.
 - Over a scan scrolling moves through slices and dragging sets the window;
   over a slide scrolling zooms. **Scroll** and **Drag** by the zoom buttons
   (**Swipe** on a phone) switch either to what the other does, and a hint says so
@@ -318,6 +318,8 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   picture, and measures on one of two CT series with the same name, at both sizes.
 - `node e2e/radiology/same-exam.mjs` goes between the CTs and PETs of a patient with
   two examinations, and outlines a finding on the PET of its own, at both sizes.
+- `node e2e/radiology/one-patient.mjs` picks scans and slides of two patients in
+  side by side and opens a link that names both, at both sizes.
 - `node e2e/radiology/finding-tools.mjs` changes the shape while drawing, on a scan and on a slide,
   and checks that a message about one scan names it over another.
 - `node e2e/radiology/zoom-in.mjs` puts a slide's box on a real CT, and zooms

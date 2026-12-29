@@ -13,6 +13,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use patina_core::terms::{self, Kind};
+
 use crate::Entry;
 
 /// A facet of the catalog.
@@ -95,8 +97,12 @@ impl Facet {
         match self {
             Facet::Loads => vec![loads(e).to_owned()],
             Facet::Has => low(&e.contents),
-            Facet::Organ => low(&e.organs),
-            Facet::Stain => grouped(&e.stains, stain_group),
+            Facet::Organ => shared(Kind::Organ, &e.organs),
+            Facet::Stain => shared(Kind::Stain, &e.stains)
+                .into_iter()
+                // An entry lists methods; its slides say which antibody.
+                .filter(|s| !s.contains(": "))
+                .collect(),
             Facet::Modality => grouped(&e.modalities, modality_group),
             Facet::Licence => vec![licence_class(&e.licence).to_owned()],
             Facet::Access => vec![access(e).to_owned()],
@@ -113,15 +119,16 @@ fn grouped(v: &[String], f: fn(&str) -> String) -> Vec<String> {
     out
 }
 
-/// A stain's family, so one filter value covers its variants: `IHC: CD20`
-/// is `ihc`, and any multiplex fluorescence panel is `multiplex if`.
-pub fn stain_group(stain: &str) -> String {
-    let s = stain.split(':').next().unwrap_or_default().trim();
-    let s = s.to_lowercase();
-    if s.contains("channel if") || s.contains("immunofluorescence") {
-        return "multiplex if".into();
-    }
-    s
+/// The shared terms of an entry's organs or stains, in lower case.
+fn shared(kind: Kind, v: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = v
+        .iter()
+        .flat_map(|s| terms::terms(kind, s))
+        .map(|t| t.to_lowercase())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// An image type's family: every multiplex method is `multiplex`.

@@ -39,7 +39,7 @@ export const route = $state({
   note: null,
   /// Whether to show what a workflow asks a person about the slide.
   check: false,
-  /// The gene to colour the cells by.
+  /// The gene to colour the cells by, or several with commas between.
   gene: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
   /// project's archive, or idc:<CRDC series UUID> (or idc-nc:, idc-2:).
@@ -202,17 +202,20 @@ export function replaceView(view) {
   const beside = new URLSearchParams(query || "").get("with");
   const gene = new URLSearchParams(query || "").get("gene");
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
-  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}${gene ? `&gene=${encodeURIComponent(gene)}` : ""}`);
+  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}${gene ? `&gene=${genes(gene)}` : ""}`);
   seen();
 }
 
-/// Keep the gene that the cells are coloured by in the address, or none.
+/// Genes for the address, with the commas between them left as they are.
+const genes = (names) => names.split(",").map(encodeURIComponent).join(",");
+
+/// Keep the genes that the cells are coloured by in the address, or none.
 export function replaceGene(gene) {
   if (image() !== shown?.image) return;
   const [base, query] = location.hash.split("?");
   // The view's commas stay as they are: people read and shorten these.
   const rest = (query ?? "").split("&").filter((p) => p && !p.startsWith("gene="));
-  if (gene) rest.push(`gene=${encodeURIComponent(gene)}`);
+  if (gene) rest.push(`gene=${genes(gene)}`);
   history.replaceState(history.state, "", `${location.pathname}${base}${rest.length ? `?${rest.join("&")}` : ""}`);
   seen();
 }

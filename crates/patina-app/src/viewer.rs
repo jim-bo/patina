@@ -956,7 +956,7 @@ pub(crate) struct State {
     outlines: Option<crate::outlines::OutlineGpu>,
     /// The average at the bright end of a gene's scale, while the cells are
     /// drawn as a map ([`crate::cells_afar`]).
-    color_afar: Option<f32>,
+    color_afar: Vec<f32>,
     adjust: DisplayAdjust,
     hidden: HashSet<Layer>,
     /// Detection panels the person had open that a slide without
@@ -2199,7 +2199,14 @@ impl State {
 
     /// Whether `by` names a gene of the open slide's cells, or their class,
     /// so that colouring by it needs none of their measurements.
-    fn is_gene(&self, by: &Value) -> bool {
+    fn is_gene(&self, args: &Value) -> bool {
+        let with = args["with"].as_array().into_iter().flatten();
+        std::iter::once(&args["by"])
+            .chain(with)
+            .all(|by| self.is_one_gene(by))
+    }
+
+    fn is_one_gene(&self, by: &Value) -> bool {
         let Some(by) = by.as_str() else { return false };
         let name = by.strip_prefix("Gene: ").unwrap_or(by);
         by.eq_ignore_ascii_case("class")
@@ -2840,7 +2847,8 @@ impl State {
             // This window's own save, coming back.
             return;
         }
-        if s.detections.generation() != open.saved_detections || self.analysis.is_some() {
+        // A run that ends goes into what is stored then (`merge_run`).
+        if s.detections.generation() != open.saved_detections {
             open.detections_replaced = true;
             return;
         }
@@ -3404,10 +3412,10 @@ impl State {
         Ok(())
     }
 
-    /// Save `next` as the open slide's detections for Undo or Redo on a
-    /// server project, refusing when another device saved different
+    /// Save `next` as the open slide's detections for a finished run, Undo or
+    /// Redo on a server project, refusing when another device saved different
     /// detections since (#753).
-    fn save_detections_undo(
+    fn save_detections_over(
         &mut self,
         next: &patina_core::Detections,
     ) -> Result<(), history::UndoDetectionsError> {
@@ -3435,11 +3443,55 @@ impl State {
                 p.stale.push(open.slide.clone());
                 Ok(())
             }
-            Err(patina_core::PatinaError::Conflict { .. }) => {
-                let _ = self.reload_detections();
-                Err(history::UndoDetectionsError::Conflict)
-            }
+            Err(patina_core::PatinaError::Conflict { .. }) => match self.reload_detections() {
+                Ok(()) => Err(history::UndoDetectionsError::Conflict),
+                Err(e) => Err(history::UndoDetectionsError::Other(e)),
+            },
             Err(e) => Err(history::UndoDetectionsError::Other(e.to_string())),
+        }
+    }
+
+    /// Put a finished run's cells into the open slide's, and on a server
+    /// project save them at once: only over the set this window has. When
+    /// someone else saved cells meanwhile, the run goes into theirs instead,
+    /// so that it takes the place of cells in its own area only (#813).
+    /// Returns how many cells were added, the set they went into, and why
+    /// they were not saved, if so.
+    fn merge_run(
+        &mut self,
+        region: &patina_core::analysis::Region,
+        out: patina_core::analysis::DetectorOutput,
+    ) -> (usize, patina_core::Detections, Option<String>) {
+        let shared = self.project.as_ref().is_some_and(|p| {
+            p.is_remote() && p.open.is_some() && p.access.allows(patina_core::Action::Annotate)
+        });
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let s = self.slide.as_mut().expect("a slide is open");
+            let before = s.detections.clone();
+            let n = analysis::apply(&mut s.detections, region, out.clone());
+            if !shared {
+                return (n, before, None);
+            }
+            let next = s.detections.clone();
+            match self.save_detections_over(&next) {
+                Ok(()) => {
+                    self.mark_detections_saved();
+                    return (n, before, None);
+                }
+                // The other set is in the window now.
+                Err(history::UndoDetectionsError::Conflict) if tries < 5 => {}
+                Err(history::UndoDetectionsError::Conflict) => {
+                    let s = self.slide.as_ref().expect("a slide is open");
+                    let why = "others keep saving cells on this slide. Run it again".to_owned();
+                    return (0, s.detections.clone(), Some(why));
+                }
+                Err(history::UndoDetectionsError::Other(e)) => {
+                    self.mark_detections_saved();
+                    return (n, before, Some(e));
+                }
+            }
         }
     }
 
@@ -4052,16 +4104,15 @@ impl State {
                     .is_some_and(|s| Arc::ptr_eq(&s.source, &run.source));
                 let summary = out.run.clone();
                 if same {
-                    let s = self.slide.as_mut().expect("checked");
-                    let before = s.detections.clone();
-                    let n = analysis::apply(&mut s.detections, &run.region, out);
-                    if n > 0 || s.detections.len() != before.len() {
+                    let (n, before, unsaved) = self.merge_run(&run.region, out);
+                    let len = self.slide.as_ref().map_or(0, |s| s.detections.len());
+                    if n > 0 || len != before.len() {
                         self.remember_swapped(format!("Find {}", history::cells(n)), before);
                     }
-                    self.notice = Some(Notice::news(format!(
-                        "{}: {n} objects in {secs:.1} s",
-                        run.label
-                    )));
+                    self.notice = Some(match unsaved {
+                        None => Notice::news(format!("{}: {n} objects in {secs:.1} s", run.label)),
+                        Some(e) => Notice::error(format!("Could not save detections: {e}")),
+                    });
                     self.hidden.remove(&Layer::Detections);
                     self.hidden.remove(&Layer::MeasurementPanel);
                     self.log.push(
@@ -7070,7 +7121,7 @@ impl ViewerApp {
                 put_away: Vec::new(),
                 det_filter: Default::default(),
                 people: Default::default(),
-                color_afar: None,
+                color_afar: Vec::new(),
                 qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
@@ -7500,7 +7551,7 @@ impl ViewerApp {
         // again when they come.
         if reads_measurements(id)
             && !(source == Source::User && (id.ends_with(".panel") || page_reads_again(id)))
-            && !(id == "detections.color-by" && self.state.is_gene(&args["by"]))
+            && !(id == "detections.color-by" && self.state.is_gene(args))
         {
             self.state.ensure_measurements();
         }
@@ -10335,7 +10386,7 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::Detections)
             && let Some((by, _)) = s.detections.colored_by()
         {
-            crate::genes::legend(&painter, by, st.color_afar, to_erect(clear), maps);
+            crate::genes::legend(&painter, by, &st.color_afar, to_erect(clear), maps);
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
@@ -10785,7 +10836,11 @@ impl ViewerApp {
                 "color_by": sl.detections.colored_by().map(|b| b.0),
                 // From afar a gene's colours are averages: the one at the
                 // bright end. Null while single cells are drawn.
-                "color_afar": s.color_afar.filter(|_| sl.detections.colored_by().is_some()),
+                "color_afar": s.color_afar.first().filter(|_| sl.detections.colored_by().is_some()),
+                // The same for every gene shown at once, and the colours
+                // that their numbers stand for.
+                "colors_afar": s.color_afar,
+                "gene_colors": crate::genes::GENE_COLORS,
                 "genes": sl.detections.genes().map(|g| {
                     g.features().iter().filter(|f| f.is_gene()).count()
                 }),
@@ -11347,6 +11402,7 @@ impl ViewerApp {
         if let Some(d) = self.state.analysis_dialog.take() {
             let names = self.state.channel_names();
             let region = analysis::region_name(&self.state);
+            let mpp = (self.state.slide.as_ref()).and_then(|s| s.info().microns_per_pixel);
             let server = self.state.server_name();
             let remote = self
                 .state
@@ -11371,7 +11427,7 @@ impl ViewerApp {
                 &self.state.detectors,
                 server.as_deref().map(|n| (n, &remote[..])),
                 (&clusters, selected),
-                (&names, self.state.brightfield()),
+                (&names, self.state.brightfield(), mpp),
                 region,
             );
             self.state.analysis_dialog = keep;
