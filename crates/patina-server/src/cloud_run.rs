@@ -54,10 +54,12 @@ pub struct CloudRunConfig {
 const MOST_MACHINES: usize = 40;
 const TILES: usize = 600;
 
-/// How long one of the machines that share a slide may take, in seconds:
-/// twice what it should. For a run on one machine it is what the Cloud Run
-/// job says.
-const SHARE_SECONDS: usize = 1200;
+/// How long one of the machines that share a slide may take, in seconds: twice
+/// what it should, at about a second a tile, and 20 minutes at least. For a
+/// run on one machine it is what the Cloud Run job says.
+fn share_seconds(machines: usize, tiles: usize) -> usize {
+    (2 * tiles.div_ceil(machines.max(1))).max(1200)
+}
 
 impl CloudRunConfig {
     pub fn check(&self) -> Result<(), String> {
@@ -84,20 +86,20 @@ impl CloudRunConfig {
         tiles.div_ceil(each).clamp(1, MOST_MACHINES)
     }
 
-    /// Start a machine for the Patina job `id`, or as many as share it. It
-    /// waits for Google's answer, so call it away from the threads that
+    /// Start a machine for the Patina job `id`, or as many as share its tiles
+    /// (`share` is machines and tiles). It waits for Google's answer, so call it away from the threads that
     /// answer requests.
-    pub fn start(&self, id: &str, share: Option<usize>) -> Result<(), String> {
+    pub fn start(&self, id: &str, share: Option<(usize, usize)>) -> Result<(), String> {
         let agent = agent();
         let token_url = self.token_url.as_deref();
         let token = token(&agent, token_url.unwrap_or(crate::docs::GOOGLE_TOKEN))?;
         let api = self.api.as_deref().unwrap_or(API);
         let env = json!([{ "name": "PATINA_JOB", "value": id }]);
         let mut overrides = json!({ "containerOverrides": [{ "env": env }] });
-        if let Some(machines) = share {
+        if let Some((machines, tiles)) = share {
             // Each finds its number in CLOUD_RUN_TASK_INDEX.
             overrides["taskCount"] = json!(machines);
-            overrides["timeout"] = json!(format!("{SHARE_SECONDS}s"));
+            overrides["timeout"] = json!(format!("{}s", share_seconds(machines, tiles)));
         }
         let mut r = agent
             .post(format!("{api}/v2/{}:run", self.job))
@@ -168,5 +170,8 @@ mod tests {
         let run = named("projects/p/locations/r/jobs/j");
         let machines = [0, 600, 601, 12_800, 1_000_000].map(|n| run.machines(n));
         assert_eq!(machines, [1, 1, 2, 22, MOST_MACHINES]);
+        // With no more machines to be had, each gets the time its tiles take.
+        assert_eq!(share_seconds(22, 12_800), 1200);
+        assert_eq!(share_seconds(MOST_MACHINES, 40_000), 2000);
     }
 }

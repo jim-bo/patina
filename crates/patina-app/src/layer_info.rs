@@ -200,7 +200,7 @@ fn how_found(run: &Value) -> String {
         ("flow_threshold", "flow threshold", ""),
         ("diameter", "cell diameter", diameter),
         ("threshold", of, ""),
-        ("pixel_size_um", "pixel size", " µm"),
+        ("pixel_size_um", "slide read at", " µm per pixel"),
         ("min_area_um2", "smallest nucleus", " µm²"),
         ("max_area_um2", "largest nucleus", " µm²"),
         ("cell_expansion_um", "cell expansion", " µm"),
@@ -652,7 +652,7 @@ mod tests {
         for said in [
             "probability threshold: 0.35,",
             "overlap threshold: 0.3,",
-            "pixel size: 0.5 µm",
+            "slide read at: 0.5 µm per pixel",
             "cell expansion: 5 µm",
         ] {
             assert!(how.contains(said), "{said:?} in {how:?}");
