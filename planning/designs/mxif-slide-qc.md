@@ -51,7 +51,7 @@ of fibres and glowing debris, and under 5% of ordinary areas. They miss drawn fo
 patches, antibody specks and a failed marker, and most of what operators outlined. So:
 
 - **Blur and debris need no detector of our own.** Use QUALIFAI and the rules.
-- **Folds and marker-by-marker faults are the gap**, and what step 3 would be for.
+- **Folds and marker-by-marker faults are the gap**, and what step 5 would be for.
 - **Cut-offs must be set for each lab.** At its own cut-off QUALIFAI flags four in ten
   ordinary areas.
 
