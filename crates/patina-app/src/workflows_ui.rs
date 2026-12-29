@@ -474,92 +474,35 @@ impl Tasks {
             let Some(t) = workflow::template_of(&wf) else {
                 continue;
             };
-            let states = workflow::slide_states(&t, &wf, slide);
-            let due = states
-                .iter()
-                .filter(|(_, st)| matches!(st, TaskState::Ready | TaskState::Stale))
-                .filter_map(|(i, _)| t.step(i))
-                .find(|s| s.kind == StepKind::Auto)
-                .map(|s| s.title().to_owned());
-            for (step, state) in states {
-                let Some(s) = t.step(&step) else { continue };
-                let items = match s.kind {
-                    StepKind::Human => match s.sheet["items"].as_array() {
-                        Some(i) => workflow::resolve_items(&t, &wf, i),
-                        None => continue,
-                    },
-                    StepKind::Review => workflow::review_items(),
-                    _ => continue,
-                };
-                if !matches!(
-                    state,
-                    TaskState::Ready | TaskState::SentBack | TaskState::Stale | TaskState::Done
-                ) {
-                    continue;
-                }
-                let rec = workflow::record(slide, &wf.id, &step);
-                let facts = t
-                    .steps
-                    .iter()
-                    .take_while(|x| x.id != step)
-                    .filter(|x| x.kind == StepKind::Auto)
-                    .flat_map(|x| {
-                        let Some(r) = workflow::record(slide, &wf.id, &x.id) else {
-                            return Vec::new();
-                        };
-                        let mut lines = workflow::output_lines(&r.outputs);
-                        if !lines.is_empty() {
-                            lines.insert(0, format!("{}:", x.title()));
-                        }
-                        if workflow::has_pd_l1_scores(&r.outputs) {
-                            lines.push(workflow::PD_L1_NOTE.to_owned());
-                        }
-                        lines
-                    })
-                    .collect();
+            for s in workflow::person_steps(&t, &wf, slide) {
                 list.push(Task {
                     server: server.to_owned(),
                     project: project.to_owned(),
-                    workflow: wf.id.clone(),
-                    workflow_name: wf.name.clone(),
+                    workflow: s.workflow,
+                    workflow_name: s.workflow_name,
                     slide: slide.id.clone(),
-                    step: step.clone(),
-                    step_name: s.title().to_owned(),
-                    help: s.help.clone(),
-                    state,
-                    items,
-                    answers: rec
-                        .as_ref()
-                        .map(|r| r.outputs.clone().into_iter().collect())
-                        .unwrap_or_default(),
-                    note: rec
-                        .as_ref()
-                        .filter(|r| r.state == TaskState::SentBack)
-                        .map(|r| r.note.clone())
-                        .unwrap_or_default(),
+                    step: s.step,
+                    step_name: s.step_name,
+                    help: s.help,
+                    state: s.state,
+                    items: s.items,
+                    answers: s.answers.into_iter().collect(),
                     // An agent's answer says so wherever the name shows.
-                    by: rec
-                        .map(|r| {
-                            if r.agent {
-                                format!("{} (an agent)", r.by)
-                            } else {
-                                r.by
-                            }
-                        })
-                        .unwrap_or_default(),
-                    facts,
-                    due: due.clone(),
+                    by: if s.agent {
+                        format!("{} (an agent)", s.by)
+                    } else {
+                        s.by
+                    },
+                    note: if s.note.is_empty() {
+                        s.outside.join("\n")
+                    } else {
+                        s.note
+                    },
+                    facts: s.facts,
+                    due: s.due,
                 });
             }
         }
-        // A run's finished steps stay in view only until its next one
-        // opens, so windows do not pile up on each other.
-        let open: Vec<String> = list
-            .iter()
-            .filter(|t| t.state != TaskState::Done)
-            .map(|t| t.workflow.clone())
-            .collect();
-        list.retain(|t| t.state != TaskState::Done || !open.contains(&t.workflow));
         Self {
             slide: Some(slide.id.clone()),
             list,

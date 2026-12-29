@@ -24,6 +24,9 @@
 //! - `POST .../workflows/{w}/answer` a person's answers to a step's sheet
 //!   on one slide (MCP `answer_step` for agents, on steps a template opens
 //!   to them; sign-offs and reviews are a person's);
+//! - `GET  /api/v1/projects/{p}/slides/{s}/person-steps` what the
+//!   project's runs ask a person about one slide: each step's sheet, the
+//!   answers so far, what was measured and which limits it is outside;
 //! - `GET  /api/v1/workflow-templates` the templates a run can follow
 //!   ([`patina_core::workflow`]), with whether each can run yet;
 //! - `GET  /api/v1/workflow-templates/{t}` one template: its steps, its
@@ -1025,6 +1028,57 @@ pub(crate) async fn answer(
     ))
 }
 
+/// A person's step, and whether the caller may answer it.
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub(crate) struct StepForMe {
+    #[serde(flatten)]
+    step: wft::PersonStep,
+    /// The caller may annotate the project and is one of the run's
+    /// reviewers.
+    may_answer: bool,
+}
+
+/// The person steps of the project's workflows on one slide, open or
+/// answered: what a sheet beside the slide shows. PHI reviews have a sheet
+/// of their own (`/review/sheet`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{p}/slides/{s}/person-steps",
+    tag = "work",
+    summary = "What the project's workflows ask a person about one slide",
+    params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
+    responses((status = 200, body = Vec<StepForMe>), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn person_steps(
+    State(st): St,
+    c: Caller,
+    UrlPath((p, s)): UrlPath<(String, String)>,
+) -> ApiResult<Json<Vec<StepForMe>>> {
+    let (_, access, h) = st.visible(&c.user, &p).await?;
+    let slide = h.store.get_slide(&p_id(&h), &s).await?;
+    let mut out = Vec::new();
+    for w in st.db.workflows(&p).await? {
+        let Some(t) = wft::template_of(&w) else {
+            continue;
+        };
+        if w.template == wft::PHI_REVIEW
+            || wft::on_scans(&t)
+            || !w.covers(&work::case_of(&slide))
+            || work::is_copy(&slide)
+        {
+            continue;
+        }
+        let may_answer = access.allows(Action::Annotate)
+            && (w.reviewers.is_empty() || w.reviewers.contains(&c.user.login));
+        out.extend(
+            wft::person_steps(&t, &w, &slide)
+                .into_iter()
+                .map(|step| StepForMe { step, may_answer }),
+        );
+    }
+    Ok(Json(out))
+}
+
 pub(crate) fn routes() -> Router<Arc<Server>> {
     let base = "/api/v1/projects/{p}/workflows";
     Router::new()
@@ -1038,6 +1092,10 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/{{w}}/distribute"), post(distribute))
         .route(&format!("{base}/{{w}}/run"), post(run))
         .route(&format!("{base}/{{w}}/answer"), post(answer))
+        .route(
+            "/api/v1/projects/{p}/slides/{s}/person-steps",
+            get(person_steps),
+        )
         .route("/api/v1/workflow-templates", get(list_templates))
         .route("/api/v1/workflow-templates/check", post(check_template))
         .route("/api/v1/workflow-templates/{t}", get(get_template))

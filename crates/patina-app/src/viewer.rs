@@ -9701,6 +9701,7 @@ impl ViewerApp {
 
     /// My work and Templates, when open (Workflows menu).
     fn workflow_windows(&mut self, ctx: &egui::Context) {
+        let shell = self.options.shell;
         let st = &mut self.state;
         if st.workflow_windows.my_work {
             let local = st.library.as_ref().map(|l| &l.work);
@@ -9795,6 +9796,8 @@ impl ViewerApp {
             }
         }
         match open {
+            // The page round the canvas shows them (`SlideCheck.svelte`).
+            _ if shell => {}
             Some((server, project, slide))
                 if st.slide.is_some()
                     && st.workflow_windows.tasks.slide.as_deref() != Some(slide.as_str()) =>
@@ -14051,8 +14054,18 @@ impl State {
 
     /// Say when a workflow other than PHI review sends a slide back to the
     /// person (a gate found it outside the run's limits), once per slide,
-    /// from My work as last read on this computer and each server.
+    /// from My work as last read on this computer and each server. Not about
+    /// the slide that is open: its check, beside it, says so.
     fn tell_sent_back(&mut self) {
+        let open = self
+            .project
+            .as_ref()
+            .and_then(|p| Some((p.server_url.clone(), p.open.as_ref()?.slide.to_string())));
+        // The page asks for a slide first: until it is open, whether the
+        // news is about it isn't known.
+        if self.shell && open.is_none() {
+            return;
+        }
         let mut now: Vec<(String, String, String)> = Vec::new();
         let mut add = |store: &str, w: &patina_core::work::MyWork| {
             for i in w.items.iter().filter(|i| !i.template.is_empty()) {
@@ -14076,6 +14089,15 @@ impl State {
                 add(&e.url, w);
             }
         }
+        if let Some((server, slide)) = open {
+            let (store, slide) = (
+                format!("{} ", server.as_deref().unwrap_or("local")),
+                format!(" {slide}"),
+            );
+            let here = now.iter().map(|(k, ..)| k);
+            let here = here.filter(|k| k.starts_with(&store) && k.ends_with(&slide));
+            self.told_sent_back.extend(here.cloned());
+        }
         let fresh: Vec<&(String, String, String)> = now
             .iter()
             .filter(|(k, ..)| !self.told_sent_back.contains(k))
@@ -14086,10 +14108,11 @@ impl State {
         let names: Vec<&str> = fresh.iter().map(|(_, n, _)| n.as_str()).collect();
         let n = names.len();
         self.notice = Some(Notice::news(format!(
-            "{n} slide{} sent back to you by {}, outside its limits: {}. My work lists {}.",
+            "{n} slide{} sent back to you by {}, outside its limits: {}. {} lists {}.",
             if n == 1 { "" } else { "s" },
             fresh[0].2,
             names.join(", "),
+            if self.shell { "Work" } else { "My work" },
             if n == 1 { "it" } else { "them" },
         )));
         self.told_sent_back
