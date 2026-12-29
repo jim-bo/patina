@@ -33,7 +33,7 @@ case "$*" in
   "storage cp"*) echo "$*" | grep -q "models/$" && touch "$there/$(basename "$3")"; true ;;
   "storage objects describe"*) [ -f "$there/$(basename "$4")" ] || exit 1; echo "{}" ;;
   "iam service-accounts create"*) [ -f "${dir}/may-not" ] && exit 1; touch "$there/account" ;;
-  "iam service-accounts describe"*) [ -f "$there/account" ] || exit 1; echo "{}" ;;
+  "iam service-accounts describe"*) [ -f "${dir}/may-not-ask" ] && { echo "ERROR: PERMISSION_DENIED: Identity and Access Management (IAM) API has not been used in project 1 before or it is disabled." >&2; exit 1; }; [ -f "$there/account" ] || exit 1; echo "{}" ;;
   "projects add-iam-policy-binding"*) [ -f "${dir}/may-not" ] && exit 1; echo "{}" ;;
   "secrets create"*) touch "$there/$3" ;;
   "secrets describe"*) [ -f "$there/$3" ] || exit 1; echo "{}" ;;
@@ -169,20 +169,31 @@ test("the server runs as an account of its own, with only what is its", inFolder
   const given = r.calls.filter((c) => c.includes("add-iam-policy-binding") && c.includes(`--member=serviceAccount:${own}`));
   for (const what of [
     "secrets add-iam-policy-binding patina-accounts-proxy ", "secrets add-iam-policy-binding patina-accounts-oidc ", "secrets add-iam-policy-binding patina-accounts-jobs ",
-    "storage buckets add-iam-policy-binding gs://test-project-patina-accounts --member=serviceAccount:" + own + " --role=roles/storage.objectViewer",
+    "storage buckets add-iam-policy-binding gs://test-project-patina-accounts --member=serviceAccount:" + own + " --role=roles/storage.objectViewer --condition=None",
     'objects/files/"),title=files', 'resource.name=="projects/test-project/databases/patina-accounts"',
     "run jobs add-iam-policy-binding patina-accounts-cells ",
   ]) assert.ok(given.some((c) => c.includes(what)), `${what}: ${given.join("\n")}`);
   // Nothing project-wide but the one database, and no right to write the program.
   for (const c of given) assert.ok(!/roles\/(owner|editor|\w+\.admin)\b/i.test(c), c);
-  assert.equal(given.filter((c) => c.startsWith("projects ")).length, 1);
+  assert.deepEqual(given.filter((c) => c.startsWith("projects ")).map((c) => /--role=roles\/([\w.]+)/.exec(c)[1]), ["datastore.user", "datastore.indexAdmin"]);
+  for (const c of given.filter((c) => c.startsWith("projects "))) assert.ok(c.includes('databases/patina-accounts"'), `held to the one database: ${c}`);
   assert.ok(!given.some((c) => c.includes("storage.objectUser") && !c.includes("--condition=")), "may write only people's files");
+}));
+
+test("a key that may not ask about the account goes on, and deploys with it", inFolder(async (dir) => {
+  // The owner made the account; with the IAM API off Google won't say so.
+  writeFileSync(join(dir, "may-not"), "");
+  writeFileSync(join(dir, "may-not-ask"), "");
+  const r = await runWith({ dir });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /may not ask whether patina-accounts-run@/);
+  assert.ok(r.calls.some((c) => c.startsWith("run deploy") && c.includes("--service-account=patina-accounts-run@")), r.calls.join("\n"));
 }));
 
 test("a key that may not make the account says what the owner runs, and starts nothing", inFolder(async (dir) => {
   writeFileSync(join(dir, "may-not"), "");
   const r = await runWith({ dir });
   assert.notEqual(r.status, 0);
-  for (const line of ["gcloud iam service-accounts create patina-accounts-run", "--role=roles/iam.serviceAccountUser", "--role=roles/datastore.user"]) assert.ok(r.stderr.includes(line), r.stderr);
+  for (const line of ["gcloud iam service-accounts create patina-accounts-run", "--role=roles/iam.serviceAccountUser", "--role=roles/datastore.user", "--role=roles/datastore.indexAdmin"]) assert.ok(r.stderr.includes(line), r.stderr);
   assert.ok(!r.calls.some((c) => c.startsWith("run ")), r.calls.join("\n"));
 }));
