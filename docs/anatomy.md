@@ -95,13 +95,31 @@ For a computer without internet access, copy the authors' file there under the n
 
 No graphics card and no Python are needed, and nothing about the scan leaves the computer.
 
-**On the processor.** On a cloud machine with 4 cores, ten CT series took 22 to 150 seconds each with the default network, and needed up to 5.4 GB of memory. The time grows with the size of the body region, not with the number of slices.
+**On the processor.** On a cloud machine with 4 cores, ten CT series took 22 to 150 seconds each with the default network, and needed up to 5.4 GB of memory. A Mac with an M4 Pro took 5 to 38 seconds, with up to 7 GB. The time grows with the size of the body region, not with the number of slices.
 
-**On a graphics card.** Patina uses one by itself if the computer has one, through Vulkan on Linux and Windows and Metal on a Mac. The same ten series took 8 to 14 seconds each on an NVIDIA L4, and up to 5 GB of the card's memory. If the card can't be used, or the scan doesn't fit in its memory, Patina works on the processor instead; `--device gpu` gives the reason as an error.
+**On a graphics card.** Patina uses one by itself if the computer has one, through Vulkan on Linux and Windows and Metal on a Mac. The same ten series took 2 to 9 seconds each on a Mac with an M4 Pro (20 graphics cores), and 8 to 14 seconds on an NVIDIA L4. If the card can't be used, or the scan doesn't fit in its memory, Patina works on the processor instead; `--device gpu` gives the reason as an error.
 
 Before each run Patina has the card work out two small networks and compares the numbers with the processor's. A card or driver that calculates wrongly gives no error, and wrong outlines can look right.
 
-It has been tried on one card, an NVIDIA L4. **Its speed on a Mac has not been measured.**
+On 28 December 2026 we timed both on that Mac, one run of each series, on the default network:
+
+| Collection | Slices | Card | Processor | Voxels that differ |
+| --- | --- | --- | --- | --- |
+| C4KC-KiTS | 257 | 4.8 s | 16.8 s | 0.0012% |
+| CPTAC-PDA | 118 | 4.5 s | 16.6 s | 0.0018% |
+| CPTAC-SAR, sagittal | 126 | 8.8 s | 38.0 s | 0.0003% |
+| CPTAC-UCEC | 139 | 4.5 s | 16.8 s | 0.0025% |
+| CT Colonography | 81 | 7.8 s | 35.5 s | 0.0019% |
+| HCC-TACE-Seg | 89 | 7.1 s | 19.1 s | 0.0017% |
+| LIDC-IDRI | 104 | 7.9 s | 34.1 s | 0.0020% |
+| Pediatric-CT-SEG | 131 | 2.0 s | 4.8 s | 0.0029% |
+| StageII-Colorectal-CT | 93 | 7.9 s | 32.8 s | 0.0014% |
+| TCGA-LIHC, sagittal | 145 | 8.1 s | 32.6 s | 0.0020% |
+| **All ten** | | **63 s** | **247 s** | |
+
+With `--fast`, HCC-TACE-Seg took 2.5 s on the card and 4.7 s on the processor. A run on the card needed up to 7.7 GB of the Mac's memory, which its processor and card share; on the NVIDIA L4 it took up to 5 GB of the card's own. The Mac was doing some work of its own at the time, so single numbers may be a few seconds off. The times on the L4 and on the cloud machine are up to 2 seconds too long, because the program then waited that long at its end. [One script](https://github.com/jim-bo/patina/blob/main/scripts/time-anatomy-mac.sh) repeats the timing on any Mac.
+
+No other cards have been tried.
 
 A server or container without a display may have an NVIDIA driver that does not offer Vulkan. It did on Google Cloud after we named another of the driver's own libraries in a file, and set `VK_DRIVER_FILES` to its path:
 
@@ -135,7 +153,7 @@ The coarse network, checked on three of the series in the same way, differed in 
 
 This shows that Patina does what the original does, not that the outlines are right. For that, see [the comparison with outlines people checked](#how-close-it-is-to-outlines-people-checked).
 
-**On a graphics card** the numbers are kept in 16 bits, as nnU-Net does there too, so a voxel between two structures can go either way. Against Patina on the processor, at most 0.003% of voxels differed in any of the ten series.
+**On a graphics card** the numbers are kept in 16 bits, as nnU-Net does there too, so a voxel between two structures can go either way. Against Patina on the processor, at most 0.003% of voxels differed in any of the ten series, on the NVIDIA L4 and on the Mac alike.
 
 nnU-Net needed up to 14 GB for the same series. For the comparison its last step was split up to fit into 16 GB, which does not change its numbers.
 

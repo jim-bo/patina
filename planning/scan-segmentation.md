@@ -4,7 +4,7 @@
 tumours, with its own Rust code and models that anyone can use. The outlines
 are for research, and Patina says that a model drew them.
 
-**Status, 2026-12-27:** all seven steps are done. The Mac app and the
+**Status, 2026-12-28:** all seven steps are done. The Mac app and the
 browser outline up to 117 structures on a CT, a server does so for a whole
 project, and what is measured goes beside the patient data. No radiologist has
 looked at the outlines in Patina.
@@ -24,10 +24,10 @@ How it works today: [Outlining anatomy](../docs/anatomy.md) and
 1. **Done: the engine, on the processor.** Both networks (1.5 mm and 3 mm), run
    from the command line. On ten public CT series at most 0.004% of voxels differ
    from the original.
-2. **Done on NVIDIA: graphics cards.** Patina's own code was more than four times as fast as
+2. **Done: graphics cards.** Patina's own code was more than four times as fast as
    the Burn library and takes twice as long as PyTorch
-   ([numbers](../docs/anatomy.md#how-it-works)). An Apple card is still to be
-   measured, on a Mac.
+   ([numbers](../docs/anatomy.md#how-it-works)). On a Mac with an M4 Pro the
+   card is about four times as fast as the processor.
 3. **Done: "Outline anatomy" in the Mac app**, with volumes, undo, and the same for
    agents.
 4. **Done: servers and the browser**, for one scan or every CT of a project. Not
@@ -46,7 +46,6 @@ Steps 3 to 6 follow the list in [Adding a method](../docs/new-methods.md).
 ## What is left of these steps
 
 - Running on a cluster, for steps 4 and 6.
-- The speed on a Mac's graphics card.
 - Public scans that are streamed: a server can't outline them until the study is
   copied into the project.
 - Accuracy on scans with thick slices, and of the fast network.
