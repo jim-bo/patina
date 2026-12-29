@@ -90,6 +90,27 @@ slides, 200 areas of each, at lenient, standard and strict:
 Blur is in. Dim areas and failed stains are not: ordinary tissue differs as much. The rule for
 blur and its cut-offs were chosen after looking at these numbers, so they flatter it a little.
 
+**Far out of focus.** Blur of more than about 4 µm (the sigma of a Gaussian) hid itself twice. Tissue is
+found by its fine texture, so the blurred part was taken for glass; and the rule for blur over a
+whole area had no detail left to compare, so it said nothing. The app now also finds tissue by
+the coarse pattern of its nuclear stain, if it has autofluorescence and is no brighter than other tissue,
+and has a second limit for blur by coarser detail. `far.py` blurs a fifth of the tissue of each
+slide before the tissue is looked for (lowest and highest of the ten slides), and whole plain areas:
+
+| Blur | Tissue still found, before | Now | Areas flagged at lenient, standard, strict |
+| --- | --- | --- | --- |
+| None | | 0.3 to 8% more than before | 0, 0, 0 of 400 |
+| 2 µm | 93 to 100% | 99 to 100% | 2, 32, 153 of 200 |
+| 4 µm | 66 to 93% | 95 to 100% | 200, 200, 200 of 200 |
+| 6 µm | 5 to 67% | 85 to 99% | 200, 200, 200 of 200 |
+| 10 µm | 0 to 4% | 50 to 94% | 199, 199, 199 of 200 |
+| 15 µm | 0 to 2% | 24 to 84% | 158, 158, 158 of 200 |
+
+The limits were chosen after looking at all ten slides, `held-out` ones too, so these numbers
+flatter them a little. The areas flagged are by the second limit alone. On three whole slides as they
+are (SCCHN1-0394, BC2-0755 and BC3-0542), 3, 19 and 7 areas joined and the app flagged 18, 29 and 38
+areas instead of 16, 23 and 36.
+
 **Edges of the tissue.** An agent trying the app saw sharp tissue at a slide's edge flagged as
 out of focus. Two causes: the first cut-offs for blur over a whole area were too near ordinary
 tissue, and glass beside the tissue counted as dim and dull. The cut-offs moved, and blocks of
@@ -118,6 +139,7 @@ python score.py                          # writes results/scores.json
 
 python strictness.py
 python wide.py                           # two minutes
+python far.py                            # a minute and a half
 cargo build --release -p patina-phi --example multiplex_qc_area
 python parity.py ../../target/release/examples/multiplex_qc_area
 
@@ -133,6 +155,6 @@ python review.py score ANSWERS.csv
   `make.py` puts them on the areas. All choices are fixed by the slide's name.
 - `rules.py` has eight simple rules. `qualifai.py` runs QUALIFAI's published classifiers in
   PyTorch. `score.py` sets the cut-offs and scores both.
-- `strictness.py`, `wide.py` and `parity.py` are for the app: see above.
+- `strictness.py`, `wide.py`, `far.py` and `parity.py` are for the app: see above.
 - `review.py` and `review.html` make the page for a specialist.
 - `results/scores.json` has every number, slide by slide and rule by rule.
