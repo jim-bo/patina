@@ -56,6 +56,47 @@ impl Structure {
     }
 }
 
+/// What to call each structure of a file: its own name or, where the file
+/// has several of that name, who drew it or a number too.
+pub fn told_apart(all: &[Structure]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(all.len());
+    for (i, s) in all.iter().enumerate() {
+        let same = |x: &&Structure| x.name.eq_ignore_ascii_case(&s.name);
+        let twins: Vec<_> = all.iter().filter(same).collect();
+        let alone = twins.iter().filter(|x| x.made == s.made).count() == 1;
+        out.push(match s.made.as_str() {
+            _ if twins.len() == 1 => s.name.clone(),
+            "MANUAL" if alone => format!("{} (by hand)", s.name),
+            "AUTOMATIC" if alone => format!("{} (by software)", s.name),
+            _ => {
+                let n = all[..=i].iter().filter(same).count();
+                format!("{} ({n})", s.name)
+            }
+        });
+    }
+    out
+}
+
+/// The structure of a file called `name` ([`told_apart`]), with its number in
+/// the list. An error, saying what to ask for, where several have that name.
+pub fn named(all: &[Structure], name: &str) -> std::result::Result<Option<usize>, String> {
+    let names = told_apart(all);
+    if let Some(i) = names.iter().position(|n| n.eq_ignore_ascii_case(name)) {
+        return Ok(Some(i));
+    }
+    let twins: Vec<&str> = (all.iter().zip(&names))
+        .filter(|(s, _)| s.name.eq_ignore_ascii_case(name))
+        .map(|(_, n)| n.as_str())
+        .collect();
+    if twins.is_empty() {
+        return Ok(None);
+    }
+    Err(format!(
+        "{name} is outlined more than once in one file: ask for {}",
+        twins.join(" or ")
+    ))
+}
+
 /// Where a frame's pixels sit in the patient.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Grid {

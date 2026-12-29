@@ -25,6 +25,11 @@ const LEAST: f32 = 6.0;
 /// A mark that `opens` does so once it takes up this much of the view's
 /// width or height.
 const FILLS: f32 = 0.7;
+/// An outline narrower than this on screen, on average, encloses nothing.
+const NARROW: f32 = 3.0;
+/// So does a freehand line whose ends are far apart, if joining them gives a
+/// shape narrower than this share of its length: a nearly straight stroke.
+const STRAIGHT: f32 = 0.1;
 /// How near a click must be to a line to pick it, in screen points.
 const NEAR: f32 = 8.0;
 
@@ -110,6 +115,18 @@ impl Shape {
             })
     }
 
+    /// What to say of one that encloses nothing.
+    fn why_not_kept(self) -> &'static str {
+        match self {
+            Self::Freehand => {
+                "Not kept: that line encloses nothing. Draw all the way around the lesion, or use the ruler to measure a length."
+            }
+            _ => {
+                "Not kept: that outline encloses nothing. Drag from one corner to the opposite one, or use the ruler to measure a length."
+            }
+        }
+    }
+
     /// The outline a drag along `path` makes.
     fn outline(self, path: &[[f64; 2]]) -> Vec<[f64; 2]> {
         let (Some(&a), Some(&b)) = (path.first(), path.last()) else {
@@ -149,6 +166,8 @@ pub struct Marks {
     /// slice's pixels.
     size: [f64; 2],
     drawn: Option<Value>,
+    /// Why the last shape was not kept, until someone is told.
+    refused: Option<String>,
     picked: Option<Value>,
     /// The mark that `opens` and fills the view.
     inside: Option<String>,
@@ -204,6 +223,28 @@ impl Place {
 
 fn extent(p: &[Pos2]) -> f32 {
     Rect::from_points(p).size().length()
+}
+
+/// Whether an outline has next to nothing inside: its width, averaged over
+/// its longest diameter, is next to nothing.
+fn encloses_nothing(p: &[Pos2], freehand: bool) -> bool {
+    let (Some(first), Some(last)) = (p.first(), p.last()) else {
+        return true;
+    };
+    let next = p.iter().cycle().skip(1);
+    // About the first point, so that no large numbers cancel out.
+    let twice: f32 = (p.iter().zip(next))
+        .map(|(a, b)| {
+            let (a, b) = (*a - *first, *b - *first);
+            a.x * b.y - b.x * a.y
+        })
+        .sum();
+    let longest = (p.iter().enumerate())
+        .flat_map(|(i, a)| p[i + 1..].iter().map(move |b| a.distance(*b)))
+        .fold(0.0, f32::max);
+    let width = twice.abs() / 2.0 / longest.max(1.0);
+    let open = freehand && first.distance(*last) > longest / 2.0;
+    width < NARROW || (open && width < STRAIGHT * longest)
 }
 
 fn to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
@@ -396,6 +437,11 @@ impl Marks {
         Some(([x, y], [w, h]))
     }
 
+    /// Why the last shape was not kept, once.
+    pub fn take_refused(&mut self) -> Option<String> {
+        self.refused.take()
+    }
+
     /// What was drawn, for the page to keep.
     fn finish(&mut self, s: &Series, slice: usize, points: &[[f64; 2]], closed: bool) {
         self.count += 1;
@@ -492,7 +538,14 @@ impl Marks {
         if resp.drag_stopped_by(egui::PointerButton::Primary) {
             let points = shape.outline(&std::mem::take(&mut self.path));
             let least = if shape == Shape::Line { 2 } else { 3 };
-            if points.len() >= least && extent(&place.outline(&points)) >= LEAST {
+            let on_screen = place.outline(&points);
+            if points.len() < least || extent(&on_screen) < LEAST {
+                // A click.
+            } else if shape != Shape::Line && encloses_nothing(&on_screen, shape == Shape::Freehand)
+            {
+                // The tool stays, to draw it again.
+                self.refused = Some(shape.why_not_kept().to_owned());
+            } else {
                 self.finish(s, slice, &points, shape != Shape::Line);
             }
         }
@@ -601,6 +654,36 @@ mod tests {
         let ab = &sq[..2];
         assert!(hit(Pos2::new(50.0, 5.0), ab, false));
         assert!(!hit(Pos2::new(50.0, 40.0), ab, false));
+    }
+
+    #[test]
+    fn a_line_that_goes_nowhere_encloses_nothing() {
+        let wobbly = |i: i32| Pos2::new(4.0 * i as f32, 3.0 * (i as f32 * 0.7).sin());
+        let stroke: Vec<Pos2> = (0..50).map(wobbly).collect();
+        assert!(encloses_nothing(&stroke, true));
+        // There and back again.
+        let back: Vec<Pos2> = (0..50).chain((0..50).rev()).map(wobbly).collect();
+        assert!(encloses_nothing(&back, true));
+        let arc = |r: f32, to: f32| -> Vec<Pos2> {
+            (0..=40)
+                .map(|i| Pos2::ZERO + r * egui::Vec2::angled(to * i as f32 / 40.0))
+                .collect()
+        };
+        // Bowed a little, as a hand draws a straight line.
+        assert!(encloses_nothing(&arc(300.0, 0.5), true));
+        // Around a lesion, small ones too, and one left open by a quarter.
+        assert!(!encloses_nothing(&arc(100.0, 6.2), true));
+        assert!(!encloses_nothing(&arc(5.0, 6.2), true));
+        assert!(!encloses_nothing(&arc(100.0, 4.7), true));
+        // A thin one, drawn around: 120 by 6.
+        let thin = Shape::Ellipse.outline(&[[0.0, 0.0], [120.0, 6.0]]);
+        let thin: Vec<Pos2> = (thin.iter())
+            .map(|p| Pos2::new(p[0] as f32, p[1] as f32))
+            .collect();
+        assert!(!encloses_nothing(&thin, true));
+        // A box dragged straight across.
+        let flat = [(0., 0.), (90., 0.), (90., 1.), (0., 1.)].map(|(x, y)| Pos2::new(x, y));
+        assert!(encloses_nothing(&flat, false));
     }
 
     #[test]

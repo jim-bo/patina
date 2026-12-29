@@ -741,6 +741,7 @@ behaviours! {
     project_remove_slides_asks_first
     review_decision_opens_the_next_case
     message_tile_error_goes_with_the_slide
+    scan_has_no_slide_tools
     scan_zoom_keys_work
 }
 

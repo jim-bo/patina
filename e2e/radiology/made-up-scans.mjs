@@ -1,0 +1,209 @@
+// What has gone wrong in the scan viewer, on made-up scans of one patient (a
+// CT with outlines of two structures of one name, and a PET), so that nothing
+// is fetched and it takes a minute:
+//
+// - structures of one name are listed, hidden and measured each on its own (#815);
+// - a scan comes back with the window, zoom and slice it was left with (#784);
+// - a message leaves the text over the scan readable (#797);
+// - a freehand line that encloses nothing files no finding, and says so (#796);
+// - a slide's drawing tool does nothing to the scan beside it, and says so (#695).
+//   At a laptop and a phone size.
+//
+//   scripts/build-web.sh
+//   cargo build -p patina-server
+//   cargo build -p patina-radiology --example made_up_scans
+//   node e2e/radiology/made-up-scans.mjs
+//
+// MADE_UP_SCANS is the example's program, if it is elsewhere. Screenshots go
+// to e2e-out/made-up-*.png.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { launchArgs, radiologyServer, signedIn, storeFolder, until } from "./server.mjs";
+
+const { chromium, devices } = createRequire(import.meta.url)("playwright");
+mkdirSync("e2e-out", { recursive: true });
+const failures = [];
+const check = (ok, what) => {
+  if (!ok) failures.push(what);
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+};
+const files = mkdtempSync(join(tmpdir(), "made-up-scans-"));
+execFileSync(process.env.MADE_UP_SCANS || "target/debug/examples/made_up_scans", [files]);
+const CT = "1.2.826.0.1.3680043.10.1234", PET = "1.2.826.0.1.3680043.10.1235";
+const TWINS = ["Trachea and bronchus (1)", "Trachea and bronchus (2)"];
+
+const srv = await radiologyServer({
+  fill: async (api, at) => {
+    const p = await api("POST", "/projects", { name: "Made-up scans", description: "A made-up patient." });
+    const id = p.id ?? p.info.id;
+    for (const scan of ["ct", "pet"]) await storeFolder(at.url, at.token, id, join(files, scan));
+    await api("POST", `/projects/${id}/slides`, { name: "PHANTOM-001 H&E", uri: "patina:demo" });
+    return id;
+  },
+});
+const api = async (path) => (await fetch(`${srv.url}/api/v1/projects/${srv.project}${path}`, { headers: { authorization: `Bearer ${srv.token}` } })).json();
+const [slide] = await api("/slides");
+const browser = await chromium.launch({ args: launchArgs });
+
+async function run(size, options) {
+  const phone = size === "phone";
+  const { context, page, errors } = await signedIn(browser, srv, options);
+  const ok = (what, name) => check(what, `${size}: ${name}`);
+  const shot = (name) => page.screenshot({ path: `e2e-out/made-up-${size}-${name}.png` });
+  const act = (id, args = {}) => page.evaluate(([i, a]) => window.patina.run(i, a), [id, args]);
+  const up = (study) =>
+    until(page, (uid) => {
+      const s = window.patina?.page?.()?.series;
+      return location.hash.includes(uid) && s?.shown && !s.opening && s.outlines.every((m) => m.status !== "loading") && !document.querySelector(".busy");
+    }, study, 30000);
+  const open = async (path, study) => {
+    await page.goto("about:blank");
+    await page.goto(`${srv.url}/app/shell/#/projects/${srv.project}/${path}`);
+    await up(study);
+  };
+  const drag = async (points) => {
+    const [x0, y0, x1, y1] = await page.evaluate(() => window.patina.page().parts.series);
+    const at = ([x, y]) => [x0 + x * (x1 - x0), y0 + y * (y1 - y0)];
+    await page.mouse.move(...at(points[0]));
+    await page.mouse.down();
+    for (const p of points.slice(1)) await page.mouse.move(...at(p), { steps: 4 });
+    await page.mouse.up();
+  };
+  const said = (words) => page.locator(".toasts .toast", { hasText: words }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+
+  await open(`studies/${CT}`, CT);
+  if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
+
+  // Two structures of one name.
+  const list = page.locator(".published").first();
+  await list.waitFor({ timeout: 10000 }).catch(() => {});
+  const listed = await page.evaluate(() => window.patina.page().series.outlines[0]?.structures.map((s) => s.name));
+  ok(String(listed) === String(TWINS), `the two structures of one name are told apart: ${listed}`);
+  await list.getByRole("button", { name: `Hide ${TWINS[0]}` }).click({ timeout: 5000 });
+  const on = await until(page, () => { const s = window.patina.page().series.outlines[0].structures; return !s[0].on && s.map((x) => x.on); }, null, 5000);
+  ok(on[1], "one is hidden without the other");
+  const measure = page.getByLabel(/^Structure Trachea/);
+  if (!(await measure.count())) await page.getByRole("button", { name: "Measure features" }).first().click();
+  await measure.waitFor({ timeout: 5000 });
+  const choices = await measure.locator("option").allInnerTexts();
+  ok(String(choices) === String(TWINS), `and each can be chosen to be measured: ${choices}`);
+
+  // A message of three lines, over the text in the scan's corner.
+  const long = "It could not be measured: the outline has slices that the scan does not have, so its volume would be too small. Outline it again on this scan, or choose another structure, and then measure again. ".repeat(phone ? 1 : 2);
+  await page.route("**/features", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 400, json: { error: "bad_request", message: long.trim() } }) : r.continue()));
+  await page.getByRole("button", { name: "Measure", exact: true }).click();
+  const toast = page.getByRole("alert").filter({ hasText: "could not be measured" });
+  await toast.waitFor({ timeout: 5000 });
+  if (phone) {
+    await shot("message-sheet");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => document.querySelector(".sheet [aria-label^=Close]")?.click());
+  }
+  await page.waitForTimeout(500);
+  const at = await toast.boundingBox();
+  const stage = await page.locator("canvas").first().boundingBox();
+  const d = await page.evaluate(() => window.patina.page().parts.details);
+  const text = d && { x: stage.x + d[0], y: stage.y + d[1], x1: stage.x + d[2], y1: stage.y + d[3] };
+  const over = (a, b) => a.x < b.x1 && a.x + a.width > b.x && a.y < b.y1 && a.y + a.height > b.y;
+  ok(at.height >= 60, `the message takes three lines or more (${Math.round(at.height)} px)`);
+  ok(text && !over(at, text), `and leaves the text over the scan readable (${JSON.stringify([at, text])})`);
+  const width = page.viewportSize().width;
+  ok(at.x >= 0 && at.x + at.width <= width + 1, "within the screen");
+  for (const c of await page.locator(".corner.scan, .flip, .dock, .bar").all()) {
+    const b = (await c.isVisible()) && (await c.boundingBox());
+    if (b) ok(!over(at, { x: b.x, y: b.y, x1: b.x + b.width, y1: b.y + b.height }), `and off the buttons (${await c.getAttribute("class")})`);
+  }
+  await shot("message");
+  await toast.getByRole("button", { name: "Close message" }).click();
+
+  // To the PET and back.
+  const state = async () => {
+    const s = await act("series.state");
+    return JSON.stringify([s.modality, s.window, s.slice, s.zoom]);
+  };
+  const flip = async (label, study) => {
+    await page.getByRole("group", { name: "Which image" }).getByRole("button", { name: label, exact: true }).click();
+    const which = page.getByRole("dialog");
+    await Promise.race([up(study), which.waitFor({ timeout: 30000 }).then(() => which.getByRole("button").filter({ hasText: label }).first().click())]);
+    await up(study);
+  };
+  // The person's own keys: an agent may not move what they look at.
+  const keys = async (...all) => {
+    await page.locator("canvas").first().focus();
+    for (const k of all) {
+      await page.keyboard.press(k);
+      await page.waitForTimeout(150);
+    }
+  };
+  const fresh = await state();
+  await act("series.window", { width: 1500, center: -600 });
+  await keys("ArrowDown", "ArrowDown", "ArrowDown", "+", "+");
+  const ct = await state();
+  const [, , slice, zoom] = JSON.parse(ct), [, , middle] = JSON.parse(fresh);
+  ok(slice !== middle && zoom > 1, `the CT is moved and zoomed (${ct}, opened as ${fresh})`);
+  await flip("PET", PET);
+  await act("series.window", { width: 9000, center: 3000 });
+  await keys("ArrowUp", "ArrowUp");
+  const pet = await state();
+  ok(!pet.includes("-600"), `the PET has a window of its own (${pet})`);
+  await flip("CT", CT);
+  ok((await state()) === ct, `the CT comes back as it was left (${await state()} for ${ct})`);
+  await flip("PET", PET);
+  ok((await state()) === pet, `and so does the PET (${await state()} for ${pet})`);
+  await flip("CT", CT);
+  await keys("0");
+
+  // A freehand line that goes nowhere, then one around something.
+  if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
+  const before = (await api("/findings")).findings.length;
+  await page.getByRole("group", { name: "Shape to draw" }).getByRole("button", { name: "Freehand" }).click();
+  await page.getByRole("button", { name: "New finding on the CT" }).click();
+  await page.locator(".stage-tip, button.wide", { hasText: "Freehand" }).waitFor({ timeout: 5000 });
+  await page.waitForTimeout(300);
+  await drag([[0.35, 0.5], [0.5, 0.52], [0.65, 0.55]]);
+  ok(await said("encloses nothing"), "a freehand line that encloses nothing is not kept, and it says so");
+  await shot("freehand");
+  await page.waitForTimeout(1000);
+  ok((await api("/findings")).findings.length === before, "and no finding is filed");
+  await drag(Array.from({ length: 13 }, (_, i) => [0.5 + 0.1 * Math.cos((i * Math.PI) / 6.2), 0.5 + 0.1 * Math.sin((i * Math.PI) / 6.2)]));
+  let now = before;
+  for (let i = 0; i < 40 && now === before; i++) {
+    await page.waitForTimeout(250);
+    now = (await api("/findings")).findings.length;
+  }
+  ok(now === before + 1, "one drawn around something is, with the same tool");
+
+  // A slide's tool, with a scan beside the slide.
+  if (!phone) {
+    await open(`slides/${slide.id}?with=${encodeURIComponent(`study:${CT}`)}`, CT);
+    await until(page, () => window.patina.page().parts.series && window.patina.page().parts.slide, null, 20000);
+    await act("tools.ellipse");
+    const was = await state();
+    await drag([[0.4, 0.4], [0.6, 0.6]]);
+    ok(await said("draws on slides"), "a slide's tool on the scan says where it draws");
+    ok((await state()) === was, "and leaves the scan's window alone");
+    await shot("beside");
+  }
+  ok(!errors.length, `no page errors (${errors.join("; ")})`);
+  await context.close();
+}
+
+try {
+  await run("laptop", { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+} catch (e) {
+  failures.push(String(e));
+  console.error(e);
+}
+try {
+  await run("phone", devices["Pixel 7"]);
+} catch (e) {
+  failures.push(String(e));
+  console.error(e);
+}
+await browser.close();
+srv.stop();
+console.log(failures.length ? `${failures.length} failed` : "all passed");
+process.exit(failures.length ? 1 : 0);

@@ -1,0 +1,18 @@
+rule = "MENU-4"
+title = "On a scan the drawing tools are grey and say why"
+issue = 695
+start = "scan"
+
+[[steps]]
+click = "Annotate"
+
+[[steps]]
+hover = "\ue182Line L"
+see = ["Line draws on slides, not on scans"]
+
+[[steps]]
+key = "Escape"
+
+[[steps]]
+key = "L"
+see = ["Line draws on slides, not on scans"]
