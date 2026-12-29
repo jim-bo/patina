@@ -257,22 +257,44 @@ export function ownersSteps(gcloud, name) {
   const project = `--project=${gcloud.project}`;
   const steps = [`gcloud iam service-accounts create ${name}-run ${project} --display-name="${name}: what the server runs as"`];
   if (gcloud.account) steps.push(`gcloud iam service-accounts add-iam-policy-binding ${account} ${project} --member=serviceAccount:${gcloud.account} --role=roles/iam.serviceAccountUser`);
-  steps.push(`gcloud projects add-iam-policy-binding ${gcloud.project} --member=serviceAccount:${account} --role=roles/datastore.user --condition='expression=resource.name=="projects/${gcloud.project}/databases/${name}",title=${name}-database'`);
+  for (const [role, condition] of databaseRoles(gcloud.project, name)) steps.push(`gcloud projects add-iam-policy-binding ${gcloud.project} --member=serviceAccount:${account} --role=${role} --condition='${condition}'`);
   return steps.map((s) => `  ${s}`).join("\n");
+}
+
+/** What the server needs of its database, each role held to that database:
+ * its records, and its indexes, which it makes when it starts. An index's
+ * name starts with the database's. */
+export function databaseRoles(project, name) {
+  const database = `projects/${project}/databases/${name}`;
+  return [
+    ["roles/datastore.user", `expression=resource.name=="${database}",title=${name}-database`],
+    ["roles/datastore.indexAdmin", `expression=resource.name=="${database}" || resource.name.startsWith("${database}/"),title=${name}-indexes`],
+  ];
 }
 
 /** The server's account, made if it is not there and this sign-in may. The
  * second answer is whether it could be given the database here. */
 export function ownAccount(gcloud, name) {
   const account = identity(gcloud.project, name);
-  const there = () => gcloud.run(["iam", "service-accounts", "describe", account], { may_fail: true });
-  if (!there()) {
+  // "there", "missing", or "unknown" where this sign-in may not ask: with the
+  // IAM API off, Google refuses the question for an account that exists.
+  const state = () => {
+    try {
+      gcloud.run(["iam", "service-accounts", "describe", account]);
+      return "there";
+    } catch (e) {
+      return /PERMISSION_DENIED|has not been used|is disabled/.test(e.message) && !/NOT_FOUND/.test(e.message) ? "unknown" : "missing";
+    }
+  };
+  if (state() !== "there") {
     gcloud.run(["iam", "service-accounts", "create", `${name}-run`, `--display-name=${name}: what the server runs as`], { may_fail: true });
-    if (!there()) {
+    const now = state();
+    if (now === "missing") {
       throw new Error(`The server runs as an account of its own, ${account}, which is not there, and this sign-in may not make it.
 The project's owner runs these once, then run this again:
 ${ownersSteps(gcloud, name)}`);
     }
+    if (now === "unknown") console.error(`This sign-in may not ask whether ${account} is there. Going on: the deploy fails if it is not.`);
   }
   const member = `--member=serviceAccount:${account}`;
   const use = "--role=roles/iam.serviceAccountUser";
@@ -280,11 +302,10 @@ ${ownersSteps(gcloud, name)}`);
   // as the same account. Both may have been given already, project-wide.
   if (gcloud.account) gcloud.run(["iam", "service-accounts", "add-iam-policy-binding", account, `--member=serviceAccount:${gcloud.account}`, use], { may_fail: true });
   gcloud.run(["iam", "service-accounts", "add-iam-policy-binding", account, member, use], { may_fail: true });
-  const database = gcloud.run(
-    ["projects", "add-iam-policy-binding", gcloud.project, member, "--role=roles/datastore.user", `--condition=expression=resource.name=="projects/${gcloud.project}/databases/${name}",title=${name}-database`],
-    { may_fail: true },
+  const given = databaseRoles(gcloud.project, name).map(([role, condition]) =>
+    gcloud.run(["projects", "add-iam-policy-binding", gcloud.project, member, `--role=${role}`, `--condition=${condition}`], { may_fail: true }),
   );
-  return [account, !!database];
+  return [account, given.every(Boolean)];
 }
 
 /** Give `account` what the server reads and writes, and no more: its secrets,
@@ -362,7 +383,7 @@ async function run(gcloud, o, settings, work) {
   } catch (e) {
     if (hasDatabase) throw e;
     throw new Error(`${e.message}
-This sign-in could not give ${account} the database. If that is why, the project's owner runs the last of these once:
+This sign-in could not give ${account} the database. If that is why, the project's owner runs the last two of these once:
 ${ownersSteps(gcloud, name)}`);
   }
   gcloud.run(["run", "jobs", "delete", name, region]);
