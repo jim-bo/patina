@@ -46,7 +46,10 @@ along the bottom. Each place comes back as you left it: Projects at the
 open project, and Viewer at the same slide and view. **Work** lists the
 notes that mention you and the cases handed to you, and opens their slides. A check that a workflow asks for, such
 as [slide QC](workflows.md#slide-qc)'s accept, rescan or exclude, is answered there,
-under **Review**; PHI decision sheets are signed off in the Mac app.
+under **Review**; PHI decision sheets are signed off in the Mac app. On a slide that
+is marked for patient information (PHI), **Look**, **Review** and **Find anything**
+say what kind of thing the check found, never the value, and that it is
+decided there.
 
 People who may change a project organise it on its page, as in the Mac app:
 its name, description and group; datasets and tags, which also choose what

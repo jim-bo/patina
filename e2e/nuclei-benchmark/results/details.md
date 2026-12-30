@@ -106,7 +106,8 @@ image's edge.
   network's answer depends on where the cuts are, in the authors' program too. Scores against people's labels
   are close all the same, except on NuInsSeg, where Patina's outlines score higher.
 
-The edge of the image is [issue 996](https://github.com/jim-bo/patina/issues/996).
+The edge of the image was [issue 996](https://github.com/jim-bo/patina/issues/996), fixed in December 2026. These tables
+are from before that; the scores since are in the [manual](../../../docs/analysis.md#does-it-match-stardist-in-python).
 
 ## Seconds for one PUMA image, about 0.05 mm²
 

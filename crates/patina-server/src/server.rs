@@ -3076,6 +3076,10 @@ pub(crate) async fn list_phi(
                     .unwrap_or_else(|| ("unknown".to_owned(), None, None));
                 let standing = PhiStanding::of(&s, Some(&phi));
                 PhiStatus {
+                    found: match standing {
+                        PhiStanding::Flagged => patina_core::review_sheet::found(&s),
+                        _ => Vec::new(),
+                    },
                     standing: Some(standing),
                     slide: s.id,
                     name: s.name,

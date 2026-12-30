@@ -846,6 +846,77 @@ fn natural(a: &str, b: &str) -> Ordering {
     parts(a).cmp(&parts(b)).then_with(|| a.cmp(b))
 }
 
+/// The shared field for treatment before surgery or sampling.
+pub const PRIOR_TREATMENT: &str = "prior-treatment";
+/// What a "no" there leaves open, to say beside it.
+pub const PRIOR_TREATMENT_NO: &str = "Says nothing about later treatment";
+
+/// Whether these rows say that the patient was treated: a column about
+/// treatment, by its name or its table's, has a value that isn't a kind of
+/// "no" or "not known".
+fn treated(t: &Table, rows: &[&Row]) -> bool {
+    const ABOUT: [&str; 7] = [
+        "treatment",
+        "therap",
+        "chemo",
+        "radiation",
+        "drug",
+        "regimen",
+        "agents",
+    ];
+    const NOTHING: [&str; 17] = [
+        "",
+        "no",
+        "n",
+        "none",
+        "never",
+        "false",
+        "0",
+        "-",
+        "na",
+        "nan",
+        "null",
+        "unknown",
+        "not reported",
+        "not applicable",
+        "not available",
+        "not evaluated",
+        "untreated",
+    ];
+    let about = |s: &str| {
+        let s = s.to_lowercase();
+        ABOUT.iter().any(|w| s.contains(w))
+    };
+    let says = |i: usize| {
+        rows.iter().any(|r| {
+            let v = r.values[i].to_lowercase();
+            let v = v.trim_matches(|c: char| !c.is_alphanumeric());
+            !NOTHING.contains(&v) && !v.starts_with("not ") && v != "n/a"
+        })
+    };
+    let prior = |h: &str| {
+        let mapped = t
+            .columns
+            .iter()
+            .any(|c| c.source == h && c.field == PRIOR_TREATMENT);
+        let h = h.to_lowercase();
+        // Nor what is given for another disease.
+        const OTHER: [&str; 6] = [
+            "prior",
+            "neoadjuvant",
+            "reflux",
+            "diabetes",
+            "risk",
+            "haart",
+        ];
+        mapped || OTHER.iter().any(|w| h.contains(w))
+    };
+    t.headers
+        .iter()
+        .enumerate()
+        .any(|(i, h)| about(h) && !prior(h) && says(i))
+}
+
 /// What a table says about a patient or a sample, as it was published.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -861,6 +932,11 @@ pub struct Published {
     /// published by anyone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub measured: bool,
+    /// Names a treatment the patient had, or says that they had one, apart
+    /// from what the shared field for treatment before surgery or sampling
+    /// already says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub treatments: bool,
     /// The scan or slide it was measured on, by its key or id, and the
     /// column of `values` that gives its name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -890,6 +966,7 @@ impl Published {
                 .unwrap_or_default(),
             sample: sample.to_owned(),
             measured: t.measured.is_some(),
+            treatments: t.measured.is_none() && treated(t, rows),
             image: String::new(),
             image_column: String::new(),
             values: Vec::new(),
@@ -970,7 +1047,7 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clinical::{Place, Sample};
+    use crate::clinical::{Column, Place, Sample};
 
     fn person(id: &str, values: &[(&str, &str)]) -> Patient {
         Patient {
@@ -995,6 +1072,7 @@ mod tests {
                 .collect(),
             samples: Vec::new(),
             measured: Vec::new(),
+            unchecked: Default::default(),
             projects: Vec::new(),
         }
     }
@@ -1212,6 +1290,43 @@ mod tests {
         assert_eq!(ids("age", true)[0], "P1");
         assert_eq!(ids("stage", false).last().unwrap(), "P4");
         assert_eq!(ids("stage", true).last().unwrap(), "P4");
+    }
+
+    #[test]
+    fn a_table_of_treatments_is_known_from_one_that_names_none() {
+        let says = |headers: &[&str], rows: &[&[&str]]| {
+            let t = Table {
+                id: "t".into(),
+                name: "HTAN: treatments".into(),
+                headers: headers.iter().map(|h| (*h).to_owned()).collect(),
+                rows: rows
+                    .iter()
+                    .map(|r| Row {
+                        patient: "P1".into(),
+                        sample: String::new(),
+                        values: r.iter().map(|v| (*v).to_owned()).collect(),
+                    })
+                    .collect(),
+                columns: vec![Column {
+                    source: "Prior_Treatment".into(),
+                    field: PRIOR_TREATMENT.into(),
+                    ..Column::default()
+                }],
+                ..Table::default()
+            };
+            published(&[t], &person("P1", &[]))[0].treatments
+        };
+        let names = ["Treatment_Type", "Therapeutic_Agents"];
+        assert!(says(&names, &[&["Chemotherapy", "Oxaliplatin"]]));
+        assert!(says(&names, &[&["", ""], &["", "Bevacizumab"]]));
+        // As some studies publish it: a row, and nothing in it.
+        assert!(!says(&names, &[&["Not Reported,", ""]]));
+        assert!(!says(&["radiation_therapy"], &[&["NO"]]));
+        assert!(says(&["radiation_therapy"], &[&["YES"]]));
+        // What the shared field says already, and what is no treatment.
+        assert!(!says(&["Prior_Treatment"], &[&["yes"]]));
+        assert!(!says(&["Diabetes_Treatment_Type"], &[&["Insulin"]]));
+        assert!(!says(&["Stage"], &[&["III"]]));
     }
 
     #[test]

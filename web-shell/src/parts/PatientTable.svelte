@@ -12,7 +12,6 @@
     if (pts.sort === field) pts.down = !pts.down;
     else [pts.sort, pts.down] = [field, false];
   }
-  const without = (text, unit) => (unit && text.endsWith(` ${unit}`) ? text.slice(0, -unit.length - 1) : text);
   const several = $derived(new Set((pts.list ?? []).map((p) => p.study)).size > 1);
 </script>
 
@@ -47,14 +46,14 @@
             <td>{[p.slides.length && many(p.slides.length, "slide"), p.scans?.length && many(p.scans.length, "scan")].filter(Boolean).join(", ")}</td>
             {#each fields as f (f.field)}
               {@const c = cell(p, f.field)}
-              <td class={{ number: isNumber(f) && !c?.odd }}>{#if !c}<span class="muted" title={none(f.field)}>–</span>{:else if c.odd}<em class="muted" title="As published; it doesn't fit the shared field">{c.text}</em>{:else}{isNumber(f) ? without(c.text, f.unit) : c.text}{/if}</td>
+              <td class={{ number: isNumber(f) && !c?.odd }}>{#if !c}<span class="muted" title={none(f.field)}>–</span>{:else if c.odd}<em class="muted" title="As published; it doesn't fit the shared field">{c.text}</em>{:else}<span class={{ muted: c.weak }}>{c.text}</span>{/if}</td>
             {/each}
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
-  <p class="muted small foot"><span>{pts.list.length.toLocaleString("en")} of {many(pts.found, "patient")}. A dash is not stated or not measured. Several numbers in a cell are of several scans or slides. Words in italics are as published and can't be compared.</span>
+  <p class="muted small foot"><span>{pts.list.length.toLocaleString("en")} of {many(pts.found, "patient")}. A dash is not stated or not measured.{pts.checked && pts.measured.length ? " “Not checked” was measured, but no person checked it, so its number is left out." : ""} Several numbers in a cell are of several scans or slides. Words in italics are as published and can't be compared.</span>
     {#if pts.list.length < pts.found}<button disabled={pts.busy} onclick={() => loadList(true)}>Show {Math.min(PAGE, pts.found - pts.list.length)} more</button>{/if}</p>
 {/if}
 

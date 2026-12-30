@@ -615,6 +615,19 @@ fn submission_rules_flag_a_label_left_in_a_converted_zarr() {
         label["details"].as_str().unwrap().contains("label-image"),
         "{label}"
     );
+    // The browser has no sheet: the list says what kind of thing was found.
+    let mut got = ureq::get(format!("{}/api/v1/projects/{p}/phi", t.url))
+        .header("authorization", format!("Bearer {at}"))
+        .call()
+        .unwrap();
+    let list: Value = serde_json::from_slice(&got.body_mut().read_to_vec().unwrap()).unwrap();
+    let of = |id: &str| {
+        let all = list.as_array().unwrap();
+        all.iter().find(|s| s["slide"] == id).unwrap().clone()
+    };
+    let found = of(&ids[0])["found"].to_string();
+    assert!(found.contains("the label image"), "{found}");
+    assert!(of(&ids[1]).get("found").is_none(), "{list}");
 }
 
 #[test]

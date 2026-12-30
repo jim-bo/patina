@@ -1205,8 +1205,7 @@ impl ViewerApp {
             .as_ref()
             .and_then(|v| v["state"].as_str().map(str::to_owned));
         let saved = st.saved_at.filter(|t| now - t < 4.0);
-        let busy = s.loader.busy();
-        let row = busy
+        let row = st.still_loading().is_some()
             || saved.is_some()
             || matches!(
                 kind.as_deref(),
@@ -1320,8 +1319,9 @@ impl ViewerApp {
                 if let Some(r) = &st.readout {
                     readout_line(ui, r, s);
                 }
-                if busy {
-                    ui.spinner().on_hover_text("Loading image tiles");
+                if let Some(text) = st.still_loading() {
+                    ui.spinner();
+                    ui.weak(text);
                 }
             });
         });

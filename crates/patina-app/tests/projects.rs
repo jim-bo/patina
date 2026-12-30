@@ -1050,6 +1050,88 @@ fn one_filter_goes_across_the_patient_tabs_and_the_slides() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// Issue 1031: "Treatment before surgery or sampling: No" at the top doesn't
+/// stand alone where a table lists what the patient was given.
+#[test]
+fn a_patients_page_points_to_their_treatments() {
+    let dir = temp_dir("patient-treatments");
+    let mut h = with_patients(&dir);
+    for (name, table, columns) in [
+        (
+            "diagnoses.csv",
+            "id,Prior treatment\nP0,no\nP1,no\n",
+            json!([{ "source": "Prior treatment", "field": "prior-treatment" }]),
+        ),
+        (
+            "treatments.csv",
+            "id,Treatment type,Agents\nP0,Chemotherapy,Oxaliplatin\nP1,Not Reported,\n",
+            json!([]),
+        ),
+    ] {
+        let file = dir.join(name);
+        std::fs::write(&file, table).unwrap();
+        run(
+            &mut h,
+            "clinical.import",
+            json!({ "path": file, "columns": columns }),
+        );
+    }
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label("P0").click();
+    settle(&mut h);
+    h.get_by_label("Treatment before surgery or sampling");
+    h.get_by_label_contains(patina_core::clinical_stats::PRIOR_TREATMENT_NO);
+    assert!(h.query_by_label("Oxaliplatin").is_none());
+    snapshot(&mut h, "patients_treatments");
+    h.get_by_label("Listed in treatments.csv").click();
+    settle(&mut h);
+    h.get_by_label("Oxaliplatin");
+    // A table that names no treatment is none.
+    h.get_by_label("Next").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Next").click();
+    settle(&mut h);
+    h.get_by_label_contains(patina_core::clinical_stats::PRIOR_TREATMENT_NO);
+    assert!(h.query_by_label_contains("Listed in").is_none());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Issue 1037: what has no patient is in no count, which is said, with a way
+/// to those images.
+#[test]
+fn images_of_no_patient_are_counted_and_shown() {
+    let dir = temp_dir("patient-none");
+    let mut h = with_patients(&dir);
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    assert!(h.query_by_label_contains("not counted here").is_none());
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [
+            { "path": "patina:synthetic?size=4096x512", "name": "Loose 1" },
+            { "path": "patina:synthetic?size=4098x512", "name": "Loose 2" },
+        ] }),
+    );
+    settle(&mut h);
+    let said = "2 slides have no patient and are not counted here.";
+    h.get_by_label(said);
+    h.get_by_label("Stage III: 6 patients").click();
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label(said);
+    h.get_by_label("Show the slides").click();
+    settle(&mut h);
+    // The filter that was on would hide them.
+    h.get_by_label("2 of 26");
+    h.get_by_label("Without a patient (2)");
+    h.get_by_label("All slides (26)").click();
+    settle(&mut h);
+    h.get_by_label("26 of 26");
+    std::fs::remove_dir_all(dir).ok();
+}
+
 /// An agent gets the numbers a person sees.
 #[test]
 fn an_agent_counts_patients_as_the_summary_does() {
@@ -1347,9 +1429,13 @@ fn measured_numbers_are_charted_plotted_and_saved() {
     run(&mut h, "go.projects", json!({ "tab": "patients" }));
     settle(&mut h);
     h.get_by_label("Cell density, Tumour on H&E (per mm²)");
+    // Issue 1038: what nobody checked was measured all the same.
+    assert!(h.query_by_label("not checked").is_none());
     h.get_by_role_and_label(Role::CheckBox, "Only what a person checked")
         .click();
     settle(&mut h);
+    assert!(h.query_all_by_label("not checked").count() > 5);
+    h.get_by_label_contains("“Not checked” was measured, but no person checked it");
     h.get_by_label("Stop showing Cell density, Tumour on H&E")
         .click();
     settle(&mut h);

@@ -1706,6 +1706,7 @@ impl ProjectStore for LocalStore {
                 match f {
                     Some((phi, by, at)) => PhiStatus {
                         standing: None,
+                        found: Vec::new(),
                         slide: s.id,
                         name: s.name,
                         phi,
@@ -1714,6 +1715,7 @@ impl ProjectStore for LocalStore {
                     },
                     None => PhiStatus {
                         standing: None,
+                        found: Vec::new(),
                         slide: s.id,
                         name: s.name,
                         phi: "unknown".into(),

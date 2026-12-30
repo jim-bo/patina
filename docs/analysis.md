@@ -301,8 +301,9 @@ drawing classes.
 StarDist:
 
 - The region is read at the model's pixel size (0.25 µm for H&E, 0.5 µm by
-  default for fluorescence) in 512-pixel tiles with 64 pixels of overlap,
-  reflect-padded at the slide edge as StarDist pads its input.
+  default for fluorescence) in 512-pixel tiles with 64 pixels of overlap.
+  A tile starts and ends with the slide, as StarDist shows its network an image;
+  only what is missing to the network's next size is mirrored.
 - Intensities are normalised once for the whole region (1st to 99.8th
   percentile over all channels, as StarDist's `normalize`) from a
   downsampled read, so tiles agree.
@@ -583,17 +584,29 @@ model's bioimage.io package (December 2026, with the network built from the Kera
 
 | Model | Objects (Python / Patina) | Away from the edges: F1, mean IoU | Identical polygons |
 | --- | --- | --- | --- |
-| H&E | 185 / 178 | 1.000, 0.998 | 167 |
-| Fluorescence | 65 / 57 | 1.000, 0.999 | 42 |
+| H&E, probability threshold 0.5 | 254 / 254 | 1.000, 1.000 | 254 |
+| Fluorescence | 65 / 65 | 1.000, 1.000 | 65 |
 
-Away from the image edge (48 px), every nucleus matches and polygons agree to
-1.5 × 10⁻⁵ px. The differences are all within about 40 px of the image edge:
-Patina mirrors the image at the edge of a slide, and StarDist doesn't. A nucleus
-that the edge cuts through then looks like a whole one centred on the edge, and
-both leave out objects centred within 4 px of it. So Patina misses nuclei there
-that StarDist finds ([issue 996](https://github.com/jim-bo/patina/issues/996)). On a slide the
-region edge is usually inside tissue, where Patina reads real pixels instead
-of padding.
+Every nucleus matches, those cut by the edge of the image too. Until December
+2026 Patina mirrored the image at the edge, and missed nuclei there that StarDist
+finds ([issue 996](https://github.com/jim-bo/patina/issues/996)).
+
+On images that people marked, Patina's F1 at StarDist's own settings is now this
+close to the original program's (StarDist 0.9.2):
+
+| Images | Rule | Original | Patina before | Patina now |
+| --- | --- | --- | --- | --- |
+| PanNuke, 380 images | outline | 0.709 | 0.677 | 0.709 |
+| PUMA, 100 images | outline | 0.860 | 0.846 | 0.860 |
+| NuInsSeg, 115 images | outline | 0.513 | 0.490 | 0.513 |
+| CellBinDB, 99 images | outline | 0.728 | 0.702 | 0.728 |
+| NuCLS, 356 images | centre | 0.784 | 0.810 | 0.789 |
+
+"Outline" counts a nucleus as found when the outlines overlap by at least half,
+"centre" when the centres are within 3 µm. On NuCLS the older version scored
+higher because it left out nuclei at the edge that people hadn't marked. The
+[benchmark](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/README.md)'s own tables are
+from before the change and haven't been made again.
 
 ```sh
 python3 scripts/compare-stardist.py --models ~/patina-models --model stardist-he

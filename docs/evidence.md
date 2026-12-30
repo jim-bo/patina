@@ -29,7 +29,7 @@ These words say how strong the evidence is, not how good the method is:
 | [Cellpose-SAM](#cellpose-sam) | Whole cells or nuclei, any stain | Cellpose 4.2 in Python: the same 100 and 103 cells, F1 1.000; Cellpose 4.3 in Python: the same nuclei on every set (F1 0.999 or more) | **Tested, fresh:** F1 0.91 (original 0.93). Melanoma |
 | [KongNet](#kongnet) | Nuclei and their types on H&E | PyTorch and TIAToolbox 2: the same 239 nuclei, with the same types; TIAToolbox 2.2: not always the same nuclei (F1 0.783 to 0.993), because the network's answer depends on how an image is cut into pieces, in the original too | **Tested, fresh:** F1 0.87 (original 0.87). Melanoma |
 | [Nuclei by threshold](#nuclei-by-threshold) | Nuclei on H&E, immunostains and fluorescence | No original | **Tested, fresh:** F1 0.27. Melanoma |
-| [StarDist for H&E](#stardist-for-he) | Nuclei on H&E | StarDist in Python: every nucleus matches (F1 1.000); StarDist 0.9.2 in Python: nearly the same nuclei: F1 0.940 to 0.981, or 0.988 to 0.997 away from the edge of an image, where Patina leaves some out | **Tested, fresh:** F1 0.83 (original 0.78). Breast cancer |
+| [StarDist for H&E](#stardist-for-he) | Nuclei on H&E | StarDist in Python: every nucleus matches (F1 1.000); StarDist 0.9.2 in Python: nearly the same nuclei: F1 0.940 to 0.981, or 0.988 to 0.997 away from the edge of an image, where Patina left some out. That is fixed since, and this has not been measured again on all of them | **Tested, fresh:** F1 0.83 (original 0.78). Breast cancer |
 | [Slide alignment](#slide-alignment) | Lining up two slides | **Never compared** | **Tried:** 1.3 µm median error. Several cancers or tissues together |
 | [Metastasis in lymph nodes](#metastasis-in-lymph-nodes) | Scoring patches of a lymph node section | It is the original | **Tried:** 7 of 11 tumour patches. Breast cancer |
 | [Writing on slides](#writing-on-slides) | Finding possible patient details written on the glass | No original | **Tried:** 129 of 143 flagged. Several cancers or tissues together |
@@ -176,9 +176,8 @@ The score is F1, and "original" is the authors' own program on the same images. 
 - **Made for:** Nuclei in brightfield H&E images. The authors name no cancer or tissue ([source](https://github.com/stardist/stardist#pretrained-models-for-2d)).
 - **Learned from:** MoNuSeg 2018 training data and TNBC (Naylor et al. 2018).
 - **Licence:** BSD-3-Clause.
-- **Against StarDist in Python:** Every nucleus matches (F1 1.000) ([2026-12](analysis.md#does-it-match-stardist-in-python)). On: the model's own test image, away from its edges.
-- **Against StarDist 0.9.2 in Python:** Nearly the same nuclei: F1 0.940 to 0.981, or 0.988 to 0.997 away from the edge of an image, where Patina leaves some out ([2026-12](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/details.md#does-patina-give-what-the-original-gives)). On: 1,845 images: nuclei people marked in six sets, and fields from 29 TCGA studies.
-- **Watch out for:** [Nuclei cut by the edge of an image are often left out, which matters on small images](analysis.md#does-it-match-stardist-in-python).
+- **Against StarDist in Python:** Every nucleus matches (F1 1.000) ([2026-12](analysis.md#does-it-match-stardist-in-python)). On: the model's own test image.
+- **Against StarDist 0.9.2 in Python:** Nearly the same nuclei: F1 0.940 to 0.981, or 0.988 to 0.997 away from the edge of an image, where Patina left some out. That is fixed since, and this has not been measured again on all of them ([2026-12](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/details.md#does-patina-give-what-the-original-gives)). On: 1,845 images: nuclei people marked in six sets, and fields from 29 TCGA studies.
 - **Watch out for:** [Slides coarser than 1 µm per pixel](analysis.md#slides-these-methods-do-badly-on).
 - **Watch out for:** [Immunostains: most nuclei are outlined on Ki-67, but not all, and nobody has measured what that does to a percentage](analysis.md#slides-these-methods-do-badly-on).
 - **How to use it:** [manual](analysis.md#models).
