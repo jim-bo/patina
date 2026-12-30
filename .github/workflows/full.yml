@@ -292,8 +292,9 @@ jobs:
       - run: cargo build --release -p patina-app -p patina-server --features patina-server/postgres
       - run: cargo build --release -p patina-core --example synthetic_data
       - run: cargo build --release -p patina-phi --example multiplex_qc_slide
+      - run: cargo build --release -p patina-radiology --example made_up_scans
       # A tar keeps the programs executable.
-      - run: tar czf release-app.tar.gz target/release/patina target/release/patina-server target/release/examples/synthetic_data target/release/examples/multiplex_qc_slide
+      - run: tar czf release-app.tar.gz target/release/patina target/release/patina-server target/release/examples/synthetic_data target/release/examples/multiplex_qc_slide target/release/examples/made_up_scans
       - uses: actions/upload-artifact@v4
         with:
           name: release-app
@@ -412,6 +413,13 @@ jobs:
       - name: Multiplex QC and a lab's check of it in the browser
         if: matrix.part == 'app and browser'
         run: timeout 300 node e2e/shell/multiplex-qc.mjs target/release/patina-server crates/patina-app/dist crates/patina-app/dist/shell target/release/examples/multiplex_qc_slide
+      # Going between two scans, outlines of one name, messages, drawing.
+      - name: Made-up scans in the browser
+        if: matrix.part == 'app and browser'
+        env:
+          RAD_SERVER_BIN: target/release/patina-server
+          MADE_UP_SCANS: target/release/examples/made_up_scans
+        run: timeout 300 node e2e/radiology/made-up-scans.mjs
       # Faces of who is on a slide, their pointers, and following one.
       - name: Who is on a slide in the browser
         if: matrix.part == 'app and browser'

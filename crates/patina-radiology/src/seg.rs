@@ -662,7 +662,39 @@ fn trace(w: i64, h: i64, inside: impl Fn(i64, i64) -> bool) -> Vec<Vec<[i64; 2]>
 
 #[cfg(test)]
 mod tests {
-    use super::trace;
+    use super::{Structure, named, told_apart, trace};
+
+    #[test]
+    fn structures_of_one_name_are_told_apart() {
+        let all: Vec<Structure> = [
+            ("Liver", "MANUAL"),
+            ("liver", "AUTOMATIC"),
+            ("Airway", "AUTOMATIC"),
+            ("Airway", "AUTOMATIC"),
+            ("Spleen", "AUTOMATIC"),
+        ]
+        .iter()
+        .map(|(name, made)| Structure {
+            number: 1,
+            name: (*name).into(),
+            made: (*made).into(),
+            program: String::new(),
+        })
+        .collect();
+        let names = [
+            "Liver (by hand)",
+            "liver (by software)",
+            "Airway (1)",
+            "Airway (2)",
+            "Spleen",
+        ];
+        assert_eq!(told_apart(&all), names);
+        assert_eq!(named(&all, "airway (2)"), Ok(Some(3)));
+        assert_eq!(named(&all, "spleen"), Ok(Some(4)));
+        assert_eq!(named(&all, "Heart"), Ok(None));
+        let why = named(&all, "Airway").unwrap_err();
+        assert!(why.ends_with("ask for Airway (1) or Airway (2)"), "{why}");
+    }
 
     fn edges(rows: &[&str]) -> Vec<Vec<[i64; 2]>> {
         let at = |x: i64, y: i64| rows[y as usize].as_bytes()[x as usize] == b'#';
