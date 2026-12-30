@@ -40,6 +40,9 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
   copies                     the studies kept on this computer
   copies pause|resume ID     hold a copy's download, or carry on with it
   copies delete ID           delete a copy's files; its slides stream again
+  set-up-aspera              install IBM's ascli for this account, which fetches
+                             the datasets sent by Aspera (needs Ruby 3.3 or
+                             newer, or Homebrew)
   check [ID…] [--locks DIR] [--report FILE] [--json FILE] [--probes N] [--no-open]
                              the health check the nightly workflow runs: list
                              each source afresh, compare with the lock kept in
@@ -337,6 +340,11 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
         "mapping" => mapping(args, &entries),
         "keep" => keep(args, &entries, config),
         "copies" => copies(args, config),
+        "set-up-aspera" => {
+            crate::aspera_setup::set_up(&|s| eprintln!("{s}"), &|| false)?;
+            println!("Ready: datasets sent by Aspera can be downloaded.");
+            Ok(())
+        }
         "croissant" => {
             let lock_file = take_opt(args, &["--lock"]);
             let out = take_opt(args, &["-o", "--out"]);

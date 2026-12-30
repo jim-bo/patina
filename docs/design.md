@@ -66,7 +66,7 @@ ones.
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
-| VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
+| VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. On a phone the card is a tray over the lower part of the slide: drag the bar at its top to make it taller or shorter in every task, and tap the bar or swipe it down to put the tray away. | |
 | VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
 | VIEW-4 | Two fingers only move and zoom the slide, whatever tool is in hand. One finger moves the slide too, also from inside a selected outline: it moves an outline by its line. A mouse also moves an outline from inside, but only while all of it is in view. When you move a shape by dragging, a message names it and has **Undo**. | |
 | PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin |
@@ -79,7 +79,7 @@ ones.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| CTRL-1 | You move the handle you grabbed, and only that. A drag belongs to what it began on until it ends, whatever it passes over. | |
+| CTRL-1 | You move the handle you grabbed, and only that. A drag belongs to what it began on until it ends, whatever it passes over. A finger that goes up or down over a slider scrolls, and leaves it as it was. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |

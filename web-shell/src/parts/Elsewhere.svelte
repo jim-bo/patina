@@ -43,8 +43,8 @@
   <h3>On your computer</h3>
   <ol>
     <li><a href="https://github.com/jim-bo/patina/releases/latest" target="_blank" rel="noopener">Get Patina</a> for Mac or Linux. The Mac asks about it the first time: <a href="/docs/install.html#open-it-the-first-time" target="_blank" rel="noopener">how to open it</a>.</li>
-    {#if d.why.includes("aspera")}<li>Install IBM's free <code>ascli</code> program, which fetches the files. <a href="/docs/reference/catalog.html#datasets-sent-by-aspera" target="_blank" rel="noopener">How to install it</a>. Hospital networks often block Aspera.</li>{/if}
-    <li>Choose <strong>File &gt; Data catalog…</strong>, search for <code>{d.id}</code> and choose <strong>Open dataset</strong>.</li>
+    <li><span class="oncomputer"><a href={`patina://catalog/${d.id}`}>Open this dataset in Patina</a>. If nothing happens, open Patina yourself.{" "}</span>Choose <strong>File &gt; Data catalog…</strong>, search for <code>{d.id}</code> and choose <strong>Open dataset</strong>.</li>
+    {#if d.why.includes("aspera")}<li>Choose <strong>Set up Aspera</strong>, which installs IBM's free programs that fetch the files. On a Mac this needs <a href="https://brew.sh" target="_blank" rel="noopener">Homebrew</a> or a recent Ruby. <a href="/docs/reference/catalog.html#datasets-sent-by-aspera" target="_blank" rel="noopener">What it installs</a>. Hospital networks often block Aspera.</li>{/if}
     {#if account}<li>Connect your own account when Patina asks. The publisher wants one, and may ask you to accept its terms.</li>{/if}
     {#if run}<li>Open a run. Patina downloads it, then shows its cells and genes.</li>
     {:else if d.needs === "download"}<li>Tick the slides you want, choose a folder, then <strong>Keep a copy</strong>. They open as they arrive.{#if d.bytes}{" "}With none ticked, Patina gets all {size(d.bytes)}.{/if}</li>
@@ -60,6 +60,7 @@
   ul, ol { margin: 0 0 12px; padding-left: 22px; }
   li { margin: 6px 0; }
   code { overflow-wrap: anywhere; }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .oncomputer { display: none; } }
   .primary { width: 100%; min-height: 44px; }
   input { width: 100%; font-size: 16px; }
 </style>

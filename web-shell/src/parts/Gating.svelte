@@ -85,10 +85,20 @@
   function down(e) {
     if (!hist) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    // A finger may be on its way past, to scroll.
+    finger = e.pointerType === "touch" ? e.clientX : null;
+    if (finger === null) dragging = toValue(e);
+  }
+  let finger = null;
+  function move(e) {
+    if (finger !== null && Math.abs(e.clientX - finger) > 8) finger = null;
+    else if (finger !== null || dragging == null) return;
     dragging = toValue(e);
   }
-  const move = (e) => dragging != null && (dragging = toValue(e));
-  async function up() {
+  const cancel = () => (finger = dragging = null);
+  async function up(e) {
+    if (finger !== null) dragging = toValue(e);
+    finger = null;
     if (dragging == null) return;
     const t = dragging;
     await act("multiplex.set-gate", { marker: open, threshold: t });
@@ -162,7 +172,7 @@
           <div class="gate">
             <svg viewBox={`0 0 ${W} ${H}`} class="hist" role="slider" tabindex="0"
               aria-label={`${m.marker} threshold`} aria-valuenow={line ?? undefined} aria-valuetext={line == null ? "not set" : num(line)}
-              onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onkeydown={key}>
+              onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onkeydown={key}>
               {#each bars as b}<rect x={b.x} y={H - b.h} width={b.w} height={b.h} class={{ pos: line != null && b.x >= xOf(line) }} />{/each}
               {#if hist}
                 <line x1={xOf(hist.otsu)} x2={xOf(hist.otsu)} y1="0" y2={H} class="otsu" />

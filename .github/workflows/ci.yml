@@ -100,6 +100,11 @@ jobs:
           fetch-depth: 2
       - name: Check the scripts that pick
         run: node --test scripts/test-plan.test.mjs scripts/runners.test.mjs
+      # GitHub starts no job of a workflow it can't read, and says so nowhere
+      # a pull request shows.
+      - name: Every workflow can be read
+        run: |
+          python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
       # GitHub's machines, or for a pull request Namespace's while
       # NAMESPACE_UNTIL is set (scripts/runners.mjs).
       - name: Pick the machines

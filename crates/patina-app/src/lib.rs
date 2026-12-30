@@ -53,6 +53,8 @@ mod in_page;
 mod keychain;
 mod layer_info;
 mod lens;
+#[cfg(not(target_arch = "wasm32"))]
+mod links;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
 mod local_workflows;

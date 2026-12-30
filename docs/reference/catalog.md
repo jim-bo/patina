@@ -804,15 +804,23 @@ An `aspera` entry is one of the slide sets that the
 IBM Aspera, a protocol of IBM's own that is not HTTP. Patina ships no IBM
 software. It runs IBM's open-source
 [`ascli`](https://github.com/IBM/aspera-cli) to fetch such a slide, so that
-has to be installed on the computer that keeps the copy:
+has to be on the computer that keeps the copy. Where it is not, the dataset's page
+in the Data catalog has a **Set up Aspera** button. It says what it will install and
+does nothing until you press it. `patina catalog set-up-aspera` does the same in a
+terminal. The steps, which you can also type yourself:
 
 ```sh
-gem install aspera-cli          # needs Ruby 3.3 or newer; on Windows: choco install aspera-cli
-ascli config transferd install  # the part that does the transfers, from IBM
+brew install ruby                         # only where Ruby is older than 3.3 or missing
+gem install aspera-cli --user-install     # IBM's open-source program, about 30 MB
+ascli transferd install                   # IBM's transfer program, about 60 MB
 ```
 
-The Ruby that comes with macOS is too old: install a newer one first, for example
-with [Homebrew](https://brew.sh) (`brew install ruby`).
+It all goes in your own account, apart from Homebrew's Ruby, and asks for no
+password. IBM's own terms apply to its programs. The Ruby that comes with macOS is
+too old, so a Mac needs [Homebrew](https://brew.sh), which you install yourself
+because it asks for an administrator's password. On Windows, use
+`choco install aspera-cli`. To take it all away again, run
+`gem uninstall aspera-cli` and delete the folder `~/.aspera`.
 
 Patina looks for `ascli` on the `PATH` and where Ruby puts it on a Mac or
 Linux; set `PATINA_ASCLI` to the program itself if it is somewhere else. No

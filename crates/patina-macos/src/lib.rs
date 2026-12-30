@@ -3,7 +3,8 @@
 //! small and each with its SAFETY note.
 //!
 //! - [`install_open_files_handler`]: slides and projects opened from Finder
-//!   (double-click, Open With) or dropped on the Dock icon.
+//!   (double-click, Open With) or dropped on the Dock icon,
+//!   and `patina://` links followed in a browser.
 //! - [`pasteboard_text`]: the text on the general pasteboard, for Paste
 //!   from the native Edit menu into a text field.
 //! - [`pasteboard_change_count`]: whether something newer was put there.
