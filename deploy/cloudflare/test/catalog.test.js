@@ -114,7 +114,7 @@ beforeEach(async () => {
     books,
   };
 });
-const putPack = (which = "overview", v = 1, over = {}) =>
+const putPack = (which = "overview", v = RENDERER.dicom, over = {}) =>
   env.TILES.put(packKey(which, v, IMG), makePack({ info: INFO, levels: [{ level: 1, cols: 1, rows: 1, first: 0 }], tiles: [jpeg(`${which}${v}`)], ...over }));
 
 test("a page of a dataset is a read-only project to the viewer", async () => {
@@ -140,7 +140,7 @@ test("a prepared slide opens from its pack, with one read and no tile server", a
   assert.equal(await (await get(`/api/v1/images/${IMG}/thumbnail`)).text(), "THUMB");
   const t = await get(`/api/v1/images/${IMG}/tiles/1/0/0`);
   assert.equal(t.headers.get("content-type"), "image/jpeg");
-  assert.deepEqual(new Uint8Array(await t.arrayBuffer()), jpeg("overview1"));
+  assert.deepEqual(new Uint8Array(await t.arrayBuffer()), jpeg(`overview${RENDERER.dicom}`));
   assert.equal(env.TILES.reads.filter(([k]) => k.startsWith("packs/")).length, 1);
   assert.deepEqual(asked, []);
   assert.deepEqual(env.books.calls, [["viewed", IMG]]);
@@ -205,10 +205,12 @@ test("a multiplex pack holds a tile per channel", async () => {
 });
 
 test("raising a renderer version redoes that kind of slide only, and old tiles stay until then", async () => {
-  const next = { ...RENDERER, dicom: 2 };
+  assert.ok(RENDERER.dicom >= 2, "DICOM renderer version raised after empty-tile fix (#1055)");
+  const base = { ...RENDERER, dicom: 1 };
+  const next = { ...base, dicom: 2 };
   const uris = [URI, "s3://b/slide.tif"];
   const have = new Set(uris.map((u) => packKey("overview", 1, imageId(u))));
-  assert.deepEqual(missing(uris, "overview", have, RENDERER), []);
+  assert.deepEqual(missing(uris, "overview", have, base), []);
   assert.deepEqual(missing(uris, "overview", have, next), [URI]);
   assert.equal(version(URI, next), 2);
   assert.deepEqual(versions("dicom", next), [2, 1]);
