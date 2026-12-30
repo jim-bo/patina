@@ -86,4 +86,10 @@ python score.py
 
 ## Changes
 
-None since 30 December 2026.
+- **30 December 2026, after the first full run: how an outline becomes pixels.** The first
+  way (Pillow's polygons) also took pixels an outline only touches, which made every nucleus
+  drawn from an outline larger, up and to the left. That was all of Patina's, and the labels
+  of PUMA and NuCLS, but not the original programs', which give pixels. It showed when KongNet found the
+  same nuclei in both programs on PanNuke, yet Patina scored 3 points better. Now a pixel belongs to a nucleus when its
+  middle is inside, and there Patina's and the original's pixels are the same. Patina's runs were
+  done again; no setting changed.

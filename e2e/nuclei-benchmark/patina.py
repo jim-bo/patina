@@ -50,7 +50,11 @@ def main(method, run, name, *only):
                 r = json.loads(line)
                 with Image.open(ROOT / "images" / name / f"{r['image']}.png") as im:
                     labels, types = as_map(r, im.size)
-                np.savez_compressed(out / f"{r['image']}.npz", labels=labels, types=types, seconds=r["seconds"])
+                rings = [np.array(c[3], np.float32) for c in r["cells"]]
+                np.savez_compressed(
+                    out / f"{r['image']}.npz", labels=labels, types=types, seconds=r["seconds"],
+                    # The outlines themselves, in the program's order: points, and how many each has.
+                    points=np.concatenate(rings) if rings else np.zeros((0, 2), np.float32), sizes=[len(q) for q in rings])
                 print(f"{method} {run} {name} {r['image']}: {len(types)} nuclei, {r['seconds']:.1f} s", flush=True)
 
 

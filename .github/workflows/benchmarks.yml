@@ -13,7 +13,7 @@ name: Benchmarks
 # other checks may wait meanwhile.
 #
 # `nuclei` is the third (e2e/nuclei-benchmark): the authors' own programs and
-# Patina on the same images. It takes 12 machines for a few hours, so it
+# Patina on the same images. It takes 16 machines for a few hours, so it
 # is not part of `both`. Its machines keep outlines and counts, never images.
 #
 # No slide leaves the machines: GrandQC's labelled set may not be passed on,
@@ -26,9 +26,12 @@ on:
         type: choice
         options: [both, registration, slide-qc, nuclei]
         default: both
+      originals_from:
+        description: "Nuclei only: the number of an earlier run whose original programs' results to use again (14 days)"
+        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.originals_from }}
   cancel-in-progress: true
 
 permissions:
@@ -260,7 +263,7 @@ jobs:
     strategy:
       fail-fast: false
       # Of the 20 GitHub gives, so that other checks don't wait for hours.
-      max-parallel: 12
+      max-parallel: 16
       matrix:
         method: [cellpose-sam]
         shard: [1/14, 2/14, 3/14, 4/14, 5/14, 6/14, 7/14, 8/14, 9/14, 10/14, 11/14, 12/14, 13/14, 14/14]
@@ -290,15 +293,16 @@ jobs:
           python -m pip install --quiet -r requirements/base.txt
       # In an environment of its own: the three want different versions of the same packages.
       - name: The authors' program
-        if: matrix.method != 'nuclei-threshold'
+        if: matrix.method != 'nuclei-threshold' && !inputs.originals_from
         run: |
           python -m venv "$RUNNER_TEMP/original"
           "$RUNNER_TEMP/original/bin/pip" install --quiet --extra-index-url https://download.pytorch.org/whl/cpu -r "requirements/$METHOD.txt"
-          ../../target/release/examples/fetch_models "$NUC_MODELS" "$METHOD"
       - run: mkdir -p "$NUC_MODELS"
+      - if: matrix.method != 'nuclei-threshold'
+        run: ../../target/release/examples/fetch_models "$NUC_MODELS" "$METHOD"
       - run: python fetch.py
       - run: rm -r "$NUC_BENCH/downloads"
-      - run: ./run.sh "$METHOD" ${{ matrix.method != 'nuclei-threshold' && '"$RUNNER_TEMP/original/bin/python"' || '' }}
+      - run: ./run.sh "$METHOD" ${{ matrix.method != 'nuclei-threshold' && !inputs.originals_from && '"$RUNNER_TEMP/original/bin/python"' || '' }}
       - name: Name the results after this machine
         id: part
         if: ${{ !cancelled() }}
@@ -315,6 +319,9 @@ jobs:
     name: nuclei scores
     needs: nuclei
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     env:
       NUC_BENCH: ${{ github.workspace }}/bench
     steps:
@@ -325,6 +332,22 @@ jobs:
           pattern: nuclei-part-*
           merge-multiple: true
           path: bench/runs
+      - uses: actions/download-artifact@v4
+        if: inputs.originals_from
+        with:
+          pattern: nuclei-part-*
+          merge-multiple: true
+          path: earlier
+          run-id: ${{ inputs.originals_from }}
+          github-token: ${{ github.token }}
+      - name: Use the originals of the earlier run
+        if: inputs.originals_from
+        run: |
+          for d in earlier/*/original*; do
+            m=$(basename "$(dirname "$d")")
+            mkdir -p "bench/runs/$m"
+            mv "$d" "bench/runs/$m/"
+          done
       - name: Add up
         working-directory: e2e/nuclei-benchmark
         run: |

@@ -68,7 +68,14 @@ class Found(unittest.TestCase):
         m[20:30, 10:20] = 1
         same = from_map(m)
         np.testing.assert_allclose(ring["centres"], same["centres"])
-        self.assertGreater((ring["labels"] == same["labels"]).mean(), 0.99)
+        np.testing.assert_array_equal(ring["labels"], same["labels"])
+
+
+    def test_a_slanted_ring_takes_the_pixels_whose_middle_is_inside(self):
+        # The triangle under the line x + y = 6.2: pixel (x, y) when x + y + 1 < 6.2.
+        lab = from_rings([[(0, 0), (6.2, 0), (0, 6.2)]], (10, 10))["labels"]
+        y, x = np.mgrid[:10, :10]
+        np.testing.assert_array_equal(lab, x + y + 1 < 6.2)
 
 
 class Agreement(unittest.TestCase):

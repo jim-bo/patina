@@ -119,20 +119,30 @@ def from_map(m, unsure=None):
 
 def from_rings(rings, size, outlined=None):
     """The label form, from outlines in pixels. Where two overlap, the later one wins."""
-    from PIL import Image, ImageDraw
-
-    im = Image.new("I", size)
-    draw = ImageDraw.Draw(im)
+    lab = np.zeros(size[::-1], np.int32)
     centres = []
     for k, ring in enumerate(rings, 1):
-        # A pixel belongs to a nucleus when its middle does.
-        draw.polygon([(x - 0.5, y - 0.5) for x, y in ring], fill=k)
+        fill(lab, ring, k)
         centres.append(ring_centre(ring))
     return {
-        "labels": np.asarray(im).astype(np.int32),
+        "labels": lab,
         "centres": np.array(centres, float).reshape(-1, 2),
         "outlined": np.ones(len(rings), bool) if outlined is None else np.array(outlined, bool),
     }
+
+
+def fill(lab, ring, k):
+    """Gives the pixels whose middle is inside the outline the number k. Pillow's
+    polygons also take pixels the outline only touches, which made every nucleus larger."""
+    x0, y0 = np.asarray(ring, float).T
+    x1, y1 = np.roll(x0, -1), np.roll(y0, -1)
+    h, w = lab.shape
+    for row in range(max(0, int(np.floor(y0.min()))), min(h, int(np.ceil(y0.max())))):
+        y = row + 0.5
+        cut = (y0 <= y) != (y1 <= y)
+        at = np.sort(x0[cut] + (y - y0[cut]) * (x1[cut] - x0[cut]) / (y1[cut] - y0[cut]))
+        for a, b in np.ceil(at - 0.5).clip(0, w).astype(int).reshape(-1, 2):
+            lab[row, a:b] = k
 
 
 def ring_centre(ring):
