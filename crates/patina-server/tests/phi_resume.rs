@@ -155,3 +155,104 @@ fn a_phi_check_goes_on_after_a_restart() {
     assert_eq!(checked_at(&admin, &p, &ids[0]), kept);
     assert!(checked_at(&admin, &p, &ids[1]) > first);
 }
+
+#[test]
+fn unreadable_slides_report_zero_checked_and_home_shows_failures() {
+    let data = tempfile::tempdir().unwrap();
+    let run = serve(data.path());
+    let hash = auth::hash_password(PASSWORD).unwrap();
+    patina_server::wait(
+        run.server
+            .db
+            .create_user("admin", "Admin", Some(&hash), true),
+    )
+    .unwrap();
+    let opts = ConnectOptions::default();
+    let admin = ServerStore::login(&run.url, "admin", PASSWORD, &opts).unwrap();
+    admin
+        .create_group("lab", patina_core::PermissionLevel::ReadAnnotate)
+        .unwrap();
+    let p = admin
+        .create_project("Synthetic", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let mut ids = Vec::new();
+    for i in 0..2 {
+        let id = pollster::block_on(admin.add_slide(
+            &p,
+            NewSlide {
+                name: format!("synth-{i}"),
+                uri: "patina:synthetic?size=4096x4096".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        ids.push(id);
+    }
+
+    let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let job = check(&admin, &run.url, &p, &id_refs);
+    assert_eq!(job.result["checked"], 0, "{job:?}");
+    assert_eq!(job.result["flagged"], 0, "{job:?}");
+    assert_eq!(job.result["failed"], 2, "{job:?}");
+
+    // Sign in to the server's web Home and confirm it does not say "done · 2/2".
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let page = agent.get(format!("{}/sign-in", run.url)).call().unwrap();
+    let form_cookie = page
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(|s| {
+            s.split(';')
+                .next()
+                .filter(|c| c.starts_with("patina_form="))
+        })
+        .expect("form cookie")
+        .to_owned();
+    let html = page.into_body().read_to_string().unwrap();
+    let marker = "name=\"csrf\" value=\"";
+    let rest = html.split_once(marker).expect("csrf input").1;
+    let csrf = rest.split_once('"').expect("csrf end").0;
+    let login = agent
+        .post(format!("{}/sign-in", run.url))
+        .header("cookie", &form_cookie)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .send(format!(
+            "login=admin&password={}&csrf={csrf}&next=%2Fhome",
+            PASSWORD.replace(' ', "%20")
+        ))
+        .unwrap();
+    assert_eq!(login.status(), 303);
+    let session = login
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(|s| {
+            s.split(';')
+                .next()
+                .filter(|c| c.starts_with("patina_session="))
+        })
+        .expect("session cookie")
+        .to_owned();
+    let home = agent
+        .get(format!("{}/home", run.url))
+        .header("cookie", format!("{form_cookie}; {session}"))
+        .call()
+        .unwrap()
+        .into_body()
+        .read_to_string()
+        .unwrap();
+    assert!(
+        home.contains("no slides checked") && home.contains("2 failed"),
+        "{home}"
+    );
+    assert!(!home.contains("done · 2/2"), "{home}");
+}

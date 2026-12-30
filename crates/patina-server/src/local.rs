@@ -148,7 +148,34 @@ pub fn start_background(
     args: &[String],
     wait: Duration,
 ) -> Result<(), String> {
+    start_background_locked(exe, data, addr, args, wait).map(|_| ())
+}
+
+fn start_background_locked(
+    exe: &Path,
+    data: &Path,
+    addr: SocketAddr,
+    args: &[String],
+    wait: Duration,
+) -> Result<bool, String> {
     std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
+    // Hold an exclusive lock on the data folder while starting so two
+    // starts at once never spawn a second server that could still be
+    // starting up (and bind the port later) after the first one is stopped.
+    let lock_path = data.join("start.lock");
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    lock.lock()
+        .map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    match probe(data, addr) {
+        Probe::Running => return Ok(false),
+        Probe::Other(m) => return Err(m),
+        Probe::Nothing => {}
+    }
     let log_path = data.join(LOG);
     let start = || {
         let log =
@@ -172,7 +199,7 @@ pub fn start_background(
     let mut free_since = None;
     loop {
         match probe(data, addr) {
-            Probe::Running => return Ok(()),
+            Probe::Running => return Ok(true),
             Probe::Other(m) => return Err(m),
             Probe::Nothing => {}
         }
@@ -201,7 +228,7 @@ pub fn start_background(
         {
             // It may have come and answered since the look above.
             if probe(data, addr) == Probe::Running {
-                return Ok(());
+                return Ok(true);
             }
             return Err(format!(
                 "Patina's server stopped as it started ({status}). {}",
@@ -246,7 +273,7 @@ pub fn ensure_running(exe: &Path, data: &Path, addr: SocketAddr) -> Result<bool,
                 "--addr".to_owned(),
                 addr.to_string(),
             ];
-            start_background(exe, data, addr, &args, Duration::from_secs(10)).map(|()| true)
+            start_background_locked(exe, data, addr, &args, Duration::from_secs(10))
         }
     }
 }

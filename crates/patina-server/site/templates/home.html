@@ -53,7 +53,19 @@
   <h3>Analysis</h3>
   <ul class="rows">
     {%- for j in home.jobs %}
-    <li>{{ j.label }} <span class="muted">{{ j.state }}{% if j.total %} · {{ j.done }}/{{ j.total }}{% endif %}</span></li>
+    <li>{{ j.label }} <span class="muted">
+      {%- if j.state == "done" and j.result and j.result.failed -%}
+        {%- if j.result.checked is defined and j.result.checked == 0 -%}
+          no slides checked · {{ j.result.failed }} failed
+        {%- elif j.result.measured is defined and j.result.measured == 0 -%}
+          no slides measured · {{ j.result.failed }} failed
+        {%- else -%}
+          done · {{ j.done - j.result.failed }}/{{ j.total }} · {{ j.result.failed }} failed
+        {%- endif -%}
+      {%- else -%}
+        {{ j.state }}{% if j.total %} · {{ j.done }}/{{ j.total }}{% endif %}
+      {%- endif -%}
+    </span></li>
     {%- endfor %}
   </ul>
   {%- endif %}
