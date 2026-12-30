@@ -24,8 +24,12 @@
     const x0 = Math.max(0, cx - w / 2), y0 = Math.max(0, cy - h / 2), x1 = Math.min(size[0], cx + w / 2), y1 = Math.min(size[1], cy + h / 2);
     return { x: x0 * k, y: y0 * k, w: Math.max(5, (x1 - x0) * k), h: Math.max(5, (y1 - y0) * k) };
   });
+  // Only a drag that began here: one that comes over the map from the slide,
+  // such as a shape being drawn, is the slide's until it ends.
+  let mine = null;
   function go(e) {
-    if (e.type === "pointermove" && !e.buttons) return;
+    if (e.type === "pointerdown") e.currentTarget.setPointerCapture(mine = e.pointerId);
+    else if (e.pointerId !== mine || !e.buttons) return;
     const r = e.currentTarget.getBoundingClientRect();
     const to = [((e.clientX - r.left) / r.width) * size[0], ((e.clientY - r.top) / r.height) * size[1]];
     if (beside) act("compare.view", { pane: beside.pane, center_px: to });
@@ -33,7 +37,7 @@
   }
 </script>
 {#if s?.size && id}
-  <button class="overview" hidden={!loaded} aria-label="Overview of {beside?.name ? `the whole of ${beside.name}` : "the whole slide"}. Click to move there." style:width="{size[0] * k}px" style:height="{size[1] * k}px" onpointerdown={go} onpointermove={go}>
+  <button class="overview" hidden={!loaded} aria-label="Overview of {beside?.name ? `the whole of ${beside.name}` : "the whole slide"}. Click to move there." style:width="{size[0] * k}px" style:height="{size[1] * k}px" onpointerdown={go} onpointermove={go} onpointerup={() => (mine = null)} onpointercancel={() => (mine = null)}>
     <img src={route.project && thumbnail(route.project, id)} alt="" draggable="false" onload={() => (loaded = true)} />{#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}
   </button>
 {/if}

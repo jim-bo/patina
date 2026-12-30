@@ -425,13 +425,21 @@ or a cluster it brings the cells back and leaves the kept set, which you can rem
 Cells from an imported file have no record of where they were looked for. Comparing with them uses all cells of both sets, and the
 card says so. So a set that covers the whole slide has many cells that one of a small region can't have.
 
+A dashed line on the slide is the edge of where cells were looked for. Past it
+none are shown because nobody looked. There is no line when all of the slide was
+searched, or when some cells don't say where they were looked for: cells from a
+file or a dataset, or from an outline deleted since.
+
 ## Classifying and exporting
 
 - **Classify by one measurement** (`detections.classify`): at or above a
   threshold is one class (default Positive), below is another (Negative),
   as QuPath's single measurement classifier. In the browser the threshold is
   empty until you set it, and the mean is given only as a guide to the range:
-  it is no cut-off. The layer's details, and **How the
+  it is no cut-off. There the classes are called High and Low until you name
+  them, unless the measurement is of a stain. The panel of a selected outline
+  says under its shares which measurement and threshold they were made from.
+  The layer's details, and **How the
   cells were found** in the browser, name each measurement and cut-off that
   still decides some cells' classes, with how many cells it put in each class,
   who ran it and when. A cell with no value for a measurement keeps the class it

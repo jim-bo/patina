@@ -95,6 +95,7 @@ mod render;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
 mod review_mode;
+mod searched;
 mod series;
 mod series_left;
 mod series_marks;

@@ -702,7 +702,10 @@ behaviours! {
     file_that_fails_leaves_the_slide_open
     compare_click_fills_an_empty_pane
     compare_ends_with_another_patients_slide
+    count_class_of_a_set_says_so
     count_goes_by_the_class_picked
+    count_tap_on_a_dot_counts_nothing_twice
+    count_cell_in_two_classes_says_so
     compare_drag_replaces_the_pane_it_lands_on
     compare_click_on_a_shown_slide_selects_its_pane
     range_slider_moves_the_handle_held
@@ -742,6 +745,7 @@ behaviours! {
     undo_takes_back_a_decision_on_a_finding
     undo_menu_names_the_change
     undo_deleting_a_tag_asks_first
+    undo_that_unlocks_says_so
     undo_trash_puts_a_tag_back
     undo_trash_puts_a_slide_back
     undo_deleting_a_dataset_asks_first

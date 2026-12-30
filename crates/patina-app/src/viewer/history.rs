@@ -202,12 +202,17 @@ impl State {
     }
 
     /// Say that a drag moved a shape, with Undo beside it.
-    pub(super) fn say_moved(&mut self, now: f64) {
+    pub(super) fn say_moved(&mut self) {
         if let Some(s) = &self.slide {
-            let step = self.undo_step();
-            self.toasts
-                .did(crate::objects::moved(&s.annotations), step, now);
+            self.say_did(crate::objects::moved(&s.annotations));
         }
+    }
+
+    /// Say what the last change was, with Undo beside it.
+    pub(super) fn say_did(&mut self, did: String) {
+        let (step, now) = (self.undo_step(), self.ctx.input(|i| i.time));
+        self.toasts.did(did, step, now);
+        self.ctx.request_repaint();
     }
 
     pub(super) fn label_of_undo(&self) -> Option<String> {
@@ -613,7 +618,7 @@ impl State {
         } else {
             self.next_undo()
         };
-        let Some((_, next)) = next else {
+        let Some((step, next)) = next else {
             return Ok(None);
         };
         let Next::Step(i) = next else {
@@ -621,11 +626,22 @@ impl State {
             let Some(s) = &mut self.slide else {
                 return Ok(None);
             };
-            return Ok(if again {
+            let locked = |a: &&patina_core::Annotation| a.locked;
+            let ids = s.annotations.all().iter().filter(locked);
+            let ids: Vec<String> = ids.map(|a| a.id.clone()).collect();
+            let label = if again {
                 s.annotations.redo()
             } else {
                 s.annotations.undo()
-            });
+            };
+            self.toasts.undid();
+            // A lock was there to keep the shape safe, and only a small
+            // padlock shows that it has gone.
+            if let Some(said) = crate::objects::unlocked(&s.annotations, &ids, again) {
+                let now = self.ctx.input(|i| i.time);
+                self.toasts.did(said, step.into(), now);
+            }
+            return Ok(label);
         };
         let h = &mut self.history;
         let mut s = if again { &mut h.undone } else { &mut h.done }.remove(i);

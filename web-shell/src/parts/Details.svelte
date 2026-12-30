@@ -1,7 +1,7 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, cellsWord, selectedFeature, featureName, featureClass, isLocked, size, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
+  import { ui, act, cellsWord, selectedFeature, featureName, featureClass, isLocked, size, pointsIn, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { canDetect, finding as cells } from "../lib/detection.svelte.js";
@@ -47,6 +47,13 @@
       .slice(0, 4),
   );
   const finding = $derived(f ? findingOf(f.id) : null);
+  // The buttons under Annotate look the same, and are for the next shapes.
+  const points = $derived(f ? pointsIn(f) : 0);
+  // What the classes in the shares were made from.
+  const from = $derived((inside?.classified_by ?? []).map((r) => {
+    const by = `${r.measurement.replace("^2", "²")} at or above ${r.threshold.toLocaleString(undefined, { maximumSignificantDigits: 6 })}`;
+    return `${r.above || "Unclassified"}: ${by}. ${r.below || "Unclassified"}: below it.`;
+  }));
   // A finding picked before, to add this outline to.
   const other = $derived(!finding && mine.picked?.editable ? mine.picked : null);
   const toFinding = (id) => keep(id, { on: "slide", slide: route.slide, annotation: f.id });
@@ -70,6 +77,7 @@
       {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {(f.properties?.qc && QC_WORDS[featureClass(f)]) || featureClass(f)}</p>{/if}
     {:else}
     {#if isLocked(f)}<p class="facts">Locked: it can't be moved, changed or deleted.</p>{/if}
+    <h3 class="of">{points > 1 ? `Class of these ${points.toLocaleString()} points` : "Class of this annotation"}</h3>
     <div class="chips" role="group" aria-label="Class">
       {#each ui.classes as k (k.name)}<button aria-pressed={featureClass(f) === k.name} onclick={() => act("objects.set-class", { class: featureClass(f) === k.name ? "" : k.name })}><i class="dot" style:background={classColor(k.name)}></i>{k.name}</button>{/each}
     </div>
@@ -87,6 +95,7 @@
       {/if}
       {#each inside.cautions ?? [] as c (c)}<p class="facts caution" role="note">{c}</p>{/each}
       <ul class="bars">{#each top as [name, n]}<li><span>{name || "Unclassified"}</span><i><b style:width="{(n / total) * 100}%" style:background={classColor(name)}></b></i><small>{Math.round((n / total) * 100)}%</small></li>{/each}</ul>
+      {#each from as line (line)}<p class="facts">{line}</p>{/each}
     {/if}
   </div>
 {/if}

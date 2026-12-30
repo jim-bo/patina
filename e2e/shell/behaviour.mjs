@@ -821,6 +821,39 @@ const BEHAVIOURS = [
   })),
   {
     rule: "UNDO-1",
+    title: "a removed set of cells stays removed when a list asked for before arrives after",
+    async play(t) {
+      const { page } = t;
+      await t.task("Cells");
+      await page.evaluate(() => window.patina.act("analysis.detect", { rect: [20000, 15000, 1500, 1000] }));
+      await t.until("there are cells", async () => /^Find/.test((await t.look()).undo), 60000);
+      await t.button("Keep a copy").click();
+      const kept = page.getByRole("list", { name: "Kept sets of cells" });
+      await kept.waitFor();
+      // The page asks for the list every 10 s. Hold one answer back until
+      // the set is gone.
+      let answered, let_go, held = false;
+      const has = new Promise((r) => (answered = r)), gone = new Promise((r) => (let_go = r));
+      await page.route(/\/predictions$/, async (r) => {
+        if (held || r.request().method() !== "GET") return r.continue();
+        held = true;
+        const response = await r.fetch();
+        answered();
+        await gone;
+        await r.fulfill({ response });
+      });
+      await has;
+      await kept.getByRole("button", { name: /^Remove/ }).click();
+      await kept.waitFor({ state: "detached" });
+      let_go();
+      for (let k = 0; k < 15; k++) {
+        await page.waitForTimeout(100);
+        check(!(await kept.isVisible()), "the removed set is back");
+      }
+    },
+  },
+  {
+    rule: "UNDO-1",
     title: "cells the server kept before another model's run can be switched to",
     async play(t) {
       const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
@@ -902,7 +935,7 @@ const BEHAVIOURS = [
       const card = t.page.getByRole("region", { name: "Selected" });
       for (const [id, size] of [[line.id, length], [points.id, "3 points"]]) {
         await t.run("objects.select", { ids: [id] });
-        await card.getByText(size).waitFor();
+        await card.locator(".facts").getByText(size).waitFor();
         check(!/LineString|MultiPoint/.test(await card.innerText()), "the card has a word of the file format");
       }
       await t.task("Annotate");
@@ -1362,6 +1395,243 @@ const BEHAVIOURS = [
       await t.task("Annotate");
       await page.getByRole("heading", { name: "Drawn so far 11 points" }).waitFor();
       await page.getByText("Points: Tumor 7 · Immune cells 4").waitFor();
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
+    title: `a point set gives its number of points once drawing stops, and a tap on a dot counts nothing twice, on ${on}`,
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const { page } = t;
+      // As the person left it: a view still fitted moves over as cards open.
+      await page.evaluate(() => window.patina.act("view.set", { center: [20000, 15000], zoom: 0.03 }));
+      await t.task("Annotate");
+      await t.button("Points").click();
+      const box = await page.locator("#patina").boundingBox();
+      const place = async (k, wait = 350, off = 0) => {
+        const [x, y] = [box.x + box.width * (0.42 + 0.06 * (k % 3)) + off, box.y + box.height * (0.36 + 0.06 * Math.floor(k / 3))];
+        await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        await page.waitForTimeout(wait);
+      };
+      const now = size === PHONE ? page.getByRole("button", { name: /^Stop drawing/ }) : page.locator(".stage-tip");
+      const placed = () => page.evaluate(async () => (await window.patina.run("objects.get")).features.reduce((n, f) => n + (f.geometry.coordinates.length ?? 0), 0));
+      for (let k = 0; k < 6; k++) await place(k, 120);
+      await t.until("six are placed", async () => (await placed()) === 6);
+      // The same cell once more, a little beside its middle.
+      await place(1, 350, 2);
+      await page.getByRole("status").filter({ hasText: "already" }).waitFor();
+      same(6, await placed(), "points after a tap on a dot");
+      await t.until("it says 6", async () => (await now.innerText()).includes("No class 6"));
+      if (size === PHONE) await now.click();
+      else await page.keyboard.press("Escape");
+      const details = page.locator(".details .facts").first();
+      await t.until("the panel says 6 points", async () => (await details.innerText()).startsWith("6 points"), 3000);
+      await t.button("Undo").click();
+      await t.until("the panel says 5 points", async () => (await details.innerText()).startsWith("5 points"), 3000);
+      await t.button("Redo").click();
+      await t.until("the panel says 6 points again", async () => (await details.innerText()).startsWith("6 points"), 3000);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `giving a counted set of points another class says so, with Undo, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      const points = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [20000 + 900 * k, 15000]);
+      const { id } = await t.run("objects.add", { geometry: { type: "MultiPoint", coordinates: points }, class: "Tumor" });
+      await t.run("objects.select", { ids: [id] });
+      const classOf = async () => (await t.run("objects.get", { ids: [id] })).features[0].properties.classification?.name;
+      // What the buttons change is said above them.
+      await page.locator(".details").getByRole("heading", { name: "Class of these 8 points" }).waitFor();
+      await page.locator(".details").getByRole("button", { name: "Immune cells" }).click();
+      const said = page.getByRole("status").filter({ hasText: "8 points changed from Tumor to Immune cells" });
+      await said.waitFor();
+      same("Immune cells", await classOf(), "the class");
+      await said.getByRole("button", { name: "Undo" }).click();
+      await t.until("they are Tumor again", async () => (await classOf()) === "Tumor");
+      await said.waitFor({ state: "detached" });
+    },
+  })),
+  {
+    rule: "CTRL-1",
+    title: "a shape whose drag ends over the overview map ends there, and the view stays",
+    async play(t) {
+      const { page } = t;
+      await page.evaluate(() => window.patina.act("view.set", { center: [26000, 19500], zoom: 0.4 }));
+      await t.still();
+      const map = await page.locator(".overview").boundingBox();
+      await t.task("Annotate");
+      await t.button("Rectangle").click();
+      await t.still();
+      const [[cx, cy, z], part] = await page.evaluate(() => [window.patina.page().place.view, window.patina.page().parts.slide]);
+      const box = await page.locator("#patina").boundingBox();
+      const at = (x, y) => [cx + (x - box.x - (part[0] + part[2]) / 2) / z, cy + (y - box.y - (part[1] + part[3]) / 2) / z];
+      const from = [700, 400], to = [map.x + map.width / 2, map.y + map.height / 2];
+      await page.mouse.move(...from);
+      await page.mouse.down();
+      await page.mouse.move(...to, { steps: 12 });
+      await page.mouse.up();
+      await t.until("it is drawn", async () => (await t.look()).annotations === 1);
+      same([cx, cy, z], await page.evaluate(() => window.patina.page().place.view), "the view");
+      const ring = (await t.run("objects.get")).features[0].geometry.coordinates[0];
+      const [x, y] = [0, 1].map((i) => Math.max(...ring.map((p) => p[i])));
+      const [ex, ey] = at(...to);
+      check(Math.abs(x - ex) * z < 3 && Math.abs(y - ey) * z < 3, `it ends at ${[x, y]}, and the pointer was at ${[ex, ey]}`);
+      // Its own drag still moves the view, also past its edge.
+      await page.mouse.move(...to);
+      await page.mouse.down();
+      await page.mouse.move(map.x + 5, map.y + 5, { steps: 4 });
+      await page.mouse.up();
+      await t.until("the map moves the view", async () => (await page.evaluate(() => window.patina.page().place.view[0])) < cx / 2);
+      same(1, (await t.look()).annotations, "shapes after a drag on the map");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
+    title: `an outline's shares say what the classes were made from, on ${on}`,
+    size,
+    wholeSlide: true,
+    async play(t) {
+      const { page } = t;
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", () => page.evaluate(() => window.patina.page().slide.detections > 0), 60000);
+      await t.task("Cells");
+      await page.getByText("Classify by one measurement").click({ timeout: 15000 });
+      const high = page.getByLabel("At or above"), low = page.getByLabel("Below", { exact: true });
+      const names = async () => [await high.inputValue(), await low.inputValue()];
+      // A shape is not positive for anything. A stain can be.
+      await page.getByLabel("Measurement").selectOption("Nucleus: Area µm^2");
+      same(["High", "Low"], await names(), "the names for an area");
+      await t.run("multiplex.measure", { compartments: ["nucleus"], stats: ["mean"] });
+      await t.until("the stains are measured", () => page.getByLabel("Measurement").locator("option").evaluateAll((all) => all.some((o) => / mean$/.test(o.value))), 30000);
+      const stain = await page.getByLabel("Measurement").locator("option").evaluateAll((all) => all.map((o) => o.value).find((v) => / mean$/.test(v)));
+      await page.getByLabel("Measurement").selectOption(stain);
+      same(["Positive", "Negative"], await names(), `the names for ${stain}`);
+      // What someone wrote stays.
+      await high.click();
+      await page.keyboard.type("Large");
+      await page.getByLabel("Measurement").selectOption("Nucleus: Area µm^2");
+      same(["Large", "Low"], await names(), "the names after writing one");
+      await page.getByLabel("Threshold value").fill("40");
+      await t.button("Classify cells").click();
+      const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 1500, 1000] });
+      if (size === PHONE) await page.getByRole("button", { name: "Close panel" }).click();
+      await t.run("objects.select", { ids: [id] });
+      await page.locator(".details").getByText("Large: Nucleus: Area µm² at or above 40. Low: below it.").waitFor();
+      await page.screenshot({ path: join(out, `share-of-${size.width}.png`) });
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
+    title: `the edge of where cells were looked for is on the slide, and the panel says what it is, on ${on}`,
+    size,
+    wholeSlide: true,
+    async play(t) {
+      const { page } = t;
+      const edged = () => page.evaluate(() => window.patina.page().slide.searched_edge);
+      check(!(await edged()), "an edge before any cells were looked for");
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", () => page.evaluate(() => window.patina.page().slide.detections > 0), 60000);
+      await t.until("the edge is drawn", edged);
+      await t.task("Cells");
+      await page.getByText("Cells were looked for only inside the dashed line.").waitFor();
+      if (size === PHONE) await page.getByRole("button", { name: "Close panel" }).click();
+      await page.evaluate(() => window.patina.act("view.set", { center: [20750, 15500], zoom: 0.15 }));
+      await t.still();
+      await page.screenshot({ path: join(out, `searched-edge-${size.width}.png`) });
+      // Everything searched: there is no edge to show.
+      const [w, h] = await page.evaluate(() => window.patina.page().slide.size);
+      check(w > 21500 && h > 16000, "the slide is larger than what was searched");
+      await page.evaluate(() => window.patina.act("view.detections"));
+      await t.until("it goes with the cells", async () => !(await edged()));
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "CTRL-1",
+    title: `ticking a slide moves no slide, on ${on}`,
+    size,
+    also: ["CRC-0006", "CRC-0007", "CRC-0008", "CRC-0009"],
+    async play(t) {
+      const { page } = t;
+      await page.goto(`${page.url().split("#")[0]}#/projects/${t.project.id}`);
+      await page.getByLabel("Tick H&E").waitFor();
+      await page.waitForTimeout(500);
+      const places = () => page.locator(".grid li").evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+      const under = (name) => page.getByLabel(`Tick ${name}`).evaluate((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!at?.closest(".tick")?.contains(e); });
+      for (const scrolled of size === PHONE ? [640, 900] : [0, 200]) {
+        await page.evaluate((y) => scrollTo(0, y), scrolled);
+        const before = await places();
+        const names = [];
+        for (const name of ["CRC-0006", "CRC-0007", "CRC-0008", "CRC-0009", "Damaged", "H&E", "Multiplex"]) if (await under(name)) names.push(name);
+        check(names.length > 1, `only ${names} can be pressed`);
+        // Where each was before the first press is where it still is.
+        const spots = [];
+        for (const name of names) { const r = await page.getByLabel(`Tick ${name}`).boundingBox(); spots.push([r.x + r.width / 2, r.y + r.height / 2]); }
+        for (const [k, name] of names.entries()) {
+          await page.mouse.click(...spots[k]);
+          check(await page.getByLabel(`Tick ${name}`).isChecked(), `the press meant for ${name} missed it`);
+          same(before, await places(), `the slides after ticking ${name}`);
+        }
+        await page.screenshot({ path: join(out, `ticked-${size.width}-${scrolled}.png`) });
+        for (const [k, name] of names.entries()) {
+          await page.mouse.click(...spots[k]);
+          check(!(await page.getByLabel(`Tick ${name}`).isChecked()), `the second press meant for ${name} missed it`);
+          same(before, await places(), `the slides after unticking ${name}`);
+        }
+      }
+      // With nothing ticked they can't be pressed, and say why.
+      const remove = t.button("Remove from project");
+      check(await remove.isDisabled(), "Remove from project can be pressed with nothing ticked");
+      same("Tick a slide first", await remove.getAttribute("title"), "why it is grey");
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "CTRL-5",
+    title: `while selection mode is on, the drawing tools say so and can end it, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      await page.evaluate(() => window.patina.act("tools.selection-mode"));
+      await t.task("Annotate");
+      await t.button("Rectangle").click();
+      const says = page.getByText(/Selection mode/);
+      await says.waitFor();
+      await page.screenshot({ path: join(out, `selection-mode-${size.width}.png`) });
+      await t.button("Draw instead").click();
+      await says.waitFor({ state: "detached" });
+      same("rectangle", await page.evaluate(() => window.patina.page().slide.tool), "the tool in hand");
+      const box = await page.locator("#patina").boundingBox();
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 6 });
+      await page.mouse.up();
+      await t.until("it draws", () => page.evaluate(() => window.patina.page().slide.annotations === 1));
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `Undo that takes the lock off an annotation says which, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 4000, 3000], class: "Tumor" });
+      await t.run("objects.add", { rectangle: [26000, 15000, 4000, 3000] });
+      await t.run("objects.select", { ids: [] });
+      const act = (command, a) => page.evaluate(([c, a]) => window.patina.act(c, a), [command, a]);
+      await act("objects.lock", { ids: [id] });
+      const other = (await t.run("objects.get")).features.find((f) => f.id !== id).id;
+      await act("edit.delete", { ids: [other] });
+      const said = page.getByRole("status").filter({ hasText: "is no longer locked" });
+      await t.button("Undo").click();
+      await t.until("the other is back", () => page.evaluate(() => window.patina.page().slide.annotations === 2));
+      check(!(await said.count()), "it speaks of a lock that is still on");
+      await t.button("Undo").click();
+      await said.filter({ hasText: "Rectangle (Tumor)" }).waitFor();
+      await t.button("Redo").click();
+      await said.waitFor({ state: "detached" });
+      same(true, (await t.run("objects.get", { ids: [id] })).features[0].properties.isLocked, "locked after Redo");
     },
   })),
   ...[["a phone", PHONE], ["a laptop with a touch screen", LAPTOP]].map(([on, size]) => ({
@@ -2021,10 +2291,10 @@ const BEHAVIOURS = [
       const mine = String(Math.round(mean * 1.3));
       await value.fill(mine);
       await button.click();
-      const said = t.page.getByText(new RegExp(`^Nucleus: Area µm², split at ${mine}: [\\d,]+ (Positive|Negative), [\\d,]+ (Positive|Negative)\\.$`));
+      const said = t.page.getByText(new RegExp(`^Nucleus: Area µm², split at ${mine}: [\\d,]+ (High|Low), [\\d,]+ (High|Low)\\.$`));
       await said.waitFor({ timeout: 10000 });
       // The new classes are read a moment later. The number stays the one that made them (#827).
-      await t.page.getByRole("button", { name: /^Positive/ }).first().waitFor();
+      await t.page.getByRole("button", { name: /^High/ }).first().waitFor();
       await t.page.waitForTimeout(1500);
       same(mine, await value.inputValue(), "the threshold beside the result");
       await t.page.getByLabel("Threshold slider").focus();
@@ -2559,18 +2829,20 @@ async function tools(page, slide, also) {
     /// keeps it still at the end, for so long, before it is lifted.
     async finger([x0, y0], [x1, y1], { ms = 160, hold = 0 } = {}) {
       const cdp = await page.context().newCDPSession(page);
-      // Each touch says when it was made, as a screen's do: on a slow computer
-      // they arrive late, and a quick swipe would pass for a slow drag.
-      const start = Date.now();
-      const touch = (type, after, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: (start + after) / 1000 });
-      const steps = 8;
-      await touch("touchStart", 0, { x: x0, y: y0 });
+      // Each touch carries the time it was meant for: on a busy machine they
+      // arrive late, and a swipe would count as a slow drag.
+      const steps = 8, began = Date.now() / 1000;
+      let at = 0;
+      const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: began + at / 1000 });
+      await touch("touchStart", { x: x0, y: y0 });
       for (let k = 1; k <= steps; k++) {
         await page.waitForTimeout(ms / steps);
-        await touch("touchMove", (ms * k) / steps, { x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps });
+        at += ms / steps;
+        await touch("touchMove", { x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps });
       }
       if (hold) await page.waitForTimeout(hold);
-      await touch("touchEnd", ms + hold);
+      at += hold;
+      await touch("touchEnd");
       await cdp.detach();
       await page.waitForTimeout(80);
     },
