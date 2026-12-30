@@ -118,15 +118,12 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# Keep local debug builds fast to run and small on disk: workspace crates stay
-# unoptimised with debug assertions and overflow checks, while dependencies are
-# optimised (candle/tract inference, egui/wgpu, image codecs) and debug info
-# keeps line tables for full file:line backtraces without multi-GB DWARF.
+# Keep local debug builds small on disk and fast to link: line tables give
+# full file:line backtraces without multi-GB DWARF, while leaving dependencies
+# unoptimised avoids doubling cold first-build time. Hot dependencies that
+# need optimisation are listed individually below.
 [profile.dev]
 debug = "line-tables-only"
-
-[profile.dev.package."*"]
-opt-level = 2
 
 # Registration loops over every pixel many times; unoptimised it is too
 # slow even for tests.
@@ -161,8 +158,8 @@ opt-level = 3
 [profile.dev.package.rten-tensor]
 opt-level = 3
 
-# Named profile used by CI (`cargo test --profile ci`, target/ci/). Matches
-# `dev` so local runs and CI behave alike while keeping CI's own target dir.
+# Faster CI tests: dependencies are built once and cached across runs, while
+# Patina's own crates stay unoptimised for quick compiles and debug checks.
 [profile.ci]
 inherits = "dev"
 debug = "line-tables-only"
