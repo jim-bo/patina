@@ -263,10 +263,10 @@ impl StudyRow {
     /// copy of the same file said, if there was one.
     #[must_use]
     pub fn joined(mut self, had: &Self, replaced: Option<&Self>) -> Self {
+        let replaced = replaced.filter(|r| r.study_instance_uid == self.study_instance_uid);
         macro_rules! join {
             ($($f:ident)*) => { $(said(&mut self.$f, &had.$f, replaced.map(|r| r.$f.as_str()));)* };
         }
-        let replaced = replaced.filter(|r| r.study_instance_uid == self.study_instance_uid);
         join!(patient_id patient_name patient_birth_date patient_sex study_date study_time
             accession_number study_id study_description referring_physician_name);
         self
@@ -277,10 +277,10 @@ impl SeriesRow {
     /// As [`StudyRow::joined`]. The count of instances stays this one's.
     #[must_use]
     pub fn joined(mut self, had: &Self, replaced: Option<&Self>) -> Self {
+        let replaced = replaced.filter(|r| r.series_instance_uid == self.series_instance_uid);
         macro_rules! join {
             ($($f:ident)*) => { $(said(&mut self.$f, &had.$f, replaced.map(|r| r.$f.as_str()));)* };
         }
-        let replaced = replaced.filter(|r| r.series_instance_uid == self.series_instance_uid);
         join!(modality series_description body_part_examined);
         if replaced.is_none_or(|r| r.series_number.is_none()) {
             self.series_number = self.series_number.or(had.series_number);

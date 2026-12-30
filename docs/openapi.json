@@ -22065,6 +22065,10 @@
             "type": "string",
             "description": "The scan or slide, as in the patient's `scans` or `slides`."
           },
+          "image_name": {
+            "type": "string",
+            "description": "What it is called."
+          },
           "series": {
             "type": "string",
             "description": "Which series of the scan."
@@ -22830,6 +22834,16 @@
             },
             "description": "The keys of the patient's scans."
           },
+          "names": {
+            "type": "object",
+            "description": "What the slides and scans are called, by their ids and keys.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "values": {
             "type": "array",
             "items": {}
@@ -23460,6 +23474,13 @@
           "measured": {
             "type": "boolean",
             "description": "Measured by Patina on the scan or slide that `values` names, not\npublished by anyone."
+          },
+          "image": {
+            "type": "string",
+            "description": "The scan or slide it was measured on, by its key or id, and the\ncolumn of `values` that gives its name."
+          },
+          "image_column": {
+            "type": "string"
           },
           "values": {
             "type": "array",
