@@ -34,8 +34,11 @@
 
 {#if shown.length}
   <aside class="filters" aria-label="Filters">{@render body()}</aside>
+{/if}
+<!-- Stays when nothing fits what is typed, so the box below doesn't move. -->
+{#if groups.length}
   <div class="narrow-bar">
-    <button type="button" class="open" onclick={() => sheet.showModal()}>Filters{chosen.length ? ` (${chosen.length})` : ""}</button>
+    <button type="button" class="open" disabled={!shown.length} onclick={() => sheet.showModal()}>Filters{chosen.length ? ` (${chosen.length})` : ""}</button>
   </div>
 {/if}
 {#if chosen.length}
@@ -75,6 +78,7 @@
   footer { display: flex; gap: 12px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   footer button { min-height: 44px; }
   footer .primary { flex: 1; }
+  .open:disabled { opacity: 0.45; cursor: default; }
   footer button:disabled { cursor: default; }
   @media (max-width: 899px) {
     .filters { display: none; }

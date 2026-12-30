@@ -141,14 +141,18 @@ pub fn modality_group(m: &str) -> String {
 }
 
 /// How the dataset's slides load: `streams` when any slide rule streams,
-/// else `download` (scans are fetched when
-/// opened).
+/// else `download` (scans are fetched when opened). A rule that names no
+/// action goes by the file's type, as in `resolve`.
 pub fn loads(e: &Entry) -> &'static str {
     // IDC slides always stream; its scans are fetched when opened.
     let streams = (e.source.adapter == "idc" && e.slides > 0)
-        || e.files
-            .iter()
-            .any(|r| r.role == "slide" && r.action != "download");
+        || e.files.iter().any(|r| {
+            r.role == "slide"
+                && match r.action.as_str() {
+                    "" => crate::streams(&r.pattern),
+                    a => a == "stream",
+                }
+        });
     if streams { "streams" } else { "download" }
 }
 
@@ -458,6 +462,18 @@ mod tests {
             .into_iter()
             .filter(|e| SOME.contains(&e.id.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn a_dataset_whose_files_cannot_stream_says_download() {
+        let all = crate::builtin();
+        let of = |id: &str| loads(all.iter().find(|e| e.id == id).unwrap());
+        // CZI files; its rule names no action.
+        assert_eq!(of("surgen"), "download");
+        assert_eq!(of("acrobat"), "download");
+        assert_eq!(of("camelyon16"), "streams");
+        assert_eq!(of("multi-scanner-scc"), "streams");
+        assert_eq!(of("cptac-coad"), "streams");
     }
 
     #[test]
