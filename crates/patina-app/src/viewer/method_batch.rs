@@ -208,6 +208,25 @@ impl Batch {
         Some((all[0].provenance.run["numbers"].clone(), reviewed))
     }
 
+    /// Whether the method may still start another slide: outside methods
+    /// are still on, this method is still allowed, and its files have not
+    /// changed.
+    fn may_start(
+        &self,
+        consent: Result<patina_methods::Consent, String>,
+    ) -> Result<patina_methods::Consent, String> {
+        let c = consent?;
+        let m = Method::load(&self.method.dir)?;
+        if !c.enabled() {
+            return Err("Outside methods were switched off.".to_owned());
+        }
+        c.check(&m)?;
+        if m.digest != self.method.digest {
+            return Err(format!("{} was changed while it was running.", m.name));
+        }
+        Ok(c)
+    }
+
     /// Take the next slide. Everything that may have changed since the
     /// window listed it is looked at again.
     fn next(&mut self, consent: Result<patina_methods::Consent, String>, ctx: &egui::Context) {
@@ -215,18 +234,7 @@ impl Batch {
             return;
         };
         // Someone may have switched methods off, or changed this one.
-        let may = consent.and_then(|c| {
-            let m = Method::load(&self.method.dir)?;
-            if !c.enabled() {
-                return Err("Outside methods were switched off.".to_owned());
-            }
-            c.check(&m)?;
-            match m.digest == self.method.digest {
-                true => Ok(()),
-                false => Err(format!("{} was changed while it was running.", m.name)),
-            }
-        });
-        if let Err(e) = may {
+        if let Err(e) = self.may_start(consent) {
             self.waiting.push_front(w);
             self.stopped = Some(e);
             return;
@@ -605,17 +613,22 @@ impl State {
                     b.leave_out((now.slide.id, now.slide.name), e);
                     return None;
                 }
-                let started = self.consent().and_then(|c| {
-                    let request = Request {
-                        slide: input,
-                        standing: now.standing,
-                        roi: None,
-                        params: b.params.clone(),
-                        annotations: now.outlines.take(),
-                    };
-                    Run::start(&b.method, &c, request)
-                });
-                match started {
+                let consent = match b.may_start(self.consent()) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        b.waiting.push_front((now.slide.id, now.slide.name));
+                        b.stopped = Some(e);
+                        return None;
+                    }
+                };
+                let request = Request {
+                    slide: input,
+                    standing: now.standing,
+                    roi: None,
+                    params: b.params.clone(),
+                    annotations: now.outlines.take(),
+                };
+                match Run::start(&b.method, &consent, request) {
                     Ok(run) => {
                         now.stage = Stage::Running(run);
                         b.now = Some(now);
