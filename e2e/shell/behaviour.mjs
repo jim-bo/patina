@@ -1369,7 +1369,11 @@ const BEHAVIOURS = [
       let job = { id: "j1", kind: "detect", state: "queued", user: "me", label: "Cell detection", created: "2026-01-01T00:00:00Z" };
       const give = (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(job) });
       await page.route(/\/analysis$/, (r) => (r.request().method() === "POST" ? give(r) : r.continue()));
-      await page.route(/\/jobs\/j1(\/cancel)?$/, give);
+      await page.route(/\/jobs\/j1(\/cancel)?$/, (r) => {
+        // Only once it is asked to: Stop is gone as soon as the run has ended.
+        if (r.request().method() !== "GET") job = { ...job, state: "cancelled" };
+        return give(r);
+      });
       await t.task("Cells");
       await t.button("In view").click();
       const line = page.locator(".finding p");
@@ -1380,7 +1384,6 @@ const BEHAVIOURS = [
       same("Starting…", await line.innerText(), "a run that is next");
       job.ahead = 1;
       await page.getByText("Waiting for another run on the server to end", { exact: true }).waitFor();
-      job = { ...job, state: "cancelled" };
       await t.button("Stop").click();
       await line.waitFor({ state: "detached" });
     },
