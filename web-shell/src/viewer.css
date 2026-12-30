@@ -136,9 +136,9 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 /* Phones: 44 px targets */
 .app.phone .icon, .app.phone .tools button, .app.phone .zoom button { width: 44px; height: 44px; } .app.phone .anns button, .app.phone .types button, .app.phone .chips button { min-height: 44px; } .app.phone select, .app.phone .pick > button { min-height: 44px; font-size: 16px; } .app.phone .seg button { min-height: 38px; } .app.phone .quiet { min-height: 40px; } .app.phone .colorby .chips { scroll-margin-bottom: 96px; } .app.phone .colorby input { min-height: 44px; font-size: 16px; }
 .app.phone .tools.labels button { width: auto; height: 60px; } .app.phone kbd { display: none; } .app.phone .tools:not(.labels) { flex: none; } .app.phone .range { height: 40px; } .app.phone .range::before, .app.phone .range::after { left: 12px; right: 12px; top: 23.5px; } .app.phone .range input::-webkit-slider-thumb { width: 24px; height: 24px; } .app.phone .range input { top: 12px; height: 26px; }
-.app.phone .where { max-width: calc(100% - 144px); } .phone .actions { display: flex; } .phone .actions button { display: flex; align-items: center; gap: 4px; padding: 0 12px; } .modemenu { top: 64px; left: auto; right: 12px; } .modemenu button { min-height: 44px; }
+.phone .actions { display: flex; } .phone .actions button { display: flex; align-items: center; gap: 4px; padding: 0 12px; } .modemenu { top: 64px; left: auto; right: 12px; } .modemenu button { min-height: 44px; }
 .canvas.phone .dock { left: 12px; right: 12px; transform: none; justify-content: space-between; gap: 0; z-index: 12; } .canvas.phone .dock em { left: calc(50% + 6px); } .canvas.phone .dock button { position: relative; flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: 12.5px; border-radius: 8px; white-space: nowrap; } .canvas.phone .dock button[aria-pressed="true"] { background: var(--acc-bg); } .canvas.phone .dock .wide { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; font-size: 14px; }
-.sheet { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 58%; padding-bottom: 74px; background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 30px #0009; display: flex; flex-direction: column; } .sheet.low { max-height: 47%; } .grab { height: 28px; flex: none; display: grid; place-items: center; } .grab::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #5b6166; }
+.sheet { --clear: 130px; position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 58%; padding-bottom: 74px; background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 30px #0009; display: flex; flex-direction: column; } .sheet.low { max-height: 47%; } .grab { position: relative; height: 28px; flex: none; display: grid; place-items: center; touch-action: none; } .grab::before { content: ""; position: absolute; inset: -12px 0 0; } .grab::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #5b6166; }
 .canvas.phone .scale { bottom: 88px; } .canvas.phone .soft { bottom: 112px; } .canvas.phone .toasts { bottom: 130px; }
   /* Clear of the choices and Save. */
   .canvas.phone:has(.sheet .check) .toasts { top: 118px; bottom: auto; }
@@ -155,7 +155,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 .both .filmstrip { left: 312px; bottom: 12px; max-width: calc(100% - 524px); display: flex; align-items: center; gap: 4px; padding: 5px; } .both .filmstrip.shut { padding: 11px 14px; gap: 8px; }
 .both .strip { gap: 3px; scrollbar-width: none; } .both .strip strong { max-width: 320px; overflow: hidden; text-overflow: ellipsis; } .both .strip small { display: none; } .both .strip img { width: 42px; height: 42px; } .both .strip button { padding-right: 12px; gap: 9px; } .both .strip li { flex: none; }
 .both:not(.phone) .scale { bottom: 18px; } .both:not(.phone) .soft, .both:not(.phone) .finish, .both:not(.phone) .toasts { bottom: 88px; }
-.both.phone .dock .here { color: var(--acc); } .both.phone .dock [aria-pressed="true"] { color: #fff; } .both.phone .sheet .sec:first-child { border-top: 0; } .both.phone .where { max-width: calc(100% - 84px); } .both.phone .finish { bottom: 88px; } .both.phone .sheet .pad .tools.labels { margin-top: 2px; }
+.both.phone .dock .here { color: var(--acc); } .both.phone .dock [aria-pressed="true"] { color: #fff; } .both.phone .sheet .sec:first-child { border-top: 0; } .both.phone .finish { bottom: 88px; } .both.phone .sheet .pad .tools.labels { margin-top: 2px; }
 .both.phone .sheet.short { max-height: 47%; }
 
   .strip { display: flex; gap: 6px; overflow-x: auto; flex: 1; } .strip button { display: flex; align-items: center; gap: 10px; padding: 5px 14px 5px 5px; border-radius: 9px; text-align: left; white-space: nowrap; } .strip button:hover { background: var(--raise); } .strip .now button { background: var(--acc-bg); } .strip img { width: 48px; height: 48px; }
@@ -199,7 +199,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .pager { margin-top: 6px; } .pager small { text-align: center; }
   .markers { display: grid; gap: 2px; margin-inline: -8px; } .markers .marker { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 7px; text-align: left; }
   .markers .marker:hover { background: var(--raise); } .markers li.open .marker { background: var(--raise); }
-  .gate { padding: 8px 8px 10px; } .hist { width: 100%; height: 84px; display: block; background: #0a0b0c; border-radius: 6px; cursor: ew-resize; touch-action: none; }
+  .gate { padding: 8px 8px 10px; } .hist { width: 100%; height: 84px; display: block; background: #0a0b0c; border-radius: 6px; cursor: ew-resize; touch-action: pan-y; }
   .hist rect { fill: #5b6166; } .hist rect.pos { fill: var(--acc); } .hist .thr { stroke: #fff; stroke-width: 2; } .hist .otsu { stroke: #f5a524; stroke-width: 1; stroke-dasharray: 3 3; }
   .axis { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--soft); margin: 3px 0 6px; } .axis span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .inline { display: flex !important; align-items: center; gap: 8px; color: var(--soft); font-size: 13px; } .inline input { width: 110px !important; }
@@ -282,6 +282,8 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .agentdo { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; } .agentdo button { min-width: 0; overflow-wrap: anywhere; }
   /* Undo and Redo: beside Find anything in every task; on a phone under it. */
   .actions .tools { padding: 0 2px 0 5px; } .actions .tools button { width: 38px; height: 38px; padding: 0; }
+  .canvas .toptiles { left: 50%; transform: translateX(-50%); bottom: 84px; display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100% - 24px); } .toptiles > span { display: grid; white-space: nowrap; text-align: center; line-height: 1.25; font-size: 13.5px; } .toptiles small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .canvas.flips .toptiles { bottom: 140px; } .canvas.phone:has(.toptiles) .toasts { bottom: 152px; } .canvas.phone.flips:has(.toptiles) .toasts { bottom: 204px; }
   .canvas .undoes { right: 12px; top: 66px; padding: 3px; }
   /* The name gives way to the tasks, which stay in the middle. */
   .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 280px), 288px); }
@@ -303,7 +305,9 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .phone .tour .line:last-child { flex-wrap: nowrap; gap: 4px; } .phone .tour .line:last-child > * { padding: 0 10px; white-space: nowrap; }
   .touring.phone .stage { top: 334px; bottom: 74px; }
   /* Low enough to leave the upper slide in view. */
-  .both.touring.phone .sheet:is(.short, *) { max-height: 264px; }
+  .both.touring.phone .sheet:is(.short, *) { --clear: 346px; max-height: 264px; }
+  /* What to press is out of sight in what scrolls: which way it is. */
+  .tour-way { position: absolute; z-index: 45; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 18px; background: #ffc53d; color: #2b1d00; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 12px #000a; } .tour-way:hover { background: #ffd166; }
 }
 
 @keyframes tour-ring { 50% { box-shadow: 0 0 0 3px #0008, 0 0 26px 9px #ffc53da0; } }
