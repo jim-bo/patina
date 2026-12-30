@@ -1,0 +1,23 @@
+rule = "WORD-3"
+title = "A verified registration links the panes, and the Compare card keeps its error"
+issue = 982
+start = "compare-both"
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["patina:demo-moved"] } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+
+[[steps]]
+run = { command = "compare.open", args = { pane = 1, slide = "patina:demo-moved" } }
+
+[[steps]]
+click = "Register"
+expect = { "compare.link.mode" = "registered", "compare.link.paths.0.status" = "verified" }
+see = ["off by at most"]
+
+[[steps]]
+wait = 20
+see = ["Verified: median error", "Check registrations…"]
+not_see = ["off by at most"]

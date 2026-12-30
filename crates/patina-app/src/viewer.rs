@@ -51,11 +51,14 @@ mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
+mod log_window;
 #[cfg(not(target_arch = "wasm32"))]
 mod method_batch;
 #[cfg(not(target_arch = "wasm32"))]
 mod methods;
+mod reopen;
 pub use history::cells as count_cells;
+pub(crate) use log_window::LogCommands;
 #[cfg(not(target_arch = "wasm32"))]
 mod sections;
 mod work_mode;
@@ -1154,6 +1157,8 @@ pub(crate) struct State {
     project_tabs: crate::project_tabs::TabData,
     /// ⌘K: find a command.
     palette: Option<crate::palette::Palette>,
+    /// The Action log window is open.
+    log_open: bool,
     /// The Help panel: `Some(true)` shows Getting around, `Some(false)`
     /// the page for what is shown.
     help: Option<bool>,
@@ -4985,8 +4990,11 @@ impl Viewer for State {
     }
 
     fn request_open_url(&mut self) {
-        self.url_dialog
-            .get_or_insert_with(|| "http://127.0.0.1:7171".to_owned());
+        // A server that is there, or nothing: a made-up address only fails.
+        let of_project = self.project.as_ref().and_then(|p| p.server_url.clone());
+        let known = || self.servers.first_signed_in().ok().map(|(url, _)| url);
+        let url = of_project.or_else(known).unwrap_or_default();
+        self.url_dialog.get_or_insert(url);
     }
 
     fn notify_error(&mut self, message: String) {
@@ -5531,6 +5539,10 @@ impl Viewer for State {
             };
             return Ok(serde_json::json!({ "open": self.help.is_some() }));
         }
+        if place == "action-log" {
+            self.log_open = true;
+            return Ok(serde_json::json!({ "open": true }));
+        }
         if place == "palette" {
             self.palette = Some(Default::default());
             return Ok(serde_json::json!({ "open": true }));
@@ -5561,9 +5573,9 @@ impl Viewer for State {
             "back" | "forward" => {
                 let mut nav = std::mem::take(&mut self.nav);
                 let to = if place == "back" {
-                    nav.take_back(|s| self.open_stop(s))
+                    nav.take_back(|s| self.return_to(s))
                 } else {
-                    nav.take_forward(|s| self.open_stop(s))
+                    nav.take_forward(|s| self.return_to(s))
                 };
                 self.nav = nav;
                 let to = to.ok_or_else(|| format!("nothing to go {place} to"))?;
@@ -7436,6 +7448,7 @@ impl ViewerApp {
                 nav: Default::default(),
                 project_tabs: Default::default(),
                 palette: None,
+                log_open: false,
                 help: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
@@ -10200,19 +10213,27 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 let l = ui.label("Server or slide URL, from patina-server:");
                 let r = ui
-                    .add(egui::TextEdit::singleline(&mut url).desired_width(360.0))
+                    .add(
+                        egui::TextEdit::singleline(&mut url)
+                            .hint_text("https://patina.example.org")
+                            .desired_width(360.0),
+                    )
                     .labelled_by(l.id);
+                // Enter takes the keyboard away from the field.
+                let left = r.lost_focus();
                 r.request_focus();
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if left && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(crate::theme::primary_button("Open")).clicked() {
+                    let some = !url.trim().is_empty();
+                    let r = ui.add_enabled(some, crate::theme::primary_button("Open"));
+                    if r.on_disabled_hover_text("Type an address first").clicked() {
                         go = true;
                     }
                 });
             });
-        if go {
+        if go && !url.trim().is_empty() {
             self.state.open_target(url.trim());
         } else if open {
             self.state.url_dialog = Some(url);
@@ -14384,6 +14405,7 @@ impl eframe::App for ViewerApp {
         }
         self.about_dialog(&ctx);
         self.palette(&ctx);
+        self.action_log_window(&ctx);
         self.settings_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);
@@ -15091,11 +15113,12 @@ impl State {
         crate::nav::Stop {
             place,
             mode: tasks.then(|| self.current_mode()),
+            open: self.open_at(place),
         }
     }
 
     /// A stop in the history as it can be gone to now, or None if it can't.
-    fn open_stop(&self, s: crate::nav::Stop) -> Option<crate::nav::Stop> {
+    fn open_stop(&self, s: &crate::nav::Stop) -> Option<crate::nav::Stop> {
         if self.place_blocked(s.place).is_some() {
             return None;
         }
@@ -15111,6 +15134,7 @@ impl State {
         Some(crate::nav::Stop {
             place: s.place,
             mode,
+            open: self.open_at(s.place),
         })
     }
 

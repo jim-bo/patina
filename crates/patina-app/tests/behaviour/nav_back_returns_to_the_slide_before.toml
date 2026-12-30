@@ -1,0 +1,43 @@
+rule = "NAV-5"
+title = "Back returns to the slide that was open then, in its own project, and Forward to the later one"
+issue = 944
+start = "multiplex"
+
+[[steps]]
+click = "Home"
+expect = { "place" = "home" }
+
+[[steps]]
+run = { command = "project.new", args = { name = "Another study" } }
+expect = { "place" = "projects" }
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["patina:demo"] } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+expect = { "place" = "viewer", "open" = "Demo slide", "project.name" = "Another study" }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "projects", "project.name" = "Another study" }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "home" }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "viewer", "open" = "Demo multiplex", "project.name" = "My study" }
+
+[[steps]]
+click = "Forward"
+expect = { "place" = "home" }
+
+[[steps]]
+click = "Forward"
+expect = { "place" = "projects", "project.name" = "Another study" }
+
+[[steps]]
+click = "Forward"
+expect = { "place" = "viewer", "open" = "Demo slide", "project.name" = "Another study" }

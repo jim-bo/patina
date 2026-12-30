@@ -18,8 +18,13 @@ pub struct Palette {
     focused: bool,
 }
 
-/// A command a person can run from the palette: no required arguments.
+/// A command a person can run from the palette: no required arguments, and
+/// not one of those that only read the app's state to an agent, which show
+/// nothing (#700).
 fn runnable(c: &Command) -> bool {
+    if c.id.starts_with("state.") {
+        return false;
+    }
     c.params
         .as_ref()
         .and_then(|p| p.get("required"))
@@ -180,6 +185,10 @@ mod tests {
         assert!(matches(&r, "zoom qqqq").is_empty());
         // A command with no menu item is still found by what it does.
         assert!(matches(&r, "where").iter().any(|c| c.id == "go.where"));
+        // The log a person sees, not the one an agent reads.
+        let log: Vec<_> = matches(&r, "action log").iter().map(|c| c.id).collect();
+        assert_eq!(log[0], "view.action-log");
+        assert!(!log.contains(&"state.action-log"), "{log:?}");
         // Commands that need arguments are left out.
         assert!(
             !matches(&r, "compare open")

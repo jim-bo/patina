@@ -19,7 +19,7 @@ Mac app:
 - **@** and a name mentions someone who can open the project. The note waits under **Mentions** in
   their **Work**, which opens the slide at the note. It goes from there when they reply or someone
   resolves it. No e-mail is sent. An agent can't mention people.
-- **Resolve** closes a note: it folds away. Anyone who can annotate can resolve it and **Reopen** it,
+- **Resolve** closes a note: it folds away, and its pin on the slide fades and goes behind the others. Anyone who can annotate can resolve it and **Reopen** it,
   and a person's reply opens it again.
 - **New** marks what other people wrote or drew since you last had the slide open. The project's card
   and the slide say whose it is: "New from Ann Archer". Until you have opened a slide of a project,

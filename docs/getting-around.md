@@ -89,7 +89,8 @@ desktop app.
 Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
 (⌘[ and ⌘]) and a breadcrumb that says where you are, such as
 `Tonsil cohort › CRC-033 H&E`. Back returns to the place or the Viewer's
-task you were in before, and changes nothing you did there. Click the project in the breadcrumb to go
+task you were in before, with the slide or project that was open there, and
+changes nothing you did there. A slide or project that is gone is passed over. Click the project in the breadcrumb to go
 to its browser. A slide opened from the Data catalog is by itself, in no
 project, and reads `Catalog › its name`; **Add to** your open project is
 beside it.
@@ -107,6 +108,9 @@ Press **⌘K**, or click **Find anything** at the top right, and type what you w
 `zoom in`, `detect cells` or `export`. The list shows each command's menu
 and shortcut; ↑ and ↓ move, Enter runs it, Esc closes. It also finds
 commands that have no menu item.
+
+**View > Action log** lists what was done since the window opened, newest first:
+by you, by a script or by an agent, and what could not be done.
 
 ## Help
 
