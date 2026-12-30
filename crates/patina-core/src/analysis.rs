@@ -272,6 +272,21 @@ pub fn runs_behind(
     runs.zip(counts).filter(|(_, n)| *n > 0).collect()
 }
 
+/// Why the runs behind these cells may have done badly, each reason once.
+/// `mine` says which cells to look at.
+pub fn cautions_behind(dets: &Detections, mine: impl Fn(&Detection) -> bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (run, _) in runs_behind(dets, mine) {
+        let said = run.and_then(|r| r["cautions"].as_array());
+        for c in said.into_iter().flatten().filter_map(Value::as_str) {
+            if !out.iter().any(|o| o == c) {
+                out.push(c.to_owned());
+            }
+        }
+    }
+    out
+}
+
 /// What a detection run is called: its model, or the method that needs none.
 pub fn run_name(run: &Value) -> Option<&str> {
     ["model", "name"]
@@ -374,6 +389,10 @@ pub struct JobStatus {
     /// many slides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+    /// How many others must end before it can start, while it is queued. Not
+    /// given in lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead: Option<usize>,
 }
 
 impl JobStatus {

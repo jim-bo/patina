@@ -14,6 +14,7 @@ use patina_core::explore::{
     Matrix, PlotKind, PlotSpec, Population, SetOp, UmapParams, class_means, density_map, histogram,
     standardized, summarize,
 };
+use patina_core::slide_cells::{Looked, looked_in};
 
 /// UMAP of more cells than this runs on a worker thread.
 pub const BACKGROUND_CELLS: usize = 5_000;
@@ -218,6 +219,39 @@ fn parse_id(d: &Detections, v: &Value) -> Option<u64> {
     let tail = s.rsplit('-').next()?;
     let n = u64::from_str_radix(tail, 16).ok()?;
     (uuid_for(n) == s || d.items().iter().any(|x| x.id == n)).then_some(n)
+}
+
+/// What a count of the cells in `set` needs said beside it: the cautions of
+/// the runs that found them, and how much of the outline was looked in.
+fn how_sure(v: &dyn Viewer, d: &Detections, set: &CellSet, args: &Value, out: &mut Value) {
+    let ids: std::collections::HashSet<u64> =
+        set.iter().filter_map(|i| d.get(i).map(|x| x.id)).collect();
+    let cautions = patina_core::analysis::cautions_behind(d, |x| ids.contains(&x.id));
+    out["cautions"] = json!(cautions);
+    let scope = &args["scope"];
+    let (Some(drawn), Some(info)) = (v.annotations(), v.slide_info()) else {
+        return;
+    };
+    let area = match scope["annotation"].as_str() {
+        Some(id) => drawn.get(id),
+        None if scope == "annotation" => {
+            let mut of = drawn.selected();
+            of.next().filter(|_| of.next().is_none())
+        }
+        None => return,
+    };
+    let size = [info.width() as f64, info.height() as f64];
+    let looked = area.and_then(|a| looked_in(d, drawn.all(), a, size));
+    out["looked_in"] = match looked {
+        None => Value::Null,
+        Some(Looked::All) => json!("all"),
+        Some(Looked::Nowhere) => json!("nowhere"),
+        Some(Looked::Unsure) => json!("unsure"),
+        Some(Looked::Part(share)) => {
+            out["looked_in_share"] = json!(share);
+            json!("part")
+        }
+    };
 }
 
 /// The query in a command's arguments. Several criteria are combined with
@@ -760,6 +794,7 @@ fn register(r: &mut Registry) {
                 let cols = columns_arg(d, args, "columns", (0..d.columns().len()).collect())?;
                 let mut out = summarize(d, &set, &cols, args["group_by"] == "class");
                 out["scope"] = json!(q.describe());
+                how_sure(v, d, &set, args, &mut out);
                 Ok(out)
             },
         )
@@ -769,7 +804,10 @@ fn register(r: &mut Registry) {
         .describe(
             "Statistics of the cells in a scope (slide, view, lens, annotation, selection, \
              population or any query): count, class counts, and per measurement the mean, \
-             standard deviation, quantiles, minimum and maximum, optionally per class.",
+             standard deviation, quantiles, minimum and maximum, optionally per class. \
+             cautions: why the runs that found these cells may have done badly. For an \
+             annotation, looked_in: whether cells were looked for in all of it, part (with \
+             the share), nowhere, or unsure; null when not known.",
         ),
     );
     r.add(
