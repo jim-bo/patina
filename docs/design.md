@@ -83,7 +83,7 @@ ones.
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
-| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. A line drawn to measure has no class until you give it one. A click on a point already placed counts nothing twice, and says so. While selection mode is on, the drawing tools say that they select, with a button to draw instead. | |
+| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. A line drawn to measure has no class until you give it one. A click on a point already placed counts nothing twice, and says so; in another class it counts, and says that the cell now counts twice. While selection mode is on, the drawing tools say that they select, with a button to draw instead. | |
 
 ## Messages
 

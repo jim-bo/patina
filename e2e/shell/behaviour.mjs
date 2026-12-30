@@ -902,7 +902,7 @@ const BEHAVIOURS = [
       const card = t.page.getByRole("region", { name: "Selected" });
       for (const [id, size] of [[line.id, length], [points.id, "3 points"]]) {
         await t.run("objects.select", { ids: [id] });
-        await card.getByText(size).waitFor();
+        await card.locator(".facts").getByText(size).waitFor();
         check(!/LineString|MultiPoint/.test(await card.innerText()), "the card has a word of the file format");
       }
       await t.task("Annotate");
@@ -1344,7 +1344,8 @@ const BEHAVIOURS = [
       await page.getByLabel("Measurement").selectOption(stain);
       same(["Positive", "Negative"], await names(), `the names for ${stain}`);
       // What someone wrote stays.
-      await high.fill("Large");
+      await high.click();
+      await page.keyboard.type("Large");
       await page.getByLabel("Measurement").selectOption("Nucleus: Area µm^2");
       same(["Large", "Low"], await names(), "the names after writing one");
       await page.getByLabel("Threshold value").fill("40");
@@ -1916,10 +1917,10 @@ const BEHAVIOURS = [
       const mine = String(Math.round(mean * 1.3));
       await value.fill(mine);
       await button.click();
-      const said = t.page.getByText(new RegExp(`^Nucleus: Area µm², split at ${mine}: [\\d,]+ (Positive|Negative), [\\d,]+ (Positive|Negative)\\.$`));
+      const said = t.page.getByText(new RegExp(`^Nucleus: Area µm², split at ${mine}: [\\d,]+ (High|Low), [\\d,]+ (High|Low)\\.$`));
       await said.waitFor({ timeout: 10000 });
       // The new classes are read a moment later. The number stays the one that made them (#827).
-      await t.page.getByRole("button", { name: /^Positive/ }).first().waitFor();
+      await t.page.getByRole("button", { name: /^High/ }).first().waitFor();
       await t.page.waitForTimeout(1500);
       same(mine, await value.inputValue(), "the threshold beside the result");
       await t.page.getByLabel("Threshold slider").focus();
