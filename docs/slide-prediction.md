@@ -5,7 +5,7 @@ slides. It counts who has the outcome, divides the patients into a test set and 
 model and tests it.
 
 It works on the command line only, and [one study on real slides](#a-study-on-real-slides) has been done with it. **Its scores rank
-patients well, but its cut-off did not hold on new patients** ([issue 857](https://github.com/jim-bo/patina/issues/857)). It is for research use only: nothing it says is for the care of a patient.
+patients well, but its cut-off can fail at a new site** ([issue 857](https://github.com/jim-bo/patina/issues/857)). It is for research use only: nothing it says is for the care of a patient.
 
 ## Describe the study
 
@@ -120,11 +120,29 @@ patina predict test study.toml --out results
 This scores the test set with all the models together and writes the report again. **Do it once, at the end.** Every time is
 counted and shown in the report, because settings changed after a look at the test set make its result too good.
 
+## Set the cut-off with your own known cases
+
+Another laboratory's stain and scanner move all scores, so a cut-off from the training patients may not fit there. A few patients
+from that laboratory whose outcome is known can set it instead. Add this to `study.toml` before you run `test`:
+
+```toml
+[local]
+positive = 10      # known positive patients of the test set who set the cut-off
+```
+
+They are drawn by chance, set the cut-off and **are left out of the results**. The test set should then come from one laboratory.
+
+- **It takes at least 9 to find 90% of positive patients**, and 19 to find 95%. Fewer are refused. The cut-off is set a little
+  lower than the share of the known patients, so that it finds 90% of *new* ones on average.
+- **With so few, it depends on who was drawn.** The report shows what 1,000 other draws would have given, and what the training
+  patients' cut-off would have. More known patients narrow that range.
+
 ## Read the report
 
 - **AUROC** is the chance that a positive patient scores higher than a negative one: 0.5 is guessing, 1 is perfect. It comes with
   a 95% interval over patients. Training patients are compared within their fold, because each fold has its own model.
-- **Sensitivity and specificity** use a cut-off chosen on the training patients, never on the test set.
+- **Sensitivity and specificity** use a cut-off chosen on the training patients, or on [known cases](#set-the-cut-off-with-your-own-known-cases) who
+  are then not tested.
 - **Other cut-offs** shows what finding more or fewer of the positive patients would cost, and how far that could move with other
   patients. **Read it before you open the test set.** If the report says that the cut-off is not settled, don't expect it to hold: set
   a lower `sensitivity` and run `train` again, or find more positive patients. The models are kept as long as only `sensitivity`
@@ -162,23 +180,28 @@ settings were the usual ones, chosen before the run.
 - **The order of the scores is good.** A [large benchmark](https://arxiv.org/abs/2408.15823) reports 0.89 to 0.90 for this question
   with attention pooling over other encoders. With 24 positive patients the interval is wide, so this does not show that Patina does
   better.
-- **The cut-off did not hold.** This run was made before scores were brought to a common scale. CPTAC has not been opened again since,
-  so the table shows what happened then.
+- **The cut-off did not hold in that run.** It was made before scores were brought to a common scale.
 
-The common scale was then tried on TCGA alone: trained on 379 patients, tested on the 119 of the largest hospital (16 MSI-H), whom
-the models had not seen. The AUROC there was 0.97 (0.93 to 1.00).
+Both remedies were then tried, on CPTAC, which was opened a second time for this, and on the largest hospital of TCGA (119
+patients, 16 MSI-H) with models trained on the other 379 patients. The AUROC at that hospital was 0.97 (0.93 to 1.00). The aim was
+to find 90% of the MSI-H patients.
 
-| Positive training patients to find | Found at the hospital | Specificity there, before | Specificity there, on a common scale |
-| --- | --- | --- | --- |
-| 90%, the usual setting | 16 of 16 | 13% | **26%** |
-| 80% | 16 of 16 | 50% | 73% |
-| 70% | 15 of 16 before, 14 of 16 after | 77% | 94% |
+| Cut-off | CPTAC: found | CPTAC: specificity | TCGA hospital: found | TCGA hospital: specificity |
+| --- | --- | --- | --- | --- |
+| From training patients, before | 24 of 24 | 19% | 16 of 16 | 13% |
+| From training patients, on a common scale | 22 of 24 | 88% (79% to 93%) | 16 of 16 | **26%** (19% to 35%) |
+| From 10 known patients of the site | 14 of 14 | 57% (46% to 67%) | 6 of 6 | 79% (70% to 85%) |
+| The same, over 1,000 other draws: middle, and range of 95% | 93% (64% to 100%) | 86% (57% to 95%) | 100% (50% to 100%) | 79% (79% to 96%) |
 
-- **It helps, and at 90% it is not enough.** The models miss a few MSI-H tumors altogether. To find 90%, the cut-off has to go down
-  among the MSS patients, and where it lands hangs on a handful of patients. The report now warns of this from the training patients
-  alone: here, a specificity anywhere from 29% to 80%.
-- The rows for 80% and 70% were worked out after the hospital was opened, so they are a guide and not a test.
-- A cut-off that holds has not been shown on fresh patients yet ([issue 857](https://github.com/jim-bo/patina/issues/857)).
+- **A cut-off from training patients can fit one site and fail at another.** Known cases of the site repaired it where it failed. Where
+  it already fitted, they added nothing, and an unlucky draw cost specificity.
+- **Ten are few.** Which ten were drawn moves the result a lot.
+- For comparison, [MSIntuit](https://doi.org/10.1038/s41467-023-42453-6), a commercial tool trained on TCGA, found 96 to 98% of MSI-H
+  patients with a specificity of 46 to 47% in 600 new patients, after it was
+  [adjusted with 30 known MSI-H slides](https://doi.org/10.1101/2022.11.17.22282460) on each scanner. Those are other patients and it
+  aimed higher, so this does not show which is better.
+- Both sites had been opened before these remedies were built. A test on patients not used so far is still to be done
+  ([issue 857](https://github.com/jim-bo/patina/issues/857)).
 - Training took 2 hours 12 minutes on 4 processors, without a GPU.
 
 A good result for this outcome promises nothing for others: microsatellite instability is known to change how a tumor looks.
