@@ -14430,6 +14430,13 @@ impl eframe::App for ViewerApp {
             if let Some(req) = self.state.catalog.browse.want_add_to.take() {
                 self.catalog_add(req);
             }
+            if let Some((server, project)) = self.state.catalog.browse.want_open_project.take() {
+                self.state.catalog.open = false;
+                self.invoke_ui(
+                    "server.open-project",
+                    &serde_json::json!({ "server": server, "project": project }),
+                );
+            }
             if let Some(url) = self.state.catalog.browse.want_projects.take()
                 && let Err(e) = self.state.servers.refresh(&url)
             {
