@@ -1,7 +1,7 @@
 // The data catalog on the view-only site: slides from tile packs, the tile
 // server within its monthly limit, and the daily clean-up.
 
-import { counted, filtered, readPicked, writePicked } from "../../../web-shell/src/lib/facets.js";
+import { carried, counted, filtered, readPicked, writePicked } from "../../../web-shell/src/lib/facets.js";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -282,15 +282,27 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
   assert.deepEqual(names("", { stain: ["IHC", "Giemsa"], organ: [] }), ["Lung one", "Skin"]);
   assert.deepEqual(names("LUNG", { stain: ["H&E"], organ: ["colon"] }), ["Lung two"]);
   assert.deepEqual(counted(items, "", { stain: ["IHC"], organ: ["skin"] }, ["stain", "organ"]), {
-    stain: [["Giemsa", 1], ["IHC", 0]],
-    organ: [["lung", 1], ["skin", 0]],
+    stain: [["H&E", 0, 2], ["Giemsa", 1, 1], ["IHC", 0, 1]],
+    organ: [["lung", 1, 2], ["colon", 0, 1], ["skin", 0, 1]],
   });
+  // A pick changes counts, not the order or what is offered.
+  const order = (picked) => counted(items, "", picked, ["stain", "organ"]).stain.map(([v]) => v);
+  for (const picked of [{ organ: ["skin"] }, { stain: ["IHC"], organ: ["lung"] }]) assert.deepEqual(order(picked), order({}));
   // A link made with a study's own word finds what it found.
   const part = { text: "x", has: { organ: ["pancreas"] }, published: { organ: "head of pancreas" } };
   assert.equal(filtered([part], "", { organ: ["head of pancreas"] }).length, 1);
   assert.equal(filtered([part], "", { organ: ["tail of pancreas"] }).length, 0);
   const picked = { stain: ["H&E", "IHC"], organ: [] };
   assert.deepEqual(readPicked(writePicked("a b", picked), ["stain", "organ"]), picked);
+});
+
+test("organs and stains picked among the datasets go along to one whose slides carry them", () => {
+  const gtex = { organs: ["skin", "pancreas"], methods: ["H&E"], not_on_slides: [] };
+  const picked = { organ: ["pancreas", "eye"], stain: ["IHC"], type: ["Brightfield"] };
+  assert.equal(carried(gtex, picked), "organ=pancreas");
+  assert.equal(carried(gtex, { stain: ["H&E"] }), "stain=H%26E");
+  assert.equal(carried({ ...gtex, not_on_slides: ["pancreas"] }, picked), "");
+  assert.equal(carried(gtex, { organ: [], stain: [] }), "");
 });
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -326,6 +338,15 @@ test("published outlines become the features the apps make of them", () => {
   const { organ, stain } = read("hcmi-cmdc/facets.json");
   assert.ok(organ.some(([o]) => o === "pancreas") && !organ.some(([o]) => o === "head of pancreas"));
   assert.ok(stain.length);
+  // In the order the page keeps, and what no slide says is not carried along.
+  assert.deepEqual(organ, [...organ].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)));
+  const sets = read("datasets.json").datasets;
+  assert.deepEqual(sets.find((d) => d.id === "camelyon16").not_on_slides.sort(), ["breast", "lymph node"]);
+  for (const d of sets) {
+    const facets = read(`${d.id}/facets.json`);
+    for (const [key, values] of [["organ", d.organs], ["stain", d.methods]])
+      for (const v of values) assert.ok(d.not_on_slides.includes(v) || facets[key].some(([f]) => f === v), `${d.id}: ${v}`);
+  }
   const [head, ...rows] = readFileSync(join(out, "hcmi-cmdc/all.tsv"), "utf8").trimEnd().split("\n").map((l) => l.split("\t"));
   const at = (name) => head.indexOf(name);
   assert.equal(rows.filter((r) => r[at("organs")].split("|").includes("pancreas")).length, organ.find(([o]) => o === "pancreas")[1]);

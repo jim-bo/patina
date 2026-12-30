@@ -5,13 +5,15 @@ import { publicSite } from "./session.svelte.js";
 
 const LISTS = "/catalog-data/";
 
-/// `{ page, slides, datasets }` once read; null while unknown or absent.
-export const catalog = $state({ data: null, asked: false });
+/// `data`: `{ page, slides, datasets }`, null while unknown or absent; `read`
+/// says that the answer is in.
+export const catalog = $state({ data: null, asked: false, read: false });
 
 export async function loadCatalog() {
   if (catalog.asked || !publicSite()) return;
   catalog.asked = true;
   catalog.data = await list("datasets.json").catch(() => null);
+  catalog.read = true;
 }
 
 /// A list file; throws when it is not there.

@@ -66,6 +66,9 @@ export const ui = $state({
   tray: { tall: null, kept: null },
   /// A phone goes through a prediction layer's top tiles: { slide, layer }.
   stepping: null,
+  /// What a phone showed before its tray opened over it: { slide, view,
+  /// region }.
+  before: null,
   /// The note whose pin was pressed, until Review shows it.
   note: null,
   palette: false,
@@ -156,7 +159,7 @@ export const act = (id, args) => {
   });
 };
 // What a lock keeps from happening.
-const KEPT = new Set(["edit.delete", "edit.cut", "objects.set-class", "objects.update", "objects.translate", "objects.fill-holes", "objects.simplify"]);
+const KEPT = new Set(["edit.delete", "edit.cut", "objects.set-class", "objects.update", "objects.translate", "objects.move-point", "objects.remove-point", "objects.fill-holes", "objects.simplify"]);
 /// The annotations command `id` is about, when all of them are locked.
 function lockedOnly(id, args) {
   if (!KEPT.has(id)) return null;
@@ -254,6 +257,11 @@ export function classColor(name) {
   if (Array.isArray(c)) return `rgb(${c.slice(0, 3).join(",")})`;
   return c ?? "#a8aab2";
 }
+
+/// The colour of an annotation of class `name`, as the slide draws it. The
+/// cells without a class have a colour of their own.
+export const NO_CLASS = "rgb(128,132,142)";
+export const annotationColor = (name) => (name ? classColor(name) : NO_CLASS);
 
 export function featureName(f) {
   const c = f.properties?.classification?.name;

@@ -1,0 +1,29 @@
+rule = "UNDO-1"
+title = "Undo while a polygon is drawn takes back its last corner and no finished shape"
+issue = 1042
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [20000, 15000, 3000, 3000], class = "Tumor" } }
+
+[[steps]]
+run = { command = "tools.polygon" }
+
+[[steps]]
+click_slide = [0.3, 0.7]
+
+[[steps]]
+click_slide = [0.4, 0.7]
+expect = { "undo" = "last corner", annotations = 1 }
+
+[[steps]]
+run = { command = "edit.undo" }
+expect = { "redo" = "last corner", annotations = 1 }
+
+[[steps]]
+run = { command = "edit.undo" }
+expect = { annotations = 1 }
+
+[[steps]]
+run = { command = "edit.undo" }
+expect = { annotations = 0 }

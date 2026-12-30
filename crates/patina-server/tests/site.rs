@@ -618,6 +618,73 @@ fn home_shows_what_to_do_next() {
 }
 
 #[test]
+fn home_says_which_slide_each_run_was_for() {
+    use patina_core::PermissionLevel;
+    use patina_core::project::{NewSlide, ProjectStore};
+    use patina_remote::{ConnectOptions, ServerStore};
+    let t = start(with_web);
+    let db = &t.server.db;
+    let g = patina_server::wait(db.create_group("lab", "", PermissionLevel::ReadOnly)).unwrap();
+    let alice = patina_server::wait(db.user_by_login("alice")).unwrap();
+    patina_server::wait(db.set_member(g.id, alice.id, patina_core::GroupRole::Member)).unwrap();
+    let a = ServerStore::login(&t.url, "alice", PASSWORD, &ConnectOptions::default()).unwrap();
+    let p = a
+        .create_project("Biopsies", "", Some("lab"))
+        .unwrap()
+        .info
+        .id;
+    let add = |name: &str, uri: &str| {
+        pollster::block_on(a.add_slide(
+            &p,
+            NewSlide {
+                name: name.into(),
+                uri: uri.into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap()
+    };
+    let slides = [
+        add("Case 1 H&E", "patina:demo"),
+        add("Case 2 H&E", "patina:synthetic?size=2000x2000"),
+    ];
+    // The same model on two slides.
+    for s in &slides {
+        a.start_analysis(
+            &p,
+            s,
+            serde_json::json!({ "detector": "nuclei-threshold", "rect": [0, 0, 640, 640] }),
+        )
+        .unwrap();
+    }
+    let jobs = a.home().unwrap().jobs;
+    let names: Vec<_> = jobs.iter().map(|j| j.slide_name.as_deref()).collect();
+    assert!(
+        names.contains(&Some("Case 1 H&E")) && names.contains(&Some("Case 2 H&E")),
+        "{names:?}"
+    );
+    let cookies = sign_in(&t, "alice");
+    let page = get(&format!("{}/home", t.url), Some(&cookies)).body;
+    let runs = page.split(">Analysis</h3>").nth(1).expect("the runs");
+    let runs = runs.split("</ul>").next().unwrap();
+    for (s, name) in slides.iter().zip(["Case 1 H&amp;E", "Case 2 H&amp;E"]) {
+        assert!(
+            runs.contains(&format!("#project={p}&slide={s}\">{name}</a>")),
+            "{runs}"
+        );
+    }
+    // A slide that is gone leaves its run, with nowhere to go.
+    pollster::block_on(a.remove_slides(&p, &slides[..1])).unwrap();
+    let page = get(&format!("{}/home", t.url), Some(&cookies)).body;
+    let runs = page.split(">Analysis</h3>").nth(1).unwrap();
+    let runs = runs.split("</ul>").next().unwrap();
+    assert!(
+        !runs.contains("Case 1") && runs.contains("Case 2"),
+        "{runs}"
+    );
+}
+
+#[test]
 fn home_sections_follow_the_settings() {
     use patina_server::site::HomeSite;
     let t = start(|d| Config {

@@ -159,8 +159,9 @@ export const href = {
   work: () => "#/work",
   group: (id) => (id == null ? "#/people" : `#/people/${id}`),
   tour: (id) => `#/tours/${encodeURIComponent(id)}`,
-  catalog: (dataset, page = 1) =>
-    dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
+  /// `query`: filters to start the dataset with, which lists all its pages.
+  catalog: (dataset, page = 1, query = "") =>
+    dataset ? `#/catalog/${encodeURIComponent(dataset)}${query ? `?${query}` : page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
   project: (p) => {
     const c = catalogPage(p);
@@ -268,6 +269,8 @@ addEventListener("popstate", (e) => {
   restore(task);
 });
 addEventListener("hashchange", () => {
+  // A sign-in link pasted into the open tab: only a fresh page uses its code.
+  if (location.hash.startsWith("#sign-in=")) return location.reload();
   if (shown && location.pathname + location.search + location.hash === shown.address) return;
   parse();
   seen();

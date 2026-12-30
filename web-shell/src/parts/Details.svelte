@@ -49,6 +49,8 @@
   const finding = $derived(f ? findingOf(f.id) : null);
   // The buttons under Annotate look the same, and are for the next shapes.
   const points = $derived(f ? pointsIn(f) : 0);
+  // The point of the set that was picked by itself on the slide.
+  const point = $derived(viewer.page?.slide?.point ?? null);
   // What the classes in the shares were made from.
   const from = $derived((inside?.classified_by ?? []).map((r) => {
     const by = `${r.measurement.replace("^2", "²")} at or above ${r.threshold.toLocaleString(undefined, { maximumSignificantDigits: 6 })}`;
@@ -71,11 +73,16 @@
     {/if}
     <div class="line"><p class="facts">{[size(f), by].filter(Boolean).join(" · ")}</p>
       {#if !viewOnly()}<button class="icon" aria-pressed={isLocked(f)} aria-label="Lock {featureName(f)}" title={isLocked(f) ? "Locked. Press to unlock" : "Lock, so that it can't be moved, changed or deleted"} onclick={() => act(isLocked(f) ? "objects.unlock" : "objects.lock", { ids: [f.id] })}><Icon name={isLocked(f) ? "lock" : "unlocked"} /></button>
-      <button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
+      <button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete", { ids: [f.id] })}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
     {#if viewOnly()}
       {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {(f.properties?.qc && QC_WORDS[featureClass(f)]) || featureClass(f)}</p>{/if}
     {:else}
+    {#if points > 1 && !isLocked(f)}
+      {#if point}<div class="line"><p class="facts grow">One of these points is picked.</p><button class="quiet" onclick={() => act("objects.remove-point")}>Remove this point</button></div>
+      {:else if viewer.page?.slide?.tool === "points"}<p class="facts">To move or remove one point, {ui.phone ? "tap Stop drawing" : "press Esc"} first.</p>
+      {:else}<p class="facts">Drag one point to move it. To remove it, {ui.phone ? "tap" : "click"} it first.</p>{/if}
+    {/if}
     {#if isLocked(f)}<p class="facts">Locked: it can't be moved, changed or deleted.</p>{/if}
     <h3 class="of">{points > 1 ? `Class of these ${points.toLocaleString()} points` : "Class of this annotation"}</h3>
     <div class="chips" role="group" aria-label="Class">

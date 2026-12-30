@@ -75,7 +75,7 @@ test("it is set up once, then brought up to date", inFolder(async (dir) => {
   assert.match(deploy, /--set-env-vars=\S*PATINA_STREAM_CACHE_GB=0\.25\b/);
   assert.ok(first.calls.some((c) => c.startsWith("firestore databases create") && c.includes("--delete-protection")));
   assert.ok(first.calls.some((c) => c.startsWith("storage buckets create") && c.includes("--public-access-prevention")));
-  for (const line of ['trusted_proxy = "worker"', 'allowed_emails = ["@hospital.org"]', "one_account_per_email = true", 'signed_out_url = "https://patina.bio/app/"', "idle_days = 90", '"s3://idc-open-data/"', 'files = "gs://test-project-patina-accounts/files"'])
+  for (const line of ['trusted_proxy = "worker"', 'allowed_emails = ["@hospital.org"]', "one_account_per_email = true", 'signed_out_url = "https://patina.bio/app/"', "idle_days = 90", "check_on_add = false", "analysis_admins_only = true", '"s3://idc-open-data/"', 'files = "gs://test-project-patina-accounts/files"'])
     assert.ok(first.settings.includes(line), line);
   assert.match(first.stdout, /patina\.bio\/api\/v1\/auth\/oidc\/callback/);
 

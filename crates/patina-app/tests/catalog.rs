@@ -588,7 +588,7 @@ fn stream_an_idc_slide_live() {
 
 /// A CAMELYON16-style ASAP file: one tumour contour, one exclusion inside
 /// it, as the real files are written.
-const ASAP: &str = r##"<?xml version="1.0"?>
+pub(crate) const ASAP: &str = r##"<?xml version="1.0"?>
 <ASAP_Annotations>
 	<Annotations>
 		<Annotation Name="_0" Type="Polygon" PartOfGroup="Tumor" Color="#F4FA58">

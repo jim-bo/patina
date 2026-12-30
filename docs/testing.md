@@ -37,6 +37,10 @@ the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
   then renders on one wgpu device made once per process. `.wgpu()` makes a
   device per harness, and with tests on parallel threads that crashed Mesa
   lavapipe (SIGSEGV) and Windows (access violation) at random in CI.
+- If the app's tests crash in CI with no Rust panic, the step "Where it
+  crashed, if it did" prints what every thread was doing
+  (`scripts/crash-report.sh`). Add it to the issue
+  ([#1003](https://github.com/jim-bo/patina/issues/1003)).
 
 Snapshots are compared on Linux only, where they were made (Mesa lavapipe).
 macOS and Windows run the same interactions and render, but skip the image

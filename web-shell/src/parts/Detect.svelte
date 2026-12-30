@@ -145,7 +145,7 @@
       <button class={area ? "quiet" : "solid"} disabled={!!wait} title={wait} onclick={() => start("view")}>In view</button>
       <button class="quiet" disabled={!!wait} title={wait} onclick={() => start("slide")}>Whole slide</button>
     </div>
-    <p class="facts">In view leaves out what the panels cover.</p>
+    <p class="facts">In view leaves out what the panels cover{ui.map && !ui.phone ? ", but not what is under the overview map" : ""}.</p>
   {:else}
     {#if area}
       <div class="line wrap"><button class="solid" disabled={!!refused || !!wait} title={wait} onclick={() => start("area")}>Find cells in the selected area</button></div>

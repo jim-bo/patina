@@ -93,7 +93,7 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
     });
     let continue_with = (!recent.is_empty()).then(|| recent.remove(0));
 
-    let jobs = st
+    let mut jobs: Vec<_> = st
         .jobs
         .list()
         .into_iter()
@@ -101,6 +101,15 @@ pub(crate) async fn summary(st: &Server, user: &User, origin: &str) -> ApiResult
         .map(|j| j.status())
         .take(5)
         .collect();
+    // Which slide each was for, while it is there and may be seen.
+    for j in &mut jobs {
+        if let (Some(p), Some(s)) = (&j.project, &j.slide)
+            && let Some((_, h)) = names.get(p)
+            && let Ok(s) = h.store.get_slide(&h.id, s).await
+        {
+            j.slide_name = Some(s.name);
+        }
+    }
 
     let admin = if user.admin {
         Some(HomeAdmin {

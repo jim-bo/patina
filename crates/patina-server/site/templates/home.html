@@ -53,7 +53,7 @@
   <h3>Analysis</h3>
   <ul class="rows">
     {%- for j in home.jobs %}
-    <li>{{ j.label }} <span class="muted">
+    <li>{% if j.slide_name %}<a href="{{ slide_link(j.project, j.slide) }}">{{ j.slide_name }}</a> {% endif %}{{ j.label }} <span class="muted">
       {#- Some jobs give the number that failed, others a list of them. -#}
       {%- if j.state == "done" and j.result and j.result.failed -%}
         {%- set failed = j.result.failed if j.result.failed is number else j.result.failed|length -%}
