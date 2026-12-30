@@ -811,9 +811,10 @@
 <svelte:window onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={ownMove} onwheelcapture={ownMove} />
 
 {#snippet body()}
-  {#if now !== "review" && (viewer.status === "loading" || (still && opening))}
+  {#if ["look", "annotate"].includes(now) && (viewer.status === "loading" || (still && opening))}
     <!-- Nothing is known of the image yet: not even that it has no annotations.
-         Review is there at once: a note can be begun meanwhile. -->
+         Cells and Review are there at once: they say what is left today, and
+         a note can be begun meanwhile. -->
     <p class="empty pad" role="status">Loading what is on this {scanOnly ? "scan" : "slide"}…</p>
   {:else if now === "look"}
     {#each sections as [id, name, count, toggle] (id)}
@@ -856,7 +857,7 @@
             <h3>Find more cells</h3>
             <Detect {stage} {cover} />
           {/if}
-        {:else if s?.detections_loading}
+        {:else if s?.detections_loading || (!s && !canDetect())}
           <p class="empty" role="status">Loading the cells on this slide…</p>
         {:else if !canDetect()}
           <p class="empty">No cells on this slide.</p>
