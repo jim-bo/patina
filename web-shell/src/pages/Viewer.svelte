@@ -106,11 +106,11 @@
   /// shows without reading every file; its own list says where to start.
   async function scanAt({ scan: key, project, series, slice, window: wl }) {
     const link = [key, slice, wl].join();
-    if (key.startsWith("study:")) return { key, series, slice, link, window: wl, open: { project, study: key.slice(6), ...(series ? { series } : {}), ...(slice != null ? { slice } : {}) } };
+    if (key.startsWith("study:")) return { key, series, slice, link, window: wl, open: { project, study: key.slice(6), ...(series ? { series } : {}) } };
     const site = await siteScan(key);
-    slice ??= site?.slice ?? null;
     const index = site ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
-    return { key, slice, link, window: wl ?? (site?.window ? [...site.window] : null), open: { source: key, ...index, ...(slice != null ? { slice } : {}) } };
+    const start = { slice: site?.slice, window: site?.window && [...site.window] };
+    return { key, slice, link, window: wl, start, open: { source: key, ...index } };
   }
 
   /// Whether the project, or the slide in it, isn't there for this person.
@@ -531,6 +531,18 @@
   // Where each is on the canvas, [left, top, right, bottom].
   const parts = $derived(viewer.page?.parts ?? {});
   const flips = $derived(flip.kinds.length > 1);
+  // Messages keep off the slice's details, which the viewer writes in the
+  // scan's lower left corner: beside them, or above them where that leaves
+  // no room.
+  const toastsAt = $derived.by(() => {
+    const at = route.scan && !tour.guide && parts.details;
+    if (!at) return null;
+    const [, top, right, bottom] = at;
+    // Beside them there is the zoom's card in the other corner.
+    if (ui.phone || stage.w - right < 520) return `bottom: ${stage.h - top + 8}px`;
+    // And off "not for diagnosis", in the middle of the same line.
+    return `left: ${right + 12}px; right: ${both ? 16 : 210}px; bottom: ${stage.h - bottom + 26}px; width: auto; max-width: none; transform: none`;
+  });
 
   // Tell the canvas which part of it the floating cards cover, so fit and
   // zoom-to-annotation centre in the part you can see. Side by side, the
@@ -629,7 +641,7 @@
   function move(e) {
     if (!from || !e.buttons || findings.drawing || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 12) return;
     from = null;
-    if (!drawing || over(e) === "scan") notice(e, e.pointerType === "touch" ? "swipe" : "drag");
+    if (!drawing) notice(e, e.pointerType === "touch" ? "swipe" : "drag");
   }
   // A slide dragged from the strip. Caught on the way down, as the canvas
   // keeps drops to itself.
@@ -803,7 +815,7 @@
         <a class={["button", { primary: missing === "project" }]} href={href.home()}>{home}</a>
       </section>
     {/if}
-    <div class="toasts">
+    <div class="toasts" style={toastsAt}>
     {#each ui.problems.slice(-3) as text (text)}
       <div class="toast ask problem" role="alert"><span>{#if elsewhere(text)}<b>About {elsewhere(text)}, not the image shown:</b>{" "}{/if}{text}</span><button class="shut" aria-label="Close message" title="Close" onclick={() => { ui.problems = ui.problems.filter((p) => p !== text); canvas.focus({ preventScroll: true }); }}><Icon name="close" /></button></div>
     {/each}
@@ -931,7 +943,7 @@
         </div>
       {/if}
       {#if findings.drawing}<div class="stage-tip" role="status">{drawTip}. Press Esc to stop.</div>
-      {:else if drawing}<div class="stage-tip" role="status">Drawing: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
+      {:else if drawing}<div class="stage-tip" role="status">Drawing{both ? " on the slide" : ""}: {toolName}{drawClass ? `, labelled ${drawClass}` : ""}. Press Esc or pick Move to stop.</div>{/if}
     {:else}
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
       {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}

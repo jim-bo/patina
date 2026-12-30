@@ -95,7 +95,7 @@
   {:else if at.allowed}
     <label>Structure
       <select value={pick} onchange={(e) => (chosen = e.target.value)}>
-        {#each at.outlines as o, i (o.outlines)}<optgroup label={o.title || "Outlines"}>{#each o.structures as s (s)}<option value={`${i} ${s}`}>{s}</option>{/each}</optgroup>{/each}
+        {#each at.outlines as o, i (o.outlines)}<optgroup label={o.title || "Outlines"}>{#each o.structures as s, k (k)}<option value={`${i} ${s}`}>{s}</option>{/each}</optgroup>{/each}
       </select>
     </label>
     <label>Settings

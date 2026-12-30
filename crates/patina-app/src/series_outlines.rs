@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 use patina_api::{Value, json};
+use patina_radiology::seg::told_apart;
 use patina_radiology::seg::{Loop, Placed, Structure};
 use patina_radiology::{IdcSource, Published, Series, Stored, anatomy};
 
@@ -626,12 +627,13 @@ fn how(all: &[Structure]) -> String {
 /// that one (each LIDC nodule's structure is "Nodule"), who drew it, or a
 /// number.
 fn names(list: &[Mask]) -> Vec<Vec<String>> {
+    // Each one's own name, and what tells it from others of its file.
     let read = |m: &Mask| match &m.state {
-        State::Ready { mask, .. } if !mask.by_patina() => mask
-            .structures()
-            .iter()
-            .map(|s| (s.name.clone(), s.made.clone()))
-            .collect(),
+        State::Ready { mask, .. } if !mask.by_patina() => {
+            let all = mask.structures();
+            let own = all.iter().map(|s| s.name.clone());
+            own.zip(told_apart(all)).collect()
+        }
         _ => Vec::new(),
     };
     let own: Vec<Vec<(String, String)>> = list.iter().map(read).collect();
@@ -651,22 +653,9 @@ fn names(list: &[Mask]) -> Vec<Vec<String>> {
             };
             let title = title.trim().trim_start_matches("Segmentation of ");
             mine.iter()
-                .enumerate()
-                .map(|(j, (name, made))| {
-                    let twins: Vec<_> = mine.iter().filter(|x| x.0 == *name).collect();
-                    if twins.len() > 1 {
-                        return match made.as_str() {
-                            "MANUAL" if twins.iter().filter(|x| x.1 == *made).count() == 1 => {
-                                format!("{name} (by hand)")
-                            }
-                            "AUTOMATIC" if twins.iter().filter(|x| x.1 == *made).count() == 1 => {
-                                format!("{name} (by software)")
-                            }
-                            _ => {
-                                let n = mine[..=j].iter().filter(|x| x.0 == *name).count();
-                                format!("{name} ({n})")
-                            }
-                        };
+                .map(|(name, told)| {
+                    if told != name {
+                        return told.clone();
                     }
                     let elsewhere = own
                         .iter()
