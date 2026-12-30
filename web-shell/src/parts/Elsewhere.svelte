@@ -28,6 +28,7 @@
   <h2 id="needs">{NEEDS[d.needs]}</h2>
   <p>These {thing}s don't open on this site.</p>
   <ul>{#each reasons(d) as why (why)}<li>{why}</li>{/each}</ul>
+  {#if /^CC(0|-BY)-\d/.test(d.licence)}<p>You may use and show them, with credit to the publisher.</p>{/if}
   {#if d.bytes}
     <p>
       {#if d.needs === "download"}Patina on your computer downloads the {thing}s you choose, about {each} each. All {d.slides.toLocaleString()} take {size(d.bytes)}.
@@ -37,16 +38,16 @@
   <div class="onphone">
     <p>That needs a computer, so send yourself this page.</p>
     <button class="primary" type="button" onclick={send}>{copied ? "Link copied" : "Send this page"}</button>
-    {#if byHand}<p><input readonly aria-label="Link to this page" value={byHand} onfocus={(e) => e.currentTarget.select()} /></p>{/if}
+    {#if byHand}<p id="byhand" class="muted">Copy this link and send it to yourself, by email for example.</p><p><input readonly aria-label="Link to this page" aria-describedby="byhand" value={byHand} onfocus={(e) => e.currentTarget.select()} /></p>{/if}
   </div>
   <h3>On your computer</h3>
   <ol>
-    <li><a href="https://github.com/jim-bo/patina/releases/latest" target="_blank" rel="noopener">Get Patina</a> for Mac or Linux.</li>
+    <li><a href="https://github.com/jim-bo/patina/releases/latest" target="_blank" rel="noopener">Get Patina</a> for Mac or Linux. The Mac asks about it the first time: <a href="/docs/install.html#open-it-the-first-time" target="_blank" rel="noopener">how to open it</a>.</li>
     {#if d.why.includes("aspera")}<li>Install IBM's free <code>ascli</code> program, which fetches the files. <a href="/docs/reference/catalog.html#datasets-sent-by-aspera" target="_blank" rel="noopener">How to install it</a>. Hospital networks often block Aspera.</li>{/if}
     <li>Choose <strong>File &gt; Data catalog…</strong>, search for <code>{d.id}</code> and choose <strong>Open dataset</strong>.</li>
     {#if account}<li>Connect your own account when Patina asks. The publisher wants one, and may ask you to accept its terms.</li>{/if}
     {#if run}<li>Open a run. Patina downloads it, then shows its cells and genes.</li>
-    {:else if d.needs === "download"}<li>Tick the slides you want, choose a folder, then <strong>Keep a copy</strong>. They open as they arrive.</li>
+    {:else if d.needs === "download"}<li>Tick the slides you want, choose a folder, then <strong>Keep a copy</strong>. They open as they arrive.{#if d.bytes}{" "}With none ticked, Patina gets all {size(d.bytes)}.{/if}</li>
     {:else}<li>Open a slide.</li>{/if}
   </ol>
   {#if !run && d.needs === "download"}<p class="muted">More about <a href="/docs/reference/catalog.html#keep-a-local-copy" target="_blank" rel="noopener">keeping a local copy</a>.</p>{/if}

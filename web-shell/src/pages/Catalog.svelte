@@ -72,7 +72,7 @@
   let sort = $state("name");
   const items = $derived([...(data?.datasets ?? []), ...(data?.elsewhere ?? [])].map((d) => ({
     d,
-    text: [d.id, d.title, d.description, ...d.organs, ...d.stains, ...(d.targets ?? [])].join(" "),
+    text: [d.id, d.title, d.description, ...d.organs, ...d.stains, ...(d.targets ?? []), ...(d.methods.includes("IHC") ? ["immunohistochemistry"] : [])].join(" "),
     has: {
       where: [NEEDS[d.needs] ?? HERE],
       type: d.modalities.map((m) => TYPES[m]).filter(Boolean),

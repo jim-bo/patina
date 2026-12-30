@@ -267,6 +267,11 @@ test("requests to R2 are signed as S3 asks", () => {
   assert.match(h.authorization, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
 });
 
+test("a marker is found with or without its hyphen", () => {
+  const items = [{ text: "breast IHC: Ki-67", has: {} }, { text: "breast H&E", has: {} }];
+  for (const words of ["Ki67", "ki-67", "breast KI67"]) assert.equal(filtered(items, words, {}).length, 1, words);
+});
+
 test("catalog filters: alternatives in a group, all groups must hold, live counts", () => {
   const items = [
     { text: "Lung one", has: { stain: ["H&E", "IHC"], organ: ["lung"] } },

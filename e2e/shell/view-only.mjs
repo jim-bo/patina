@@ -730,6 +730,11 @@ try {
     await page.getByRole("heading", { name: "Desktop app only" }).waitFor({ timeout: 10000 });
     check(await page.getByText("No licence stated").isVisible(), "a dataset without a licence does not say so");
     await page.goto(`${siteOrigin}/app/#/catalog`);
+    const box = () => page.getByPlaceholder("Filter datasets").boundingBox();
+    const before = await box();
+    await page.getByPlaceholder("Filter datasets").fill("no such thing");
+    await page.getByText("No dataset fits").waitFor({ timeout: 10000 });
+    if (phone) check((await box()).y === before.y, "the search box moves when nothing is found");
     await page.getByPlaceholder("Filter datasets").fill("skin");
     // The filters: a sheet on a phone, a column beside the list else.
     const pick = async (name) => {

@@ -215,6 +215,9 @@ study downloads in the background, and each one is read from your disk as
 soon as its file is there. When it finishes, the whole study is on your disk
 and its slides open without a network.
 
+Some datasets can't stream, such as ACROBAT, whose slides are inside zip files.
+Theirs open once they are downloaded, one by one as they arrive.
+
 1. **File > Data catalog…**, then **Open dataset**.
 2. In the **Local copy** row at the bottom, choose a **Folder…**: any folder
    on this computer or an attached drive. The row shows the size against the
