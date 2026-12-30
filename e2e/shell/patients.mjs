@@ -264,7 +264,7 @@ try {
   await page.getByText("Liver on CT: features").first().click();
   const measuredOn = page.locator("details[open] td a").first();
   assert.doesNotMatch(await measuredOn.innerText(), /idc:/);
-  assert.match(await measuredOn.getAttribute("href"), /\/app\//);
+  assert.match(await measuredOn.getAttribute("href"), /^#\/projects\/.+\/scans\//);
   step("measured numbers are charted, plotted, listed for each scan and saved");
 
   // ---- several rows for one patient ----
