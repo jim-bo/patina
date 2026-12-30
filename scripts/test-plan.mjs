@@ -15,11 +15,10 @@
 // everything runs, so forgetting a rule costs minutes, never a missed test.
 // Main always runs everything.
 //
-// The app's test programs are shared out over APP_MACHINES machines by how
-// long each took before (.github/app-test-times.json). Whole programs, not
-// single tests: a program's tests share one graphics device. Old times make
-// the shares uneven. A program without a time still runs, and counts as the
-// longest until it has one.
+// The app's test modules and standalone programs are shared out over
+// APP_MACHINES machines by how long each took before
+// (.github/app-test-times.json). A file without a time still runs, and counts
+// as an average one until its time is added by hand.
 //
 // On GitHub it also writes the job outputs and a table on the run's page.
 // Tests: node --test scripts/test-plan.test.mjs
@@ -111,15 +110,16 @@ function inTestsOf(name, byName) {
 }
 
 /**
- * Shares out test programs: the longest first, each to the machine with the
- * least to do so far. "unit" is the crate's own unit and documentation tests,
- * which go along unless `also` says otherwise. A program without a time counts
- * as the longest: taken for a short one, a long one lands on a full machine,
- * as `guides` did, and everyone waits for that machine.
+ * Shares out test modules and programs: the longest first, each to the machine
+ * with the least to do so far. "unit" is the crate's own unit and documentation
+ * tests, which go along unless `also` says otherwise. An entry without a time
+ * counts as an average one so a new file does not monopolise a machine as if
+ * it were as slow as `behaviour`.
  */
 export function share(programs, times, machines, also = ["unit"]) {
-  const longest = Math.max(0, ...Object.values(times));
-  const cost = (p) => (times[p] ?? longest) + COMPILE_S;
+  const known = Object.values(times);
+  const average = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 0;
+  const cost = (p) => (times[p] ?? average) + COMPILE_S;
   const shares = Array.from({ length: machines }, () => ({ programs: [], seconds: 0 }));
   for (const p of [...also, ...programs].sort((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
     const least = shares.reduce((a, b) => (b.seconds < a.seconds ? b : a));

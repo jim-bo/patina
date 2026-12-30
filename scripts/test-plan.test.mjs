@@ -126,9 +126,9 @@ test("long programs are kept apart and the shares are close", () => {
   assert.deepEqual(shares.map((s) => s.programs), [["a", "d"], ["b", "c", "unit"]]);
 });
 
-test("a program without a time counts as a long one", () => {
+test("a program without a time counts as an average one", () => {
   const shares = share(["a", "b", "c", "new"], { a: 90, b: 60, c: 30, unit: 5 }, 2);
-  assert.deepEqual(shares.map((s) => s.programs), [["a", "b"], ["new", "c", "unit"]]);
+  assert.deepEqual(shares.map((s) => s.programs), [["a", "c"], ["b", "new", "unit"]]);
 });
 
 test("times are read from a log of cargo test", () => {

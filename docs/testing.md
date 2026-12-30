@@ -391,8 +391,10 @@ tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
 Most test files compile into one program (`tests/app.rs`, alongside a few
 process-isolated binaries in `Cargo.toml`), and four machines share the
 modules and standalone binaries by the seconds each took before, in
-`.github/app-test-times.json`. A new file listed in `tests/app.rs` needs
-nothing else added: it runs, and counts as the longest until it has a time.
+`.github/app-test-times.json`. A new file listed in `tests/app.rs` needs nothing else added: it runs, and
+counts as an average file until its time is entered in
+`.github/app-test-times.json` by hand (measured with
+`cargo test --profile ci -p patina-app --test app -- <file>::`).
 Run one file's tests locally with `cargo test -p patina-app --test app analysis::`.
 It is part of `checks passed`, so a failing app test blocks the merge.
 
