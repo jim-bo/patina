@@ -22,6 +22,7 @@
   import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, unlock, lockedPassed, stepped, closeProblem, countsText, drawnText, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, isLocked, hasCells, areTiles, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
+  import { applyGeneLink } from "../lib/gene-link.js";
   import Icon from "../parts/Icon.svelte";
   import Eye from "../parts/Eye.svelte";
   import Tools from "../parts/Tools.svelte";
@@ -510,14 +511,20 @@
     for (const g of [by, ...by.with]) at[g.color] = name(g);
     return Array.from(at, (n) => n ?? "").join(",");
   });
-  async function showGenes(names) {
+  async function showGenes(slide, names) {
     // Of several, one that this panel lacks doesn't take the others with it.
-    const has = async (g) => !!g && (names.length < 2 || g.startsWith("Gene: ") || (await run("genes.list", { search: g, limit: 50 })).found.some((f) => f.name === g || f.id === g));
-    const found = await Promise.all(names.map((g) => has(g).catch(() => true)));
-    let colors = names.map((_, i) => i).filter((i) => found[i]);
-    if (!colors.length) colors = [names.findIndex(Boolean)];
-    const [by, ...rest] = colors.map((i) => names[i]);
-    act("detections.color-by", rest.length ? { by, with: rest, colors } : { by });
+    const hasGene = async (g) => !!g && (names.length < 2 || g.startsWith("Gene: ") || (await run("genes.list", { search: g, limit: 50 })).found.some((f) => f.name === g || f.id === g));
+    const image = ui.image;
+    try {
+      await applyGeneLink({
+        names,
+        hasGene,
+        apply: (args) => run("detections.color-by", args),
+        active: () => asked === slide,
+      });
+    } catch (e) {
+      if (asked === slide) say(e, image);
+    }
   }
   // The slide whose gene was asked for, and whether it came.
   let asked = null, came = false;
@@ -528,7 +535,7 @@
       came = !route.gene;
       // Two genes of one name are told apart by their whole column.
       const names = (route.gene ?? "").split(",").slice(0, 5).map((g) => (/[( ]/.test(g) ? `Gene: ${g}` : g));
-      if (names.some(Boolean)) untrack(() => showGenes(names));
+      if (names.some(Boolean)) untrack(() => showGenes(counted, names));
     }
     came ||= !!gene;
     if (came) replaceGene(gene);

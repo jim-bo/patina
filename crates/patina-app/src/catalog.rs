@@ -1448,6 +1448,8 @@ struct JobProgress {
     part_failed: bool,
     /// A fetched scan to open.
     open: Option<PathBuf>,
+    /// A server project slides were added to: `(server_url, project_id, name)`.
+    opened_project: Option<(String, String, String)>,
 }
 
 impl CatalogJob {
@@ -1541,6 +1543,10 @@ pub struct Browse {
     pub want_projects: Option<String>,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
+    /// The server project a finished add wrote to: `(server_url, project_id, name)`.
+    pub opened_project: Option<(String, String, String)>,
+    /// Request to open a server project from the catalog outcome bar.
+    pub want_open_project: Option<(String, String)>,
     /// Annotation layers (`<dataset>/<layer>`) ticked or unticked by hand;
     /// the rest come with Add unless they are on request.
     layer_ticks: BTreeMap<String, bool>,
@@ -1622,6 +1628,10 @@ impl CatalogPanel {
             };
             let result = (|| {
                 let (pid, created) = crate::catalog_add::server_project(&store, &project, &entry)?;
+                let server_url = store.url().to_owned();
+                set(&|p| {
+                    p.opened_project = Some((server_url.clone(), pid.clone(), project.clone()))
+                });
                 let out = crate::catalog_add::register_rows(
                     &store,
                     &pid,
@@ -1634,16 +1644,13 @@ impl CatalogPanel {
                 if (out.added > 0 || out.existing > 0)
                     && (!layers.is_empty() || patina_catalog::has_views(&entry))
                 {
-                    let listed = crate::loader::block_on(
-                        patina_core::project::ProjectStore::list_slides(store.as_ref(), &pid),
-                    )
-                    .map_err(|e| e.to_string())?;
-                    let on: Vec<(String, String)> = listed
+                    let on: Vec<(String, String)> = out
+                        .ids
                         .iter()
-                        .filter_map(|s| {
+                        .filter_map(|(url, id)| {
                             rows.iter()
-                                .find(|r| r.url == s.uri)
-                                .map(|r| (s.id.clone(), r.slide.clone()))
+                                .find(|r| r.url == *url)
+                                .map(|r| (id.clone(), r.slide.clone()))
                         })
                         .collect();
                     if let Some(v) =
@@ -1855,6 +1862,11 @@ impl CatalogPanel {
             if job.server.is_some() {
                 self.browse.want_projects.clone_from(&job.server);
             }
+            self.browse.opened_project = if done.is_ok() {
+                p.opened_project.clone()
+            } else {
+                None
+            };
             let before = &job.before;
             self.browse.message = Some(match done {
                 Ok(m) => Ok(format!("{before}{m}")),
@@ -3361,10 +3373,21 @@ fn action_bar(
             }
         });
     } else if let Some(m) = &panel.browse.message {
-        match m {
-            Ok(t) => ui.colored_label(egui::Color32::from_rgb(110, 190, 120), t),
-            Err(t) => ui.colored_label(egui::Color32::from_rgb(220, 120, 60), t),
+        let open_target = match m {
+            Ok(_) => panel.browse.opened_project.clone(),
+            Err(_) => None,
         };
+        ui.horizontal_wrapped(|ui| {
+            match m {
+                Ok(t) => ui.colored_label(egui::Color32::from_rgb(110, 190, 120), t),
+                Err(t) => ui.colored_label(egui::Color32::from_rgb(220, 120, 60), t),
+            };
+            if let Some((url, pid, name)) = open_target
+                && ui.button(format!("Open {name}")).clicked()
+            {
+                panel.browse.want_open_project = Some((url, pid));
+            }
+        });
     }
 }
 
@@ -3817,6 +3840,7 @@ mod tests {
                 "s3://b/one.tif: forbidden".into(),
                 "s3://b/two.tif: forbidden".into(),
             ],
+            ..Default::default()
         };
         for phi_check in [false, true] {
             let err = server_add_outcome("Lab", false, &out, phi_check, "").unwrap_err();
@@ -3835,6 +3859,7 @@ mod tests {
             existing: 1,
             failed: 1,
             errors: vec!["s3://b/bad.tif: cannot open".into()],
+            ..Default::default()
         };
         let err = server_add_outcome("Lab", false, &out, true, "").unwrap_err();
         assert!(err.contains("1 already there"), "{err}");
@@ -3849,6 +3874,7 @@ mod tests {
             existing: 0,
             failed: 1,
             errors: vec!["s3://b/bad.tif: timeout".into()],
+            ..Default::default()
         };
         let without = server_add_outcome("Lab", false, &out, false, "").unwrap();
         assert!(without.contains("1 added"), "{without}");
@@ -3871,6 +3897,7 @@ mod tests {
             existing: 2,
             failed: 0,
             errors: vec![],
+            ..Default::default()
         };
         let ok = server_add_outcome("Lab", false, &out, true, "").unwrap();
         assert!(ok.contains("0 added, 2 already there"), "{ok}");
