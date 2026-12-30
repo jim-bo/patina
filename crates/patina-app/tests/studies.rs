@@ -4,7 +4,7 @@
 //! arm sees the AI output only after locking their first answers. See
 //! `tests/ui.rs` for how the harness works.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

@@ -19,7 +19,7 @@
 //! It answers the person's steps itself, so it shows that a workflow runs
 //! and what it measures, not that a pathologist would agree.
 
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 

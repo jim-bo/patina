@@ -8,7 +8,7 @@
 //! against them. Detection uses the tiny fixed-weight model from
 //! `crates/patina-analysis/tests/fixtures`, so no real weights are needed.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};

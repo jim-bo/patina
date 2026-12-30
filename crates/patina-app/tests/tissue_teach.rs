@@ -6,7 +6,7 @@
 //! held out scores it. Colour and texture only, so no model is needed.
 //! See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

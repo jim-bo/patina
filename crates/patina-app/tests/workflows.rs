@@ -2,7 +2,7 @@
 //! steps, My work… lists the cases to review in a window, and the
 //! template commands answer agents. See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

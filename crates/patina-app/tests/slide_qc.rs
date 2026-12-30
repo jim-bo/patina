@@ -4,7 +4,7 @@
 //! reviewer, who opens it, sees the QC check beside it and asks for a
 //! rescan. See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

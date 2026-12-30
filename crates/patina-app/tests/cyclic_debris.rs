@@ -5,7 +5,7 @@
 //! right corner, a row of oversized nuclei, and a bottom row lost before
 //! the second cycle (no DNA2). See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

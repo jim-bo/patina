@@ -388,12 +388,12 @@ files named by a relative path in the Rust code (`include_str!`,
 A pull request that changes `crates/patina-app`, `crates/patina-core` or
 `crates/patina-api` also gets the **app tests** job: all of patina-app's
 tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
-Four machines share the test programs (`tests/*.rs`), by the seconds each
-took before, in `.github/app-test-times.json`. A new program needs nothing
-added: it runs, and counts as the longest until it has a time. When one
-machine takes much longer than the others, download the logs of the app
-tests and run
-`node scripts/test-plan.mjs --learn LOG...`, then commit the file.
+Most test files compile into one program (`tests/app.rs`, alongside a few
+process-isolated binaries in `Cargo.toml`), and four machines share the
+modules and standalone binaries by the seconds each took before, in
+`.github/app-test-times.json`. A new file listed in `tests/app.rs` needs
+nothing else added: it runs, and counts as the longest until it has a time.
+Run one file's tests locally with `cargo test -p patina-app --test app analysis::`.
 It is part of `checks passed`, so a failing app test blocks the merge.
 
 A picture in these tests must not depend on how fast the machine is. The

@@ -6,7 +6,7 @@
 //! bucket and streams one slide into the viewer; `PATINA_SCREENSHOT_DIR`
 //! saves what the window and the slide look like.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};

@@ -53,7 +53,7 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         run: cargo build --profile ci --workspace --all-targets
       - if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo build --profile ci -p patina-app --features ext-example --test analysis
+        run: cargo build --profile ci -p patina-app --features ext-example --test app
       - &make-room
         name: Delete the cache this one replaces
         # Before the new one is saved (after the last step), so the two do

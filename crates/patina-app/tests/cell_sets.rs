@@ -2,7 +2,7 @@
 //! the earlier cells, and sets can be switched, renamed, compared and
 //! removed, each with Undo, and are there when the project opens again.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
