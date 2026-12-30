@@ -80,6 +80,11 @@ struct Dialog {
     on: On,
     /// Whether a slide is open.
     open: bool,
+    /// The slide library is shown, which has the slides of all projects.
+    library: bool,
+    /// The slides of the last run that still have its layers, if it was one
+    /// on many slides of the open project.
+    kept: Option<Vec<String>>,
     /// Slides in the project, and selected in its list.
     slides: usize,
     selected: usize,
@@ -225,6 +230,8 @@ impl Dialog {
             slide: Err(String::new()),
             on: On::Open,
             open: false,
+            library: false,
+            kept: None,
             slides: 0,
             selected: 0,
             only: String::new(),
@@ -614,6 +621,25 @@ impl State {
             })
     }
 
+    /// The slides of the last run on many that still have what it gave them:
+    /// it may have been undone. None if that was another project.
+    fn still_there(&self) -> Option<Vec<String>> {
+        let (last, p) = (&self.methods.last, self.project.as_ref());
+        let p = p.filter(|p| last["project"] == p.id.as_str())?;
+        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+        let layers = list(&last["layers"]);
+        let has = |slide: &String| {
+            let had = block_on(p.store.list_predictions(&p.id, slide)).unwrap_or_default();
+            layers.iter().all(|l| had.iter().any(|h| *l == *h.id))
+        };
+        let all = list(&last["results"])
+            .iter()
+            .filter_map(|r| r["slide"].as_str().map(str::to_owned))
+            .filter(has)
+            .collect();
+        Some(all)
+    }
+
     /// The window; gives a command to run.
     pub(super) fn methods_dialog(&mut self, ctx: &egui::Context) -> Option<Edit> {
         let mut d = self.methods.dialog.take()?;
@@ -629,6 +655,7 @@ impl State {
         }
         let p = self.project.as_ref();
         d.open = self.slide.is_some();
+        d.library = p.is_some_and(|p| p.library_view);
         d.slides = p.map_or(0, |p| p.slides.len());
         let selected = p.map(|p| p.selection.clone()).unwrap_or_default();
         d.dirty |= d.selected != selected.len();
@@ -644,6 +671,8 @@ impl State {
         }
         let every = LOOK_EVERY.max(d.took * 20);
         let running = self.methods.running();
+        // What a run left is to be seen as soon as it ends.
+        d.dirty |= d.ran && !running;
         if std::mem::take(&mut d.dirty) || (!running && d.read.elapsed() > every) {
             d.look(file.as_deref());
             let now = Instant::now();
@@ -652,6 +681,7 @@ impl State {
                 On::Selected => d.choice = self.method_choice(Some(&selected)),
                 On::All => d.choice = self.method_choice(None),
             }
+            d.kept = self.still_there();
             d.took = now.elapsed();
         }
         ctx.request_repaint_after(LOOK_EVERY);
@@ -844,7 +874,7 @@ impl Dialog {
         if ended {
             ui.scroll_to_cursor(Some(egui::Align::Min));
         }
-        last_run(ui, &m, methods, here)
+        last_run(ui, &m, methods, here, self.kept.as_deref())
     }
 
     /// The button to run it, or how the run goes.
@@ -972,7 +1002,7 @@ impl Dialog {
             ui.weak("It works on one area: select its outline first.");
             return;
         }
-        if self.slides < 2 && self.on == On::Open {
+        if self.library || self.slides < 2 && self.on == On::Open {
             return;
         }
         ui.add_space(6.0);
@@ -1095,7 +1125,7 @@ fn listed<'a>(ui: &mut egui::Ui, title: &str, all: impl Iterator<Item = (&'a str
 }
 
 /// How the last run on many slides ended. A slide's name opens it.
-fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
+fn last_batch(ui: &mut egui::Ui, last: &Value, kept: &[String]) -> Option<Edit> {
     let n = |key: &str| last["slides"][key].as_u64().unwrap_or(0) as usize;
     let list = |key: &str| last[key].as_array().map(Vec::as_slice).unwrap_or_default();
     let pairs = |key: &str| -> Vec<(&str, &str)> {
@@ -1115,7 +1145,17 @@ fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
         ui.label("Stopped. The slides that were done keep their results.");
     }
     let mut asked = None;
-    let done = list("results");
+    let done: Vec<&Value> = list("results")
+        .iter()
+        .filter(|d| kept.iter().any(|k| d["slide"] == k.as_str()))
+        .collect();
+    let gone = list("results").len() - done.len();
+    if gone > 0 {
+        ui.weak(format!(
+            "The results of {} were taken back since.",
+            slides(gone)
+        ));
+    }
     if !done.is_empty() {
         let had = match n("from_an_earlier_run") {
             0 => String::new(),
@@ -1123,12 +1163,13 @@ fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
         };
         ui.label(format!(
             "Done on {}{had}, with {}. Unreviewed model output:",
-            slides(n("done")),
+            slides(n("done") - gone),
             settings(last)
         ));
         // In the order the method gives them.
         let mut names: Vec<String> = Vec::new();
-        for v in done.iter().flat_map(|d| d["numbers"].as_array()).flatten() {
+        let all = done.iter().flat_map(|d| d["numbers"].as_array());
+        for v in all.flatten() {
             let (name, unit) = (v["name"].as_str(), v["unit"].as_str());
             let head = match unit.unwrap_or_default() {
                 "" => name.unwrap_or_default().to_owned(),
@@ -1150,7 +1191,7 @@ fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
                         ui.strong("Slide");
                         names.iter().for_each(|h| drop(ui.strong(h)));
                         ui.end_row();
-                        for d in done {
+                        for d in &done {
                             let name = d["slide_name"].as_str().unwrap_or_default();
                             if ui.link(name).on_hover_text("Open this slide").clicked() {
                                 asked =
@@ -1186,8 +1227,8 @@ fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
                         }
                     });
             });
-        if n("done") > done.len() {
-            ui.weak(format!("and {} more", n("done") - done.len()));
+        if n("done") - gone > done.len() {
+            ui.weak(format!("and {} more", n("done") - gone - done.len()));
         }
         if let Some(l) = last["limits"].as_str().filter(|l| !l.is_empty()) {
             ui.label(l);
@@ -1215,13 +1256,19 @@ fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
 }
 
 /// How this method's last run ended, `here` if on the open slide.
-fn last_run(ui: &mut egui::Ui, m: &Method, methods: &Methods, here: bool) -> Option<Edit> {
+fn last_run(
+    ui: &mut egui::Ui,
+    m: &Method,
+    methods: &Methods,
+    here: bool,
+    kept: Option<&[String]>,
+) -> Option<Edit> {
     let last = &methods.last;
     if methods.running() || last["method"] != m.id.as_str() {
         return None;
     }
     if last["slides"].is_object() {
-        return last_batch(ui, last);
+        return last_batch(ui, last, kept?);
     }
     last_slide(ui, last, here);
     None
@@ -1266,7 +1313,8 @@ fn last_slide(ui: &mut egui::Ui, last: &Value, here: bool) {
         0 => ui
             .weak("These numbers are only shown here: the method made no layer to keep them with."),
         n => ui.weak(format!(
-            "{n} layer{} under Predictions, on the left.",
+            "{n} layer{} under Predictions, on the left. To have the numbers in Project > Results \
+             too, run it on the selected slide or on all.",
             if n == 1 { "" } else { "s" }
         )),
     };
