@@ -14,7 +14,7 @@ around it.
 | --- | --- | --- |
 | 1. Study and splits | The study file, outcome counts, folds by patient and hospital, a locked test set | Built |
 | 2. Model and testing | An attention model, two baselines, intervals, calibration, a report | Built, on the command line |
-| 3. Proof | A study on public slides, with its result in the manual | [Done](../../docs/slide-prediction.md#a-study-on-real-slides). The ranking is good; the cut-off is not ([issue 857](https://github.com/jim-bo/patina/issues/857)) |
+| 3. Proof | A study on public slides, with its result in the manual | [Done](../../docs/slide-prediction.md#a-study-on-real-slides). The ranking is good; the cut-off can fail at a new site ([issue 857](https://github.com/jim-bo/patina/issues/857)) |
 | 4. In the app | A page for a study, heatmaps, scores in the patient table, Undo, server and cluster runs, agent commands | Not agreed |
 | 5. New slides and teaching | Applying a model to another project, a workflow step, guided demos | Not agreed |
 | 6. More encoders | H-Optimus-0, then Virchow2 | Not agreed |
@@ -41,6 +41,9 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
   scores decided the mean.
 - **The report says when a cut-off is not settled**, from the training patients, so
   that it is known before the test set is opened.
+- **A site can set its own cut-off** with a few known positive patients, who are
+  then not tested. They are drawn by chance, and the cut-off is placed so that it
+  finds the share asked for among new patients, not only among them.
 - **Every look at the test set is counted**, and the report says how many there were.
 - **In Rust, with no new dependency.** Models that need Python come through the
   [outside methods proposal](https://github.com/jim-bo/patina/pull/761), which leaves
