@@ -402,7 +402,7 @@ jobs:
 
   # docs/evidence.md is made from evidence/ and the model catalogue, and its
   # numbers have to be in the pages they come from. Any page can change that,
-  # so it runs for every change. It takes seconds and installs nothing.
+  # so it runs for every change. It takes seconds.
   evidence:
     name: records of the methods
     runs-on: ubuntu-latest
@@ -410,6 +410,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest evidence/test_build.py
       - run: python3 evidence/build.py --check
+      # The scorer of the nuclei benchmark, on cases worked out by hand.
+      - run: python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+      - run: python3 -m unittest test_score.py && python3 report.py --check
+        working-directory: e2e/nuclei-benchmark
 
   # The one check to require on main and for auto-merge: passes when every
   # job above passed or was not needed for this change.

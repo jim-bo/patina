@@ -16,6 +16,100 @@ score = "Every nucleus matches (F1 1.000)"
 date = "2026-12"
 source = "docs/analysis.md#does-it-match-stardist-in-python"
 
+[[port]]
+against = "StarDist 0.9.2 in Python"
+on = "1,347 images: nuclei people marked in five sets, and fields from 29 TCGA studies"
+score = "Nearly the same nuclei: F1 0.940 to 0.981, or 0.987 to 0.997 away from the edge of an image, where Patina leaves some out"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives"
+
+[[test]]
+set = "PUMA, 100 images"
+url = "https://zenodo.org/records/15050523"
+setting = "melanoma"
+answer = "people"
+short = "F1 0.88 (original 0.86)"
+score = "F1 0.88, from 86% of the labelled nuclei found and 90% of the outlines right. Original program: F1 0.86. 96 outlines for every 100 labelled nuclei"
+fresh = "no"
+why = "The probability threshold was chosen on 10 images of this set, and nobody noted which"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "NuCLS, 362 images of 124 patients"
+url = "https://sites.google.com/view/nucls/single-rater"
+setting = "breast"
+answer = "people"
+short = "F1 0.83 (original 0.78)"
+score = "F1 0.83, from 88% of the labelled nuclei found and 79% of the outlines right. Original program: F1 0.78. 112 outlines for every 100 labelled nuclei"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it. A match is a centre within 3 µm, because many labels are boxes"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "CellBinDB, 34 images of lung, probably of one slide"
+url = "https://zenodo.org/records/14312044"
+setting = "lung"
+answer = "people"
+few = true
+short = "F1 0.77 (original 0.74)"
+score = "F1 0.77. Original program: F1 0.74. 72 outlines for every 100 labelled nuclei"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "CellBinDB, 33 images of ovary, probably of one slide"
+url = "https://zenodo.org/records/14312044"
+setting = "ovary"
+answer = "people"
+few = true
+short = "F1 0.77 (original 0.72)"
+score = "F1 0.77. Original program: F1 0.72. 72 outlines for every 100 labelled nuclei"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "PanNuke fold 3, 380 images of 19 tissues"
+url = "https://arxiv.org/abs/2003.10778"
+setting = "mixed"
+answer = "people"
+short = "F1 0.74 (original 0.71)"
+score = "F1 0.74, from 67% of the labelled nuclei found and 82% of the outlines right. Original program: F1 0.71. 81 outlines for every 100 labelled nuclei"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "NuInsSeg, 115 images from 23 human organs"
+url = "https://zenodo.org/records/10518968"
+setting = "organs"
+answer = "people"
+short = "F1 0.55 (original 0.51)"
+score = "F1 0.55, from 46% of the labelled nuclei found and 67% of the outlines right. Original program: F1 0.51. 69 outlines for every 100 labelled nuclei"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "CellBinDB, 32 images of pancreas, probably of one slide"
+url = "https://zenodo.org/records/14312044"
+setting = "organs"
+answer = "people"
+few = true
+short = "F1 0.77 (original 0.73)"
+score = "F1 0.77. Original program: F1 0.73. 68 outlines for every 100 labelled nuclei"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
 [[test]]
 set = "PUMA, 20 images"
 url = "https://zenodo.org/records/15050523"
@@ -40,6 +134,9 @@ why = "Not among the model's training images, and no setting was chosen on it"
 date = "2026-12"
 source = "docs/analysis.md#how-many-nuclei-stardist-finds-on-he"
 
+[[fails]]
+what = "Nuclei cut by the edge of an image are often left out, which matters on small images"
+source = "docs/analysis.md#does-it-match-stardist-in-python"
 [[fails]]
 what = "Slides coarser than 1 µm per pixel"
 source = "docs/analysis.md#slides-these-methods-do-badly-on"
