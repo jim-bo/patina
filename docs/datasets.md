@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 260 public datasets: 112,228 pathology slides and 176,904 CT, MRI and PET series, 93.0 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 282 public datasets: 119,526 pathology slides and 176,904 CT, MRI and PET series, 128.4 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -69,7 +69,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 
 ## Slides
 
-73 datasets.
+95 datasets.
 
 | Dataset | Id | Body site | Stain | Slides | Size | Licence |
 | --- | --- | --- | --- | ---: | ---: | --- |
@@ -101,12 +101,34 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [HE-vs-MPM: ductal carcinoma in situ with microinvasion](https://www.cancerimagingarchive.net/collection/he-vs-mpm/) | `he-vs-mpm` | breast | H&E, IHC | 24 | 40 GB | CC-BY-4.0 |
 | [HER2 tumor ROIs: breast cancer by HER2 status](https://www.cancerimagingarchive.net/collection/her2-tumor-rois/) | `her2-tumor-rois` | breast | H&E | 277 | 40 GB | CC-BY-4.0 |
 | [HEST-1k: H&E slides paired with spatial transcriptomics](https://huggingface.co/datasets/MahmoodLab/hest) | `hest-1k` |  | H&E | 1,276 | 1.1 TB | CC-BY-NC-SA-4.0 |
+| [HTAN Boston University: lung, H&E](https://humantumoratlas.org/explore) | `htan-bu-he` | lung | H&E | 1,025 | 563 GB | CC-BY-4.0 |
+| [HTAN Boston University: lung, multiplex](https://humantumoratlas.org/explore) | `htan-bu-multiplex` | lung | Multiplex IF, Multiplex mass imaging | 46 | 228 GB | CC-BY-4.0 |
+| [HTAN CHOP: childhood tumours, multiplex](https://humantumoratlas.org/explore) | `htan-chop-multiplex` | abdomen | Multiplex IF | 14 | 353 GB | CC-BY-4.0 |
+| [HTAN DFCI: melanoma and breast cancer, multiplex](https://humantumoratlas.org/explore) | `htan-dfci-multiplex` | 6 body sites | Multiplex IF | 145 | 144 GB | CC-BY-4.0 |
+| [HTAN Duke: breast sections, H&E](https://humantumoratlas.org/explore) | `htan-duke-he` | breast | H&E | 282 | 130 GB | CC-BY-4.0 |
+| [HTAN Duke: breast tissue microarray cores, H&E](https://humantumoratlas.org/explore) | `htan-duke-cores` | breast | H&E | 662 | 146 GB | CC-BY-4.0 |
+| [HTAN Duke: breast, multiplexed ion beam imaging](https://humantumoratlas.org/explore) | `htan-duke-multiplex` | breast | Multiplex mass imaging | 125 | 832 MB | CC-BY-4.0 |
+| [HTAN Harvard: colorectal, fallopian tube and skin, H&E](https://humantumoratlas.org/explore) | `htan-hms-he` | 6 body sites | H&E | 129 | 495 GB | CC-BY-4.0 |
+| [HTAN Harvard: colorectal, fallopian tube and skin, multiplex](https://humantumoratlas.org/explore) | `htan-hms-multiplex` | 6 body sites | Multiplex IF | 517 | 20.0 TB | CC-BY-4.0 |
+| [HTAN HTAPP: breast cancer and neuroblastoma, multiplexed ion beam imaging](https://humantumoratlas.org/explore) | `htan-htapp-multiplex` | 6 body sites | Multiplex mass imaging | 117 | 12 GB | CC-BY-4.0 |
+| [HTAN HTAPP: breast cancer, H&E](https://humantumoratlas.org/explore) | `htan-htapp-he` | breast | H&E | 10 | 2 GB | CC-BY-4.0 |
 | [HTAN HTAPP: tissue images from Visium, lung cancer](https://humantumoratlas.org/explore) | `htan-visium-lung` | lung | H&E | 27 | 10 GB | Not stated |
 | [HTAN HTAPP: tissue images from Visium, ovarian cancer](https://humantumoratlas.org/explore) | `htan-visium-ovary` | ovary | H&E | 33 | 14 GB | Not stated |
+| [HTAN MSK: colorectal and lung tumours, multiplex](https://humantumoratlas.org/explore) | `htan-msk-multiplex` | colon, rectum, lung, small intestine | Multiplex IF, Multiplex mass imaging | 1,408 | 1.2 TB | CC-BY-4.0 |
+| [HTAN OHSU: breast cancer, multiplex and IHC](https://humantumoratlas.org/explore) | `htan-ohsu-multiplex` | breast | Multiplex IHC, Multiplex IF, IHC | 555 | 1.9 TB | CC-BY-4.0 |
 | [HTAN OHSU: electron microscopy overviews of breast cancer](https://humantumoratlas.org/explore) | `htan-em-overviews` | breast |  | 21 | 463 GB | Not stated |
 | [HTAN OHSU: electron microscopy stacks of breast cancer](https://humantumoratlas.org/explore) | `htan-em-stacks` | breast |  | 22 | 638 MB | Not stated |
+| [HTAN SARDANA: one colorectal cancer in many methods, multiplex](https://humantumoratlas.org/explore) | `htan-tnp-sardana-multiplex` | colon, head and neck | Multiplex IF, Multiplex IHC, IHC | 229 | 6.1 TB | CC-BY-4.0 |
 | [HTAN SARDANA: one colorectal cancer, CyCIF and H&E](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_tnp_sardana) | `htan-tnp-sardana` | colon | H&E, Multiplex IF | 2 | 44 GB | CC-BY-4.0 |
+| [HTAN SARDANA: sections of one colorectal cancer, H&E](https://humantumoratlas.org/explore) | `htan-tnp-sardana-he` | colon | H&E | 22 | 253 GB | CC-BY-4.0 |
+| [HTAN shared specimens (SRRS): colon, lung and skin, H&E](https://humantumoratlas.org/explore) | `htan-srrs-he` | colon, lung, limbs, skin | H&E | 143 | 290 GB | CC-BY-4.0 |
+| [HTAN Stanford: colon, multiplex](https://humantumoratlas.org/explore) | `htan-stanford-multiplex` | colon | Multiplex IF | 29 | 25 GB | CC-BY-4.0 |
+| [HTAN TNP: breast cancer tissue microarrays, multiplex](https://humantumoratlas.org/explore) | `htan-tnp-tma-multiplex` | breast, small intestine, head and neck | Multiplex IF, Multiplex IHC | 1,299 | 2.0 TB | CC-BY-4.0 |
+| [HTAN Vanderbilt: colorectal, H&E](https://humantumoratlas.org/explore) | `htan-vanderbilt-he` | colon | H&E | 50 | 181 GB | CC-BY-4.0 |
+| [HTAN Vanderbilt: colorectal, multiplex](https://humantumoratlas.org/explore) | `htan-vanderbilt-multiplex` | colon | Multiplex IF | 280 | 1.2 TB | CC-BY-4.0 |
 | [HTAN Vanderbilt: tissue images from Visium, colorectal polyps and cancers](https://humantumoratlas.org/explore) | `htan-visium-vanderbilt` | colon | H&E | 41 | 139 GB | Not stated |
+| [HTAN Washington University: pancreas, breast and colon, multiplex](https://humantumoratlas.org/explore) | `htan-wustl-multiplex` | pancreas, breast, colon, kidney | Multiplex mass imaging, Multiplex IF | 139 | 112 GB | CC-BY-4.0 |
+| [HTAN Washington University: pancreatic cancer, H&E](https://humantumoratlas.org/explore) | `htan-wustl-he` | pancreas | H&E | 72 | 8 GB | CC-BY-4.0 |
 | [HTAN WUSTL: tissue images from Visium, several cancers](https://humantumoratlas.org/explore) | `htan-visium-wustl` | 9 body sites | H&E | 132 | 155 GB | Not stated |
 | [HTAN-HMS: colorectal cancer, cyclic immunofluorescence](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_hms) | `htan-hms` | colon, rectum | Multiplex IF | 16 | 1.2 TB | CC-BY-4.0 |
 | [HTAN-OHSU: one metastatic breast cancer, multiplex](https://portal.imaging.datacommons.cancer.gov/explore/filters/?collection_id=htan_ohsu) | `htan-ohsu` | breast, bone, liver | Multiplex IHC, Multiplex IF | 61 | 332 GB | CC-BY-4.0 |
@@ -345,7 +367,7 @@ Patina can add these to a project along with the slides.
 
 ## Licences
 
-The licence is the publisher's, and most ask you to cite the dataset; `patina catalog show` gives the citation. 170 datasets have an open licence (CC0 or CC BY). The others have conditions, or no stated licence:
+The licence is the publisher's, and most ask you to cite the dataset; `patina catalog show` gives the citation. 192 datasets have an open licence (CC0 or CC BY). The others have conditions, or no stated licence:
 
 | Licence | Datasets | Note |
 | --- | --- | --- |
@@ -365,49 +387,49 @@ The licence is the publisher's, and most ask you to cite the dataset; `patina ca
 
 | Body site | With slides | With scans |
 | --- | --- | --- |
-| abdomen | `ccdi-mci`, `cgci-blgsp`, `hcmi-cmdc`, `htan-visium-wustl`, `rms-mutation-prediction` |  |
-| adrenal gland | `ccdi-mci`, `gtex`, `pdxnet`, `tcga-acc`, `tcga-pcpg`, `xenium-neuroblastoma` | `adrenal-acc-ki67-seg` |
-| anus | `ccdi-mci`, `rms-mutation-prediction` | `exact`, `pelvic-reference-data` |
+| abdomen | `ccdi-mci`, `cgci-blgsp`, `hcmi-cmdc`, `htan-chop-multiplex`, `htan-visium-wustl`, `rms-mutation-prediction` |  |
+| adrenal gland | `ccdi-mci`, `gtex`, `htan-htapp-multiplex`, `pdxnet`, `tcga-acc`, `tcga-pcpg`, `xenium-neuroblastoma` | `adrenal-acc-ki67-seg` |
+| anus | `ccdi-mci`, `htan-dfci-multiplex`, `rms-mutation-prediction` | `exact`, `pelvic-reference-data` |
 | bile duct | `ccdi-mci`, `hcmi-cmdc`, `rms-mutation-prediction`, `tcga-chol` |  |
 | bladder | `ccdi-mci`, `chimera`, `gtex`, `hcmi-cmdc`, `pdxnet`, `rms-mutation-prediction`, `tcga-blca`, `xenium-bladder-mibc-atlas`, `xenium-bladder-neoadjuvant`, `xenium-bladder-dutreneo`, `xenium-six-cancers` | `tcga-blca` |
 | blood | `ccdi-mci`, `cmb-aml`, `cmb-mml` | `cmb-aml`, `cmb-mml` |
 | blood vessel | `gtex` |  |
 | bone | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cmb-mml`, `hcmi-cmdc`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `pdxnet`, `rms-mutation-prediction` | `cmb-mml`, `spinal-multiple-myeloma-seg`, `naf-prostate`, `spine-mets-ct-seg` |
-| bone marrow | `xenium-10x`, `bonemarrowwsi-pediatricleukemia`, `ccdi-mci`, `cgci-blgsp`, `cmb-aml`, `cmb-mml`, `cptac-aml`, `rms-mutation-prediction`, `xenium-aml-marrow-tma`, `xenium-myeloma-after-cart`, `xenium-myeloma-evolution`, `xenium-myeloma-belantamab`, `xenium-myeloma-trephines`, `xenium-mds-marrow` | `cmb-aml`, `cmb-mml`, `cptac-aml`, `spinal-multiple-myeloma-seg` |
+| bone marrow | `xenium-10x`, `bonemarrowwsi-pediatricleukemia`, `ccdi-mci`, `cgci-blgsp`, `cmb-aml`, `cmb-mml`, `cptac-aml`, `htan-htapp-multiplex`, `rms-mutation-prediction`, `xenium-aml-marrow-tma`, `xenium-myeloma-after-cart`, `xenium-myeloma-evolution`, `xenium-myeloma-belantamab`, `xenium-myeloma-trephines`, `xenium-mds-marrow` | `cmb-aml`, `cmb-mml`, `cptac-aml`, `spinal-multiple-myeloma-seg` |
 | brain | `xenium-10x`, `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cptac-gbm`, `gtex`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `icdc-glioma`, `rms-mutation-prediction`, `tcga-gbm`, `tcga-lgg`, `upenn-gbm-slides`, `xenium-gbm-peritumoral-ultrasound`, `xenium-breast-brain-mets`, `xenium-gbm-engineered-organoids`, `xenium-brain-csf`, `xenium-esophageal-brain-mets`, `xenium-gbm-space`, `xenium-gbm-niches`, `xenium-gbm-core-edge`, `xenium-gbm-core-edge-2`, `xenium-gbm-organoids-space`, `xenium-gbm-cxcl12`, `xenium-glioma-tls`, `xenium-glioma-brain-mets-bbb`, `xenium-pediatric-glioma-immune`, `xenium-glioma-matrisome`, `xenium-idh-glioma-origin`, `xenium-glioma-idh-smint`, `xenium-glioma-virotherapy`, `xenium-medulloblastoma-nodular`, `xenium-ependymoma-pfa`, `xenium-gbm-can3110`, `xenium-ependymoma-supratentorial` | `icdc-glioma`, `ldct-and-projection-data`, `remind`, `upenn-gbm`, `vestibular-schwannoma-seg`, `vestibular-schwannoma-mc-rc` |
-| breast | `xenium-10x`, `acrobat`, `aurora-metastatic-breast`, `camelyon16`, `camelyon17`, `ccdi-mci`, `cmb-brca`, `cptac-brca`, `gtex`, `hcmi-cmdc`, `he-vs-mpm`, `her2-tumor-rois`, `htan-em-overviews`, `htan-em-stacks`, `htan-visium-wustl`, `htan-ohsu`, `post-nat-brca`, `rms-mutation-prediction`, `sln-breast`, `tcga-brca`, `tiger`, `xenium-breast-xen-spat`, `xenium-dcis-atlas`, `xenium-lung-breast-chuv`, `xenium-breast-hev-atlas`, `xenium-six-cancers`, `xenium-ffpe-tma-benchmark`, `xenium-tnbc-ecotypes`, `xenium-tnbc-xenograft`, `xenium-tnbc-stroma` | `acrin-contralateral-breast-mr`, `acrin-flt-breast`, `acrin-6698`, `advanced-mri-breast-lesions`, `breast-mri-nact-pilot`, `breast-diagnosis`, `cmb-brca`, `duke-breast-cancer-mri`, `ea1141`, `ispy1`, `ispy2`, `qin-breast-dce-mri`, `qin-breast`, `qin-breast-02`, `rider-breast-mri`, `tcga-brca` |
+| breast | `xenium-10x`, `acrobat`, `aurora-metastatic-breast`, `camelyon16`, `camelyon17`, `ccdi-mci`, `cmb-brca`, `cptac-brca`, `gtex`, `hcmi-cmdc`, `he-vs-mpm`, `her2-tumor-rois`, `htan-dfci-multiplex`, `htan-duke-he`, `htan-duke-cores`, `htan-duke-multiplex`, `htan-htapp-multiplex`, `htan-htapp-he`, `htan-ohsu-multiplex`, `htan-em-overviews`, `htan-em-stacks`, `htan-tnp-tma-multiplex`, `htan-wustl-multiplex`, `htan-visium-wustl`, `htan-ohsu`, `post-nat-brca`, `rms-mutation-prediction`, `sln-breast`, `tcga-brca`, `tiger`, `xenium-breast-xen-spat`, `xenium-dcis-atlas`, `xenium-lung-breast-chuv`, `xenium-breast-hev-atlas`, `xenium-six-cancers`, `xenium-ffpe-tma-benchmark`, `xenium-tnbc-ecotypes`, `xenium-tnbc-xenograft`, `xenium-tnbc-stroma` | `acrin-contralateral-breast-mr`, `acrin-flt-breast`, `acrin-6698`, `advanced-mri-breast-lesions`, `breast-mri-nact-pilot`, `breast-diagnosis`, `cmb-brca`, `duke-breast-cancer-mri`, `ea1141`, `ispy1`, `ispy2`, `qin-breast-dce-mri`, `qin-breast`, `qin-breast-02`, `rider-breast-mri`, `tcga-brca` |
 | central nervous system | `ccdi-mci` |  |
 | cervix | `xenium-10x`, `ccdi-mci`, `gtex`, `cgci-htmcp-cc`, `pdxnet`, `rms-mutation-prediction`, `tcga-cesc` | `cc-tumor-heterogeneity`, `tcga-cesc` |
 | chest | `ccdi-mci`, `rms-mutation-prediction` |  |
-| colon | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `cmb-crc`, `cmb-lca`, `cptac-coad`, `gtex`, `hcmi-cmdc`, `htan-tnp-sardana`, `htan-visium-vanderbilt`, `htan-visium-wustl`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-coad`, `xenium-crc-kras-g12c`, `xenium-crc-neutrophils`, `xenium-crc-interface`, `xenium-six-cancers` | `cmb-crc`, `cmb-lca`, `ct-colonography`, `stageii-colorectal-ct`, `tcga-coad` |
+| colon | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `cmb-crc`, `cmb-lca`, `cptac-coad`, `gtex`, `hcmi-cmdc`, `htan-hms-he`, `htan-hms-multiplex`, `htan-msk-multiplex`, `htan-tnp-sardana-multiplex`, `htan-tnp-sardana`, `htan-tnp-sardana-he`, `htan-srrs-he`, `htan-stanford-multiplex`, `htan-vanderbilt-he`, `htan-vanderbilt-multiplex`, `htan-visium-vanderbilt`, `htan-wustl-multiplex`, `htan-visium-wustl`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-coad`, `xenium-crc-kras-g12c`, `xenium-crc-neutrophils`, `xenium-crc-interface`, `xenium-six-cancers` | `cmb-crc`, `cmb-lca`, `ct-colonography`, `stageii-colorectal-ct`, `tcga-coad` |
 | esophagus | `ccdi-mci`, `cmb-gec`, `gtex`, `hcmi-cmdc`, `tcga-esca`, `xenium-esophageal-brain-mets` | `cmb-gec`, `tcga-esca`, `varepop-apollo` |
 | eye | `ccdi-mci`, `cgci-blgsp`, `rms-mutation-prediction`, `tcga-uvm` |  |
-| fallopian tube | `ccdi-mci`, `ccg-cupp`, `cmb-ov`, `gtex`, `hcmi-cmdc`, `htan-visium-wustl`, `xenium-ovarian-olaparib-tremelimumab` | `cmb-ov` |
+| fallopian tube | `ccdi-mci`, `ccg-cupp`, `cmb-ov`, `gtex`, `hcmi-cmdc`, `htan-hms-he`, `htan-hms-multiplex`, `htan-visium-wustl`, `xenium-ovarian-olaparib-tremelimumab` | `cmb-ov` |
 | gallbladder | `ccdi-mci`, `hcmi-cmdc` |  |
-| head and neck | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-hnscc`, `gtex`, `hcmi-cmdc`, `pdxnet`, `rms-mutation-prediction`, `tcga-hnsc`, `xenium-hnscc-bintrafusp`, `xenium-hnscc-3d-culture`, `xenium-hnscc-tcr`, `xenium-oropharynx-hpv`, `xenium-larynx-hypopharynx-arrays`, `xenium-oral-dysplasia`, `xenium-open-st-hnscc` | `varepop-apollo` |
+| head and neck | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cptac-hnscc`, `gtex`, `hcmi-cmdc`, `htan-dfci-multiplex`, `htan-hms-he`, `htan-hms-multiplex`, `htan-htapp-multiplex`, `htan-tnp-sardana-multiplex`, `htan-tnp-tma-multiplex`, `pdxnet`, `rms-mutation-prediction`, `tcga-hnsc`, `xenium-hnscc-bintrafusp`, `xenium-hnscc-3d-culture`, `xenium-hnscc-tcr`, `xenium-oropharynx-hpv`, `xenium-larynx-hypopharynx-arrays`, `xenium-oral-dysplasia`, `xenium-open-st-hnscc` | `varepop-apollo` |
 | heart | `ccdi-mci`, `gtex`, `hcmi-cmdc` |  |
 | hematopoietic system | `cgci-blgsp`, `cgci-htmcp-dlbcl` |  |
-| kidney | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `cptac-ccrcc`, `gtex`, `hcmi-cmdc`, `htan-visium-wustl`, `cgci-htmcp-dlbcl`, `monkey`, `tcga-kich`, `tcga-kirc`, `tcga-kirp`, `tcga-rad-path`, `xenium-ccrcc-5k` | `cptac-ccrcc`, `c4kc-kits`, `tcga-kich`, `tcga-kirc`, `tcga-kirp` |
-| limbs | `ccdi-mci`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `rms-mutation-prediction` |  |
+| kidney | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `cptac-ccrcc`, `gtex`, `hcmi-cmdc`, `htan-wustl-multiplex`, `htan-visium-wustl`, `cgci-htmcp-dlbcl`, `monkey`, `tcga-kich`, `tcga-kirc`, `tcga-kirp`, `tcga-rad-path`, `xenium-ccrcc-5k` | `cptac-ccrcc`, `c4kc-kits`, `tcga-kich`, `tcga-kirc`, `tcga-kirp` |
+| limbs | `ccdi-mci`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-dfci-multiplex`, `htan-hms-he`, `htan-hms-multiplex`, `htan-srrs-he`, `rms-mutation-prediction` |  |
 | liver | `xenium-10x`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-visium-wustl`, `htan-ohsu`, `cgci-htmcp-dlbcl`, `rms-mutation-prediction`, `surgen`, `tcga-lihc`, `xenium-crc-kras-g12c`, `xenium-hcc-recurrence`, `xenium-crc-liver-mets-imc`, `xenium-hcc-m293-m316` | `colorectal-liver-metastases`, `hcc-tace-seg`, `ldct-and-projection-data`, `tcga-lihc` |
-| lung | `xenium-10x`, `alchemist-alch`, `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cmb-lca`, `cmb-mel`, `cmb-pca`, `cptac-lscc`, `cptac-luad`, `cddp-eagle-1`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `htan-visium-lung`, `cgci-htmcp-lc`, `nlst`, `pdxnet`, `rms-mutation-prediction`, `tcga-luad`, `tcga-lusc`, `tcga-rad-path`, `xenium-crc-kras-g12c`, `xenium-luad-osimertinib`, `xenium-lcnec-lung`, `xenium-sclc-limited-stage`, `xenium-luad-nk-cells`, `xenium-lung-breast-chuv`, `xenium-aml-lung`, `xenium-nkg2a-lung-ovary`, `xenium-six-cancers`, `xenium-ffpe-tma-benchmark` | `4d-lung`, `acrin-nsclc-fdg-pet`, `anti-pd-1-lung`, `cmb-lca`, `cmb-mel`, `cmb-pca`, `covid-19-ar`, `cptac-lscc`, `cptac-luad`, `lidc-idri`, `ldct-and-projection-data`, `lung-pet-ct-dx`, `lung-fused-ct-pathology`, `lctsc`, `ct-vs-pet-ventilation-imaging`, `lungct-diagnosis`, `nsclc-radiogenomics`, `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1`, `qin-lung-ct`, `rider-lung-ct`, `rider-lung-pet-ct`, `rider-pilot`, `spie-aapm-lung-ct-challenge`, `tcga-luad`, `tcga-lusc`, `varepop-apollo` |
-| lymph node | `camelyon16`, `camelyon17`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `fhcc-ptrc-melanoma`, `grape-lns`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `rms-mutation-prediction`, `sln-breast`, `tcga-dlbc`, `xenium-bcc-anti-pd1`, `xenium-luad-osimertinib`, `xenium-merkel-tcr-t`, `xenium-escc-lymph-nodes`, `xenium-tnbc-lymph-nodes`, `xenium-six-cancers`, `xenium-open-st-hnscc` | `ct-lymph-nodes`, `mediastinal-lymph-node-seg` |
+| lung | `xenium-10x`, `alchemist-alch`, `brain-mets-lung-slides`, `ccdi-mci`, `ccg-cupp`, `cmb-lca`, `cmb-mel`, `cmb-pca`, `cptac-lscc`, `cptac-luad`, `cddp-eagle-1`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `htan-bu-he`, `htan-bu-multiplex`, `htan-visium-lung`, `htan-msk-multiplex`, `htan-srrs-he`, `cgci-htmcp-lc`, `nlst`, `pdxnet`, `rms-mutation-prediction`, `tcga-luad`, `tcga-lusc`, `tcga-rad-path`, `xenium-crc-kras-g12c`, `xenium-luad-osimertinib`, `xenium-lcnec-lung`, `xenium-sclc-limited-stage`, `xenium-luad-nk-cells`, `xenium-lung-breast-chuv`, `xenium-aml-lung`, `xenium-nkg2a-lung-ovary`, `xenium-six-cancers`, `xenium-ffpe-tma-benchmark` | `4d-lung`, `acrin-nsclc-fdg-pet`, `anti-pd-1-lung`, `cmb-lca`, `cmb-mel`, `cmb-pca`, `covid-19-ar`, `cptac-lscc`, `cptac-luad`, `lidc-idri`, `ldct-and-projection-data`, `lung-pet-ct-dx`, `lung-fused-ct-pathology`, `lctsc`, `ct-vs-pet-ventilation-imaging`, `lungct-diagnosis`, `nsclc-radiogenomics`, `nsclc-radiomics`, `nsclc-radiomics-genomics`, `nsclc-radiomics-interobserver1`, `qin-lung-ct`, `rider-lung-ct`, `rider-lung-pet-ct`, `rider-pilot`, `spie-aapm-lung-ct-challenge`, `tcga-luad`, `tcga-lusc`, `varepop-apollo` |
+| lymph node | `camelyon16`, `camelyon17`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `fhcc-ptrc-melanoma`, `grape-lns`, `hcmi-cmdc`, `htan-dfci-multiplex`, `cgci-htmcp-dlbcl`, `rms-mutation-prediction`, `sln-breast`, `tcga-dlbc`, `xenium-bcc-anti-pd1`, `xenium-luad-osimertinib`, `xenium-merkel-tcr-t`, `xenium-escc-lymph-nodes`, `xenium-tnbc-lymph-nodes`, `xenium-six-cancers`, `xenium-open-st-hnscc` | `ct-lymph-nodes`, `mediastinal-lymph-node-seg` |
 | male genital organs | `ccdi-mci`, `rms-mutation-prediction` |  |
-| mediastinum | `ccdi-mci`, `rms-mutation-prediction` |  |
+| mediastinum | `ccdi-mci`, `htan-htapp-multiplex`, `rms-mutation-prediction` |  |
 | meninges | `ccdi-mci` |  |
 | nerve | `ccdi-mci`, `gtex`, `pdxnet`, `xenium-vestibular-schwannoma` |  |
 | ovary | `xenium-10x`, `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cmb-ov`, `cptac-ov`, `gtex`, `hcmi-cmdc`, `htan-visium-ovary`, `ovarian-bevacizumab-response`, `pdxnet`, `ptrc-hgsoc`, `tcga-ov`, `xenium-nkg2a-lung-ovary`, `xenium-ovarian-olaparib-tremelimumab`, `xenium-six-cancers` | `cmb-ov`, `tcga-ov` |
-| pancreas | `xenium-10x`, `ccdi-mci`, `cptac-pda`, `gtex`, `hcmi-cmdc`, `htan-visium-wustl`, `htan-wustl`, `pdxnet`, `tcga-paad`, `xenium-ipmn-tma`, `xenium-pdac-folfirinox-nivolumab`, `xenium-pdac-cell-states`, `xenium-pdac-upar`, `xenium-panin-pancreas` | `cptac-pda`, `pancreas-ct`, `pancreatic-ct-cbct-seg`, `ctpred-sunitinib-pannet`, `varepop-apollo` |
+| pancreas | `xenium-10x`, `ccdi-mci`, `cptac-pda`, `gtex`, `hcmi-cmdc`, `htan-wustl-multiplex`, `htan-wustl-he`, `htan-visium-wustl`, `htan-wustl`, `pdxnet`, `tcga-paad`, `xenium-ipmn-tma`, `xenium-pdac-folfirinox-nivolumab`, `xenium-pdac-cell-states`, `xenium-pdac-upar`, `xenium-panin-pancreas` | `cptac-pda`, `pancreas-ct`, `pancreatic-ct-cbct-seg`, `ctpred-sunitinib-pannet`, `varepop-apollo` |
 | pelvis | `ccdi-mci`, `cgci-blgsp`, `hcmi-cmdc`, `rms-mutation-prediction` |  |
 | peritoneum | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `cmb-crc`, `cmb-ov`, `gtex`, `hcmi-cmdc`, `rms-mutation-prediction`, `surgen`, `xenium-crc-peritoneal-mets` | `cmb-crc`, `cmb-ov` |
 | pituitary gland | `ccdi-mci`, `gtex` |  |
 | pleura | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `hcmi-cmdc`, `cgci-htmcp-dlbcl`, `tcga-meso`, `xenium-luad-osimertinib`, `xenium-pleural-mesothelioma` |  |
 | prostate | `xenium-10x`, `ccdi-mci`, `cgci-blgsp`, `chimera`, `cmb-pca`, `gtex`, `cgci-htmcp-lc`, `leopard`, `nadt-prostate`, `pdxnet`, `rms-mutation-prediction`, `tcga-prad`, `tcga-rad-path`, `xenium-prostate-biopsies` | `cmb-pca`, `naf-prostate`, `pelvic-reference-data`, `prostate-anatomical-edge-cases`, `prostate-fused-mri-pathology`, `prostate-mri-us-biopsy`, `prostate-3t`, `prostate-diagnosis`, `prostate-mri`, `prostatex`, `psma-pet-ct-lesions`, `qin-prostate-repeatability`, `tcga-prad` |
-| rectum | `xenium-10x`, `ccdi-mci`, `cmb-crc`, `hcmi-cmdc`, `htan-visium-wustl`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-read`, `xenium-crc-neutrophils`, `xenium-crc-interface`, `xenium-six-cancers` | `cmb-crc`, `stageii-colorectal-ct`, `tcga-read`, `varepop-apollo` |
+| rectum | `xenium-10x`, `ccdi-mci`, `cmb-crc`, `hcmi-cmdc`, `htan-hms-he`, `htan-hms-multiplex`, `htan-msk-multiplex`, `htan-visium-wustl`, `htan-hms`, `htan-vanderbilt`, `orion-crc`, `pdxnet`, `surgen`, `tcga-read`, `xenium-crc-neutrophils`, `xenium-crc-interface`, `xenium-six-cancers` | `cmb-crc`, `stageii-colorectal-ct`, `tcga-read`, `varepop-apollo` |
 | retroperitoneum | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `rms-mutation-prediction` |  |
-| skin | `xenium-10x`, `catch`, `ccdi-mci`, `cgci-blgsp`, `cmb-mel`, `cobra-bcc`, `cobra-resections`, `cobra-ood`, `cptac-cm`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `multi-scanner-scc`, `pdxnet`, `rms-mutation-prediction`, `tcga-skcm`, `xenium-skin-bcc-scc`, `xenium-bcc-anti-pd1`, `xenium-marjolin-ulcer`, `xenium-melanoma-nf1`, `xenium-merkel-tcr-t`, `xenium-melanoma-electrochemotherapy` | `cmb-mel`, `cptac-cm` |
-| small intestine | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `pdxnet` |  |
-| soft tissue | `ccdi-mci`, `cgci-blgsp`, `cmb-ov`, `cptac-sar`, `gtex`, `hcmi-cmdc`, `pdxnet`, `rms-mutation-prediction`, `tcga-sarc`, `xenium-crc-kras-g12c`, `xenium-neuroblastoma` | `cmb-ov`, `cptac-sar`, `qin-sarcoma`, `soft-tissue-sarcoma`, `tcga-sarc` |
+| skin | `xenium-10x`, `catch`, `ccdi-mci`, `cgci-blgsp`, `cmb-mel`, `cobra-bcc`, `cobra-resections`, `cobra-ood`, `cptac-cm`, `fhcc-ptrc-melanoma`, `gtex`, `hcmi-cmdc`, `htan-dfci-multiplex`, `htan-hms-he`, `htan-hms-multiplex`, `htan-srrs-he`, `multi-scanner-scc`, `pdxnet`, `rms-mutation-prediction`, `tcga-skcm`, `xenium-skin-bcc-scc`, `xenium-bcc-anti-pd1`, `xenium-marjolin-ulcer`, `xenium-melanoma-nf1`, `xenium-merkel-tcr-t`, `xenium-melanoma-electrochemotherapy` | `cmb-mel`, `cptac-cm` |
+| small intestine | `ccdi-mci`, `ccg-cupp`, `cgci-blgsp`, `gtex`, `hcmi-cmdc`, `htan-msk-multiplex`, `htan-tnp-tma-multiplex`, `pdxnet` |  |
+| soft tissue | `ccdi-mci`, `cgci-blgsp`, `cmb-ov`, `cptac-sar`, `gtex`, `hcmi-cmdc`, `htan-htapp-multiplex`, `pdxnet`, `rms-mutation-prediction`, `tcga-sarc`, `xenium-crc-kras-g12c`, `xenium-neuroblastoma` | `cmb-ov`, `cptac-sar`, `qin-sarcoma`, `soft-tissue-sarcoma`, `tcga-sarc` |
 | spinal cord | `ccdi-mci` |  |
 | spine | `ccdi-mci`, `rms-mutation-prediction` |  |
 | spleen | `cgci-blgsp`, `gtex` |  |

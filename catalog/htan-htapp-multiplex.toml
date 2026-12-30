@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-htapp-multiplex"
+version = "2026-12-30"
+title = "HTAN HTAPP: breast cancer and neuroblastoma, multiplexed ion beam imaging"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["MIBI"]
+slides = 117
+size_bytes = 12076542283
+description = "117 images from 29 patients. Regions of 1,024 x 1,024 pixels in 49 channels. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["breast", "adrenal gland", "soft tissue", "mediastinum", "bone marrow", "head and neck"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-htapp-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

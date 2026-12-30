@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-vanderbilt-he"
+version = "2026-12-30"
+title = "HTAN Vanderbilt: colorectal, H&E"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 50
+size_bytes = 180748255115
+description = "50 images from 50 patients. From the atlas of colorectal polyps and cancer; the source doesn't say which each image is. 30 of them hold no smaller copies, so Patina downloads those before it opens them; the same 30 open without a download from the Imaging Data Commons, listed here as HTAN-Vanderbilt. 30 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["colon"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-vanderbilt-he.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

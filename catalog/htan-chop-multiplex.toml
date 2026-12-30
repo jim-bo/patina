@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-chop-multiplex"
+version = "2026-12-30"
+title = "HTAN CHOP: childhood tumours, multiplex"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 14
+size_bytes = 353126826989
+description = "14 images from 9 patients. Whole sections of childhood tumours in 42 or 57 channels. The source names the site for 4 of the images only. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["abdomen"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-chop-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

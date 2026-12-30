@@ -501,6 +501,18 @@ const PUBLISHED: &[(&str, &str)] = &[
         include_str!("../../../catalog/clinical/duke-breast-cancer-mri.toml"),
     ),
     (
+        "htan-commons-duke.toml",
+        include_str!("../../../catalog/clinical/htan-commons-duke.toml"),
+    ),
+    (
+        "htan-commons-image-study.toml",
+        include_str!("../../../catalog/clinical/htan-commons-image-study.toml"),
+    ),
+    (
+        "htan-commons-images.toml",
+        include_str!("../../../catalog/clinical/htan-commons-images.toml"),
+    ),
+    (
         "htan-commons-ohsu.toml",
         include_str!("../../../catalog/clinical/htan-commons-ohsu.toml"),
     ),

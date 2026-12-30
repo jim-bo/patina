@@ -33,7 +33,7 @@ and citation.
 | TCGA, all studies in the catalog | Patients and samples, from the Genomic Data Commons | Open data; don't try to identify anyone |
 | SurGen, SR386 and SR1482 | Patients, from BioStudies | CC BY 4.0 |
 | HTAN, the five studies in the catalog | Patients, diagnoses, follow-up, treatments, molecular tests, exposures and family history, from the Imaging Data Commons | Open data, no licence stated for the tables |
-| HTAN, the images on Synapse (electron microscopy, Visium) | Patients and diagnoses, from NCI's General Commons | Open data, no licence stated for the tables |
+| HTAN, the images on Synapse (electron microscopy, Visium) and at the General Commons | Patients and diagnoses, from NCI's General Commons | Open data, no licence stated for the tables |
 | HTAN Vanderbilt | Specimens of colorectal polyps with the patients' ages, from the supplement of Chen et al. 2021 | CC BY-NC-ND 4.0 |
 | Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
 | NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
@@ -62,6 +62,39 @@ asked without signing in. What it says of them differs by centre:
 
 Vital status is not compared for OHSU, because this source and HTAN's own table
 disagree about the one patient who is in both.
+
+For the images at the General Commons itself, it has 1,414 of the 1,518 patients:
+
+| Images | Patients | Age | Sex | Diagnosis | Grade | Vital status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `htan-bu-he` | 200 | 31 | 77 | 35 | 23 | 0 |
+| `htan-bu-multiplex` | 6 | 0 | 0 | 0 | 0 | 0 |
+| `htan-chop-multiplex` | 9 | 0 | 2 | 2 | 0 | 0 |
+| `htan-dfci-multiplex` | 57 | 30 | 52 | 52 | 28 | 0 |
+| `htan-duke-cores` | 510 | 510 | 510 | Not compared | 480 | 487 |
+| `htan-duke-he` | 248 | 248 | 248 | Not compared | 248 | 0 |
+| `htan-duke-multiplex` | 102 | 95 | 95 | Not compared | 91 | 91 |
+| `htan-hms-he` | 97 | 53 | 97 | 90 | 39 | 39 |
+| `htan-hms-multiplex` | 160 | 114 | 160 | 153 | 96 | 86 |
+| `htan-htapp-he` | 5 | 5 | 5 | 5 | 4 | 5 |
+| `htan-htapp-multiplex` | 29 | 18 | 29 | 29 | 15 | 21 |
+| `htan-msk-multiplex` | 63 | 37 | 61 | 61 | 37 | 37 |
+| `htan-ohsu-multiplex` | 33 | 0 | 33 | 32 | 6 | Not compared |
+| `htan-srrs-he` | 16 | 16 | 16 | 16 | 9 | 0 |
+| `htan-stanford-multiplex` | 19 | 0 | 17 | 4 | 0 | 0 |
+| `htan-tnp-sardana-he` | 1 | 1 | 1 | 1 | 1 | 1 |
+| `htan-tnp-sardana-multiplex` | 2 | 1 | 2 | 1 | 1 | 1 |
+| `htan-tnp-tma-multiplex` | 51 | 44 | 51 | 42 | 30 | 0 |
+| `htan-vanderbilt-he` | 50 | 0 | 49 | 0 | 0 | 29 |
+| `htan-vanderbilt-multiplex` | 65 | 0 | 59 | 0 | 0 | 33 |
+| `htan-wustl-he` | 21 | 21 | 21 | 21 | 21 | 21 |
+| `htan-wustl-multiplex` | 32 | 27 | 27 | 31 | 16 | 9 |
+
+It lists them in two studies that don't agree. For 481 of the 598 Duke patients who
+are in both, one says ductal carcinoma in situ where the other says ductal
+carcinoma, so Patina shows no diagnosis for Duke. For the other atlases it uses the
+study that says more. An age of 0 or 18 is a placeholder there and is read as not
+stated.
 
 ## The format of a published table
 

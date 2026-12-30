@@ -145,6 +145,7 @@ choices = [
     { id = "3", label = "Grade 3", code = "C28079", also = ["g3", "grade 3", "poorly differentiated"] },
     { id = "4", label = "Grade 4", code = "C28082", also = ["g4", "grade 4", "undifferentiated"] },
     { id = "low", label = "Low grade", also = ["low", "low grade"] },
+    { id = "intermediate", label = "Intermediate grade", also = ["intermediate", "intermediate grade"] },
     { id = "high", label = "High grade", code = "C14158", also = ["high", "high grade"] },
     { id = "x", label = "Cannot be assessed", also = ["gx"] },
 ]

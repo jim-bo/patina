@@ -16,7 +16,7 @@
 //!   named like `label`, `macro` or `thumbnail` are offered as associated
 //!   images instead.
 //! * The first Z section and timepoint.
-//! * 8-bit RGB as [`Channels::Rgb`] and RGBA tiles; everything else as
+//! * 8-bit RGB, in one plane or three, as [`Channels::Rgb`] and RGBA tiles; everything else as
 //!   [`Channels::Multi`] with one plane per channel. 8, 16 and 32-bit unsigned
 //!   and 32-bit float samples keep their type; signed integers and 64-bit
 //!   floats are converted to 32-bit float.
@@ -47,6 +47,19 @@ use crate::share::{Pool, Share};
 use crate::source::ByteSource;
 use crate::tiff::{Image, NdpiImage, SampleKind, Tiff};
 use crate::wsi::TILE_SIZE;
+
+/// The channels of a colour image that is stored as separate channels.
+const RGB_PLANES: [(&str, [u8; 3]); 3] = [
+    ("Red", [255, 0, 0]),
+    ("Green", [0, 255, 0]),
+    ("Blue", [0, 0, 255]),
+];
+
+/// The pixel of the common microscope cameras, in microns. Some files state
+/// it as the size of a pixel on the slide, which the objective made smaller.
+const CAMERA_PIXEL: f64 = 6.5;
+/// Longer than any tissue on a glass slide of 75 mm, in microns.
+const SLIDE_LENGTH: f64 = 100_000.0;
 
 /// Decoded compressed chunks kept for neighbouring tiles. Strips span the
 /// full image width, so one strip serves a whole row of tiles.
@@ -114,6 +127,8 @@ pub struct OmeTiffSlide {
     info: SlideInfo,
     /// 8-bit RGB: one "channel" of three interleaved samples, shown as RGBA.
     rgb: bool,
+    /// 8-bit colour in three planes, red, green and blue, shown as RGBA too.
+    rgb_planes: bool,
     kind: SampleKind,
     out_type: PixelType,
     planes: Vec<PlaneRef>,
@@ -172,6 +187,35 @@ pub fn lacks_huffman_tables(path: &Path) -> bool {
             .filter_map(|&off| t.image(off).ok())
             .any(|img| t.tiles_lack_huffman_tables(&img))
     })
+}
+
+/// A TIFF without OME-XML that keeps each channel as an image of its own, all
+/// of one size: what ImageJ, Fluidigm's viewer and most analysis scripts
+/// write. A pyramid's images get smaller, and a colour image is one image.
+fn has_a_page_per_channel(tiff: &Tiff, ifds: &[u64]) -> Result<bool> {
+    let [first, second, ..] = *ifds else {
+        return Ok(false);
+    };
+    let a = tiff.image(first)?;
+    if a.samples_per_pixel != 1 {
+        return Ok(false);
+    }
+    Ok(tiff.image(second).is_ok_and(|b| {
+        (b.width, b.height, b.samples_per_pixel, b.sample) == (a.width, a.height, 1, a.sample)
+    }))
+}
+
+/// A TIFF of [`has_a_page_per_channel`]; wsi-rs shows its first channel only.
+pub fn is_channel_pages(path: &Path) -> bool {
+    let Ok(t) = Tiff::open(path) else {
+        return false;
+    };
+    let first = t.first_ifd();
+    matches!(t.ndpi(first), Ok(None))
+        && !matches!(t.description(first), Ok(Some(d)) if d.contains("<OME") || is_qpi(&d))
+        && t.ifd_offsets()
+            .and_then(|ifds| has_a_page_per_channel(&t, &ifds))
+            .unwrap_or(false)
 }
 
 /// A TIFF that is one 8-bit image with no smaller copies, as image editors
@@ -244,6 +288,8 @@ impl OmeTiffSlide {
             chain_levels = Some(q.levels);
             qptiff = true;
             (q.image, q.associated, Some(q.chain))
+        } else if !ndpi && has_a_page_per_channel(&tiff, &ifds)? {
+            (channel_pages(&tiff, &ifds, &file_name)?, Vec::new(), None)
         } else {
             let (ome, assoc, chain) = plain_pyramid(&tiff, &ifds, &file_name)?;
             chain_levels = chain
@@ -299,6 +345,12 @@ impl OmeTiffSlide {
         }
         let rgb = spp == 3 && kind == SampleKind::U8 && ome.channels.len() == 1;
 
+        let rgb_planes = spp == 1
+            && kind == SampleKind::U8
+            && ome.channels.len() == RGB_PLANES.len()
+            && (ome.channels.iter().zip(RGB_PLANES))
+                .all(|(c, (name, color))| c.name == name && c.color == Some(color));
+
         // Output channels: one per OME channel, or one per sample when a
         // channel stores several samples and is not plain 8-bit RGB.
         let mut planes = Vec::new();
@@ -319,10 +371,8 @@ impl OmeTiffSlide {
                         ifd,
                         sample: s,
                     });
-                    let (name, color) = match (spp, s) {
-                        (3, 0) => ("Red".to_string(), [255, 0, 0]),
-                        (3, 1) => ("Green".to_string(), [0, 255, 0]),
-                        (3, 2) => ("Blue".to_string(), [0, 0, 255]),
+                    let (name, color) = match RGB_PLANES.get(usize::from(s)) {
+                        Some((name, color)) if spp == 3 => ((*name).to_string(), *color),
                         _ => (format!("{} {}", info.name, s + 1), [255, 255, 255]),
                     };
                     let name = if ome.channels.len() > 1 {
@@ -415,7 +465,7 @@ impl OmeTiffSlide {
             SampleKind::U32 => PixelType::U32,
             _ => PixelType::F32,
         };
-        let channels = if rgb {
+        let channels = if rgb || rgb_planes {
             Channels::Rgb
         } else {
             Channels::Multi {
@@ -460,6 +510,7 @@ impl OmeTiffSlide {
             files,
             info,
             rgb,
+            rgb_planes,
             kind,
             out_type,
             planes,
@@ -649,7 +700,10 @@ impl OmeTiffSlide {
                         None => {
                             let d = Bytes(Arc::new(tiff.read_chunk(img, cx, cy, sample)?));
                             let mut held = self.chunks.lock().map_err(|_| bad("lock poisoned"))?;
-                            held.set_budget(self.share.bytes().min(CHUNK_CACHE_BYTES));
+                            // At least the one just read: some files are
+                            // a single strip, needed again for every tile.
+                            let budget = self.share.bytes().min(CHUNK_CACHE_BYTES);
+                            held.set_budget(budget.max(d.0.len()));
                             held.insert(key, d.clone());
                             drop(held);
                             d
@@ -889,6 +943,16 @@ impl OmeTiffSlide {
             for p in rgb.as_chunks::<3>().0 {
                 out.extend_from_slice(p);
                 out.push(255);
+            }
+            return Ok(Tile::rgba(w, h, out));
+        }
+        if self.rgb_planes {
+            let mut out = vec![255; w as usize * h as usize * 4];
+            for c in 0..3 {
+                let plane = self.plane_tile(key, c)?;
+                for (to, &from) in out[c..].iter_mut().step_by(4).zip(plane.iter()) {
+                    *to = from;
+                }
             }
             return Ok(Tile::rgba(w, h, out));
         }
@@ -1313,6 +1377,87 @@ fn parse_qptiff(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Qptiff> {
     })
 }
 
+/// The images of a TIFF of [`has_a_page_per_channel`] as channels, up to the
+/// first of another size. ImageJ says how it numbered them: of a focal stack
+/// with several channels the middle plane is shown, as for OME-TIFF, and the
+/// time points, which are the staining rounds of cyclic imaging, are channels.
+fn channel_pages(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<OmeImage> {
+    let base = tiff.image(ifds[0])?;
+    let mut pages = Vec::new();
+    for &off in ifds {
+        match tiff.image(off) {
+            Ok(i)
+                if (i.width, i.height, i.samples_per_pixel, i.sample)
+                    == (base.width, base.height, 1, base.sample) =>
+            {
+                pages.push(off);
+            }
+            _ => break,
+        }
+    }
+    let about = tiff.description(ifds[0])?.unwrap_or_default();
+    let count = |key: &str| -> usize {
+        about
+            .strip_prefix("ImageJ=")
+            .and_then(|_| {
+                let v = about.split_whitespace().find_map(|w| w.strip_prefix(key));
+                v?.parse().ok()
+            })
+            .unwrap_or(1)
+    };
+    let (c, z, t) = (count("channels="), count("slices="), count("frames="));
+    let stack = z > 1 && c * t > 1 && c.saturating_mul(z).saturating_mul(t) == pages.len();
+    let shown: Vec<usize> = if stack {
+        (0..t)
+            .flat_map(|t| (0..c).map(move |ch| (t * z + z / 2) * c + ch))
+            .collect()
+    } else {
+        (0..pages.len()).collect()
+    };
+    let rounds = t > 1 && (stack || c.saturating_mul(t) == pages.len());
+    let mut channels = Vec::with_capacity(shown.len());
+    for (n, &i) in shown.iter().enumerate() {
+        let named = tiff
+            .page_name(pages[i])?
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        let name = named.unwrap_or_else(|| {
+            if rounds && c > 1 {
+                format!("Round {}, channel {}", n / c + 1, n % c + 1)
+            } else {
+                format!("Channel {}", n + 1)
+            }
+        });
+        channels.push(ChannelInfo {
+            name,
+            ..Default::default()
+        });
+    }
+    // Bio-Formats writes a colour image as three pages with smaller copies of
+    // each. In some public files a dash stands for the OME-XML that says so.
+    if pages.len() == 3
+        && base.sample == SampleKind::U8
+        && !base.sub_ifds.is_empty()
+        && !about.contains(char::is_alphanumeric)
+        && channels.iter().all(|c| c.name.starts_with("Channel "))
+    {
+        for (channel, (name, color)) in channels.iter_mut().zip(RGB_PLANES) {
+            name.clone_into(&mut channel.name);
+            channel.color = Some(color);
+        }
+    }
+    Ok(OmeImage {
+        name: file_name.to_owned(),
+        width: base.width,
+        height: base.height,
+        channels,
+        samples_per_channel: 1,
+        ifd_index: shown,
+        elsewhere: Vec::new(),
+        mpp: tiff.mpp(ifds[0]).ok().flatten(),
+    })
+}
+
 fn plain_pyramid(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Pyramid> {
     let base = tiff.image(ifds[0])?;
     let spp = base.samples_per_pixel;
@@ -1415,11 +1560,30 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
     if images.is_empty() {
         return Err(bad("OME-XML has no Image"));
     }
+    // The file's own id, which it keeps when someone renames it.
+    let own = doc.root_element().attribute("UUID").unwrap_or_default();
+    // imctools writes the width and height of an imaging mass cytometry image
+    // where the size of a pixel belongs, which is 1 µm on those instruments.
+    let imctools = doc
+        .root_element()
+        .attribute("Creator")
+        .is_some_and(|c| c.starts_with("imctools"));
     let mut parsed = Vec::new();
     // IFDs used by images before this one, for files without TiffData.
     let mut ifd_base = 0usize;
     for img in &images {
-        let p = parse_image(*img, file_name, ifd_base)?;
+        let mut p = parse_image(*img, file_name, own, ifd_base)?;
+        if let Some(i) = p.0.as_mut().filter(|_| imctools)
+            && i.mpp == Some(i.width as f64)
+        {
+            i.mpp = Some(1.0);
+        }
+        if let Some(i) = p.0.as_mut()
+            && i.mpp == Some(CAMERA_PIXEL)
+            && i.width.max(i.height) as f64 * CAMERA_PIXEL > SLIDE_LENGTH
+        {
+            i.mpp = None;
+        }
         ifd_base += p.1;
         parsed.push(p.0);
     }
@@ -1449,6 +1613,7 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
 fn parse_image(
     image: roxmltree::Node,
     file_name: &str,
+    own: &str,
     ifd_base: usize,
 ) -> Result<(Option<OmeImage>, usize)> {
     let pixels = image
@@ -1507,10 +1672,9 @@ fn parse_image(
             .and_then(|u| {
                 let f = Path::new(u.attribute("FileName")?).file_name()?;
                 let name = f.to_string_lossy().into_owned();
-                (!name.eq_ignore_ascii_case(file_name)).then(|| SetFile {
-                    name,
-                    uuid: u.text().unwrap_or_default().trim().to_owned(),
-                })
+                let uuid = u.text().unwrap_or_default().trim().to_owned();
+                let here = name.eq_ignore_ascii_case(file_name) || (!own.is_empty() && uuid == own);
+                (!here).then_some(SetFile { name, uuid })
             });
         let ifd: usize = attr(*td, "IFD").unwrap_or(0);
         let first = plane_index(
@@ -1551,8 +1715,32 @@ fn parse_image(
         elsewhere.clear();
     }
 
+    // A colour image whose red, green and blue are kept as three images of
+    // 8 bits, which nothing in the file says.
+    let colour = eff_c == 3
+        && spp == 1
+        && pixels.attribute("Type") == Some("uint8")
+        && chans.iter().all(|c| {
+            [
+                "Name",
+                "Fluor",
+                "Color",
+                "EmissionWavelength",
+                "ExcitationWavelength",
+            ]
+            .iter()
+            .all(|a| c.attribute(*a).is_none_or(str::is_empty))
+        });
     let channels = (0..eff_c)
         .map(|c| {
+            if colour {
+                let (name, color) = RGB_PLANES[c];
+                return ChannelInfo {
+                    name: name.into(),
+                    color: Some(color),
+                    ..Default::default()
+                };
+            }
             let n = chans.get(c);
             let name = n
                 .and_then(|n| n.attribute("Name").or_else(|| n.attribute("Fluor")))
@@ -2109,5 +2297,182 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn ome(root: &str, pixels: &str, inside: &str) -> OmeImage {
+        let xml = format!(
+            r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06" {root}><Image ID="Image:0"><Pixels DimensionOrder="XYCZT" SizeZ="1" SizeT="1" SizeX="636" SizeY="567" {pixels}>{inside}</Pixels></Image></OME>"#
+        );
+        parse_ome(&xml, "renamed.ome.tif").unwrap().0
+    }
+
+    /// Issue 957: such files were refused.
+    #[test]
+    fn a_renamed_file_still_has_its_own_planes() {
+        let planes = r#"<Channel Name="DAPI"/><TiffData IFD="0" PlaneCount="1"><UUID FileName="first.ome.tif">urn:uuid:1</UUID></TiffData>"#;
+        let own = r#"UUID="urn:uuid:1""#;
+        let img = ome(own, r#"SizeC="1" Type="uint16""#, planes);
+        assert!(img.elsewhere.is_empty());
+        let other = format!(
+            r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06" UUID="urn:uuid:2"><Image><Pixels SizeC="1" SizeX="6" SizeY="5">{planes}</Pixels></Image></OME>"#
+        );
+        assert!(parse_ome(&other, "renamed.ome.tif").is_err());
+    }
+
+    /// Issue 960: they were three grey channels.
+    #[test]
+    fn colour_kept_as_three_images_has_its_colours() {
+        let three = "<Channel/><Channel/><Channel/>";
+        let colours = |ty: &str, inside: &str| -> Vec<_> {
+            let img = ome("", &format!(r#"SizeC="3" Type="{ty}""#), inside);
+            img.channels.iter().map(|c| c.color).collect()
+        };
+        let rgb = [Some([255, 0, 0]), Some([0, 255, 0]), Some([0, 0, 255])];
+        assert_eq!(colours("uint8", three), rgb);
+        assert_eq!(colours("uint16", three), [None; 3]);
+        let named = r#"<Channel Name="DAPI"/><Channel/><Channel/>"#;
+        assert_eq!(colours("uint8", named), [None; 3]);
+    }
+
+    /// Issue 959: a pixel was as large as the image.
+    #[test]
+    fn an_image_size_from_imctools_is_not_a_pixel_size() {
+        let size = r#"SizeC="1" Type="uint16" PhysicalSizeX="636.0""#;
+        let img = ome(r#"Creator="imctools 2.1.0""#, size, "<Channel/>");
+        assert_eq!(img.mpp, Some(1.0));
+        assert_eq!(ome("", size, "<Channel/>").mpp, Some(636.0));
+    }
+
+    /// Issue 966: tissue 13 to 27 cm wide.
+    #[test]
+    fn the_cameras_pixel_size_is_not_the_slides() {
+        let mpp = |w: u32| {
+            let xml = format!(
+                r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0"><Pixels DimensionOrder="XYCZT" SizeC="1" SizeZ="1" SizeT="1" SizeX="{w}" SizeY="567" Type="uint16" PhysicalSizeX="6.5"><Channel/></Pixels></Image></OME>"#
+            );
+            parse_ome(&xml, "a.ome.tif").unwrap().0.mpp
+        };
+        assert_eq!(mpp(20_045), None);
+        assert_eq!(mpp(9_000), Some(6.5), "a scan at low power");
+    }
+
+    /// A TIFF of 16-bit images one pixel high, with the first one's
+    /// description and each one's page name.
+    fn pages(about: &str, images: &[(&str, u32, u16)]) -> Vec<u8> {
+        pages_of(about, images, 16)
+    }
+
+    /// The same with samples of `bits` bits. The 8-bit ones have an image
+    /// under them, as Bio-Formats writes smaller copies.
+    fn pages_of(about: &str, images: &[(&str, u32, u16)], bits: u32) -> Vec<u8> {
+        let mut out = b"II*\0\0\0\0\0".to_vec();
+        let mut link = 4;
+        for (n, (name, w, grey)) in images.iter().enumerate() {
+            let at = |out: &mut Vec<u8>, b: &[u8]| {
+                let at = out.len() as u32;
+                out.extend(b);
+                at
+            };
+            let sample = &grey.to_le_bytes()[..bits as usize / 8];
+            let pixels = at(&mut out, &sample.repeat(*w as usize));
+            let about = if n == 0 { about } else { "" };
+            let (about, name) = (format!("{about:8}\0"), format!("{name:8}\0"));
+            let about_at = at(&mut out, about.as_bytes());
+            let name_at = at(&mut out, name.as_bytes());
+            let ifd = out.len() as u32;
+            out[link..link + 4].copy_from_slice(&ifd.to_le_bytes());
+            let mut tags = vec![
+                (256u16, 4u16, 1u32, *w),
+                (257, 4, 1, 1),
+                (258, 3, 1, bits),
+                (259, 3, 1, 1),
+                (262, 3, 1, 1),
+                (270, 2, about.len() as u32, about_at),
+                (273, 4, 1, pixels),
+                (277, 3, 1, 1),
+                (278, 4, 1, 1),
+                (279, 4, 1, w * bits / 8),
+                (285, 2, name.len() as u32, name_at),
+            ];
+            if bits == 8 {
+                tags.push((330, 4, 1, ifd));
+            }
+            out.extend((tags.len() as u16).to_le_bytes());
+            for (tag, kind, count, value) in tags {
+                out.extend(tag.to_le_bytes());
+                out.extend(kind.to_le_bytes());
+                out.extend(count.to_le_bytes());
+                out.extend(value.to_le_bytes());
+            }
+            link = out.len();
+            out.extend([0; 4]);
+        }
+        out
+    }
+
+    /// Issue 958: the same of a colour image whose OME-XML was taken out.
+    #[test]
+    fn colour_kept_as_three_pages_has_its_colours() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.ome.tif");
+        let images = [("", 4, 200), ("", 4, 150), ("", 4, 180)];
+        std::fs::write(&path, pages_of("-", &images, 8)).unwrap();
+        let slide = crate::open(&path).unwrap();
+        assert_eq!(slide.info().channels, Channels::Rgb);
+        let tile = pollster::block_on(slide.tile(TileKey::new(0, 0, 0))).unwrap();
+        let TileData::Rgba8(data) = &tile.data else {
+            panic!("a colour tile")
+        };
+        assert_eq!(data[..4], [200, 150, 180, 255]);
+    }
+
+    /// Issue 958: only the first was shown.
+    #[test]
+    fn a_tiff_with_an_image_per_channel_opens_with_all_of_them() {
+        let dir = tempfile::tempdir().unwrap();
+        // Channel names and the value of each one's first pixel.
+        let open = |about: &str, images: &[(&str, u32, u16)]| -> Vec<(String, u16)> {
+            let path = dir.path().join("a.tif");
+            std::fs::write(&path, pages(about, images)).unwrap();
+            let slide = crate::open(&path).unwrap();
+            let Channels::Multi { channels, .. } = &slide.info().channels else {
+                panic!("a multiplex slide")
+            };
+            let tile = pollster::block_on(slide.tile(TileKey::new(0, 0, 0))).unwrap();
+            let TileData::Channels { planes, .. } = &tile.data else {
+                panic!("a multiplex tile")
+            };
+            let names = channels.iter().map(|c| c.name.clone());
+            names
+                .zip(planes.iter().map(|p| u16::from_le_bytes([p[0], p[1]])))
+                .collect()
+        };
+        let say = |v: &[(&str, u16)]| -> Vec<(String, u16)> {
+            v.iter().map(|(n, g)| ((*n).to_owned(), *g)).collect()
+        };
+        assert_eq!(
+            open("", &[("CD8(Dy162Di)", 4, 7), ("", 4, 8), ("", 2, 9)]),
+            say(&[("CD8(Dy162Di)", 7), ("Channel 2", 8)]),
+            "up to the first of another size"
+        );
+        let grey: Vec<_> = (0..12u16).map(|g| ("", 4, g)).collect();
+        assert_eq!(
+            open("ImageJ=1.5\nimages=12\nchannels=2\nframes=6\n", &grey)[11],
+            ("Round 6, channel 2".to_owned(), 11)
+        );
+        assert_eq!(open("ImageJ=1.5\nimages=12\nslices=12\n", &grey).len(), 12);
+        assert_eq!(
+            open(
+                "ImageJ=1.5\nimages=12\nchannels=2\nslices=3\nframes=2\n",
+                &grey
+            ),
+            say(&[
+                ("Round 1, channel 1", 2),
+                ("Round 1, channel 2", 3),
+                ("Round 2, channel 1", 8),
+                ("Round 2, channel 2", 9),
+            ]),
+            "the middle plane of each stack"
+        );
     }
 }

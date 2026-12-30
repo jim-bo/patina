@@ -1006,22 +1006,24 @@ mod tests {
         assert_eq!(relapsed.count(), 8);
     }
 
-    /// The same for the HTAN images on Synapse, whose patients are in the
-    /// General Commons.
+    /// The same for the HTAN images on Synapse and at the General Commons,
+    /// whose patients are in the General Commons.
     #[test]
     #[ignore = "reads from the publishers"]
-    fn the_htan_images_on_synapse_have_their_patients() {
+    fn the_htan_images_have_their_patients_from_the_general_commons() {
         use patina_core::clinical::patients;
         let mut slides = Vec::new();
-        for id in ["htan-commons-ohsu", "htan-commons-visium"] {
-            for study in &published_table(id).datasets {
+        let ids = ["duke", "image-study", "images", "ohsu", "visium"];
+        for id in ids.map(|id| format!("htan-commons-{id}")) {
+            for study in &published_table(&id).datasets {
                 slides.extend(slides_of(study));
             }
         }
         let (told, tables) = add_published(&slides, &[]).unwrap();
-        assert_eq!((told.len(), tables.len()), (2, 2), "{told:#?}");
+        assert_eq!((told.len(), tables.len()), (5, 5), "{told:#?}");
         let matched: Vec<_> = told.iter().map(|t| &t["plan"]["matched"]).collect();
-        assert_eq!(matched, [11, 119], "every patient");
+        // All but 104 of the 409 patients of the third.
+        assert_eq!(matched, [765, 311, 305, 33, 119]);
         for c in told
             .iter()
             .flat_map(|t| t["plan"]["columns"].as_array().unwrap())
@@ -1055,6 +1057,9 @@ mod tests {
         // One of the two sources says this patient is dead and one alive.
         assert_eq!(with("htan-em-overviews", "vital-status"), 0);
         assert_eq!(with("htan-em-stacks", "diagnosis"), 11);
+        // Its two lists disagree on most of these.
+        assert_eq!(with("htan-duke-cores", "diagnosis"), 0);
+        assert_eq!(with("htan-vanderbilt-multiplex", "age"), 0);
     }
 
     /// The slides of a study's table that name their patient.

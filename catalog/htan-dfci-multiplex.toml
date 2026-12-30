@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-dfci-multiplex"
+version = "2026-12-30"
+title = "HTAN DFCI: melanoma and breast cancer, multiplex"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 145
+size_bytes = 144356147595
+description = "145 images from 57 patients. Tissue microarray cores and regions of 8 to 59 channels. 69 of the files do not name the markers. 69 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["skin", "limbs", "breast", "head and neck", "anus", "lymph node"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-dfci-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

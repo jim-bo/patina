@@ -1,0 +1,147 @@
+# HTAN images at the General Commons, study phs002371_image, 2026-12-30
+series	case	slide	size	md5	file	stain	organ	scanner	mpp	width	height	channels
+dg.4DFC/a4ba34f4-427e-52a7-bafe-8f34654f9568	HTA5_1039	melanoma_tma2_1_2300	804083340	d193bd764ca8f1082971c9cd1a3fb7db	melanoma_tma2_1_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/a59be94d-ecdf-5434-8d7b-64c150f6cbd0	HTA5_1039	melanoma_tma2_2_2300	804083340	4c9d5feadf13d8123e178f2a0d654d9e	melanoma_tma2_2_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/4fb1672c-9225-53f6-b6f6-54d18d215a92	HTA5_1039	melanoma_tma2_3_2300	804083340	bbadffb2a1e792cc5b92f00cf5014d58	melanoma_tma2_3_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/9771df7c-fb10-5c25-b63e-b289b99e849f	HTA5_1043	melanoma_tma2_4_2300	804083340	dacebdbc04f89bc408b5fcedb92d495d	melanoma_tma2_4_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/55f0b49b-000e-5221-83a9-89e0b69dcb75	HTA5_1043	melanoma_tma2_5_2300	804083340	3741989dbcf979a9845c15286a4e3597	melanoma_tma2_5_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/8e600938-0324-5259-a0ca-d5ae3faac89d	HTA5_1147	HTA5_1147_1302	26380663	ab8eac0f96cdfb59f7c2ab20bb055220	HTA5_1147_1302.ome.tiff	Multiplex IF		Polaris	0.4969	2643	2710	8
+dg.4DFC/93953c53-30ae-56c0-a028-40150c2759fc	HTA5_1147	HTA5_1147_1310	30653947	8a49825e2a27d5b4ba5a77ae166a4d6e	HTA5_1147_1310.ome.tiff	Multiplex IF		Polaris	0.4969	2897	2626	8
+dg.4DFC/5d5a46f5-f934-5109-b72d-31876a56f209	HTA5_1147	HTA5_1147_1318	32195586	1d7256627350a98a7f39ae4f3affb337	HTA5_1147_1318.ome.tiff	Multiplex IF		Polaris	0.4969	2999	2642	8
+dg.4DFC/f744bb8b-cee6-518f-bbf1-5d8584c5b66c	HTA5_1172	1172	143609262	e8bd9b72ecf4dcf08180aad490002155	1172.ome.tiff	Multiplex IF	Breast, NOS		0.4969	14080	8192	8
+dg.4DFC/992950fa-d52a-55c6-8799-eac9aa31a7ef	HTA5_1184	melanoma_tma2_7_2200	2284489980	5d1835d70588ef1584fdad84794cd340	melanoma_tma2_7_2200.ome.tif	Multiplex IF	Anus, NOS	Dragonfly		4400	4400	59
+dg.4DFC/8233abc5-dce7-5556-a5b9-c61a5b4cea8e	HTA5_1184	melanoma_tma2_7_2300	804083340	51f332b96efe8e675ea954e6e54e6985	melanoma_tma2_7_2300.ome.tif	Multiplex IF	Anus, NOS	COMET		4600	4600	19
+dg.4DFC/932f6e68-6424-55da-9b62-5ee4982ba3c2	HTA5_1184	melanoma_tma2_8_2200	2284489980	5f0d0f555d9755b992c76fdc5efc1984	melanoma_tma2_8_2200.ome.tif	Multiplex IF	Anus, NOS	Dragonfly		4400	4400	59
+dg.4DFC/1ef8e9db-54b3-597f-b8e6-20640e086633	HTA5_1184	melanoma_tma2_8_2300	804083340	b52fefff7ec48fae3b6de402b76fc50d	melanoma_tma2_8_2300.ome.tif	Multiplex IF	Anus, NOS	COMET		4600	4600	19
+dg.4DFC/361adc19-88f4-5d20-9024-c8a5977333a2	HTA5_1190	1190	522698841	2647c27ed098844fcc1f8fc62415ddca	1190.ome.tiff	Multiplex IF	Breast, NOS		0.4969	24320	20992	8
+dg.4DFC/2ad824f2-7f3d-5f44-b4d3-291678e72167	HTA5_1279	HTA5_1279_1003_Scan1	342189310	6e1cf16fc1e127a3a787b86cfb67a1f1	HTA5_1279_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	7680	44640	8
+dg.4DFC/fcc7c11b-9da4-5a53-a1d6-59acd12e715e	HTA5_1287	HTA5_1287_1002_Scan1	1417133896	855d3e61555e8835668926c123485c3f	HTA5_1287_1002_Scan1.ome.tiff	Multiplex IF	Skin of trunk	Polaris	0.5	23040	33120	8
+dg.4DFC/eb57e9d6-0e48-522e-a7c3-0eab0b4b049d	HTA5_1287	melanoma_tma2_10_2200	2284489980	abba9af96d20e14759f31bc582681eba	melanoma_tma2_10_2200.ome.tif	Multiplex IF	Skin of trunk	Dragonfly		4400	4400	59
+dg.4DFC/700b7313-d46b-5aba-80d4-100ac0674a65	HTA5_1287	melanoma_tma2_10_2300	804083340	875f4badc64a48b7227956a929555187	melanoma_tma2_10_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/73dd7ba1-f3a9-544d-8251-0a737909ca12	HTA5_1287	melanoma_tma2_11_2200	2284489980	cfbc9289190252ccdfbffe1e03dc5bba	melanoma_tma2_11_2200.ome.tif	Multiplex IF	Skin of trunk	Dragonfly		4400	4400	59
+dg.4DFC/af913bfa-8b8a-5f45-8aa4-ccfa7ddd1f85	HTA5_1287	melanoma_tma2_11_2300	804083340	6af018ac419da150abc5991ebfd38ce7	melanoma_tma2_11_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/e6f3157c-f025-5adc-9316-e4c097370fb9	HTA5_1287	melanoma_tma2_9_2200	2284489980	1aa69efb9f9825091866725900dd56d3	melanoma_tma2_9_2200.ome.tif	Multiplex IF	Skin of trunk	Dragonfly		4400	4400	59
+dg.4DFC/eb9d7be5-be23-5392-8f50-e6843455aa53	HTA5_1287	melanoma_tma2_9_2300	804083340	f091a9c316ca00e3b4c7e3b968ed487a	melanoma_tma2_9_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/177b98c5-2e90-5079-bb0b-302b98390b01	HTA5_1305	HTA5_1305_1003_Scan1	418774747	5d2848106549aa4d2eed3a6022810676	HTA5_1305_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	9600	15840	8
+dg.4DFC/a4ca391f-2e99-57f5-9c8b-145c21f916ce	HTA5_1314	HTA5_1314_1302	12923589	138e45fc99da785a88145bd744d4010e	HTA5_1314_1302.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2914	2355	8
+dg.4DFC/f3eb04a8-211b-5e27-9eec-b29ab5480fe3	HTA5_1314	HTA5_1314_1310	18433943	734ad35801c3e6704338619ad4b0a834	HTA5_1314_1310.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2727	2439	8
+dg.4DFC/87154984-45f7-5f8f-b9c3-75b1d0fb1707	HTA5_1314	HTA5_1314_1318	17930110	a56e3107c25e685425a1bbb2c8e3859a	HTA5_1314_1318.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2490	2338	8
+dg.4DFC/96e8af87-c6c7-5068-91ec-c402e2affbb3	HTA5_1315	1315	276400177	12032e39034d881c02d62d3ca6516e51	1315.ome.tiff	Multiplex IF	Breast, NOS		0.4969	24064	13568	8
+dg.4DFC/d1cb871b-7940-53fc-9c2a-a9da9ead3537	HTA5_1340	HTA5_1340_1002_Scan1	2844064313	cd66fa114555092b93e273345cfa1d07	HTA5_1340_1002_Scan1.ome.tiff	Multiplex IF	Skin of trunk	Polaris	0.5	34560	40320	8
+dg.4DFC/6237c919-c21d-563d-aebd-cf0c7d0ef68c	HTA5_1340	melanoma_tma2_12_2200	1901839580	39bad45aec9dd321199756458deebeab	melanoma_tma2_12_2200.ome.tif	Multiplex IF	Skin of trunk	Dragonfly		4400	3663	59
+dg.4DFC/30c8ffe4-ac74-59f3-a806-69911d761029	HTA5_1340	melanoma_tma2_12_2300	804083340	2488cead4596647d087c6b65fdac9717	melanoma_tma2_12_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/cb7974e8-7fb6-545b-bc33-032c28e2fd7c	HTA5_1340	melanoma_tma2_13_2200	2284489980	11c1e4b8daa4bcaaed3ef1f2d3c82219	melanoma_tma2_13_2200.ome.tif	Multiplex IF	Skin of trunk	Dragonfly		4400	4400	59
+dg.4DFC/5699c664-40ef-5e46-b89b-70230dca0a25	HTA5_1340	melanoma_tma2_13_2300	804083340	c6640583372378c778d342879d1f31e5	melanoma_tma2_13_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/bccbcc1b-ce1e-56bd-97fd-562d14924841	HTA5_1340	melanoma_tma2_14_2200	2284489980	d47ccec304765625fedace062de7ed97	melanoma_tma2_14_2200.ome.tif	Multiplex IF	Skin of trunk	Dragonfly		4400	4400	59
+dg.4DFC/24e4fdf1-2712-5cf8-b083-49cca38e374c	HTA5_1340	melanoma_tma2_14_2300	804083340	bce97c8e343d46fe28b6b14608cd1143	melanoma_tma2_14_2300.ome.tif	Multiplex IF	Skin of trunk	COMET		4600	4600	19
+dg.4DFC/b6ed137a-cdbd-51e0-8980-0f82aaf8e517	HTA5_1344	1344	274035739	a66ff0204354044c6f888da8da75454f	1344.ome.tiff	Multiplex IF	Breast, NOS		0.4969	21504	11008	8
+dg.4DFC/87987a41-677b-5364-a508-60f402283000	HTA5_1348	HTA5_1348_1602	28933861	f3e7aea2142981d5c8987b92c39edc61	HTA5_1348_1602.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2728	2863	8
+dg.4DFC/d804bcb0-7f2f-5f9c-9655-90d57f3589b2	HTA5_1348	HTA5_1348_1610	28944363	36898c66c094c37fcb43445088511ae6	HTA5_1348_1610.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2761	2778	8
+dg.4DFC/2bab3d69-dac6-5e0a-a895-4fd3346a5def	HTA5_1348	HTA5_1348_1618	29951516	b924b78dc7258fde9028bc49d1e8d3a3	HTA5_1348_1618.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2524	2897	8
+dg.4DFC/f6419c47-19d8-5966-9271-3401fd7be22b	HTA5_1361	HTA5_1361_1302	22022583	25b605fa1278c0ae61f67e228f705568	HTA5_1361_1302.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.4969	2660	1965	8
+dg.4DFC/79fad478-861f-5a4c-96ba-215baa04c003	HTA5_1361	HTA5_1361_1310	20812210	9efee56502bddfea0a1f60dceb8b82fe	HTA5_1361_1310.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.4969	2423	2050	8
+dg.4DFC/1afd48c5-8511-52da-bc18-057cfe50656b	HTA5_1361	HTA5_1361_1318	23072395	8165fd8c0bf7234f0b1d95ffefb0894e	HTA5_1361_1318.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.4969	2507	2185	8
+dg.4DFC/7e013584-d917-5f17-9944-539adf9f8d90	HTA5_1375	HTA5_1375_1003_Scan1	224930447	776edfce3777243c130bdf1f60a8922c	HTA5_1375_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	5760	17280	8
+dg.4DFC/d2ca6c2c-e303-5a01-8719-cd385c7cb56c	HTA5_1380	HTA5_1380_1002_Scan1	1203376061	5771cf17fb3b989224ea0a0947e02b90	HTA5_1380_1002_Scan1.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.5	17280	17280	8
+dg.4DFC/5e37d53b-aded-5c3c-acd7-012701ba4e69	HTA5_1380	melanoma_tma2_15_2200	2284489980	f41702c45e87225e159638e67874f2b8	melanoma_tma2_15_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/8fe0f745-1091-52f3-8d4c-6ca78d6b5ecc	HTA5_1380	melanoma_tma2_15_2300	804083340	882fc378d4846dde2c128c5a48c462a2	melanoma_tma2_15_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/4dc2e3f6-6302-5eed-ad67-9fa9848b282c	HTA5_1380	melanoma_tma2_16_2200	2284489980	bd5e42e07fd783548b7dc3b85052bbf2	melanoma_tma2_16_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/402be9b9-873e-5932-9ea4-37ccd278774b	HTA5_1380	melanoma_tma2_16_2300	804083340	e88333ef189b3190f2ee4a5752583e0e	melanoma_tma2_16_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/f03bbe89-82a0-5c77-9399-517ed2b2e547	HTA5_1416	HTA5_1416_1003_Scan1	332540766	7554a4ef66f8dc80ef4bdc80c5c3a53f	HTA5_1416_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	5760	24480	8
+dg.4DFC/8f91d323-0aec-5d03-9b9d-bfc0dc269873	HTA5_1430	HTA5_1430_1402	27443277	fc75907440e9232edc2af244bc054ef3	HTA5_1430_1402.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.4969	2829	2575	8
+dg.4DFC/fe5eb8a9-d475-514c-b01d-cf57db2a5a8c	HTA5_1430	HTA5_1430_1410	27079448	21ce3286181f53ba0ef405734020210b	HTA5_1430_1410.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.4969	2779	2558	8
+dg.4DFC/38c6a066-19bd-5dbb-9d9c-6ae8fb353848	HTA5_1430	HTA5_1430_1418	26572742	edb6fe76fe27f78756cf6258d29ce30b	HTA5_1430_1418.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.4969	2524	2372	8
+dg.4DFC/02b3a660-df80-5807-af93-70526de5ad1b	HTA5_1457	HTA5_1457_1003_Scan1	407237462	8a689c5d3a921092cb8bd25a8c8fb485	HTA5_1457_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	7680	24480	8
+dg.4DFC/8bfd5d07-161c-5f23-8b34-3e60b6a1cb74	HTA5_1466	HTA5_1466_1003_Scan1	293280001	83996bd991235de0f9b680e6100cfc66	HTA5_1466_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	9600	11520	8
+dg.4DFC/5ac1423a-bdac-5488-9048-2854ebd09fbc	HTA5_1475	HTA5_1475_1004_Scan1	428587956	de2e2c9243bc4b2c3b540ba06404ee16	HTA5_1475_1004_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	21120	41760	8
+dg.4DFC/29782510-c650-5be1-af48-fa768d41c345	HTA5_1487	0300290_T2_Scan1	779102735	83e6756b6040eae7b056788b834a1769	0300290_T2_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	13440	27360	8
+dg.4DFC/25a7e110-4c8e-565a-8540-c9cbff22c8d7	HTA5_1499	1499	189816985	a73ff3e121a6a9035a471b1cd2bd6954	1499.ome.tiff	Multiplex IF	Breast, NOS		0.4969	13312	10752	8
+dg.4DFC/3231005f-5656-5fac-a124-1471bebeeb53	HTA5_1529	HTA5_1529_1003_Scan1	2446596226	c8addfc268dda60a76eb4ae471fcccf8	HTA5_1529_1003_Scan1.ome.tiff	Multiplex IF		Polaris	0.5	23040	37440	8
+dg.4DFC/332bae4a-518d-51eb-adb9-e502013b94f1	HTA5_1529	melanoma_tma2_17_2200	2284489980	5d07811b0a6f4f8e723acca01e3f4e7a	melanoma_tma2_17_2200.ome.tif	Multiplex IF		Dragonfly		4400	4400	59
+dg.4DFC/7a499770-9e1c-57c8-957f-a28359ef44ca	HTA5_1529	melanoma_tma2_17_2300	804083340	771161139be46f9741c3d22f10a34063	melanoma_tma2_17_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/694bc510-49fc-5873-85e4-32f5452ca486	HTA5_1529	melanoma_tma2_18_2200	1855111580	59e2de93a205cbfcf3ff3a09a9630753	melanoma_tma2_18_2200.ome.tif	Multiplex IF		Dragonfly		4400	3573	59
+dg.4DFC/0b1fd197-a3cb-589f-8262-c7ad95c5aa92	HTA5_1529	melanoma_tma2_18_2300	804083340	4ba805d79265f2cbbb006f0b317bcbc9	melanoma_tma2_18_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/fd276e80-9691-52ea-835e-d42fd6ff91a3	HTA5_1534	1534	370779638	4493a4656d6c8f23673dfb8531d29686	1534.ome.tiff	Multiplex IF	Breast, NOS		0.4969	27136	14592	8
+dg.4DFC/11980dcb-4b91-5219-bb01-ecdd15ea8b86	HTA5_1620	1620	539686053	6ac31a637fe8c9b2cb6623a53b510cdb	1620.ome.tiff	Multiplex IF	Breast, NOS		0.4969	30720	23808	8
+dg.4DFC/75151848-d9de-50b2-923d-e0c7698f1b49	HTA5_1627	HTA5_1627_1003_Scan1	1247491100	eb942bdba4cd7112b1070d334c482423	HTA5_1627_1003_Scan1.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.5	19200	56160	8
+dg.4DFC/d99e5e01-5a80-5d6d-8d71-f938acb5ad51	HTA5_1627	melanoma_tma2_19_2200	2284489980	6f5d76d216a8eb23b194ac2e0c7a0888	melanoma_tma2_19_2200.ome.tif	Multiplex IF	Skin of lower limb and hip	Dragonfly		4400	4400	59
+dg.4DFC/ed4f5b98-1608-5117-9e60-5232e337cb8f	HTA5_1627	melanoma_tma2_19_2300	804083340	3fb4c9fa1b5cf3ef6753c753296302f3	melanoma_tma2_19_2300.ome.tif	Multiplex IF	Skin of lower limb and hip	COMET		4600	4600	19
+dg.4DFC/80f4e1fa-cffe-5f08-90df-1dfd5e2a8ad6	HTA5_1627	melanoma_tma2_20_2200	2284489980	6f7d634d4e4bb307e6769525b8d67850	melanoma_tma2_20_2200.ome.tif	Multiplex IF	Skin of lower limb and hip	Dragonfly		4400	4400	59
+dg.4DFC/5a1a940a-3f31-5f4f-be1f-ae435058eba2	HTA5_1627	melanoma_tma2_20_2300	804083340	079e0115748f9703e32d8a0b5796cf8e	melanoma_tma2_20_2300.ome.tif	Multiplex IF	Skin of lower limb and hip	COMET		4600	4600	19
+dg.4DFC/e49d0307-5034-58fb-b620-b9b342ef4807	HTA5_1627	melanoma_tma2_21_2200	2284489980	ebf93689a8932c2993f445907d4ba908	melanoma_tma2_21_2200.ome.tif	Multiplex IF	Skin of lower limb and hip	Dragonfly		4400	4400	59
+dg.4DFC/0b38b7cc-4d6d-5147-a38b-be31388b0541	HTA5_1627	melanoma_tma2_21_2300	804083340	962b799f10402ad15069c9ce31b86dda	melanoma_tma2_21_2300.ome.tif	Multiplex IF	Skin of lower limb and hip	COMET		4600	4600	19
+dg.4DFC/bcadc915-740c-58d7-95bb-5065a95945e3	HTA5_1654	HTA5_1654_1002_Scan1	1758982381	2d154f78d0988645552baea36610658e	HTA5_1654_1002_Scan1.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.5	21120	23040	8
+dg.4DFC/3086700e-9338-5ac6-bf1e-05618c5ecb14	HTA5_1654	melanoma_tma2_22_2200	2284489980	fc89f8fdae1582d15d2992a23dcb722c	melanoma_tma2_22_2200.ome.tif	Multiplex IF	Skin of lower limb and hip	Dragonfly		4400	4400	59
+dg.4DFC/c7a0bf4b-86d8-54a7-a7df-10a93eb4634c	HTA5_1654	melanoma_tma2_22_2300	804083340	3f34c52d24fc4c6a79e9c13d6ae36904	melanoma_tma2_22_2300.ome.tif	Multiplex IF	Skin of lower limb and hip	COMET		4600	4600	19
+dg.4DFC/9681c6bb-db57-5003-be9a-e17f62645b49	HTA5_1654	melanoma_tma2_23_2200	2284489980	a46782fb1fb644de92f3d28374e3305b	melanoma_tma2_23_2200.ome.tif	Multiplex IF	Skin of lower limb and hip	Dragonfly		4400	4400	59
+dg.4DFC/25cfaf7d-68f4-56d6-b4ce-582edf6595fe	HTA5_1654	melanoma_tma2_23_2300	804083340	992161542ce76070de5ff6db09624beb	melanoma_tma2_23_2300.ome.tif	Multiplex IF	Skin of lower limb and hip	COMET		4600	4600	19
+dg.4DFC/9332f17b-dd1a-5ab7-beb0-64d2a92d6dbb	HTA5_1654	melanoma_tma2_24_2200	1878475580	c6c76fb644356ad8c27164ee58bd8e99	melanoma_tma2_24_2200.ome.tif	Multiplex IF	Skin of lower limb and hip	Dragonfly		4400	3618	59
+dg.4DFC/2eae38b6-08f4-5a80-bc5a-4489f6d94187	HTA5_1654	melanoma_tma2_24_2300	804083340	6f03a697ab851f5b956c41028be0b0a3	melanoma_tma2_24_2300.ome.tif	Multiplex IF	Skin of lower limb and hip	COMET		4600	4600	19
+dg.4DFC/d6018cc6-e2b8-5212-89cd-cf3fcd67edf6	HTA5_1664_1000	HTA5_1664_1302	19835693	9aa6ae6c32ac28be7aff6d2fc2552790	HTA5_1664_1302.ome.tiff	Multiplex IF		Polaris	0.4969	3252	2677	8
+dg.4DFC/a4f7398e-b866-5671-a2e4-a74f569ff1b8	HTA5_1664_1000	HTA5_1664_1402	19571453	7da0e44300cc4f7f25d4526affb00532	HTA5_1664_1402.ome.tiff	Multiplex IF		Polaris	0.4969	2321	2846	8
+dg.4DFC/2f7432a4-13ab-5e3e-a3de-180eadbaaa5d	HTA5_1664_1000	HTA5_1664_1502	26010366	a2d738379baf2fda04ab0362520333ee	HTA5_1664_1502.ome.tiff	Multiplex IF		Polaris	0.4969	2761	2693	8
+dg.4DFC/c831987b-bc0f-5ff6-9747-ac5c41160afd	HTA5_1678	HTA5_1678_1302	22196539	b487aefd3570d9ca1a24addd29282d36	HTA5_1678_1302.ome.tiff	Multiplex IF		Polaris	0.4969	2508	2067	8
+dg.4DFC/5bbfc191-ddeb-5dd3-bae7-dfb048a7127b	HTA5_1678	HTA5_1678_1310	21829193	637cee8545d6c43e1b0a3b80601b5549	HTA5_1678_1310.ome.tiff	Multiplex IF		Polaris	0.4969	2524	2338	8
+dg.4DFC/48795349-de73-5129-9f86-d0337484a287	HTA5_1678	HTA5_1678_1318	23383878	0f90d6b731a693cb5e110aaba149fa8d	HTA5_1678_1318.ome.tiff	Multiplex IF		Polaris	0.4969	2981	2321	8
+dg.4DFC/df4dca37-ba75-578b-bffb-7e738fcd8439	HTA5_1694	1694	277261492	af19d78f2b3e5164409b752982feda29	1694.ome.tiff	Multiplex IF	Breast, NOS		0.4969	20480	13056	8
+dg.4DFC/cd8c7d72-eaf9-5e9c-9201-4404a7306072	HTA5_1703	HTA5_1703_1302	25906787	8ffdba6601d1a350925764c85ec17fe5	HTA5_1703_1302.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2558	2558	8
+dg.4DFC/e3b633ed-ea84-5a2f-9755-b122a8a3f604	HTA5_1703	HTA5_1703_1310	26218050	238f564dfbddd1ebb4e0bf49c9fad359	HTA5_1703_1310.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2643	2745	8
+dg.4DFC/eecaa5b4-0832-5238-a5e6-f411c116493b	HTA5_1703	HTA5_1703_1318	24808397	aaac750d04db9b82da695709101a13d3	HTA5_1703_1318.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2456	2456	8
+dg.4DFC/f4f622b6-d460-576a-b824-b65aa6e50d5c	HTA5_1733	HTA5_1733_1003_Scan1	776512316	37ef798b9a323f4c4135f7a932b97651	HTA5_1733_1003_Scan1.ome.tiff	Multiplex IF	Nasal cavity	Polaris	0.5	24960	36000	8
+dg.4DFC/68c51b84-d8d3-56d3-b47e-a4e355fbcea1	HTA5_1733	melanoma_tma2_25_2200	2284489980	3ce086ec613631ccee3e3217dcc439ea	melanoma_tma2_25_2200.ome.tif	Multiplex IF	Nasal cavity	Dragonfly		4400	4400	59
+dg.4DFC/40c64302-c25d-5c3c-9690-37df6b6fb922	HTA5_1733	melanoma_tma2_25_2300	804083340	dd5ad5e176c8f2c75d841132c5d22933	melanoma_tma2_25_2300.ome.tif	Multiplex IF	Nasal cavity	COMET		4600	4600	19
+dg.4DFC/21210016-a0cf-5b27-bfc3-3280d8a17181	HTA5_1733	melanoma_tma2_26_2200	2284489980	9c4db59f7840e0cbb007d93547cda6b7	melanoma_tma2_26_2200.ome.tif	Multiplex IF	Nasal cavity	Dragonfly		4400	4400	59
+dg.4DFC/03cb484d-50c0-5596-b8c2-32e73c5bef29	HTA5_1733	melanoma_tma2_26_2300	804083340	87a87c0ff179d4b2fd73386a3ea8a5e8	melanoma_tma2_26_2300.ome.tif	Multiplex IF	Nasal cavity	COMET		4600	4600	19
+dg.4DFC/74123c53-ddc9-5959-b6a5-47a1beb501a6	HTA5_1734	HTA5_1734_1002_Scan1	621032843	5c7fe54b8223406b3502ae772ef518a4	HTA5_1734_1002_Scan1.ome.tiff	Multiplex IF	Lymph nodes of axilla or arm	Polaris	0.5	19200	53280	8
+dg.4DFC/5edc885d-0a54-51c4-a799-5ead49fa8605	HTA5_1746	1746	814678404	af67437e14208333a9380e6094059233	1746.ome.tiff	Multiplex IF	Breast, NOS		0.4969	30720	17920	8
+dg.4DFC/8dd7a92e-8991-5487-a3d8-1a94ccc9719a	HTA5_1782	1782	576382407	3d98949f93e910b00a0b5e131c7715c0	1782.ome.tiff	Multiplex IF	Breast, NOS		0.4969	23552	14336	8
+dg.4DFC/ee665856-c0b0-5f69-9d5e-ca274deb3fcc	HTA5_1787	1787-1205_1789-1305_Scan1	4793934780	78e8ebcd0136b23464145dd2c005e65c	1787-1205_1789-1305_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	28800	48960	8
+dg.4DFC/e71a254f-c74b-507c-ba0d-2f60c8a0c131	HTA5_1789	1789	359392036	7aeb5bd7d3d72d14f5cc6028a187f9b8	1789.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.4969	29952	11008	8
+dg.4DFC/0479e12a-6714-5b17-b812-5cef7eebd45c	HTA5_1791	HTA5_1791_1602	32042257	4b5ca369c6ec4083f0e87c2366f6afe5	HTA5_1791_1602.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2745	2423	8
+dg.4DFC/6005b469-8c5b-5bd2-b09f-a1d3f8f16eb5	HTA5_1791	HTA5_1791_1610	39389542	f3b316698c6b67d2edd344c52c364769	HTA5_1791_1610.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2727	2744	8
+dg.4DFC/9eecf572-235d-5387-9142-a66c160a1bbe	HTA5_1791	HTA5_1791_1618	31930208	f557dcf2973c15fddb6cdd0c74be7c02	HTA5_1791_1618.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2931	2592	8
+dg.4DFC/07de6772-3904-59fe-9525-ba8597e8a24f	HTA5_1794	1794	140491313	20e4c5ea64bf357045009d74a5d939b2	1794.ome.tiff	Multiplex IF	Breast, NOS		0.4969	13824	7424	8
+dg.4DFC/22285355-a92b-5ada-9bfc-784fc1747dd1	HTA5_1805	HTA5_1805_1302	22355711	18676a3db14016be69c72a5e1ef43232	HTA5_1805_1302.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2389	2355	8
+dg.4DFC/154b8e21-ed40-54c4-844f-98373514983e	HTA5_1805	HTA5_1805_1310	22190345	aa4981f532f3dcdbb376e99733eb41f8	HTA5_1805_1310.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2422	2203	8
+dg.4DFC/2473ef48-c655-5bb3-9c3f-8bc4f853f6ec	HTA5_1805	HTA5_1805_1318	26572742	a7ec8eb7ba6b7bc96ade64016806d03a	HTA5_1805_1318.ome.tiff	Multiplex IF	Skin of lower limb and hip	Polaris	0.4969	2524	2372	8
+dg.4DFC/297f9128-f0d8-5981-8806-5a2df1589a04	HTA5_1843	HTA5_1843_1003_Scan1	506976731	3b19265ec00414fb59269d487f068537	HTA5_1843_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	21120	38880	8
+dg.4DFC/61ad0586-a7b3-53c0-af02-8ec3ea378238	HTA5_1847	HTA5_1847_1003_Scan1	1325506965	4461f1cb428f9b45392953c056cab8b3	HTA5_1847_1003_Scan1.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.5	23040	14400	8
+dg.4DFC/5271a1b9-705a-57ca-8081-97903538a065	HTA5_1847	melanoma_tma2_27_2200	2284489980	86e4dc70225eb9a62f721edc3a9244c2	melanoma_tma2_27_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/f962488d-3661-5700-abbe-b838705b749a	HTA5_1847	melanoma_tma2_27_2300	804083340	718ca1d431e0e56aa25b49ed50a3f3b2	melanoma_tma2_27_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/c92049da-e974-59e4-a908-04ec2064763a	HTA5_1847	melanoma_tma2_28_2200	2284489980	12842652c6fa56c3e7a5bf1b32199ccc	melanoma_tma2_28_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/bfd377bd-1644-5a2e-b83d-1baa43df0e35	HTA5_1847	melanoma_tma2_28_2300	804083340	f57d1043c71f15279778fa92c1db8802	melanoma_tma2_28_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/9d906ae9-1af3-5c9d-a54a-392c3ffd1fec	HTA5_1847	melanoma_tma2_29_2200	2284489980	2ffbc4f3989ac2d54b4b91e5d42051dc	melanoma_tma2_29_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/afd46c52-597f-5cc8-b7cb-82d863945644	HTA5_1847	melanoma_tma2_29_2300	804083340	c434582791cc08953bbc70c288e3d616	melanoma_tma2_29_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/17ae11ce-7198-57d1-8531-a831b2610005	HTA5_1853	1853	236958275	0585a5ea1f77c1333e61f0aa3240a29b	1853.ome.tiff	Multiplex IF	Breast, NOS		0.4969	16384	9984	8
+dg.4DFC/dcaff0de-4c4c-5bdb-a017-9657e7828837	HTA5_1865	1865	267445581	117cb018428dd76da36944e3eb65c2a5	1865.ome.tiff	Multiplex IF	Breast, NOS		0.4969	13824	17152	8
+dg.4DFC/65524bbd-ac78-5489-8162-d8d59475b21f	HTA5_1868	HTA5_1868_1004_Scan1	963830472	c84ac122e286ce1aa0e72cf1a027e8a4	HTA5_1868_1004_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	21120	20160	8
+dg.4DFC/54f5ed2f-47e1-5981-800a-7faddfea952d	HTA5_1872	HTA5_1872_1003_Scan1	1566252207	04162f6888c3a0fff41e64715419aeb8	HTA5_1872_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	21120	33120	8
+dg.4DFC/01e9467b-bd33-5a7d-87ed-c94e9afbfa85	HTA5_1876	HTA5_1876_1006_Scan1	3278131913	ba6ce9b5f6e10bc7648522eb6a80a25b	HTA5_1876_1006_Scan1.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.5	30720	38880	8
+dg.4DFC/80633f30-decc-55a5-85a7-136505e8863a	HTA5_1876	HTA5_1876_1007_Scan1	2480223383	9a384b1a2ed408d9de827b104f6bed08	HTA5_1876_1007_Scan1.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.5	28800	28800	8
+dg.4DFC/07e4e610-146d-57c2-b234-9ae79447c808	HTA5_1876_1000	melanoma_tma2_30_2200	1878475580	9a909aec7546bac5361c07f7327f289c	melanoma_tma2_30_2200.ome.tif	Multiplex IF		Dragonfly		4400	3618	59
+dg.4DFC/b27eb112-2de0-52cf-bf60-28eed238d6c9	HTA5_1876_1000	melanoma_tma2_30_2300	804083340	474156c83e9da76024b6f38e9e672108	melanoma_tma2_30_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/7873ae26-cdc4-538f-8cda-744c439bee67	HTA5_1876_1000	melanoma_tma2_31_2200	2284489980	fec41f1b3fe0de0d81de251922b583ce	melanoma_tma2_31_2200.ome.tif	Multiplex IF		Dragonfly		4400	4400	59
+dg.4DFC/a97a84d3-e2b7-5b3d-b82c-2ba3e0690cc5	HTA5_1876_1000	melanoma_tma2_31_2300	804083340	a6cb90dee241aab85c15ec633c820a77	melanoma_tma2_31_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/2aa155a7-7f41-5669-b75a-3dfd449c120d	HTA5_1876_1000	melanoma_tma2_32_2200	2284489980	b89cce471e43385c616ef756dd18e338	melanoma_tma2_32_2200.ome.tif	Multiplex IF		Dragonfly		4400	4400	59
+dg.4DFC/b28b0dff-8bab-5055-bbd1-cca35d443e65	HTA5_1876_1000	melanoma_tma2_32_2300	804083340	99135d5b1875a89968be942c0dae9ce3	melanoma_tma2_32_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/45f3d312-8fd1-5310-92d8-cee64594067f	HTA5_1892	1892	265002662	fc72b07fca802963856a350dbf9b347c	1892.ome.tiff	Multiplex IF	Breast, NOS		0.4969	16640	14336	8
+dg.4DFC/36e8c9b2-944c-53ad-bc5f-352304b05ac2	HTA5_1904	HTA5_1904_1302	19316300	819596fce8440cbe0e67ab05b0051901	HTA5_1904_1302.ome.tiff	Multiplex IF		Polaris	0.4969	2507	2270	8
+dg.4DFC/fb04200b-de5c-5ae7-9d62-c72e17938fda	HTA5_1904	HTA5_1904_1310	26656062	3e9cddd049c9a5af30520a20f248f784	HTA5_1904_1310.ome.tiff	Multiplex IF		Polaris	0.4969	2643	2287	8
+dg.4DFC/0baa5092-ef11-58b4-b75d-a66ae6d46433	HTA5_1904	HTA5_1904_1318	15957316	4721574405748a32ffa14d7c328823c2	HTA5_1904_1318.ome.tiff	Multiplex IF		Polaris	0.4969	2388	2050	8
+dg.4DFC/60fe63e2-2c1c-5c8d-9721-865ef76584f0	HTA5_1909	1909	570876743	8e02ed064ef0dc8fd138fc25ae97088c	1909.ome.tiff	Multiplex IF	Breast, NOS		0.4969	31488	15360	8
+dg.4DFC/4f839a09-ae16-5794-87c4-78f1850a6759	HTA5_1918	HTA5_1918_1002_Scan1	651385748	32ed63558bd50bdb92c5138851101bd7	HTA5_1918_1002_Scan1.ome.tiff	Multiplex IF	Skin of upper limb and shoulder	Polaris	0.5	19200	38880	8
+dg.4DFC/f3d7ab40-8f6e-5d9f-9703-0588d161429e	HTA5_1918	melanoma_tma2_33_2200	2284489980	9f9ff3ac4ea99b5935ea889efbe40e89	melanoma_tma2_33_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/a31abda0-fd21-5426-a9ad-d7867669f20f	HTA5_1918	melanoma_tma2_33_2300	804083340	6209b3633693cdacc41a96e7eaaa8442	melanoma_tma2_33_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/b3feb447-ba7f-565e-b67f-050e755a12fc	HTA5_1918	melanoma_tma2_34_2200	2284489980	a2361c59b163a7d8b3e6d506ab2656d2	melanoma_tma2_34_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/5c5d41bb-47f6-5177-a04c-6c965fec7f17	HTA5_1918	melanoma_tma2_34_2300	804083340	e89f31400c5518a0097e3a6218f47f22	melanoma_tma2_34_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/9b4b0eca-c884-5db3-a6a1-2cdae0149067	HTA5_1918	melanoma_tma2_35_2200	2284489980	e56279f179d8c5db72d9fc1ead75a4f0	melanoma_tma2_35_2200.ome.tif	Multiplex IF	Skin of upper limb and shoulder	Dragonfly		4400	4400	59
+dg.4DFC/6f66b542-8366-5189-a461-38d97e7f23c6	HTA5_1918	melanoma_tma2_35_2300	804083340	283775093996e118494231dce5f46989	melanoma_tma2_35_2300.ome.tif	Multiplex IF	Skin of upper limb and shoulder	COMET		4600	4600	19
+dg.4DFC/7da87e19-af77-5d0e-b1d3-86e4d140108e	HTA5_1925	1925	262079507	d93f684801f60f5b23d5244bb1559862	1925.ome.tiff	Multiplex IF	Breast, NOS		0.4969	12288	17920	8
+dg.4DFC/b24d762c-4af2-5439-8bde-341d3a0dd534	HTA5_1942	HTA5_1942_1003_Scan1	5134166286	abf2f2b282a499e19a36b22a0c3d7b08	HTA5_1942_1003_Scan1.ome.tiff	Multiplex IF		Polaris	0.5	34560	31680	8
+dg.4DFC/e2189ca8-39e7-5d54-abb0-db6595a312b2	HTA5_1942	melanoma_tma2_36_2200	1808383580	948cb1b4aa445ae78d8c0848cae5d63a	melanoma_tma2_36_2200.ome.tif	Multiplex IF		Dragonfly		4400	3483	59
+dg.4DFC/2830435c-5388-5a60-997c-21c8c175958f	HTA5_1942	melanoma_tma2_36_2300	804083340	5905b0e317a22f7cd55df22090dd084c	melanoma_tma2_36_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/71e3c66f-c36b-5f79-b01e-7edc61cd9d03	HTA5_1942	melanoma_tma2_37_2200	2284489980	3ee59cf6caf5c78d923a4d42b78ecd1c	melanoma_tma2_37_2200.ome.tif	Multiplex IF		Dragonfly		4400	4400	59
+dg.4DFC/af69fff4-8d29-5ef2-97a4-8d7c95f09091	HTA5_1942	melanoma_tma2_37_2300	804083340	fc72d7f9524b61a498c9c9c08427862f	melanoma_tma2_37_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/caf499c8-4146-5916-95fb-f56ac01559d8	HTA5_1942	melanoma_tma2_38_2200	2284489980	c1e371e7c02576891b40b6f595ca53e9	melanoma_tma2_38_2200.ome.tif	Multiplex IF		Dragonfly		4400	4400	59
+dg.4DFC/748c579c-dffd-53ec-8686-1cd6393a84e8	HTA5_1942	melanoma_tma2_38_2300	804083340	62358053fe6a114ddeefcc0bd07bbd2a	melanoma_tma2_38_2300.ome.tif	Multiplex IF		COMET		4600	4600	19
+dg.4DFC/c50dae49-0919-5b7a-a711-a37685295148	HTA5_1957	HTA5_1957_1003_Scan1	452191423	8a27348ccb58693fa55903f5cd5a2292	HTA5_1957_1003_Scan1.ome.tiff	Multiplex IF	Breast, NOS	Polaris	0.5	23040	64800	8

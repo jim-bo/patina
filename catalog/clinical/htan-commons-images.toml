@@ -1,0 +1,64 @@
+# Checked 2026-12-30: it has 305 of the 409 patients. The study of the images
+# themselves (htan-commons-image-study.toml) has all of them but says less: it
+# calls nine neuroblastomas of HTAPP nephroblastomas, and gives no diagnosis for
+# most of the Boston patients.
+schema = 1
+id = "htan-commons-images"
+name = "HTAN: patients and diagnoses, for the images at the General Commons"
+datasets = [
+    "htan-bu-he",
+    "htan-bu-multiplex",
+    "htan-chop-multiplex",
+    "htan-dfci-multiplex",
+    "htan-htapp-he",
+    "htan-htapp-multiplex",
+    "htan-vanderbilt-he",
+    "htan-vanderbilt-multiplex",
+    "htan-wustl-he",
+    "htan-wustl-multiplex",
+]
+format = "general-commons"
+url = "https://general.datacommons.cancer.gov/v1/graphql/"
+study = "phs002371"
+page = "https://general.datacommons.cancer.gov"
+licence = "Open data, no licence stated for the tables"
+licence_seen = "HTAN's documentation lists de-identified clinical data as open access, and the General Commons gives it without signing in; neither names a licence for it, 2026-12-30"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI General Commons, study phs002371"
+patient = "participant_id"
+notes = [
+    "104 of the 409 patients are not in this source, nearly all of them from Boston University.",
+    "An age of 0 or 18 is a placeholder of this source, so both are read as not stated. A patient who was really 18 has no age here.",
+    "Vanderbilt gives no diagnosis or grade.",
+    "Some patients have several records of their diagnosis, one for each tumour or sample.",
+    "progression_or_recurrence is not compared: for WUSTL patients it disagrees with HTAN's follow-up table.",
+    "The grading system is not stated.",
+]
+
+[[columns]]
+source = "sex"
+field = "sex"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "age_at_diagnosis"
+field = "age"
+detail = "at diagnosis"
+values = { "0" = "", "18" = "" }
+
+[[columns]]
+source = "primary_diagnosis"
+field = "diagnosis"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "tissue_or_organ_of_origin"
+field = "site"
+
+[[columns]]
+source = "tumor_grade"
+field = "grade"
+detail = "system not stated"
+
+[[columns]]
+source = "vital_status"
+field = "vital-status"

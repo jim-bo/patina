@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-duke-multiplex"
+version = "2026-12-30"
+title = "HTAN Duke: breast, multiplexed ion beam imaging"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["MIBI"]
+slides = 125
+size_bytes = 831659198
+description = "125 images from 102 patients. Regions of about 0.5 mm in 43 or 45 channels, from the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. 2 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-duke-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

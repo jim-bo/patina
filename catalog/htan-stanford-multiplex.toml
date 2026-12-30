@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-stanford-multiplex"
+version = "2026-12-30"
+title = "HTAN Stanford: colon, multiplex"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 29
+size_bytes = 25126558323
+description = "29 images from 19 patients. From the atlas of familial adenomatous polyposis. Another 42 images of this atlas are left out: their staining rounds can't be told apart in the file. 4 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["colon"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-stanford-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

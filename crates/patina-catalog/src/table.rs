@@ -134,6 +134,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
     let aspera = entry.source.adapter == "aspera";
     let xenium = entry.source.adapter == "xenium";
     let synapse = entry.source.adapter == "synapse";
+    let commons = entry.source.adapter == "general-commons";
     // Files on Synapse differ: an entry's rule says whether they stream.
     let whole = synapse && entry.files.iter().any(|r| r.action == "download");
     let page = entry.homepage.trim_start_matches("https://");
@@ -159,7 +160,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         rows.push(LockRow {
             key: if aspera {
                 series.to_owned()
-            } else if synapse {
+            } else if synapse || commons {
                 format!("{series}/{}", t.get(r, "file"))
             } else {
                 format!("{series}/")
@@ -167,6 +168,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             url: match t.get(r, "bucket") {
                 _ if xenium => t.get(r, "url").to_owned(),
                 _ if synapse => format!("synapse://{series}/{}", t.get(r, "file")),
+                _ if commons => format!("crdc://{series}/{}", t.get(r, "file")),
                 _ if aspera => format!("aspera://{page}#{}/{series}", t.get(r, "package")),
                 "" => format!("s3://{bucket}/{series}/"),
                 other => format!("s3://{other}/{series}/"),
@@ -182,7 +184,13 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             dataset: t.get(r, "dataset").to_owned(),
             stain,
             licence: entry.licence.clone(),
-            action: if scan || aspera || xenium || whole {
+            // A few files have to be read whole for even a small part.
+            action: if scan
+                || aspera
+                || xenium
+                || whole
+                || commons && t.get(r, "action") == "download"
+            {
                 "download"
             } else {
                 "stream"
@@ -197,6 +205,8 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         resolved: crate::resolve::now_rfc3339(),
         checksums: if synapse {
             "md5 from Synapse for every file".into()
+        } else if commons {
+            "md5 from the General Commons for every file".into()
         } else if aspera {
             let n = rows.iter().filter(|r| !r.checksum.is_empty()).count();
             format!("md5 from the archive for {n} of {} files", rows.len())
@@ -241,10 +251,10 @@ mod tests {
 
     #[test]
     fn every_entry_with_a_table_agrees_with_it() {
-        for e in crate::builtin()
-            .iter()
-            .filter(|e| ["idc", "aspera", "xenium", "synapse"].contains(&e.source.adapter.as_str()))
-        {
+        for e in crate::builtin().iter().filter(|e| {
+            ["idc", "aspera", "xenium", "synapse", "general-commons"]
+                .contains(&e.source.adapter.as_str())
+        }) {
             let lock = resolve_table(e).unwrap();
             assert_eq!(lock.slide_totals().0 as u64, e.slides, "{}", e.id);
             assert_eq!(lock.scan_totals().0 as u64, e.scans, "{}", e.id);
@@ -319,6 +329,35 @@ mod tests {
                 assert_eq!((r.role.as_str(), r.action.as_str()), ("slide", action));
                 assert_eq!(r.checksum.len(), "md5:".len() + 32, "{}", r.key);
             }
+        }
+    }
+
+    #[test]
+    fn general_commons_files_are_open_and_a_server_takes_only_listed_ones() {
+        let entries = crate::builtin();
+        let mine: Vec<_> = entries
+            .iter()
+            .filter(|e| e.source.adapter == "general-commons")
+            .collect();
+        assert!(!mine.is_empty());
+        for e in mine {
+            assert!(!e.needs_account() && e.server_refusal(false).is_none());
+            let lock = resolve_table(e).unwrap();
+            // Each of these cores is one long strip.
+            let whole = e.id == "htan-duke-cores";
+            let loads = if whole { "download" } else { "streams" };
+            assert_eq!(crate::search::loads(e), loads, "{}", e.id);
+            let streams = lock.rows.iter().any(|r| r.action == "stream");
+            assert_ne!(streams, whole, "{}", e.id);
+            for r in &lock.rows {
+                let f = patina_slide::crdc::CrdcFile::parse(&r.url).unwrap();
+                assert_eq!(f.url(), r.url);
+                assert_eq!(r.checksum.len(), "md5:".len() + 32, "{}", r.key);
+                assert!(!r.case.is_empty(), "{}", r.key);
+            }
+            assert!(e.owns_public_stream_url(&lock.rows[0].url));
+            let other = "crdc://dg.4DFC/00000000-0000-0000-0000-000000000000/a.svs";
+            assert!(!e.owns_public_stream_url(other));
         }
     }
 

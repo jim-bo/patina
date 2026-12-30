@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-tnp-sardana-multiplex"
+version = "2026-12-30"
+title = "HTAN SARDANA: one colorectal cancer in many methods, multiplex"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["brightfield", "multiplex"]
+stains = ["Multiplex IF", "Multiplex IHC", "IHC"]
+slides = 229
+size_bytes = 6106494026627
+description = "229 images from 2 patients. Sections and regions of the same tumour, imaged by several centres in 10 to 65 channels, with 19 images of tonsil for comparison. One is also at the Imaging Data Commons, listed here as HTAN SARDANA. 21 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["colon", "head and neck"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-tnp-sardana-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"
