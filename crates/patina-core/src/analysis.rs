@@ -279,6 +279,9 @@ pub struct JobStatus {
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slide: Option<String>,
+    /// The name of `slide`, where the list says it (the home page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide_name: Option<String>,
     /// What runs, for people: "Cell detection: StarDist H&E nuclei".
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

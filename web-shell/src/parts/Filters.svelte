@@ -1,7 +1,7 @@
 <script>
   // Filters with counts: a column beside the list on a wide screen, and a
   // sheet behind a button on a phone. `groups`: { key, label, note?,
-  // alone?, options: [[value, count]] }, `alone` to offer a single value; `picked`: { key: [values] }.
+  // alone?, options: [[value, count, all?]] }, `alone` to offer a single value; `picked`: { key: [values] }.
   let { groups, picked, result, onpick, onclear } = $props();
 
   const SHORT = 8;
@@ -17,9 +17,9 @@
       <legend>{g.label}</legend>
       {#if g.note}<p class="muted small">{g.note}</p>{/if}
       <div class="chips">
-        {#each whole[g.key] ? g.options : g.options.slice(0, SHORT) as [value, count] (value)}
+        {#each whole[g.key] ? g.options : g.options.slice(0, SHORT) as [value, count, all = count] (value)}
           <button type="button" class="chip" aria-pressed={!!picked[g.key]?.includes(value)} onclick={() => onpick(g.key, value)}>
-            {value} <span class="count">{count.toLocaleString()}</span>
+            {value} <span class="count" style:min-width="{all.toLocaleString().length}ch">{count.toLocaleString()}</span>
           </button>
         {/each}
         {#if g.options.length > SHORT}
@@ -65,7 +65,8 @@
   fieldset p { margin: -4px 0 8px; }
   .chips, .chosen { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { border-radius: 999px; padding: 5px 12px; white-space: normal; text-align: left; }
-  .chip .count { color: var(--muted); font-size: 13px; }
+  /* As wide as its largest count, so that a pick moves no other choice. */
+  .chip .count { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
   .chip[aria-pressed="true"] .count { color: inherit; }
   .more { background: transparent; }
   .chosen { list-style: none; padding: 0; margin: 0 0 16px; }
