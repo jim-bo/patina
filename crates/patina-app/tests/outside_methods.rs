@@ -513,6 +513,14 @@ fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
     assert!(layers(&mut h).is_empty());
     assert!(values(&mut h, &ids["second.tif"]).is_empty());
     assert!(method_tables(&mut h).is_empty());
+    // The window doesn't go on showing what is no longer there.
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("The results of 2 slides were taken back since.")
+            .is_some()
+    );
+    assert!(h.query_by_label("Places (places)").is_none());
     run(&mut h, "edit.redo", json!({}));
     assert_eq!(layers(&mut h).len(), 2);
     assert_eq!(values(&mut h, &ids["second.tif"]), number);
@@ -526,6 +534,9 @@ fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
     assert_eq!(st["slides"]["from_an_earlier_run"], 2, "{st}");
     assert_eq!(st["results"][1]["numbers"][0]["value"], 1.0, "{st}");
     assert_eq!(runs(), 2);
+    // Nor is there anything to undo but the run before.
+    let undo = run(&mut h, "state.get", json!({}))["undo"].clone();
+    assert_eq!(undo, "Run Test method on 2 slides");
     // A slide whose pixels turn out to be another size is run again.
     let size = json!({ "slide": ids["second.tif"], "pixel_size": 0.3 });
     run(&mut h, "project.update-slide", size);
@@ -555,6 +566,39 @@ fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
         json!({ "id": "lab.test", "slides": [ids["unsigned.tif"]] }),
     );
     assert!(e.unwrap_err().contains("nobody has signed off"));
+
+    // The table can be copied, and says that it was.
+    h.key_press(egui::Key::Escape);
+    run(&mut h, "go.projects", json!({}));
+    h.run_steps(4);
+    h.get_by_label("Results").click();
+    h.run_steps(4);
+    h.get_by_label("Copy table").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Copied").is_some());
+    shot(&mut h, "results-tab");
+
+    // The slide library has the slides of every project, so nothing runs on
+    // all of them.
+    run(&mut h, "library.open", json!({}));
+    settle(&mut h);
+    let e = try_as(
+        &mut h,
+        Source::User,
+        "method.run",
+        json!({ "id": "lab.test", "all": true }),
+    );
+    assert!(e.unwrap_err().contains("Open a project first"));
+    run(&mut h, "method.dialog", json!({}));
+    h.run_steps(4);
+    assert!(h.query_by_label_contains("Open a project first").is_some());
+    assert!(h.query_by_label_contains("slides of the project").is_none());
+    // Nor does it show another project's numbers there.
+    assert!(
+        h.query_by_label_contains("Unreviewed model output")
+            .is_none()
+    );
+    shot(&mut h, "library");
 }
 
 /// A method that can't work at all doesn't try a thousand slides.
@@ -640,6 +684,8 @@ fn a_stopped_run_goes_on_where_it_ended() {
     assert_eq!(st["slides"]["done"], 2, "{st}");
     assert_eq!(st["slides"]["from_an_earlier_run"], 1, "{st}");
     assert_eq!(st["slides"]["waiting"], 1, "{st}");
+    let undo = run(&mut h, "state.get", json!({}))["undo"].clone();
+    assert_eq!(undo, "Run Test method on 1 slide", "it takes back one");
 }
 
 /// `methods/lymph-node-metastasis` on `test_065.tif` of CAMELYON16.

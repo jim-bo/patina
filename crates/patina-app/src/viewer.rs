@@ -7681,6 +7681,11 @@ impl ViewerApp {
         {
             app.state.notice = Some(Notice::error(e));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(link) = (options.target.as_deref()).filter(|t| crate::links::is_link(t)) {
+            app.open_link(link);
+            return app;
+        }
         if let Some(t) = &options.target {
             if t.ends_with(".patina") {
                 if let Err(e) = app.state.open_project(t, None) {
@@ -8025,6 +8030,16 @@ impl ViewerApp {
         }
         let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers, "phi_check": req.phi_check});
         let n = req.keys.len();
+        let whence = if self
+            .state
+            .catalog
+            .request_rows(&req)
+            .is_none_or(|(e, _, _)| patina_catalog::search::loads(&e) == "streams")
+        {
+            "They stream from the source; nothing was copied."
+        } else {
+            "They open from your local copy, so keep it."
+        };
         let out = self.invoke("catalog.add-to-project", &args, Source::User);
         let where_ = self
             .state
@@ -8050,10 +8065,7 @@ impl ViewerApp {
                 .as_array()
                 .map(|a| crate::catalog::layer_message(a))
                 .unwrap_or_default();
-            format!(
-                "{}{layers}. They stream from the source; nothing was copied.",
-                said(&v)
-            )
+            format!("{}{layers}. {whence}", said(&v))
         }));
     }
 
@@ -12831,6 +12843,26 @@ impl ViewerApp {
         self.open_paths(dropped);
     }
 
+    /// Show what a `patina://` link names, and nothing more.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_link(&mut self, link: &str) {
+        let Some(id) = crate::links::dataset(link) else {
+            self.state.notice = Some(Notice::error(crate::links::UNKNOWN));
+            return;
+        };
+        if self
+            .state
+            .catalog
+            .lists(id, self.options.config_dir.as_deref())
+        {
+            self.invoke_ui("catalog.browse", &serde_json::json!({ "id": id }));
+        } else {
+            self.state.notice = Some(Notice::error(format!(
+                "This version of Patina doesn't list the dataset \"{id}\". Get the newest version, then open the link again."
+            )));
+        }
+    }
+
     /// Open files dropped on the window or opened from Finder: a project
     /// file opens the project, a QuPath project is imported into the open
     /// one, slides go into the project browser when it shows and otherwise
@@ -12839,6 +12871,10 @@ impl ViewerApp {
         let Some(first) = dropped.first().cloned() else {
             return;
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::links::is_link(&first) {
+            return self.open_link(&first);
+        }
         if first.ends_with(".patina") {
             self.invoke_ui("project.open", &serde_json::json!({ "path": first }));
         } else if first.ends_with(".qpproj") {

@@ -345,7 +345,9 @@ app**, and a filter tells them apart:
   keeps them limits how often it may be read.
 
 Such a dataset's page has its description, licence and citation, says why it doesn't
-open and how large it is, and gives the steps to get it with Patina on a computer. On
+open and how large it is, and gives the steps to get it with Patina on a computer. The
+first is a link, `patina://catalog/ID`, that shows the dataset in the desktop app's Data
+catalog. It downloads nothing. It needs version 0.2.5 or later. On
 a phone, **Send this page** passes the link on. Nothing of these datasets is stored
 or shown: `scripts/catalog.py` writes only what the catalog says about them, under
 `elsewhere` in `datasets.json`. An agent's `find_slides` gives them as
