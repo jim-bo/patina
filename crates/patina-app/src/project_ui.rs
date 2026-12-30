@@ -1540,7 +1540,7 @@ fn kv_section(
         if s.metadata.is_empty() {
             ui.weak("None yet");
         }
-        let column = ((ui.available_width() - 72.0) / 2.0).max(60.0);
+        let column = ((ui.available_width() - 100.0) / 2.0).max(60.0);
         egui::Grid::new("kv")
             .num_columns(3)
             .max_col_width(column)
@@ -1568,7 +1568,7 @@ fn kv_section(
                         // would grow with it.
                         ui.set_max_width(68.0);
                         let from = RichText::new(&kv.source).small().weak();
-                        let button = egui::vec2(46.0, ui.spacing().interact_size.y);
+                        let button = egui::vec2(44.0, ui.spacing().interact_size.y);
                         ui.add_sized(button, egui::Label::new(from).truncate());
                         // What the slide reader found (width, levels...)
                         // is a fact about the file: it comes back on the

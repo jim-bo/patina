@@ -14923,6 +14923,8 @@ impl State {
                 self.close_catalog();
                 self.nav.work = false;
                 self.nav.home = true;
+                // The cards count what was added to a project since.
+                self.refresh_library();
             }
             Place::Work => {
                 self.close_catalog();

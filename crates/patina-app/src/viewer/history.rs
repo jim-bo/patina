@@ -500,6 +500,7 @@ impl State {
     }
 
     /// The same for a project that may not be the open one any more.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn remember_edits_of(
         &mut self,
         project: (String, String),

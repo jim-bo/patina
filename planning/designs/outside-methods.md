@@ -36,6 +36,9 @@ This page says what is built and what was decided while building it. How it work
   before its turn. A failure stays with its slide, unless the first three fail alike.
 - **Finished slides are never thrown away.** Stop keeps them, and the same run goes on
   from there: the layers say which method, files, settings and outlines made them.
+- **A method gets the pixel size the project has.** A streamed slide and its local copy can
+  state sizes a hair apart (0.002% on CAMELYON16), and the lymph node model's counts moved by
+  up to five patches with it. So it doesn't matter how the slide was opened.
 - **The numbers of a run on many slides go to the project.** Those of slides with a case
   also go to a patient-data table, one for each version of the method and its settings,
   so that numbers made in different ways are never in one column. What a number is out of
