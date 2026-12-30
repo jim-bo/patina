@@ -58,7 +58,8 @@
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
-  import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { images, loadImages, nameOf, outlinesOn, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { reads } from "../lib/reading.svelte.js";
   import { flip, remember, readExams, land, next, onePatient, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
@@ -279,11 +280,30 @@
   });
   // And what others have outlined on it. Asked for again on coming back to
   // the scan, which changes nothing there.
-  const published = $derived(scanUp && flip.scan?.key === route.scan ? (flip.scan.outlines ?? []) : []);
-  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.map((o) => o.source)]) : "");
+  // Those only software made are read when asked for (`asked`).
+  let listed = $state({ scan: null, outlines: [], asked: [] });
+  const scanKey = $derived(scanUp ? route.scan : "");
   $effect(() => {
-    if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1] }).catch(say);
+    const scan = scanKey;
+    if (!scan || untrack(() => listed.scan) === scan) return;
+    listed = { scan, outlines: [], asked: [] };
+    // One of a project read independently keeps others' outlines to itself.
+    if (reads(route.project)) return;
+    outlinesOn(scan)
+      .then((outlines) => listed.scan === scan && (listed.outlines = outlines))
+      .catch(() => say("Couldn't look up the outlines published for this scan. Open it again to retry."));
   });
+  const published = $derived.by(() => {
+    if (!scanUp) return [];
+    const own = flip.scan?.key === route.scan ? (flip.scan.outlines ?? []) : [];
+    const more = listed.scan === route.scan ? listed.outlines : [];
+    return [...own, ...more.filter((o) => !own.some((x) => x.source === o.source))];
+  });
+  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.filter((o) => !o.software || listed.asked.includes(o.source)).map((o) => o.source)]) : "");
+  $effect(() => {
+    if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1], listed: true }).catch(say);
+  });
+  const askOutlines = (source, on) => (listed.asked = on ? [...listed.asked, source] : listed.asked.filter((s) => s !== source));
   // Those stored with the scan come by themselves.
   const storedMasks = $derived(scanUp ? (viewer.page.series.outlines ?? []).filter((m) => m.stored).length : 0);
   // Whether a model has outlined the anatomy on this CT, or may. Only for a
@@ -742,7 +762,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else if id === "pred"}<Predictions done={() => ui.phone && (ui.sheet = false)} />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} asked={listed.asked} ask={askOutlines} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else if id === "pred"}<Predictions done={() => ui.phone && (ui.sheet = false)} />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}

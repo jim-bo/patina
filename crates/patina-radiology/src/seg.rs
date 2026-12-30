@@ -11,7 +11,7 @@
 //! A mask is only placed on the series it names. Nothing is measured,
 //! filled in or smoothed: the edge runs around the mask's pixels.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use dicom_core::Tag;
 use dicom_dictionary_std::{tags, uids};
@@ -126,8 +126,11 @@ enum Packing {
 /// A mask as its file has it.
 #[derive(Debug, Clone)]
 pub struct Segmentation {
-    /// Series Instance UID of the scan it was drawn on.
+    /// Series Instance UID of the scan it was drawn on. Empty if the file
+    /// names none, but only where it is in the patient.
     pub series: String,
+    /// Frame of Reference UID: what its positions are measured from.
+    frame_of_reference: String,
     pub description: String,
     /// Who made the program that wrote the file.
     pub maker: String,
@@ -246,6 +249,31 @@ pub(crate) fn axes(o: &[f64; 6]) -> ([f64; 3], [f64; 3]) {
     ([o[0], o[1], o[2]], [o[3], o[4], o[5]])
 }
 
+/// What the I-SPY trials call the masks of their functional tumour volume.
+/// Each pixel holds the numbers of the steps that took it out, so 0 is what
+/// is in the volume (UCSF, "Analysis masks from FTV processing", 2021).
+const FTV_MASK: &str = "VOLSER Analysis Mask";
+
+/// A fractional segmentation whose pixels are each all in or all out, as
+/// bits. Many are stored so: with one value besides 0, whichever it is.
+/// `inverse` says that 0 is what is in.
+fn whole(shares: &[u8], inverse: bool) -> Result<Vec<u8>> {
+    let mut values = shares.iter().filter(|v| **v != 0);
+    if !inverse
+        && let Some(one) = values.next()
+        && values.any(|v| v != one)
+    {
+        return Err(bad(
+            "it gives each pixel a probability or a share, not an edge",
+        ));
+    }
+    let bits = shares.chunks(8).map(|c| {
+        let of = c.iter().enumerate();
+        of.fold(0, |b, (i, v)| b | u8::from((*v == 0) == inverse) << i)
+    });
+    Ok(bits.collect())
+}
+
 impl Segmentation {
     /// Read a SEG file held in memory.
     pub fn read(bytes: &[u8]) -> Result<Self> {
@@ -270,11 +298,8 @@ impl Segmentation {
             (Some("BINARY"), Some(1)) => Packing::Bits,
             (Some("LABELMAP"), Some(8)) => Packing::Bytes,
             (Some("LABELMAP"), Some(16)) => Packing::Words,
-            (Some("FRACTIONAL"), _) => {
-                return Err(bad(
-                    "it gives each pixel a probability or a share, not an edge",
-                ));
-            }
+            // Read a byte a pixel, and made an ordinary mask below if it can be.
+            (Some("FRACTIONAL"), Some(8)) => Packing::Bytes,
             (kind, bits) => {
                 return Err(bad(format!(
                     "unknown kind {} with {} bits",
@@ -288,8 +313,12 @@ impl Segmentation {
         let series = items(o, tags::REFERENCED_SERIES_SEQUENCE)
             .first()
             .and_then(|s| text(s, tags::SERIES_INSTANCE_UID))
-            .ok_or_else(|| bad("it doesn't say which scan it was drawn on"))?;
-        let structures = items(o, tags::SEGMENT_SEQUENCE)
+            .unwrap_or_default();
+        let frame_of_reference = text(o, tags::FRAME_OF_REFERENCE_UID).unwrap_or_default();
+        if series.is_empty() && frame_of_reference.is_empty() {
+            return Err(bad("it doesn't say which scan it was drawn on"));
+        }
+        let mut structures = items(o, tags::SEGMENT_SEQUENCE)
             .iter()
             .filter_map(|s| {
                 // A label map may list its background, as number 0.
@@ -309,7 +338,8 @@ impl Segmentation {
         if structures.is_empty() {
             return Err(bad("it names no structures"));
         }
-        let frames = frames(o, packing)?;
+        let shares = text(o, tags::SEGMENTATION_TYPE).as_deref() == Some("FRACTIONAL");
+        let frames = frames(o, if shares { Packing::Bits } else { packing })?;
         let pixels = o
             .get(tags::PIXEL_DATA)
             .and_then(|e| e.to_bytes().ok())
@@ -328,8 +358,18 @@ impl Segmentation {
         if pixels.len() < need {
             return Err(bad("the file is cut short"));
         }
+        let (packing, pixels) = if shares {
+            let inverse = matches!(structures.as_mut_slice(), [s] if s.name.contains(FTV_MASK));
+            if inverse {
+                structures[0].name = "Functional tumour volume".into();
+            }
+            (Packing::Bits, whole(&pixels[..need], inverse)?)
+        } else {
+            (packing, pixels)
+        };
         Ok(Self {
             series,
+            frame_of_reference,
             description: text(o, tags::SERIES_DESCRIPTION).unwrap_or_default(),
             maker: text(o, tags::MANUFACTURER).unwrap_or_default(),
             structures,
@@ -393,15 +433,168 @@ impl Segmentation {
         out
     }
 
+    /// The same mask on the pixels of `series`, for one kept on a grid that
+    /// lies another way: each pixel is in what the nearest one of the mask is
+    /// in, so an edge can move by up to half a pixel of the coarser.
+    fn turned_to(&self, series: &Series) -> Result<Self> {
+        let first = self
+            .frames
+            .first()
+            .ok_or_else(|| bad("it holds no pixels"))?;
+        let Grid {
+            orientation,
+            spacing,
+            ..
+        } = first.grid;
+        let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3);
+        if self.packing != Packing::Bits
+            || !(self.frames.iter())
+                .all(|f| near(&f.grid.orientation, &orientation) && near(&f.grid.spacing, &spacing))
+        {
+            return Err(bad("its slices run another way than the scan's"));
+        }
+        let (mr, mc) = axes(&orientation);
+        let mn = normal(&orientation);
+        let [row, col] = pixel_size(series)?;
+        let facing = facing(series)?;
+        let (r, c) = axes(&facing);
+        let along = |p: [f64; 3], a: [f64; 3], mm: f64| [0, 1, 2].map(|i| p[i] + a[i] * mm);
+        let (rows, cols) = (series.rows as usize, series.cols as usize);
+        let bytes = (rows * cols).div_ceil(8);
+        let places = places(series)?;
+        let numbers: BTreeSet<u16> = self.frames.iter().filter_map(|f| f.structure).collect();
+        let (mut frames, mut pixels) = (Vec::new(), Vec::new());
+        for number in numbers {
+            // Its frames in order, and how far apart they are.
+            let mut stack: Vec<(f64, usize)> = (self.frames.iter().enumerate())
+                .filter(|(_, f)| f.structure == Some(number))
+                .map(|(i, f)| (dot(f.grid.position, mn), i))
+                .collect();
+            stack.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut gaps: Vec<f64> = stack.windows(2).map(|w| w[1].0 - w[0].0).collect();
+            gaps.sort_by(f64::total_cmp);
+            let gap = gaps.get(gaps.len() / 2).copied().unwrap_or(1.0);
+            // Its corners: only pixels between them can be in it.
+            let corners: Vec<[f64; 3]> = [stack.first(), stack.last()]
+                .into_iter()
+                .flatten()
+                .zip([-gap, gap])
+                .flat_map(|((_, i), more)| {
+                    let p = along(self.frames[*i].grid.position, mn, more);
+                    let (w, h) = (self.cols as f64 * spacing[1], self.rows as f64 * spacing[0]);
+                    [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)]
+                        .map(|(x, y)| along(along(p, mr, x), mc, y))
+                })
+                .collect();
+            let span = |axis: [f64; 3], from: [f64; 3], mm: f64, most: usize| {
+                let at = corners
+                    .iter()
+                    .map(|p| (dot(*p, axis) - dot(from, axis)) / mm);
+                let (lo, hi) = at.fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+                (lo.floor().max(0.0) as usize)..((hi.ceil() + 1.0).clamp(0.0, most as f64) as usize)
+            };
+            for (k, (origin, _)) in places.iter().enumerate() {
+                let mut bits = vec![0u8; bytes];
+                let mut any = false;
+                for y in span(c, *origin, row, rows) {
+                    for x in span(r, *origin, col, cols) {
+                        let p = along(along(*origin, r, x as f64 * col), c, y as f64 * row);
+                        let d = dot(p, mn);
+                        let i = stack.partition_point(|s| s.0 < d);
+                        let nearest = [i.checked_sub(1), Some(i)]
+                            .into_iter()
+                            .filter_map(|i| stack.get(i?))
+                            .min_by(|a, b| (a.0 - d).abs().total_cmp(&(b.0 - d).abs()));
+                        let Some((_, f)) = nearest.filter(|s| (s.0 - d).abs() <= gap / 2.0 + 1e-6)
+                        else {
+                            continue;
+                        };
+                        let from = self.frames[*f].grid.position;
+                        let u = ((dot(p, mr) - dot(from, mr)) / spacing[1]).round();
+                        let v = ((dot(p, mc) - dot(from, mc)) / spacing[0]).round();
+                        if u >= 0.0
+                            && v >= 0.0
+                            && (u as usize) < self.cols
+                            && (v as usize) < self.rows
+                            && self.holds(*f, number, u as usize, v as usize)
+                        {
+                            let at = y * cols + x;
+                            bits[at / 8] |= 1 << (at % 8);
+                            any = true;
+                        }
+                    }
+                }
+                if any {
+                    frames.push(Frame {
+                        grid: Grid {
+                            position: *origin,
+                            orientation: facing,
+                            spacing: [row, col],
+                        },
+                        structure: Some(number),
+                        instance: Some(series.slices[k].sop_instance_uid.clone()),
+                    });
+                    pixels.push(bits);
+                }
+            }
+        }
+        if frames.is_empty() {
+            return Err(bad("none of it lies on a slice of this scan"));
+        }
+        // Frames follow each other without a gap, whatever their size in bits.
+        let n = rows * cols;
+        let mut packed = vec![0u8; (n * frames.len()).div_ceil(8)];
+        for (f, bits) in pixels.iter().enumerate() {
+            for i in (0..n).filter(|i| bits[i / 8] >> (i % 8) & 1 == 1) {
+                let at = f * n + i;
+                packed[at / 8] |= 1 << (at % 8);
+            }
+        }
+        Ok(Self {
+            rows,
+            cols,
+            frames,
+            packing: Packing::Bits,
+            pixels: packed,
+            series: self.series.clone(),
+            frame_of_reference: self.frame_of_reference.clone(),
+            description: self.description.clone(),
+            maker: self.maker.clone(),
+            structures: self.structures.clone(),
+        })
+    }
+
     /// Put the mask on `series`, or say why it doesn't go there.
     pub fn place(self, series: &Series) -> Result<Placed> {
-        if self.series != series.series_instance_uid {
-            return Err(bad("it was drawn on another scan"));
+        self.put(series, false)
+    }
+
+    /// The same where a list has it down for this scan (`listed`): one that
+    /// names a scan nobody published, or none, then goes by its frame of
+    /// reference.
+    pub(crate) fn put(self, series: &Series, listed: bool) -> Result<Placed> {
+        let named = self.series == series.series_instance_uid;
+        let shares = !self.frame_of_reference.is_empty()
+            && self.frame_of_reference == series.frame_of_reference;
+        if !named && !(listed && shares) {
+            return Err(bad(if self.series.is_empty() {
+                "it doesn't say which scan it was drawn on"
+            } else {
+                "it was drawn on another scan"
+            }));
         }
         let spacing = pixel_size(series)?;
         let places = places(series)?;
         let orientation = facing(series)?;
         let n = normal(&orientation);
+        let askew = |f: &Frame| {
+            let (r, c) = axes(&f.grid.orientation);
+            dot(r, n).abs() > 1e-3 || dot(c, n).abs() > 1e-3
+        };
+        if !named && self.frames.iter().any(askew) {
+            let turned = self.turned_to(series)?;
+            return turned.put(series, listed);
+        }
         let near = near(series);
         // How far each frame placed is from its slice: a mask finer than the
         // scan has several near one, and the nearest is that slice's.
@@ -444,6 +637,10 @@ impl Segmentation {
                     })
                     .or_insert(here);
             }
+        }
+        // Its slices lie between the scan's.
+        if !named && unplaced > 0 {
+            return self.turned_to(series)?.put(series, listed);
         }
         if at.is_empty() {
             return Err(bad(if unplaced > 0 {

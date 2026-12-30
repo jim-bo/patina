@@ -875,8 +875,11 @@ end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 MD5 and the folder's total size.
 
 `scan-outlines.tsv` is a table of its own: which published masks and
-radiotherapy contours belong to which scan, written by `scripts/make-idc-entries.py outlines` after the others.
-[`outlines.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-catalog/src/outlines.rs) holds what is said about each set.
+radiotherapy contours belong to which scan, and how each was made (`automatic`:
+only software did), written by `scripts/make-idc-entries.py outlines` after the
+others. `catalog/lists/outline-sets.toml` says who published each set and what to
+know before trusting it. To check that a sample of them goes on its scans, run the
+`outlines_check` example of `patina-radiology`.
 
 The entries hold about 77,600 slides and 177,000 scans (one per DICOM series) from IDC release 26
 (December 2026). Left out:

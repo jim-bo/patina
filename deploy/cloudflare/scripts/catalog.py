@@ -16,6 +16,9 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
     OUT/<dataset>/scans.json   the scans of the slides' patients that may be
                                offered: patient -> [[series, kind, name, body
                                part, images], ...]
+    OUT/outlines/sets.json     who published outlines on the catalog's scans
+    OUT/outlines/<xx>.json     scan -> [[series, set, how it was made, title],
+                               ...], by the first two digits of the scan's id
     OUT/images/<xx>.json       image id -> [dataset, page, address], by the
                                id's first two digits
 
@@ -173,6 +176,21 @@ def write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
+def scan_outlines(out):
+    """The outlines published for the catalog's scans, as patina-catalog's
+    outlines.rs lists them: those that may be shown with credit."""
+    sets = tomllib.loads((ROOT / "lists" / "outline-sets.toml").read_text())["set"]
+    sets = {s.pop("id"): s for s in sets if re.fullmatch(r"CC0 1\.0|CC BY \d\.\d", s["licence"])}
+    shards = {f"{i:02x}": {} for i in range(256)}
+    for r in read_tsv(ROOT / "tables" / "scan-outlines.tsv"):
+        if r["set"] in sets:
+            row = [r["series"], r["set"], r["made"]] + ([r["title"]] if r["title"] else [])
+            shards[r["scan"][:2]].setdefault(r["scan"], []).append(row)
+    write(out / "outlines" / "sets.json", sets)
+    for name, shard in shards.items():
+        write(out / "outlines" / f"{name}.json", shard)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=Path)
@@ -274,6 +292,7 @@ def main():
         shards[image[:2]][image] = where
     for name, shard in shards.items():
         write(args.out / "images" / f"{name}.json", shard)
+    scan_outlines(args.out)
     write(args.out / "datasets.json", {"page": PAGE, "slides": len(images), "datasets": datasets})
     if args.uris:
         args.uris.write_text("\n".join(dict.fromkeys(uris)) + "\n")

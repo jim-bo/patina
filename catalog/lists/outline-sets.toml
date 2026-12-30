@@ -1,0 +1,303 @@
+# Who published the outlines on the catalog's scans, and what to know before
+# trusting them. One entry for each set in catalog/tables/scan-outlines.tsv;
+# `scripts/make-idc-entries.py outlines` stops if a DOI or a licence here is not
+# the one the Imaging Data Commons gives. Read by the apps and by the script
+# that makes patina.bio's lists. `software_note` replaces `note` for the files of a
+# set that only a program made.
+
+[[set]]
+id = "4d_lung"
+name = "4D-Lung"
+note = "One radiation oncologist outlined the targets and organs at risk on all ten respiratory phases."
+doi = "10.7937/k9/tcia.2016.eln8ygle"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "acrin_6698"
+name = "ACRIN-6698"
+note = "The whole tumour was outlined by hand on diffusion-weighted images. The functional tumour volume is what enhances enough inside a box a person placed, so it is not an outline of the tumour."
+doi = "10.7937/tcia.kk02-6d95"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "adrenal_acc_ki67_seg"
+name = "Adrenal-ACC-Ki67-Seg"
+doi = "10.7937/1fpg-vm46"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "advanced_mri_breast_lesions"
+name = "Advanced-MRI-Breast-Lesions"
+doi = "10.7937/c7x1-yn57"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "bamf_aimi_annotations"
+name = "BAMF AI annotations"
+note = "AI drew these, then a person corrected them: a radiologist or a medical student."
+software_note = "An AI model drew these, and nobody has corrected them."
+doi = "10.5281/zenodo.8345959"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "breast_mri_nact_pilot"
+name = "Breast-MRI-NACT-Pilot"
+note = "A program marked the pixels that enhance beyond a threshold. Those named VOI are kept to a box a person placed around the tumour; the others cover the whole breast."
+doi = "10.7937/k9/tcia.2016.qhsyhjky"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "c4kc_kits"
+name = "C4KC-KiTS"
+doi = "10.7937/tcia.2019.ix49e8nx"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "cc_tumor_heterogeneity"
+name = "CC-Tumor-Heterogeneity"
+note = "The names of the outlines were changed when the scans were de-identified. The publisher says the smaller outline is the tumour and the larger one the uterus."
+doi = "10.7937/erz5-qz59"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "colorectal_liver_metastases"
+name = "Colorectal-Liver-Metastases"
+doi = "10.7937/qxk2-qg03"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "cptac_ccrcc_tumor_annotations"
+name = "CPTAC-CCRCC-Tumor-Annotations"
+note = "Radiologists marked at most 5 lesions on a scan and 2 in one organ, so a lesion with no outline can still be one. A seed point only marks where a lesion is."
+doi = "10.7937/skq4-qx48"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "cptac_cmb_ct_seg"
+name = "CPTAC-CMB-CT-Seg"
+note = "TotalSegmentator and MOOSE outlined normal anatomy. Nobody has checked these outlines."
+doi = "10.5281/zenodo.23825858"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "cptac_pda_tumor_annotations"
+name = "CPTAC-PDA-Tumor-Annotations"
+note = "Radiologists marked at most 5 lesions on a scan and 2 in one organ, so a lesion with no outline can still be one. A seed point only marks where a lesion is."
+doi = "10.7937/bw9v-bx61"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "cptac_ucec_tumor_annotations"
+name = "CPTAC-UCEC-Tumor-Annotations"
+note = "Radiologists marked at most 5 lesions on a scan and 2 in one organ, so a lesion with no outline can still be one. A seed point only marks where a lesion is."
+doi = "10.7937/89m3-kq43"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "ct_lymph_nodes"
+name = "CT Lymph Nodes"
+doi = "10.7937/k9/tcia.2015.aqiidcnm"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "dicom_lidc_idri_nodules"
+name = "LIDC-IDRI nodules"
+note = "Several radiologists outlined the same nodules, so one nodule can have several outlines."
+doi = "10.7937/tcia.2018.h7umfurq"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "duke_breast_cancer_mri"
+name = "Duke-Breast-Cancer-MRI"
+note = "These outline the breast and its tissue, not the tumour."
+doi = "10.7937/tcia.e3sv-re93"
+licence = "CC BY-NC 4.0"
+
+[[set]]
+id = "eay131_tumor_annotations"
+name = "EAY131-Tumor-Annotations"
+note = "Radiologists marked at most 5 lesions on a scan and 2 in one organ, so a lesion with no outline can still be one. A seed point only marks where a lesion is."
+doi = "10.7937/q9rn-m510"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "fdg_pet_ct_lesions"
+name = "FDG-PET-CT-Lesions"
+note = "Half the studies are of people with no lesion, so nothing outlined is a result."
+doi = "10.7937/gkr0-xv29"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "hcc_tace_seg"
+name = "HCC-TACE-Seg"
+doi = "10.7937/tcia.5fna-0924"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "ispy1"
+name = "ISPY1"
+note = "A program marked the pixels that enhance beyond a threshold. Those named VOI are kept to a box a person placed around the tumour; the others cover the whole breast."
+doi = "10.7937/k9/tcia.2016.hdhpgjlk"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "ispy2"
+name = "ISPY2"
+note = "The functional tumour volume is what enhances enough inside a box a person placed, so it is not an outline of the tumour."
+doi = "10.7937/tcia.d8z0-9t85"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "lctsc"
+name = "LCTSC"
+doi = "10.7937/k9/tcia.2017.3r3fvz08"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "mediastinal_lymph_node_seg"
+name = "Mediastinal-Lymph-Node-SEG"
+note = "On many of these scans only some of the enlarged lymph nodes are outlined."
+doi = "10.7937/qvaz-ja09"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "nnu_net_bpr_annotations"
+name = "nnU-Net-BPR-Annotations"
+note = "Three versions of one network outlined the same organs. Nobody has checked these outlines."
+doi = "10.5281/zenodo.7473970"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "nsclc_radiogenomics"
+name = "NSCLC Radiogenomics"
+note = "These outline the lung tumour, whatever name the file gives it: some files call it Heart or Tissue."
+doi = "10.7937/k9/tcia.2017.7hs46erv"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "nsclc_radiomics"
+name = "NSCLC-Radiomics"
+note = "A radiation oncologist outlined the primary tumour (gross tumour volume, GTV-1)."
+doi = "10.7937/k9/tcia.2015.pf0m9rei"
+licence = "CC BY-NC 3.0"
+
+[[set]]
+id = "nsclc_radiomics_interobserver1"
+name = "NSCLC-Radiomics-Interobserver1"
+note = "Five radiation oncologists outlined the same tumour, by hand (vis) and by correcting a program's outline (auto)."
+doi = "10.7937/tcia.2019.cwvlpd26"
+licence = "CC BY-NC 3.0"
+
+[[set]]
+id = "pancreas_ct_seg"
+name = "Pancreas-CT"
+doi = "10.5281/zenodo.12130275"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "pancreatic_ct_cbct_seg"
+name = "Pancreatic-CT-CBCT-SEG"
+doi = "10.7937/tcia.eshq-4d90"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "pediatric_ct_seg"
+name = "Pediatric-CT-SEG"
+note = "Most of these scans were resampled to 2 mm slices, which can cause artefacts in the first and last ones."
+doi = "10.7937/tcia.x0h0-1706"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "prostate_anatomical_edge_cases"
+name = "Prostate-Anatomical-Edge-Cases"
+note = "Outlines used for radiotherapy planning, mostly of unusual anatomy."
+doi = "10.7937/qstf-st65"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "prostate_mri_us_biopsy_dicom_annotations"
+name = "Prostate-MRI-US-Biopsy"
+doi = "10.5281/zenodo.10069910"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "prostatex_seg_hires"
+name = "PROSTATEx-Seg-HiRes"
+doi = "10.7937/tcia.2019.deg7zg1u"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "prostatex_seg_zones"
+name = "PROSTATEx-Seg-Zones"
+doi = "10.7937/tcia.nbb4-4655"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "psma_pet_ct_lesions"
+name = "PSMA-PET-CT-Lesions"
+doi = "10.7937/r7ep-3x37"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "qin_lungct_seg"
+name = "QIN-LungCT-Seg"
+note = "Three programs outlined each lung nodule three times, to see how much their outlines differ."
+doi = "10.7937/k9/tcia.2015.1buvfjr7"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "qin_prostate_repeatability"
+name = "QIN-PROSTATE-Repeatability"
+doi = "10.7937/k9/tcia.2018.mr1ckgnd"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "rcc_aid"
+name = "RCC-AID"
+doi = "10.5281/zenodo.22284133"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "remind"
+name = "ReMIND"
+note = "Many are stored on another grid than their scan's and are fitted to its nearest pixels, so an edge can be a little off."
+doi = "10.7937/3rag-d070"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "rider_lung_ct"
+name = "RIDER Lung CT"
+doi = "10.7937/k9/tcia.2015.u1x8a5nr"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "rider_lungct_seg"
+name = "RIDER-LungCT-Seg"
+doi = "10.7937/tcia.2020.jit9grk8"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "soft_tissue_sarcoma"
+name = "Soft-tissue-Sarcoma"
+note = "Drawn on the fat-suppressed T2-weighted MRI series and copied to the patient's other series by rigid registration, so an edge can be a little off."
+doi = "10.7937/k9/tcia.2015.7go2gsks"
+licence = "CC BY 3.0"
+
+[[set]]
+id = "spinal_multiple_myeloma_seg"
+name = "Spinal-Multiple-Myeloma-SEG"
+doi = "10.7937/k4qv-hh78"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "spine_mets_ct_seg"
+name = "Spine-Mets-CT-SEG"
+doi = "10.7937/kh36-ds04"
+licence = "CC BY 4.0"
+
+[[set]]
+id = "vestibular_schwannoma_seg"
+name = "Vestibular-Schwannoma-SEG"
+note = "The treating neurosurgeon and physicist agreed on these to plan treatment."
+doi = "10.7937/tcia.9ytj-5q73"
+licence = "CC BY 4.0"

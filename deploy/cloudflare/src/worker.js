@@ -35,7 +35,7 @@
 import { accounts, accountsOn, theme } from "./accounts.js";
 import { LEASE_SLACK_MS } from "./books.js";
 import { cellsAnswer, cellsPart, forgetCells } from "./cells.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists, isRun } from "./catalog.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists, isRun, scanOutlines } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { GUIDE, assetBucket, guidePack, guideProject, isGuideImage, isGuideProject } from "./guides.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
@@ -414,6 +414,8 @@ async function api(request, env, ctx) {
     return res;
   }
   if (path === "/api/v1/catalog") return catalogSearch(env, m, url.searchParams.get("q") ?? "", request);
+  const drawn = path.match(/^\/api\/v1\/catalog\/outlines\/([0-9a-f-]{36})$/);
+  if (drawn) return json(200, await scanOutlines(env, drawn[1]), { "cache-control": API_CACHE });
   const routes = m.manifest.routes;
   // A path published with its query wins; otherwise the query is ignored
   // (a snapshot holds one answer per path).
