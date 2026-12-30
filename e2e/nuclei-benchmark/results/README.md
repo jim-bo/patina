@@ -63,6 +63,24 @@ labelled nucleus. By outline, except NuCLS by centre.
 | KongNet | 74% found, 89% right | 80% found, 72% right | 69% found, 78% right | 34% found, 72% right | 46% found, 77% right |
 | Nuclei by threshold | 10% found, 42% right | 28% found, 58% right | 21% found, 55% right | under 1% found, 8% right | 11% found, 54% right |
 
+## How far a count is off, for Patina as shipped
+
+Outlines for every 100 labelled nuclei. 100 is the right number, though some of the outlines may be wrong ones. F1 doesn't show
+this. A method can count too many in one tissue and too few in another, so **don't compare counts
+between tissues, or use them as true numbers, without counting some fields of your own slides by hand.**
+
+| Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
+| --- | --- | --- | --- | --- |
+| PUMA (melanoma) | 89 | 96 | 83 | 23 |
+| NuCLS (breast cancer) | 112 | 112 | 111 | 49 |
+| PanNuke fold 3 (19 tissues) | 90 | 81 | 88 | 38 |
+| NuInsSeg (23 organs) | 81 | 69 | 48 | 2 |
+| CellBinDB, lung | 85 | 72 | 76 | 11 |
+| CellBinDB, ovary | 87 | 72 | 60 | 26 |
+| CellBinDB, pancreas | 76 | 68 | 42 | 26 |
+
+We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels.
+
 ## Does Patina give what the original gives?
 
 F1 of Patina against the original at the same settings: over all nuclei, then without those within 8 µm of the

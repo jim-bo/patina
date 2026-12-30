@@ -93,6 +93,14 @@ def page():
             [p, d["stardist-he"]["images"], d["stardist-he"]["labelled"], *(score(d[m]) if m in d else "" for m in METHODS)]
             for p, d in sorted(found.items())])
 
+    def counts(run):
+        rows = []
+        for s, part, title in [(s, "", SETS[s]) for s in list(SETS)[:4]] + [
+                ("cellbindb", p, f"CellBinDB, {n}") for p, n in (("Lung", "lung"), ("Ovarian", "ovary"), ("Pancreas", "pancreas"))]:
+            rule = "centre" if s == "nucls" else "outline"
+            rows.append([title, *(f"{float(scores[(m, run, s, part, rule)]['count_ratio']) * 100:.0f}" for m in METHODS)])
+        return table(["Images", *METHODS.values()], rows)
+
     names = [m for m in METHODS if any(k[0] == m for k in agree)]
     pairs = [[SETS[s], *(f"{float(agree[(m, s, 'with')]['f1']):.3f}, {float(agree[(m, s, 'without')]['f1']):.3f}"
                          for m in names)] for s in SETS]
@@ -135,6 +143,16 @@ NuCLS has boxes for many nuclei, so only this can be asked there.
 labelled nucleus. By outline, except NuCLS by centre.
 
 {shares("patina-shipped")}
+
+## How far a count is off, for Patina as shipped
+
+Outlines for every 100 labelled nuclei. 100 is the right number, though some of the outlines may be wrong ones. F1 doesn't show
+this. A method can count too many in one tissue and too few in another, so **don't compare counts
+between tissues, or use them as true numbers, without counting some fields of your own slides by hand.**
+
+{counts("patina-shipped")}
+
+We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels.
 
 ## Does Patina give what the original gives?
 

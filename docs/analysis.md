@@ -107,6 +107,10 @@ method better than another.
 - **Nuclei by threshold misses most nuclei on H&E.** Where the background is
   stained too, as in NuInsSeg, it finds almost none
   ([issue 924](https://github.com/jim-bo/patina/issues/924)). Don't use its counts.
+- **Counts are off in both directions.** For every 100 marked nuclei StarDist
+  outlined about 112 in breast cancer and 72 in lung cancer. Don't compare counts
+  between tissues, and check some fields by hand. A density needs an
+  [area too](reference/clinical.md#cells-on-slides).
 - **StarDist is much faster than Cellpose-SAM:** about 7 seconds against 55
   for 0.05 mm² on four processor cores.
 - **KongNet misses more than StarDist and Cellpose-SAM**, partly because it
@@ -203,7 +207,8 @@ nothing is converted beforehand and there is no runtime to install:
   8-pixel patches and readout, read from the PyTorch file. Its outputs match
   PyTorch's to 4e-5 per tile. It is large (300 million parameters): about
   5 s per 256 × 256 tile on 4 cloud cores (PyTorch takes about 1 s there),
-  so a 1 × 1 mm region of 12 µm cells (about 40 tiles) takes a few minutes.
+  so a 1 × 1 mm region of 12 µm cells (about 40 tiles) takes a few minutes. In the
+  benchmark of December 2026 it took longer, about 17 minutes for each mm².
   On macOS, candle uses Apple's Accelerate framework.
 - **KongNet**: an EfficientNetV2-L encoder with six decoders, read from the
   PyTorch file. Its outputs match PyTorch's to 4e-5. On a processor its
@@ -237,6 +242,9 @@ On a computer without a GPU, tell the CUDA build which kind to build for:
 Patina's automated checks have no GPU. It was tried on 25 December
 2026, on an NVIDIA L4 (driver 580) with a public H&E slide, against a
 processor with 8 cores:
+
+(StarDist's time is from before it read H&E at 0.25 µm per pixel. Now it takes about
+2 minutes for each mm² on 4 cores.)
 
 | Step | Same result? | GPU | Processor |
 |---|---|---|---|
@@ -617,10 +625,13 @@ python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nucle
 
 ### Does KongNet match the original?
 
-Yes. On eight tiles its network's outputs are within 4 × 10⁻⁵ of PyTorch's, on a
+On one tile, yes. On eight tiles its network's outputs are within 4 × 10⁻⁵ of PyTorch's, on a
 processor and on an NVIDIA GPU. Given the same outputs, Patina finds the same 239 nuclei
 as TIAToolbox 2, with the same pixels and types. On PanNuke's fold 3 it scores
 0.83 (F1) for finding nuclei; the authors report 0.84 over all folds.
+Larger images are cut into tiles, and the network's answer depends on where the cuts
+are, in the authors' program too. There the two agree less, at F1 0.78 to 0.89
+([results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives)).
 
 `scripts/score-cell-types.py` makes the scores in
 [the types KongNet gives](#the-types-kongnet-gives):

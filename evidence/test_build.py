@@ -49,7 +49,7 @@ class Records(unittest.TestCase):
     def test_a_gap_stays_visible(self):
         page = build.page(load(RECORD + TEST), SETTINGS)
         self.assertIn("**Tested, fresh:** 89% found", page)
-        self.assertIn("was tested on:** lung cancer", page)
+        self.assertIn("has a test of its own on:** lung cancer", page)
 
     def test_the_catalogue_gives_the_licence(self):
         self.assertEqual(load(RECORD)[0]["licence"], "MIT")
