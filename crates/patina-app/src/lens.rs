@@ -375,6 +375,7 @@ fn paint_outlines(
         let s = lvp.slide_to_screen(Vec2::new(f64::from(p[0]), f64::from(p[1])), lscreen);
         Pos2::new(s.x as f32, s.y as f32)
     };
+    let palette = crate::analysis::ClassColors::of(dets, classes);
     for i in idx {
         let d = &dets.items()[i];
         if !d
@@ -384,7 +385,7 @@ fn paint_outlines(
         {
             continue;
         }
-        let c = crate::analysis::det_color(dets, classes, d.class.as_deref());
+        let c = palette.color(d.class.as_deref());
         let col = Color32::from_rgb(c[0], c[1], c[2]);
         let line: Vec<Pos2> = d.outline().iter().map(|p| to(*p)).collect();
         painter.add(egui::Shape::closed_line(line, Stroke::new(1.2, col)));

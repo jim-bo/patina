@@ -3549,6 +3549,7 @@ impl State {
         open.detections_replaced = false;
         let mut d = stored.unwrap_or_default();
         d.bump_generation_past(s.detections.generation());
+        d.keep_class_order(s.detections.seen_classes());
         s.detections = d;
         s.follow_names();
         // This is what the server has: nothing to save back.
@@ -3797,6 +3798,7 @@ impl State {
             }) {
                 Ok(Some((mut d, fingerprint))) => {
                     d.bump_generation_past(s.detections.generation());
+                    d.keep_class_order(s.detections.seen_classes());
                     s.detections = d;
                     s.follow_names();
                     open.saved_detections = s.detections.generation();

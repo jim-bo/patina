@@ -123,30 +123,153 @@ fn need_detections(v: &mut dyn Viewer) -> Result<&mut Detections, String> {
 /// nobody has typed don't read as a class (annotations keep QuPath's red).
 pub const UNTYPED_COLOR: [u8; 3] = [168, 170, 178];
 
-/// The colour of a detection class, from the annotation class list or
-/// else a stable colour from the name; grey when it has none.
-pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
-    let Some(c) = class else {
-        return UNTYPED_COLOR;
-    };
-    let known = classes.iter().find(|k| k.name == c).map(|k| k.color);
-    known
-        .or_else(|| PathClass::cell_type_color(c))
-        .unwrap_or_else(|| {
-            let h = c
-                .bytes()
-                .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
-            patina_core::channels::palette_color(h as usize % 6)
-        })
+/// Twelve distinct, non-grey colours for cell classes nobody gave a colour,
+/// readable on both brightfield pink/white and dark fluorescence slides.
+const CLASS_PALETTE: [[u8; 3]; 12] = [
+    [230, 85, 75],
+    [70, 145, 225],
+    [85, 175, 95],
+    [240, 135, 45],
+    [165, 110, 215],
+    [50, 190, 195],
+    [235, 115, 180],
+    [235, 195, 50],
+    [150, 105, 75],
+    [155, 200, 65],
+    [65, 80, 200],
+    [200, 70, 125],
+];
+
+fn name_hash(name: &str) -> usize {
+    name.bytes()
+        .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) as usize
 }
 
-/// A detection's colour: its phenotype's colour from the multiplex gating,
-/// else its class colour.
-pub fn det_color(dets: &Detections, classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
-    class
-        .and_then(|c| dets.gating.as_ref().and_then(|g| g.color_of(c)))
-        .or_else(|| class.and_then(|c| dets.explore.population(c).map(|p| p.color)))
-        .unwrap_or_else(|| class_color(classes, class))
+/// Two colours that read too alike on screen.
+fn colors_near(a: [u8; 3], b: [u8; 3]) -> bool {
+    let d: i32 = a
+        .iter()
+        .zip(b)
+        .map(|(&x, y)| (i32::from(x) - i32::from(y)).pow(2))
+        .sum();
+    d < 55 * 55
+}
+
+/// Extra vivid, non-grey colours past [`CLASS_PALETTE`], stepping hues by the
+/// golden angle so slides with many cell types still keep distinct colours.
+fn extra_class_color(n: usize) -> [u8; 3] {
+    let hue = ((n as f64) * 0.618_033_988_75 + 0.13).fract();
+    let sat = if n.is_multiple_of(2) { 0.78 } else { 0.58 };
+    let val = if (n / 2).is_multiple_of(2) {
+        0.88
+    } else {
+        0.72
+    };
+    let h6 = hue * 6.0;
+    let f = h6 - h6.floor();
+    let (p, q, t) = (
+        val * (1.0 - sat),
+        val * (1.0 - sat * f),
+        val * (1.0 - sat * (1.0 - f)),
+    );
+    let (r, g, b) = match h6 as u32 {
+        0 => (val, t, p),
+        1 => (q, val, p),
+        2 => (p, val, t),
+        3 => (p, q, val),
+        4 => (t, p, val),
+        _ => (val, p, q),
+    };
+    [r, g, b].map(|c| (c * 255.0).round() as u8)
+}
+
+fn explicit_class_color(dets: &Detections, classes: &[PathClass], class: &str) -> Option<[u8; 3]> {
+    dets.gating
+        .as_ref()
+        .and_then(|g| g.color_of(class))
+        .or_else(|| dets.explore.population(class).map(|p| p.color))
+        .or_else(|| classes.iter().find(|k| k.name == class).map(|k| k.color))
+        .or_else(|| PathClass::cell_type_color(class))
+}
+
+fn pick_distinct_color(name: &str, used: &[[u8; 3]]) -> [u8; 3] {
+    let start = name_hash(name) % CLASS_PALETTE.len();
+    for step in 0..CLASS_PALETTE.len() {
+        let candidate = CLASS_PALETTE[(start + step) % CLASS_PALETTE.len()];
+        if !used.iter().any(|u| colors_near(*u, candidate)) {
+            return candidate;
+        }
+    }
+    for k in 0..360 {
+        let candidate = extra_class_color(k);
+        if !used.iter().any(|u| colors_near(*u, candidate)) {
+            return candidate;
+        }
+    }
+    extra_class_color(name_hash(name))
+}
+
+/// The colour of a detection class on its own, from the annotation class list
+/// or else a stable colour from the name; grey when it has none.
+pub fn class_color(classes: &[PathClass], class: Option<&str>) -> [u8; 3] {
+    let Some(c) = class.filter(|c| !c.is_empty()) else {
+        return UNTYPED_COLOR;
+    };
+    classes
+        .iter()
+        .find(|k| k.name == c)
+        .map(|k| k.color)
+        .or_else(|| PathClass::cell_type_color(c))
+        .unwrap_or_else(|| CLASS_PALETTE[name_hash(c) % CLASS_PALETTE.len()])
+}
+
+/// Resolved class colours for one slide's detections, built once per draw or
+/// summary so every view and legend agrees and per-cell lookups stay O(1).
+pub struct ClassColors<'a> {
+    dets: &'a Detections,
+    classes: &'a [PathClass],
+    assigned: std::collections::HashMap<&'a str, [u8; 3]>,
+}
+
+impl<'a> ClassColors<'a> {
+    pub fn of(dets: &'a Detections, classes: &'a [PathClass]) -> Self {
+        let seen = dets.seen_classes();
+        let mut assigned = std::collections::HashMap::with_capacity(seen.len());
+        // Reserve grey for cells without a class and any explicit colours
+        // already in use on this slide before handing out fallback colours.
+        let mut used = Vec::with_capacity(seen.len() + 1);
+        used.push(UNTYPED_COLOR);
+        for name in seen {
+            if let Some(rgb) = explicit_class_color(dets, classes, name) {
+                assigned.insert(name.as_str(), rgb);
+                used.push(rgb);
+            }
+        }
+        for name in seen {
+            if assigned.contains_key(name.as_str()) {
+                continue;
+            }
+            let rgb = pick_distinct_color(name, &used);
+            assigned.insert(name.as_str(), rgb);
+            used.push(rgb);
+        }
+        Self {
+            dets,
+            classes,
+            assigned,
+        }
+    }
+
+    pub fn color(&self, class: Option<&str>) -> [u8; 3] {
+        let Some(c) = class.filter(|c| !c.is_empty()) else {
+            return UNTYPED_COLOR;
+        };
+        if let Some(&rgb) = self.assigned.get(c) {
+            return rgb;
+        }
+        explicit_class_color(self.dets, self.classes, c)
+            .unwrap_or_else(|| class_color(self.classes, Some(c)))
+    }
 }
 
 /// How strongly a cell is filled in its class colour.
@@ -156,10 +279,10 @@ const GROUPED: f32 = 0.6;
 
 /// How one cell is drawn: its colour, and how strongly it is filled. By a
 /// measurement if the person chose one, else by its class.
-pub fn cell_look(dets: &Detections, classes: &[PathClass], i: usize) -> ([u8; 3], f32) {
+pub fn cell_look(dets: &Detections, palette: &ClassColors<'_>, i: usize) -> ([u8; 3], f32) {
     let Some((by, column)) = dets.colored_by() else {
         let class = dets.items()[i].class.as_deref();
-        return (det_color(dets, classes, class), FILL);
+        return (palette.color(class), FILL);
     };
     if !by.with.is_empty() {
         let (rgb, _) = genes_look(dets, by, i);
@@ -462,11 +585,12 @@ fn register(r: &mut Registry) {
                 let d = v.detections().ok_or("no slide open")?;
                 // The colour each class is drawn in, so a page listing the
                 // classes matches the slide.
+                let palette = ClassColors::of(d, &known);
                 let colors: serde_json::Map<String, Value> = d
                     .class_counts()
                     .keys()
                     .map(|k| {
-                        let [r, g, b] = class_color(&known, Some(k));
+                        let [r, g, b] = palette.color((!k.is_empty()).then_some(k.as_str()));
                         (k.clone(), json!(format!("#{r:02x}{g:02x}{b:02x}")))
                     })
                     .collect();
@@ -981,11 +1105,12 @@ pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLaye
             .entry(d.class.clone().unwrap_or_default())
             .or_default() += 1;
     }
+    let palette = ClassColors::of(dets, classes);
     let legend = |m: &std::collections::BTreeMap<String, usize>| {
         let mut v: Vec<(String, [u8; 3], usize)> = m
             .iter()
             .map(|(c, n)| {
-                let color = det_color(dets, classes, (!c.is_empty()).then_some(c.as_str()));
+                let color = palette.color((!c.is_empty()).then_some(c.as_str()));
                 (c.clone(), color, *n)
             })
             .collect();
@@ -1135,9 +1260,10 @@ pub fn paint(
     let mut lines = egui::Mesh::default();
     let mut fills = egui::Mesh::default();
     let mut top = egui::Mesh::default();
+    let palette = ClassColors::of(dets, classes);
     for &i in &idx {
         let d = &dets.items()[i];
-        let (c, filled) = cell_look(dets, classes, i);
+        let (c, filled) = cell_look(dets, &palette, i);
         let is_sel = selected == Some(i) || cells.contains(i);
         let alpha = |c: [u8; 3], a: f32| alpha(c, if is_sel { a } else { a * fade });
         let line =
@@ -2184,5 +2310,120 @@ mod tests {
         let all = crate::layer_info::records(None, Some(&d), &PathClass::defaults());
         let how = all.last().unwrap()["method"].as_str().unwrap_or_default();
         assert!(how.contains("above 0.15"), "{all:?}");
+    }
+
+    #[test]
+    fn class_palette_colours_are_well_separated() {
+        for (i, &a) in CLASS_PALETTE.iter().enumerate() {
+            assert!(
+                !colors_near(a, UNTYPED_COLOR),
+                "palette entry {i} {a:?} is too close to grey"
+            );
+            for (j, &b) in CLASS_PALETTE.iter().enumerate().skip(i + 1) {
+                assert!(
+                    !colors_near(a, b),
+                    "palette entries {i} {a:?} and {j} {b:?} are too close"
+                );
+            }
+        }
+    }
+
+    /// Issue #896: classes without an explicit colour each get a distinct,
+    /// non-grey colour that stays stable while the slide is open, and cells
+    /// without a class stay grey.
+    #[test]
+    fn unnamed_classes_get_distinct_stable_colours_and_untyped_are_grey() {
+        use patina_core::detection::Detection;
+        use std::collections::HashSet;
+
+        let cell = |class: Option<&str>| {
+            (
+                Detection {
+                    class: class.map(str::to_owned),
+                    nucleus: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]],
+                    ..Default::default()
+                },
+                Vec::new(),
+            )
+        };
+        let four = [
+            "Epithelial cells",
+            "Macrophages",
+            "Endothelial cells",
+            "Unclassified cells",
+        ];
+        let mut d = Detections::new();
+        d.append(
+            &[],
+            four.iter()
+                .map(|&c| cell(Some(c)))
+                .chain([cell(None)])
+                .collect(),
+        );
+        let defaults = PathClass::defaults();
+        let palette = ClassColors::of(&d, &defaults);
+
+        // Cells without a class are grey (both None and empty string).
+        assert_eq!(palette.color(None), UNTYPED_COLOR);
+        assert_eq!(palette.color(Some("")), UNTYPED_COLOR);
+        assert_eq!(class_color(&defaults, None), UNTYPED_COLOR);
+        assert_eq!(class_color(&defaults, Some("")), UNTYPED_COLOR);
+
+        // All four classes get distinct, non-grey colours, and legend == slide.
+        let initial: Vec<[u8; 3]> = four.iter().map(|&c| palette.color(Some(c))).collect();
+        let unique: HashSet<[u8; 3]> = initial.iter().copied().collect();
+        assert_eq!(unique.len(), four.len(), "{initial:?}");
+        assert!(initial.iter().all(|&c| c != UNTYPED_COLOR));
+
+        let layers = detection_layers(&d, &defaults);
+        assert_eq!(layers.len(), 1);
+        for (name, rgb, _) in &layers[0].classes {
+            let opt = (!name.is_empty()).then_some(name.as_str());
+            assert_eq!(*rgb, palette.color(opt));
+        }
+        for (idx, &name) in four.iter().enumerate() {
+            assert_eq!(cell_look(&d, &palette, idx).0, palette.color(Some(name)));
+        }
+
+        // Adding more classes while the slide is open keeps existing classes'
+        // colours unchanged, and gives every class up to 20 a distinct colour.
+        let extra: Vec<String> = (0..16).map(|i| format!("Cell type {i}")).collect();
+        d.append(&[], extra.iter().map(|c| cell(Some(c.as_str()))).collect());
+        let after = ClassColors::of(&d, &defaults);
+        for (&name, &before_rgb) in four.iter().zip(&initial) {
+            assert_eq!(
+                after.color(Some(name)),
+                before_rgb,
+                "{name} changed colour when new classes were added"
+            );
+        }
+        let all_20: HashSet<[u8; 3]> = four
+            .iter()
+            .copied()
+            .chain(extra.iter().map(String::as_str))
+            .map(|c| after.color(Some(c)))
+            .collect();
+        assert_eq!(all_20.len(), 20);
+        assert!(!all_20.contains(&UNTYPED_COLOR));
+
+        // Explicit class colours (e.g. Tumor) are preserved and unnamed classes
+        // do not collide with them.
+        let mut mixed = Detections::new();
+        mixed.append(
+            &[],
+            vec![
+                cell(Some("Tumor")),
+                cell(Some("Epithelial cells")),
+                cell(Some("Macrophages")),
+                cell(Some("Endothelial cells")),
+                cell(Some("Unclassified cells")),
+            ],
+        );
+        let mixed_p = ClassColors::of(&mixed, &defaults);
+        let tumor_rgb = defaults.iter().find(|k| k.name == "Tumor").unwrap().color;
+        assert_eq!(mixed_p.color(Some("Tumor")), tumor_rgb);
+        for name in four {
+            assert!(!colors_near(mixed_p.color(Some(name)), tumor_rgb));
+        }
     }
 }
