@@ -7656,7 +7656,9 @@ impl ViewerApp {
             app.state.notice = Some(Notice::error(e));
         }
         if let Some(t) = &options.target {
-            if t.ends_with(".patina") {
+            if crate::links::is_link(t) {
+                app.open_link(t);
+            } else if t.ends_with(".patina") {
                 if let Err(e) = app.state.open_project(t, None) {
                     app.state.notice = Some(Notice::error(e));
                 }
@@ -12787,6 +12789,26 @@ impl ViewerApp {
         self.open_paths(dropped);
     }
 
+    /// Show what a `patina://` link names, and nothing more.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_link(&mut self, link: &str) {
+        let Some(id) = crate::links::dataset(link) else {
+            self.state.notice = Some(Notice::error(crate::links::UNKNOWN));
+            return;
+        };
+        if self
+            .state
+            .catalog
+            .lists(id, self.options.config_dir.as_deref())
+        {
+            self.invoke_ui("catalog.browse", &serde_json::json!({ "id": id }));
+        } else {
+            self.state.notice = Some(Notice::error(format!(
+                "This version of Patina doesn't list the dataset \"{id}\". Get the newest version, then open the link again."
+            )));
+        }
+    }
+
     /// Open files dropped on the window or opened from Finder: a project
     /// file opens the project, a QuPath project is imported into the open
     /// one, slides go into the project browser when it shows and otherwise
@@ -12795,6 +12817,10 @@ impl ViewerApp {
         let Some(first) = dropped.first().cloned() else {
             return;
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::links::is_link(&first) {
+            return self.open_link(&first);
+        }
         if first.ends_with(".patina") {
             self.invoke_ui("project.open", &serde_json::json!({ "path": first }));
         } else if first.ends_with(".qpproj") {

@@ -20,6 +20,8 @@ const USAGE: &str = "Usage: patina [SLIDE | URL] [options]
   URL                   a slide on a patina-server, e.g. http://127.0.0.1:7171/slides/demo,
                         or a public slide to stream (s3://, gs://), e.g.
                         s3://camelyon-dataset/CAMELYON16/images/normal_001.tif
+                        or a dataset's page in the Data catalog, e.g.
+                        patina://catalog/acrobat
   --project NAME|FILE   open a project in the slide library by name, or import
                         and open a project file (*.patina)
   --models DIR          also look for analysis models (*.json cards) here
@@ -266,7 +268,9 @@ fn main() -> eframe::Result {
                 println!("{USAGE}");
                 return Ok(());
             }
-            _ => opts.target = Some(arg.to_string_lossy().into_owned()),
+            // A Linux desktop hands over a file as `file://`, since Patina also
+            // takes links.
+            _ => opts.target = Some(patina_project::qupath::uri_to_path(&arg.to_string_lossy())),
         }
     }
     opts.adjust = Some(adjust);
