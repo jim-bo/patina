@@ -1401,7 +1401,7 @@ const BEHAVIOURS = [
       }
       await touch("touchEnd", [x - 66, y]);
       for (let k = 1; k <= 4; k++) await touch("touchMove", [x - 66 + 3 * k, y]);
-      await touch("touchEnd");
+      await touch("touchEnd", ms + hold);
       await t.still();
       const pinched = await view();
       check(pinched[2] > zoom * 1.1, `it zooms: ${zoom}, then ${pinched[2]}`);
@@ -1412,7 +1412,7 @@ const BEHAVIOURS = [
       for (let k = 1; k <= 10; k++) {
         await touch("touchMove", [a + 6 * k, b]);
       }
-      await touch("touchEnd");
+      await touch("touchEnd", ms + hold);
       await t.still();
       same(before, await shape(), "the outline after one finger from inside it");
       check((await view())[0] < pinched[0], "one finger moves the slide");
@@ -2559,15 +2559,18 @@ async function tools(page, slide, also) {
     /// keeps it still at the end, for so long, before it is lifted.
     async finger([x0, y0], [x1, y1], { ms = 160, hold = 0 } = {}) {
       const cdp = await page.context().newCDPSession(page);
-      const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      // Each touch says when it was made, as a screen's do: on a slow computer
+      // they arrive late, and a quick swipe would pass for a slow drag.
+      const start = Date.now();
+      const touch = (type, after, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: (start + after) / 1000 });
       const steps = 8;
-      await touch("touchStart", { x: x0, y: y0 });
+      await touch("touchStart", 0, { x: x0, y: y0 });
       for (let k = 1; k <= steps; k++) {
         await page.waitForTimeout(ms / steps);
-        await touch("touchMove", { x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps });
+        await touch("touchMove", (ms * k) / steps, { x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps });
       }
       if (hold) await page.waitForTimeout(hold);
-      await touch("touchEnd");
+      await touch("touchEnd", ms + hold);
       await cdp.detach();
       await page.waitForTimeout(80);
     },
