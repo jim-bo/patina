@@ -43,13 +43,24 @@ test("a change to training runs the server's tests, which train a model", () => 
   assert.equal(planned("training/README.md").core, "");
 });
 
-test("a change in the core crate runs every crate built on it", () => {
-  const p = planned("crates/patina-core/src/lib.rs");
+test("a change in patina-types runs every crate built on it", () => {
+  const p = planned("crates/patina-types/src/lib.rs");
   assert.ok(p.jobs.register && p.jobs.app && p.jobs.wasm);
-  for (const c of ["patina-core", "patina-server", "patina-phi", "patina-slide"]) {
+  for (const c of ["patina-types", "patina-core", "patina-server", "patina-phi", "patina-slide"]) {
     assert.ok(p.crates.includes(c), c);
   }
   assert.ok(!p.crates.includes("patina-dicom-codecs"));
+});
+
+test("a change in patina-core skips registration and patina-slide", () => {
+  const p = planned("crates/patina-core/src/project.rs");
+  assert.ok(p.jobs.app && p.jobs.wasm);
+  assert.ok(!p.jobs.register);
+  for (const c of ["patina-core", "patina-server", "patina-phi"]) {
+    assert.ok(p.crates.includes(c), c);
+  }
+  assert.ok(!p.crates.includes("patina-slide"));
+  assert.ok(!p.crates.includes("patina-types"));
 });
 
 test("a change in registration skips the other crates' tests", () => {

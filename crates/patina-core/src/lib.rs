@@ -12,26 +12,25 @@
 //! * [`ProjectStore`]: where projects and annotations live (a local SQLite
 //!   file, or a server).
 
+pub use patina_types::{
+    MaybeSendSync, cache, channels, display, error, histogram, source, time, transform, viewport,
+};
+
 pub mod access;
 pub mod analysis;
 pub mod annotation;
 pub mod args;
-pub mod cache;
 pub mod case_approval;
 pub mod cell_sets;
-pub mod channels;
 pub mod clinical;
 pub mod clinical_import;
 pub mod clinical_stats;
 pub mod coverage;
 pub mod detection;
-pub mod display;
-pub mod error;
 pub mod explore;
 pub mod files;
 pub mod genes;
 pub mod geojson;
-pub mod histogram;
 pub mod home;
 pub mod labels;
 pub mod mapping;
@@ -58,16 +57,12 @@ pub mod saved_panel;
 pub mod scans;
 pub mod setup;
 pub mod slide_cells;
-pub mod source;
 pub mod spatial;
 pub mod stain;
 pub mod study;
 pub mod study_results;
 pub mod synthetic;
 pub mod terms;
-pub mod time;
-pub mod transform;
-pub mod viewport;
 pub mod views;
 pub mod wand;
 pub mod wire;
@@ -102,17 +97,3 @@ pub use synthetic::{SYNTHETIC_URI, SyntheticCell, SyntheticSource};
 pub use transform::{DisplacementField, PointPair, Transform};
 pub use viewport::{Rect, Vec2, Viewport, VisibleTile};
 pub use views::{ChannelView, ViewChannel, minerva_views};
-
-/// `Send + Sync` on native targets and nothing on wasm32, where futures and
-/// handles are single-threaded.
-#[cfg(not(target_arch = "wasm32"))]
-pub trait MaybeSendSync: Send + Sync {}
-#[cfg(not(target_arch = "wasm32"))]
-impl<T: Send + Sync + ?Sized> MaybeSendSync for T {}
-
-/// `Send + Sync` on native targets and nothing on wasm32, where futures and
-/// handles are single-threaded.
-#[cfg(target_arch = "wasm32")]
-pub trait MaybeSendSync {}
-#[cfg(target_arch = "wasm32")]
-impl<T: ?Sized> MaybeSendSync for T {}

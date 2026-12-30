@@ -16,8 +16,8 @@
 //! [`crate::refine`] measures shifts the same way to improve the fit, at
 //! places of its own that are kept away from the checked ones.
 
-use patina_analysis::image::{Bands, read_region};
-use patina_core::{PatinaError, TileSource, Transform, Vec2};
+use patina_types::image::{Bands, read_region};
+use patina_types::{PatinaError, TileSource, Transform, Vec2};
 use serde::{Deserialize, Serialize};
 
 use crate::fit;

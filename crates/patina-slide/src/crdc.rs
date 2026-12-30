@@ -13,7 +13,7 @@
 use std::sync::RwLock;
 use std::time::Duration;
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 use crate::hf::Place;
 

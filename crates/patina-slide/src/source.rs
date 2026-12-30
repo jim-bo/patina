@@ -12,7 +12,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 /// Positioned reads of a blob of known length. Implementations must be
 /// safe to call from many threads at once.

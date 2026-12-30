@@ -25,8 +25,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use patina_core::{TileKey, TileSource};
 use patina_slide::WsiSlide;
+use patina_types::{TileKey, TileSource};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

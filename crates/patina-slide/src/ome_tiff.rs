@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use patina_core::{
+use patina_types::{
     ChannelInfo, Channels, LevelInfo, LruCache, PatinaError, PixelType, Result, SlideInfo, Tile,
     TileData, TileKey, TileSource, Weigh,
 };

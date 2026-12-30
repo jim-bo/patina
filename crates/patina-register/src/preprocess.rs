@@ -15,8 +15,8 @@
 //!   VALIS interpolates the mapping with an Akima spline; this uses a
 //!   monotone piecewise-linear map through the same knots.
 
-use patina_analysis::image::{Bands, read_region};
-use patina_core::{Channels, PatinaError, TileSource};
+use patina_types::image::{Bands, read_region};
+use patina_types::{Channels, PatinaError, TileSource};
 
 use crate::gray::Gray;
 
@@ -44,12 +44,12 @@ pub struct Prepared {
 
 /// The channel VALIS would pick: the nuclear stain (DAPI, Hoechst...) by
 /// name, preferring the earliest cycle, else channel 0. The same rule as
-/// cell detection ([`patina_core::markers::nuclear_channel`]).
+/// cell detection ([`patina_types::markers::nuclear_channel`]).
 pub fn nuclear_channel(channels: &Channels) -> u32 {
     match channels {
         Channels::Multi { channels, .. } => {
             let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
-            patina_core::markers::nuclear_channel(&names) as u32
+            patina_types::markers::nuclear_channel(&names) as u32
         }
         _ => 0,
     }

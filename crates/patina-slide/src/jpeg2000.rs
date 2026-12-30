@@ -5,7 +5,7 @@
 //! short, are wrapped in JP2 boxes `j2k` does not accept, or have more than
 //! its 32 quality layers. OpenJPEG shows all three; so does this.
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 fn bad(e: impl std::fmt::Display) -> PatinaError {
     PatinaError::Backend(format!("JPEG 2000: {e}"))

@@ -8,9 +8,9 @@ use std::net::TcpListener;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use patina_core::{TileData, TileKey, TileSource};
 use patina_slide::stream::DiskCache;
 use patina_slide::{ByteSource, FileSource, HttpSource, OmeTiffSlide};
+use patina_types::{TileData, TileKey, TileSource};
 
 const TILE: u32 = 256;
 
@@ -261,7 +261,7 @@ fn serve(data: Arc<Vec<u8>>) -> (String, Arc<AtomicUsize>, Arc<Mutex<Vec<String>
     (url, count, seen)
 }
 
-fn rgba(t: &patina_core::Tile) -> &[u8] {
+fn rgba(t: &patina_types::Tile) -> &[u8] {
     match &t.data {
         TileData::Rgba8(v) => v,
         _ => panic!("expected RGBA"),

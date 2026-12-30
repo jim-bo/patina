@@ -13,7 +13,7 @@
 //!   that passes carries an error.
 //!
 //! All transforms map level-0 pixels of the **moving** slide onto level-0
-//! pixels of the **fixed** slide (see [`patina_core::Transform`]).
+//! pixels of the **fixed** slide (see [`patina_types::Transform`]).
 
 pub mod bend;
 pub mod features;
@@ -28,11 +28,11 @@ mod watch;
 
 use std::time::Instant;
 
-pub use patina_core::PointPair;
-use patina_core::analysis::Progress;
-use patina_core::project::RegistrationStatus;
-use patina_core::transform::{Affine, apply, compose, invert};
-use patina_core::{DisplacementField, PatinaError, TileSource, Transform, Vec2};
+pub use patina_types::PointPair;
+use patina_types::Progress;
+use patina_types::RegistrationStatus;
+use patina_types::transform::{Affine, apply, compose, invert};
+use patina_types::{DisplacementField, PatinaError, TileSource, Transform, Vec2};
 use serde::{Deserialize, Serialize};
 
 pub use fit::Model;
@@ -206,7 +206,7 @@ fn lift(p: Vec2, ds: f64) -> Vec2 {
 /// pixels are the same size in microns.
 fn downsamples(fixed: &dyn TileSource, moving: &dyn TileSource, dim: usize) -> (f64, f64) {
     let (fi, mi) = (fixed.info(), moving.info());
-    let long = |i: &patina_core::SlideInfo| i.width().max(i.height()) as f64;
+    let long = |i: &patina_types::SlideInfo| i.width().max(i.height()) as f64;
     match (fi.microns_per_pixel, mi.microns_per_pixel) {
         (Some(fu), Some(mu)) if fu > 0.0 && mu > 0.0 => {
             let um = (long(fi) * fu).max(long(mi) * mu) / dim as f64;
@@ -362,7 +362,8 @@ pub fn register_with(
     let n_in = inliers.iter().filter(|f| **f).count();
     // Processed moving pixel -> level-0 fixed.
     let to_l0 = |a: &Affine| -> Affine {
-        let inv_m = invert(&scale_affine(m.downsample)).unwrap_or(patina_core::transform::IDENTITY);
+        let inv_m =
+            invert(&scale_affine(m.downsample)).unwrap_or(patina_types::transform::IDENTITY);
         compose(&scale_affine(f.downsample), &compose(a, &inv_m))
     };
     let mut rigid_l0 = to_l0(&a_proc);
@@ -405,7 +406,7 @@ pub fn register_with(
             }
         })
     };
-    let identity_like = Transform::affine(to_l0(&patina_core::transform::IDENTITY));
+    let identity_like = Transform::affine(to_l0(&patina_types::transform::IDENTITY));
     let correlation_before =
         gray::correlation(&f.image, &warp_moving(&identity_like), Some(&f.mask));
 
@@ -696,7 +697,7 @@ fn moments_fit(f: &Prepared, m: &Prepared) -> Affine {
     let (fx, fy, fa) = moments(f);
     let (mx, my, ma) = moments(m);
     // Both images are processed at the same microns per pixel.
-    let r = patina_core::transform::similarity(1.0, fa - ma, 0.0, 0.0);
+    let r = patina_types::transform::similarity(1.0, fa - ma, 0.0, 0.0);
     let c = apply(&r, Vec2::new(mx, my));
     [r[0], r[1], fx - c.x, r[3], r[4], fy - c.y]
 }

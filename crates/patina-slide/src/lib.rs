@@ -25,7 +25,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use patina_core::{PatinaError, Result, TileSource};
+use patina_types::{PatinaError, Result, TileSource};
 
 pub mod accounts;
 pub mod copies;

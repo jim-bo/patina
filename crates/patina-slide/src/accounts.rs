@@ -8,7 +8,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 pub use crate::hf::{Access, Account, Place, Token};
 use crate::stream::{Fetcher, HttpFetcher};

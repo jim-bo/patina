@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
-use patina_core::{LruCache, PatinaError, Result, Weigh};
+use patina_types::{LruCache, PatinaError, Result, Weigh};
 
 use crate::share::{Pool, Share};
 use crate::sigv4::Signer;

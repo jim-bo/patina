@@ -11,7 +11,7 @@
 
 use std::sync::{Arc, RwLock};
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 use crate::hf::{Access, Account, Place, Response, Token, ask};
 

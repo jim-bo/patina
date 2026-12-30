@@ -1,6 +1,6 @@
 //! Reading slide regions as float images at any resolution.
 
-use patina_core::{PatinaError, Tile, TileData, TileFormat, TileKey, TileSource};
+use crate::{PatinaError, Tile, TileData, TileFormat, TileKey, TileSource};
 use pollster::block_on;
 
 /// A float image, channels interleaved (row-major, `height * width *
@@ -195,10 +195,10 @@ fn blit(tile: &Tile, dx: i64, dy: i64, buf: &mut Image) -> Result<(), PatinaErro
         }
         TileData::Encoded { format, bytes } => {
             let fmt = match format {
-                TileFormat::Jpeg => image::ImageFormat::Jpeg,
-                TileFormat::Png => image::ImageFormat::Png,
+                TileFormat::Jpeg => ::image::ImageFormat::Jpeg,
+                TileFormat::Png => ::image::ImageFormat::Png,
             };
-            let img = image::load_from_memory_with_format(bytes, fmt)
+            let img = ::image::load_from_memory_with_format(bytes, fmt)
                 .map_err(|e| PatinaError::Backend(format!("decode {format:?} tile: {e}")))?
                 .into_rgb8();
             let (iw, ih) = (img.width() as usize, img.height() as usize);
@@ -261,7 +261,7 @@ pub fn percentiles(data: &[f32], lo: f64, hi: f64) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use patina_core::SyntheticSource;
+    use crate::SyntheticSource;
 
     #[test]
     fn reads_at_level_and_resamples() {

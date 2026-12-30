@@ -33,9 +33,9 @@ fn main() {
     };
     std::fs::create_dir_all(&out).expect("make the output folder");
     let t = std::time::Instant::now();
-    let detections = slide.detections();
+    let detections = patina_core::synthetic::detections(&slide);
     std::fs::write(out.join("detections.bin"), detections.encode()).expect("write detections");
-    let fc = slide.annotations(annotations);
+    let fc = patina_core::synthetic::annotations(&slide, annotations);
     std::fs::write(out.join("annotations.json"), fc.to_string()).expect("write annotations");
     println!(
         "{}: {} cells, {} annotations in {:.1} s",

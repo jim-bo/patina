@@ -1,8 +1,8 @@
 //! Fitting transforms to point pairs: least squares for landmarks, and
 //! RANSAC for feature matches with outliers.
 
-use patina_core::Vec2;
-use patina_core::transform::{Affine, IDENTITY, apply};
+use patina_types::Vec2;
+use patina_types::transform::{Affine, IDENTITY, apply};
 use serde::{Deserialize, Serialize};
 
 /// Which family of transform to fit.
@@ -346,7 +346,7 @@ pub const fn identity() -> Affine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use patina_core::transform::similarity;
+    use patina_types::transform::similarity;
 
     fn pts() -> Vec<Vec2> {
         let mut r = Rng::new(7);

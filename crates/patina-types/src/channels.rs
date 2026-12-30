@@ -95,9 +95,9 @@ pub struct ChannelInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stain: Option<Box<StainRecord>>,
     /// What a dataset's mapping says about it: the published name, dye,
-    /// antibody and sources (see [`crate::mapping`]). Files never carry it.
+    /// antibody and sources (see `mapping`). Files never carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub card: Option<Box<crate::mapping::ChannelCard>>,
+    pub card: Option<Box<ChannelCard>>,
 }
 
 /// The channel layout of a slide.
@@ -485,6 +485,111 @@ pub fn composite(
         out.push(255);
     }
     out
+}
+
+/// Where a fact comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Evidence {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+}
+
+/// What is known about one channel beyond its name.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(default)]
+pub struct ChannelCard {
+    /// The channel's name in the file.
+    pub published: String,
+    /// The clean name.
+    pub label: String,
+    /// The marker's id in the shared list.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub marker: String,
+    /// The marker's full name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub genes: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub role: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub dye: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excitation_nm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emission_nm: Option<f64>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub target: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub clone: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub antibody: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub purpose: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub shows: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<Evidence>,
+}
+
+impl ChannelCard {
+    /// The card as short lines of text, for a hover card: what the channel
+    /// shows, then how it was stained, its published name and the sources.
+    pub fn lines(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if !self.shows.is_empty() {
+            out.push(format!("Shows: {}", self.shows));
+        }
+        if !self.name.is_empty() {
+            out.push(if self.genes.is_empty() {
+                self.name.clone()
+            } else {
+                format!("{} ({})", self.name, self.genes.join(", "))
+            });
+        }
+        if !self.target.is_empty() {
+            out.push(format!("Exact target: {}", self.target));
+        }
+        if !self.purpose.is_empty() {
+            out.push(format!("Purpose on the panel: {}", self.purpose));
+        }
+        let mut stain = Vec::new();
+        if !self.dye.is_empty() {
+            stain.push(format!("Dye {}", self.dye));
+        }
+        if let Some(nm) = self.excitation_nm {
+            stain.push(format!("excitation {nm:.0} nm"));
+        }
+        if let Some(nm) = self.emission_nm {
+            stain.push(format!("emission {nm:.0} nm"));
+        }
+        if !stain.is_empty() {
+            let line = stain.join(", ");
+            out.push(line[..1].to_uppercase() + &line[1..]);
+        }
+        if !self.clone.is_empty() {
+            out.push(match self.antibody.as_str() {
+                "" => format!("Antibody clone {}", self.clone),
+                a => format!("Antibody clone {} ({a})", self.clone),
+            });
+        }
+        if !self.note.is_empty() {
+            out.push(format!("Note: {}", self.note));
+        }
+        out.push(format!("Published as {}", self.published));
+        for e in &self.evidence {
+            out.push(format!("Source: {}", e.text));
+        }
+        out
+    }
 }
 
 #[cfg(test)]

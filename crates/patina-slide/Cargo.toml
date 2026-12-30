@@ -9,7 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-patina-core.workspace = true
+patina-types.workspace = true
 async-trait.workspace = true
 wsi-rs.workspace = true
 zarrs.workspace = true

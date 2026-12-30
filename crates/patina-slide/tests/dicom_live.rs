@@ -5,9 +5,9 @@
 //! that series' `.dcm` files, it also checks the streamed tiles against
 //! wsi-rs reading those files.
 
-use patina_core::{TileData, TileKey, TileSource};
+use patina_types::{TileData, TileKey, TileSource};
 
-fn rgba(t: &patina_core::Tile) -> &[u8] {
+fn rgba(t: &patina_types::Tile) -> &[u8] {
     match &t.data {
         TileData::Rgba8(p) => p,
         other => panic!("not RGBA: {other:?}"),

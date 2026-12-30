@@ -19757,7 +19757,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ChannelCard",
-                "description": "What a dataset's mapping says about it: the published name, dye,\nantibody and sources (see [`crate::mapping`]). Files never carry it."
+                "description": "What a dataset's mapping says about it: the published name, dye,\nantibody and sources (see `mapping`). Files never carry it."
               },
               {
                 "type": "null"

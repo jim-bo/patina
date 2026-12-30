@@ -11,8 +11,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use patina_core::{TileKey, TileSource};
 use patina_slide::{ByteSource, HttpSource};
+use patina_types::{TileKey, TileSource};
 
 fn main() {
     let url = std::env::args().nth(1).expect("a slide URL");
@@ -28,7 +28,7 @@ fn main() {
         info.levels[0].height,
         info.levels.len(),
         match &info.channels {
-            patina_core::Channels::Multi { channels, .. } => channels.len(),
+            patina_types::Channels::Multi { channels, .. } => channels.len(),
             _ => 3,
         },
         info.microns_per_pixel
@@ -97,7 +97,7 @@ fn main() {
             ] {
                 let a = pollster::block_on(slide.tile(TileKey::new(l as u32, c, r))).unwrap();
                 let b = pollster::block_on(local.tile(TileKey::new(ll as u32, c, r))).unwrap();
-                let (patina_core::TileData::Rgba8(x), patina_core::TileData::Rgba8(y)) =
+                let (patina_types::TileData::Rgba8(x), patina_types::TileData::Rgba8(y)) =
                     (&a.data, &b.data)
                 else {
                     panic!("not RGBA");

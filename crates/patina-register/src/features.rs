@@ -9,7 +9,7 @@
 //! ratio test and a mutual-best check. RANSAC (in [`crate::fit`]) then
 //! removes the remaining outliers, as VALIS does.
 
-use patina_core::Vec2;
+use patina_types::Vec2;
 
 use crate::fit::Rng;
 use crate::gray::Gray;

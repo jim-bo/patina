@@ -158,7 +158,8 @@ has its own MCP endpoint at `/mcp`, limited by the user's permissions.
 
 | Crate | What it holds |
 | --- | --- |
-| `crates/patina-core` | The `TileSource` and `ProjectStore` traits; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; synthetic RGB and multiplex slides; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON. No GUI or file-format dependencies, so it builds for wasm32. |
+| `crates/patina-types` | The `TileSource` trait; slide, tile and channel types; the encoded-tile LRU cache; viewport maths and prefetching; display adjustments; histograms; transforms and progress tracking; region pixel reading; and synthetic RGB and multiplex tile sources. Pure Rust, no GUI or slide-format dependencies, so it builds for wasm32 and lets `patina-slide` and `patina-register` stay independent of `patina-core`. |
+| `crates/patina-core` | The `ProjectStore` trait; annotations (shapes, classes, undo, geometry operations through `geo`) and QuPath-compatible GeoJSON; detections, predictions, clinical/study/workflow/review/notes models; re-exports `patina-types`. No GUI or file-format dependencies, so it builds for wasm32. |
 | `crates/patina-stats` | Agreement statistics for reader studies (Cohen's, weighted and Fleiss' kappa, Krippendorff's alpha, ICC, Bland-Altman, AUC, point matching, bootstrap), and tests that compare groups of patients (Welch, Fisher, Spearman, false-discovery rate, Kaplan-Meier, log-rank, hazard ratio), with no dependencies. |
 | `crates/patina-api` | The small, stable surface extensions build against: `Command` (optionally with JSON arguments and results), `Registry`, `Extension`, `Tool` and the `Viewer` interface commands drive. |
 | `crates/patina-slide` | Local slide files: a `TileSource` backed by wsi-rs. An openslide-rs fallback can slot in behind a Cargo feature if wsi-rs mis-reads a format. |
