@@ -78,6 +78,8 @@ pub struct Interaction {
     pub read_only: bool,
     /// What is switched off, so can't be picked either.
     pub hidden: Hidden,
+    /// Who draws, to know their own points from another person's.
+    pub me: String,
 }
 
 /// The annotations switched off in the layer list.
@@ -113,6 +115,7 @@ impl Default for Interaction {
             info_layer: None,
             read_only: false,
             hidden: Hidden::default(),
+            me: String::new(),
         }
     }
 }
@@ -136,6 +139,8 @@ pub struct Outcome {
     /// A double-click should zoom in.
     pub double_click_zoom: bool,
     pub edits: Vec<Edit>,
+    /// Why a click did nothing, to be told.
+    pub said: Option<String>,
 }
 
 fn pt(v: Vec2) -> Pt {
@@ -181,7 +186,8 @@ pub fn input(
     wand: &mut WandFn<'_>,
 ) -> Outcome {
     let mut out = input_inner(it, tool, selecting, resp, ctx, vp, screen, set, wand);
-    if selecting {
+    // Points are counted one by one: there is no shape to select by.
+    if selecting && tool != Tool::Points {
         let toggle = ctx.input(|i| i.modifiers.command);
         for (id, args) in &mut out.edits {
             if *id == "objects.add" {
@@ -217,6 +223,7 @@ fn input_inner(
         pan: false,
         double_click_zoom: true,
         edits: Vec::new(),
+        said: None,
     };
     let (mods, space, origin) = ctx.input(|i| {
         (
@@ -509,6 +516,24 @@ fn input_inner(
                 && let Some(h) = here
             {
                 let counting = points_for(set, &it.hidden, it);
+                // A finger is less exact than a mouse.
+                let finger = ctx.input(|i| i.any_touches() || i.has_touch_screen());
+                let reach = if finger { FINGER_DOT_PT } else { DOT_PT } / vp.zoom;
+                match on_a_dot(set, it, counting, h, reach) {
+                    Dot::None => {}
+                    Dot::SameClass => {
+                        out.said = Some(COUNTED.into());
+                        out.pan = true;
+                        return out;
+                    }
+                    // A cell can be positive for two markers, so it counts, but
+                    // the new dot hides the one below.
+                    Dot::OtherClass(class) => {
+                        out.said = Some(format!(
+                            "This cell is now counted twice: it was already counted as {class}. Undo takes this one back."
+                        ));
+                    }
+                }
                 it.points_class = Some(it.picked_class.clone());
                 match counting {
                     Some(a) => {
@@ -562,6 +587,52 @@ fn points_for<'a>(
         .rev()
         .filter(points)
         .find(|a| a.class == it.picked_class && a.author == now.author && hidden.shows(a))
+}
+
+/// A click this near the middle of a placed point, in screen points, is on
+/// its dot, which is drawn with a radius of 4.
+const DOT_PT: f64 = 5.0;
+const FINGER_DOT_PT: f64 = 9.0;
+const COUNTED: &str = "This cell is already counted. To count one right beside it, zoom in first.";
+
+/// What lies under a click that would count a cell.
+#[derive(Debug, PartialEq)]
+enum Dot {
+    None,
+    /// A point that counts for the same class already.
+    SameClass,
+    /// A point of another class, by its name.
+    OtherClass(String),
+}
+
+/// The point at `p`, placed by the person who is counting: in the set going on,
+/// or in another one. One of the same class comes before one of another.
+fn on_a_dot(
+    set: &Annotations,
+    it: &Interaction,
+    counting: Option<&Annotation>,
+    p: Pt,
+    reach: f64,
+) -> Dot {
+    let (class, by) = match counting {
+        Some(a) => (&a.class, a.author.as_deref()),
+        None => (&it.picked_class, Some(it.me.as_str())),
+    };
+    let here = || {
+        set.all().iter().filter(|a| {
+            matches!(a.shape, Shape::Points(_))
+                && a.author.as_deref() == by
+                && it.hidden.shows(a)
+                && a.shape.distance_to(p) <= reach
+        })
+    };
+    if here().any(|a| a.class == *class) {
+        return Dot::SameClass;
+    }
+    match here().next() {
+        Some(a) => Dot::OtherClass(a.class.clone().unwrap_or_else(|| "no class".into())),
+        None => Dot::None,
+    }
 }
 
 fn with_class(mut args: Value, it: &Interaction) -> Value {

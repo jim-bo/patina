@@ -73,6 +73,56 @@ pub fn moved(set: &patina_api::Annotations) -> String {
     }
 }
 
+/// What `objects.set-class` with `args` is about to do to counted points: one
+/// press gives all of them another class. None where that is not so.
+pub fn class_change(set: &patina_api::Annotations, args: &Value) -> Option<String> {
+    let given = args["ids"].as_array();
+    let to = args["class"].as_str().filter(|c| !c.is_empty());
+    let named = |a: &patina_core::Annotation| match given {
+        Some(ids) => ids.iter().any(|i| i.as_str() == Some(&a.id)),
+        None => set.is_selected(&a.id),
+    };
+    let (mut n, mut from) = (0, std::collections::BTreeSet::new());
+    for a in set.all() {
+        if let patina_core::Shape::Points(p) = &a.shape
+            && !a.locked
+            && a.class.as_deref() != to
+            && named(a)
+        {
+            n += p.len();
+            from.insert(a.class.as_deref().unwrap_or("No class"));
+        }
+    }
+    let to = to.unwrap_or("No class");
+    let was = match from.len() {
+        1 => format!(" from {}", from.first()?),
+        _ => String::new(),
+    };
+    (n > 1).then(|| format!("{n} points changed{was} to {to}"))
+}
+
+/// Which of the annotations `locked` before Undo, or Redo with `again`, came
+/// unlocked by it.
+pub fn unlocked(set: &patina_api::Annotations, locked: &[String], again: bool) -> Option<String> {
+    let open: Vec<_> = locked
+        .iter()
+        .filter_map(|id| set.get(id))
+        .filter(|a| !a.locked)
+        .collect();
+    let back = if again { "Undo" } else { "Redo" };
+    match open[..] {
+        [] => None,
+        [a] => Some(format!(
+            "“{}” is no longer locked. {back} locks it again.",
+            crate::annotate::display_name(a)
+        )),
+        _ => Some(format!(
+            "{} annotations are no longer locked. {back} locks them again.",
+            open.len()
+        )),
+    }
+}
+
 /// The reply of a change that skips locked annotations (N61): an error
 /// when the request named nothing it could change, else the count with
 /// what was left alone and why.

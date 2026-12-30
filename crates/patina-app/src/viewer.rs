@@ -493,6 +493,8 @@ struct OpenSlide {
     blackout: crate::blackout::Blackout,
     /// Where two people's outlines differ, as last drawn.
     differ: annotate::DifferCache,
+    /// Where the cells were looked for, as last drawn.
+    searched: crate::searched::Searched,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -557,6 +559,7 @@ impl OpenSlide {
             explore: Default::default(),
             blackout: Default::default(),
             differ: Default::default(),
+            searched: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -7873,8 +7876,18 @@ impl ViewerApp {
         let finding = (id == "notes.review")
             .then(|| self.state.finding_now(args["id"].as_str()?))
             .flatten();
+        let counted = (id == "objects.set-class" && source == Source::User)
+            .then(|| crate::objects::class_change(self.state.annotations()?, args))
+            .flatten()
+            .map(|said| (said, self.state.undo_step()));
         let result = c.call(&mut self.state, args);
         self.state.compare.target = None;
+        if let Some((said, step)) = counted
+            && result.is_ok()
+            && self.state.undo_step() != step
+        {
+            self.state.say_did(said);
+        }
         if let Some(before) = finding {
             self.state.remember_finding(before);
         }
@@ -10233,6 +10246,7 @@ impl ViewerApp {
             // without another it would keep the size from before.
             ctx.request_repaint();
         }
+        let me = patina_api::Viewer::actor(st);
         st.screen = screen;
         st.ppp = f64::from(ctx.pixels_per_point());
         st.frame += 1;
@@ -10362,6 +10376,7 @@ impl ViewerApp {
                 pan: false,
                 double_click_zoom: false,
                 edits: Vec::new(),
+                said: None,
             }
         } else {
             let (source, displays, wand) = (&s.source, &s.displays, &mut st.wand);
@@ -10370,6 +10385,7 @@ impl ViewerApp {
                 |p, r, sens| wand.region(source.as_ref(), displays, downsample, p, r, sens);
             st.draw.read_only = read_only;
             st.draw.hidden = hidden.clone();
+            st.draw.me.clone_from(&me);
             let out = annotate::input(
                 &mut st.draw,
                 st.tool,
@@ -10386,6 +10402,9 @@ impl ViewerApp {
             }
             out
         };
+        if let Some(why) = tools.said {
+            st.notice = Some(Notice::news(why));
+        }
         // A click on a note's pin opens the note, and picks nothing under it.
         let pin = response
             .interact_pointer_pos()
@@ -10665,7 +10684,11 @@ impl ViewerApp {
                 st.people.by_person || compared.is_some(),
             ),
         };
-        if !st.hidden.contains(&Layer::Detections) {
+        let cells_shown = !st.hidden.contains(&Layer::Detections);
+        let size = [info.width() as f64, info.height() as f64];
+        (s.searched).look(&s.detections, &s.annotations, size, cells_shown);
+        s.searched.paint(&painter, &vp, screen);
+        if cells_shown {
             s.cell_sets.paint(&painter, &vp, screen, st.draw.opacity);
             st.color_afar = analysis::paint(
                 &painter,
@@ -10932,6 +10955,7 @@ impl ViewerApp {
         toggled_layer(id)
             .map(|layer| self.state.layer_visible(layer))
             .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
+            .or_else(|| (id == "tools.selection-mode").then_some(self.state.selection_mode))
     }
 
     /// Refresh [`Self::page_state`], if an embedding asked for it.
@@ -11128,6 +11152,8 @@ impl ViewerApp {
             });
             serde_json::json!({
                 "tool": s.tool.name(),
+                // The drawing tools select instead of draw.
+                "selecting": s.selection_mode,
                 "annotations": sl.annotations.len(),
                 // Bumped when one is added, changed or taken away.
                 "annotations_rev": sl.annotations.edits(),
@@ -11141,6 +11167,8 @@ impl ViewerApp {
                 "undo": s.label_of_undo(),
                 "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
+                // A dashed line shows where they were looked for.
+                "searched_edge": sl.searched.shown(),
                 "detections_loading": s.detections_loading(),
                 // They come once something shows them (the Cells task).
                 "measurements_pending": s.measurements_pending(),
@@ -14408,7 +14436,7 @@ impl eframe::App for ViewerApp {
                     // Only a drag on the slide queues this, and one that was
                     // meant to move the slide does too.
                     if id == "objects.translate" && self.state.undo_step() != step {
-                        self.state.say_moved(ctx.input(|i| i.time));
+                        self.state.say_moved();
                     }
                     continue;
                 }

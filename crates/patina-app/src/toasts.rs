@@ -111,7 +111,7 @@ impl Toasts {
         self.last = Some(text);
     }
 
-    /// Say what a drag did that may not have been meant, with Undo for it.
+    /// Say what was done that may not have been meant, with Undo for it.
     /// Only the last is up.
     pub fn did(&mut self, did: String, step: Option<u64>, now: f64) {
         self.items.retain(|t| t.by.is_some() || t.step.is_none());
@@ -119,6 +119,12 @@ impl Toasts {
         if let Some(t) = self.items.last_mut() {
             t.step = step;
         }
+    }
+
+    /// The last change was taken back or made again, so what was said of one
+    /// is over.
+    pub fn undid(&mut self) {
+        self.items.retain(|t| t.by.is_some() || t.step.is_none());
     }
 
     /// Take a message off that no longer holds.

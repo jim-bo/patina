@@ -135,12 +135,7 @@ pub fn looked_in(
     area: &Annotation,
     size: [f64; 2],
 ) -> Option<Looked> {
-    if !area.shape.is_area() || dets.runs.is_empty() {
-        return None;
-    }
-    let says = |r: &Value| r["catalogLayer"].is_null() && box_of(r).is_some();
-    let ours = || crate::analysis::runs_behind(dets, |_| true);
-    if !dets.runs.iter().all(says) || ours().iter().any(|(r, _)| r.is_none()) {
+    if !area.shape.is_area() || !says_where(dets) {
         return None;
     }
     let slide = Rect::new((0.0, 0.0), (size[0], size[1])).to_polygon();
@@ -170,6 +165,38 @@ pub fn looked_in(
         share if share <= MISSED => Looked::Nowhere,
         share => Looked::Part(share),
     })
+}
+
+/// Where on a slide of `size` pixels the cells were looked for, when that is
+/// known and isn't all of it.
+pub fn searched_part(
+    dets: &Detections,
+    drawn: &[Annotation],
+    size: [f64; 2],
+) -> Option<MultiPolygon<f64>> {
+    if dets.is_empty() || !says_where(dets) {
+        return None;
+    }
+    // Of an outline deleted since, only the box around it is known.
+    let gone = |r: &Value| {
+        let parent = r["parent"].as_str();
+        parent.is_some_and(|id| !drawn.iter().any(|a| a.id == id && a.shape.is_area()))
+    };
+    if dets.runs.iter().any(gone) {
+        return None;
+    }
+    let slide = MultiPolygon::from(Rect::new((0.0, 0.0), (size[0], size[1])).to_polygon());
+    let known = searched(&dets.runs, drawn).0.intersection(&slide);
+    let left = difference(&slide, &known).unsigned_area();
+    let some = known.unsigned_area() > 0.0 && left > MISSED * slide.unsigned_area();
+    some.then_some(known)
+}
+
+/// Whether every run says where it looked, and all the cells came from one.
+fn says_where(dets: &Detections) -> bool {
+    let says = |r: &Value| r["catalogLayer"].is_null() && box_of(r).is_some();
+    let ours = || crate::analysis::runs_behind(dets, |_| true);
+    !dets.runs.is_empty() && dets.runs.iter().all(says) && ours().iter().all(|(r, _)| r.is_some())
 }
 
 fn region(area: &MultiPolygon<f64>) -> Option<Region> {
@@ -1113,6 +1140,31 @@ mod tests {
             assert_eq!((c.counts.cells, c.counts.area), (1, Some(960_000.0)));
             hole.reverse();
         }
+    }
+
+    /// #926: beyond it nobody looked, so its edge is drawn.
+    #[test]
+    fn the_part_that_was_searched_is_known_only_when_every_run_says() {
+        let size = [4000.0, 1000.0];
+        let run = |region: [f64; 4], parent: Option<&str>| json!({ "model": "Net", "region": region, "parent": parent });
+        let part = |runs: &[Value], drawn: &[Annotation]| {
+            let mut d = cells(&[(100.0, 100.0, "")], runs[0].clone());
+            d.runs = runs.to_vec();
+            searched_part(&d, drawn, size).map(|p| p.unsigned_area())
+        };
+        let a = run([0.0, 0.0, 500.0, 1000.0], None);
+        let b = run([400.0, 0.0, 1000.0, 1000.0], None);
+        assert_eq!(part(&[a.clone(), b], &[]), Some(1_000_000.0));
+        assert_eq!(part(&[run([0.0, 0.0, 4000.0, 1000.0], None)], &[]), None);
+        // An outline that is gone, and cells that came from elsewhere.
+        assert_eq!(
+            part(
+                &[a.clone(), run([600.0, 0.0, 900.0, 900.0], Some("x"))],
+                &[]
+            ),
+            None
+        );
+        assert_eq!(part(&[json!({ "catalogLayer": "nuclei" })], &[]), None);
     }
 
     #[test]
