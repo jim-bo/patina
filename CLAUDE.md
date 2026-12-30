@@ -102,10 +102,12 @@ work thoughtfully saves machine time without skipping tests:
    a separate issue per bug, but group 5–10 related fixes in the same crate or
    area into one themed pull request (`Closes #A`, `Closes #B`, …) rather than
    opening one pull request per small fix.
-2. **Don't mix blast-radius tiers.** Keep docs-only, `web-shell/` and
-   `deploy/cloudflare/` changes separate from Rust pull requests, and keep root
-   `Cargo.toml`, `Cargo.lock`, `.github/`, `scripts/test-plan.mjs` or
-   `patina-types` ("everything") changes separate from routine bug fixes.
+2. **Don't mix unrelated work that runs different checks.** Keep a change to
+   only docs, `web-shell/` or `deploy/cloudflare/` out of an unrelated Rust pull
+   request, and keep changes to root `Cargo.toml`, `Cargo.lock`, `.github/`,
+   `scripts/test-plan.mjs` or `patina-types`, which run most or all checks, out of
+   routine bug fixes. What belongs to one change stays together: its docs, its
+   design page, its dependency, and both sides of a feature.
 3. **Check what will run before pushing.** Run `node scripts/test-plan.mjs`
    locally to see which CI jobs a branch triggers before opening a pull request.
 4. **Push once per review round.** `test-plan.mjs` diffs the whole branch
@@ -114,5 +116,6 @@ work thoughtfully saves machine time without skipping tests:
    locally and push them together.
 5. **Merge in tight bursts.** When several pull requests are ready, merge them
    back-to-back within a minute so `ci.yml`'s concurrency cancels intermediate
-   full `main` runs.
-
+   full `main` runs. If two of them change the same files, run their tests
+   together first. Then watch the last run on `main`: it is the only one that
+   tests them all.
