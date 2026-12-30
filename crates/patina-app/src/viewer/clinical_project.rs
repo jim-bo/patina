@@ -130,6 +130,9 @@ impl ViewerApp {
                     ui.label("Patient data is kept in a project, and none is open. Choose slides in the slide library first, or make a project and add slides to it.");
                 } else {
                     ui.label(format!("Patient data is kept in a project, and {slides} {are} in none that is open. Make a project with {them} to go on."));
+                    if behind.is_none() {
+                        ui.label(format!("To use a project you have, open it first, and then {slides} again."));
+                    }
                     if !d.has_table() {
                         ui.label(format!("Patina knows no published patient data for {slides}. In a project you can import a table of your own."));
                     }

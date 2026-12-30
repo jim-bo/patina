@@ -368,7 +368,9 @@ fn published(ui: &mut egui::Ui, plan: &Value) {
                     fields.push(l);
                 }
             }
-            ui.label(format!("Can be compared: {}.", fields.join(", ")));
+            if !fields.is_empty() {
+                ui.label(format!("Can be compared: {}.", fields.join(", ")));
+            }
             for n in texts(&t["notes"]) {
                 ui.label(n);
             }

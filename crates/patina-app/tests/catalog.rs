@@ -1578,10 +1578,7 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
 fn a_catalog_slide_goes_by_the_catalogs_name() {
     use egui_kittest::kittest::Queryable;
     const NAME: &str = "CASE-0042-DX1";
-    let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
-    let slides = std::fs::canonicalize(slides).unwrap();
-    let text = format!("[[storage]]\nname = \"codes\"\nkind = \"posix\"\nroot = {slides:?}\n");
-    patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    common::guide_slides_as_stores();
     let url = "loc://codes/pancreas-he.ome.tif";
     let config = temp_dir("names");
     std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
@@ -1651,7 +1648,9 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     run(&mut h, "catalog.slides", json!({ "id": "camelyon16" }));
     run(&mut h, "catalog.open", json!({ "url": url }));
     settle(&mut h);
-    run(&mut h, "clinical.add-published", json!({}));
+    let state = h.state_mut();
+    let asked = state.invoke("clinical.add-published", &json!({}), Source::User);
+    asked.unwrap();
     settle(&mut h);
     h.get_by_label_contains(&format!("Patient data is kept in a project, and {NAME} is"));
     h.get_by_label("Make the project").click();

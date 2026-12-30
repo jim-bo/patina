@@ -94,7 +94,7 @@ SLIDES = {
     "htan_ohsu": ("HTAN-OHSU: one metastatic breast cancer, multiplex", ["breast", "bone", "liver"], ""),
     "htan_tnp_sardana": ("HTAN SARDANA: one colorectal cancer, CyCIF and H&E", ["colon"], ""),
     "htan_vanderbilt": ("HTAN-Vanderbilt: colon polyps and precancer", ["colon", "rectum"], ""),
-    "htan_wustl": ("HTAN-WUSTL: pancreatic cancer, multiplex and H&E", ["pancreas"], ""),
+    "htan_wustl": ("HTAN-WUSTL: pancreatic cancer, multiplex and H&E", ["pancreas"], "Imaging mass cytometry (IMC) beside H&E."),
     "icdc_glioma": ("ICDC-Glioma: canine brain tumours", ["brain"], "Dogs, not people."),
     "nlst": ("NLST: lung cancers found by CT screening", ["lung"], "The trial's CT scans (over 200,000 series) are not listed here."),
     "pdxnet": ("PDXNet: patient-derived xenografts", None, "Human tumours grown in mice."),

@@ -197,6 +197,9 @@ mod import {
             return Err(why.unwrap_or("nothing was added").to_owned());
         }
         store(v, &ctx, "Add published patient data".into(), &new)?;
+        if v.by_person() {
+            v.notify("Published patient data added. It is under Patients in the project.".into());
+        }
         changed(v, json!({ "tables": out }))
     }
 }

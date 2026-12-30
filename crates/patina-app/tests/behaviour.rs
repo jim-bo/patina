@@ -9,7 +9,6 @@ use crate::common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
@@ -226,14 +225,7 @@ fn damaged_slide(path: &Path) {
 
 fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
     // Slides at the address of a store, but on this disk: `loc://demo/...`.
-    static STORE: Once = Once::new();
-    STORE.call_once(|| {
-        let text = format!(
-            "[[storage]]\nname = \"demo\"\nkind = \"posix\"\nroot = {:?}\n",
-            repo("guides/slides").canonicalize().unwrap()
-        );
-        patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
-    });
+    common::guide_slides_as_stores();
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
         // A tiny cell detector, so that no real model is needed.
