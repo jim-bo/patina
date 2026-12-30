@@ -1180,7 +1180,10 @@ const BEHAVIOURS = [
       const view = () => page.evaluate(() => window.patina.page().place.view);
       const before = await shape();
       const cdp = await page.context().newCDPSession(page);
-      const touch = (type, ...at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+      // Each touch is drawn before the next, or a slow computer takes in only
+      // the end of a pinch.
+      const drawn = () => page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+      const touch = (type, ...at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) }).then(drawn);
       // Where the middle of the outline is on screen.
       const middle = async () => {
         const [[cx, cy, zoom], [x0, y0, x1, y1]] = await page.evaluate(() => [window.patina.page().place.view, window.patina.page().parts.slide]);
@@ -1195,14 +1198,12 @@ const BEHAVIOURS = [
       await touch("touchStart", [x - 36, y], [x + 20, y]);
       for (let k = 1; k <= 10; k++) {
         await touch("touchMove", [x - 36 - 3 * k, y], [x + 20 + 4 * k, y]);
-        await page.waitForTimeout(20);
       }
       await touch("touchEnd", [x - 66, y]);
       for (let k = 1; k <= 4; k++) await touch("touchMove", [x - 66 + 3 * k, y]);
       await touch("touchEnd");
       await t.still();
       const pinched = await view();
-      // A slow computer takes in only the end of the pinch.
       check(pinched[2] > zoom * 1.1, `it zooms: ${zoom}, then ${pinched[2]}`);
       same(before, await shape(), "the outline after a pinch");
       // One finger, from inside.
@@ -1210,7 +1211,6 @@ const BEHAVIOURS = [
       await touch("touchStart", [a, b]);
       for (let k = 1; k <= 10; k++) {
         await touch("touchMove", [a + 6 * k, b]);
-        await page.waitForTimeout(20);
       }
       await touch("touchEnd");
       await t.still();
