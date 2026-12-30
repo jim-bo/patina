@@ -7,6 +7,8 @@
   const SHORT = 8;
   let sheet = $state();
   let whole = $state({});
+  /// What is picked shows in the short list too, wherever it comes.
+  const offered = (g) => (whole[g.key] ? g.options : g.options.filter(([v], i) => i < SHORT || picked[g.key]?.includes(v)));
   const chosen = $derived(Object.entries(picked).flatMap(([key, values]) => values.map((value) => ({ key, value }))));
   const shown = $derived(groups.filter((g) => g.options.length > (g.alone ? 0 : 1) || picked[g.key]?.length));
 </script>
@@ -17,7 +19,7 @@
       <legend>{g.label}</legend>
       {#if g.note}<p class="muted small">{g.note}</p>{/if}
       <div class="chips">
-        {#each whole[g.key] ? g.options : g.options.slice(0, SHORT) as [value, count, all = count] (value)}
+        {#each offered(g) as [value, count, all = count] (value)}
           <button type="button" class="chip" aria-pressed={!!picked[g.key]?.includes(value)} onclick={() => onpick(g.key, value)}>
             {value} <span class="count" style:min-width="{all.toLocaleString().length}ch">{count.toLocaleString()}</span>
           </button>

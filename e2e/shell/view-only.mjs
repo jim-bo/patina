@@ -763,6 +763,8 @@ try {
     await page.getByRole("button", { name: "Remove skin" }).waitFor({ state: phone ? "attached" : "visible", timeout: 10000 });
     check(JSON.stringify(await places()) === JSON.stringify(unpicked), `a pick moves the choices: ${unpicked} became ${await places()}`);
     await choices.filter({ hasText: /^eye/ }).click();
+    // Picked at the end of the filters, the results are still in view.
+    if (!phone) check(await page.getByRole("link", { name: /Made-up tissue/ }).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }), "a pick leaves its results out of sight");
     if (phone) await page.locator("dialog").getByRole("button", { name: /^Show 2 / }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });

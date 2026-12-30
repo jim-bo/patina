@@ -314,6 +314,9 @@
     .with-filters { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 28px; align-content: start; }
     .with-filters > :global(*) { grid-column: 2; }
     .with-filters > :global(.filters) { grid-column: 1; grid-row: 1 / span 20; }
+    /* Beside the results however long either is: a pick far down the filters
+       must not leave its few results out of sight above. */
+    .with-filters > :global(.filters) { position: sticky; top: calc(var(--top) + 8px); align-self: start; max-height: calc(100dvh - var(--top) - 16px); overflow-y: auto; overscroll-behavior: contain; }
   }
   @media (max-width: 899px) {
     .bar { gap: 10px; }
