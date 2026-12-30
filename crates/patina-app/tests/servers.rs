@@ -1316,6 +1316,104 @@ fn a_server_run_that_cannot_be_undone_says_so() {
     assert_eq!(stored_cells(&lab), Some(theirs));
 }
 
+/// #896: reloading a slide's detections from a server after someone else adds
+/// or removes a class keeps the colours the window already gave each class.
+#[test]
+fn reloading_detections_from_a_server_keeps_class_colours() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+
+    let save = |classes: &[&str]| {
+        let mut d = patina_core::Detections::new();
+        let rows: Vec<_> = classes
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| {
+                let x = 10.0 + i as f32 * 25.0;
+                (
+                    patina_core::Detection {
+                        id: (i + 1) as u64,
+                        class: Some(c.to_owned()),
+                        nucleus: vec![[x, 10.0], [x + 10.0, 10.0], [x + 10.0, 20.0]],
+                        ..Default::default()
+                    },
+                    Vec::new(),
+                )
+            })
+            .collect();
+        d.append(&[], rows);
+        let bytes = d.encode();
+        pollster::block_on(lab.alice.save_detections(
+            &lab.project,
+            &lab.slide,
+            Some(bytes.clone()),
+        ))
+        .unwrap();
+        push(
+            &lab,
+            "detections",
+            Some(patina_core::Detections::fingerprint(&bytes)),
+        );
+    };
+
+    let four = [
+        "Epithelial cells",
+        "Macrophages",
+        "Endothelial cells",
+        "Unclassified cells",
+    ];
+    save(&four);
+    h.run_steps(3);
+    let before = run(&mut h, "detections.summary", json!({}))["colors"].clone();
+
+    // A colleague saves a new class that sorts alphabetically before all four.
+    save(&[
+        "B cells",
+        "Epithelial cells",
+        "Macrophages",
+        "Endothelial cells",
+        "Unclassified cells",
+    ]);
+    h.run_steps(3);
+    let with_b = run(&mut h, "detections.summary", json!({}))["colors"].clone();
+    for c in four {
+        assert_eq!(
+            with_b[c], before[c],
+            "{c} changed colour after reload: {before} -> {with_b}"
+        );
+    }
+    let unique: std::collections::HashSet<&str> = with_b
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(unique.len(), 5, "{with_b}");
+
+    // Removing an earlier class on a subsequent reload still keeps the rest.
+    save(&[
+        "B cells",
+        "Macrophages",
+        "Endothelial cells",
+        "Unclassified cells",
+    ]);
+    h.run_steps(3);
+    let without_epi = run(&mut h, "detections.summary", json!({}))["colors"].clone();
+    for c in [
+        "B cells",
+        "Macrophages",
+        "Endothelial cells",
+        "Unclassified cells",
+    ] {
+        assert_eq!(
+            without_epi[c], with_b[c],
+            "{c} changed colour after class removal: {with_b} -> {without_epi}"
+        );
+    }
+}
+
 /// #753: Undo of a cell detection never overwrites cells saved from another
 /// device. It refuses with the reason and loads the newer cells instead.
 #[test]
