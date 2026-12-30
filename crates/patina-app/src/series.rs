@@ -1723,24 +1723,23 @@ impl SeriesView {
         // arrow-key panning shortcuts do not also run.
         if !ui.ctx().egui_wants_keyboard_input() && (resp.hovered() || !self.keys_on_hover) {
             let keys = ui.input_mut(|i| {
-                let mut k = |key| i.consume_key(egui::Modifiers::NONE, key);
+                // Every press counts, also of several since the last frame.
+                let mut k = |key| i.count_and_consume_key(egui::Modifiers::NONE, key) as i64;
                 (
-                    k(egui::Key::ArrowUp) || k(egui::Key::PageUp),
-                    k(egui::Key::ArrowDown) || k(egui::Key::PageDown),
-                    k(egui::Key::Home),
-                    k(egui::Key::End),
+                    k(egui::Key::ArrowDown) + k(egui::Key::PageDown)
+                        - k(egui::Key::ArrowUp)
+                        - k(egui::Key::PageUp),
+                    k(egui::Key::Home) > 0,
+                    k(egui::Key::End) > 0,
                 )
             });
-            if keys.0 {
-                self.set_index(self.index as i64 - 1);
+            if keys.0 != 0 {
+                self.set_index(self.index as i64 + keys.0);
             }
             if keys.1 {
-                self.set_index(self.index as i64 + 1);
-            }
-            if keys.2 {
                 self.set_index(0);
             }
-            if keys.3 {
+            if keys.2 {
                 self.set_index(n as i64 - 1);
             }
         }
