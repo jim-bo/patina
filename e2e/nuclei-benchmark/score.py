@@ -13,6 +13,7 @@ drawing the groups (patients, or images where the patient isn't known) again.
 """
 import csv
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -20,6 +21,7 @@ from sets import HERE, ROOT, SETS, from_map, listed
 
 HALF, REACH_UM, DRAWS = 0.5, 3.0, 2000
 EDGE_UM = 8.0
+SPECK = 10  # pixels
 
 
 def by_outline(a, b):
@@ -129,38 +131,59 @@ def runs():
             yield d.parts[-3], d.parts[-2], d.parts[-1], d
 
 
+def shattered(truth):
+    """Whether a published label map is broken: most of its nuclei are specks under
+    10 pixels. Known for one image of CellBinDB, whose 40 or so nuclei are in 5,500 pieces."""
+    size = np.bincount(truth["labels"].ravel())[1:]
+    return bool(truth["outlined"].all()) and len(size) > 0 and (size < SPECK).mean() > 0.5
+
+
+def one(task):
+    """The four tables' lines for one run on one set."""
+    method, run, name, folder, original = task
+    lines, agree, per_image = [], [], []
+    rows, info = listed(name), SETS[name]
+    missing = [r["id"] for r in rows if not (folder / f"{r['id']}.npz").exists()]
+    if missing:
+        sys.exit(f"{folder}: {len(missing)} of {len(rows)} images missing, such as {missing[0]}")
+    maps = {r["id"]: read_run(folder, r["id"]) for r in rows}
+    head = {"method": method, "run": run, "set": name}
+    took = [float(np.load(folder / f"{r['id']}.npz")["seconds"]) for r in rows]
+    speed = [head | {"images": len(rows), "median_seconds": float(np.median(took))}]
+    if info["rule"]:
+        truth = {r["id"]: read(ROOT / "labels" / name / f"{r['id']}.npz") for r in rows}
+        broken = {i for i, t in truth.items() if shattered(t)}
+        for i in sorted(broken):
+            print(f"{method} {run}: left out {i}, whose labels are broken")
+        rows = [r for r in rows if r["id"] not in broken]
+        truth = {r["id"]: truth[r["id"]] for r in rows}
+        whole = all(t["outlined"].all() for t in truth.values())
+        for rule in ("outline", "centre") if whole else ("centre",):
+            counts = {i: count(maps[i], truth[i], rule, info["um"]) for i in truth}
+            for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
+                some = [r for r in rows if part in ("", r["part"])]
+                lines.append(head | {"part": part, "rule": rule} | summary(
+                    [counts[r["id"]] for r in some], [r["group"] for r in some]))
+            per_image += [head | {"image": i, "rule": rule, "right": c[0], "found": c[1], "labelled": c[2]}
+                          for i, c in counts.items()]
+    rows = listed(name)  # broken labels don't matter between two programs
+    if run == "patina-same" and original:
+        theirs = {i: read_run(original, i) for i in maps}
+        for edge in ("", "without"):
+            counts = {i: agreement(maps[i], theirs[i], info["um"], edge) for i in maps}
+            for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
+                some = [r for r in rows if part in ("", r["part"])]
+                agree.append({"method": method, "set": name, "part": part, "edge": edge or "with"} | summary(
+                    [counts[r["id"]] for r in some], [r["group"] for r in some]))
+    return lines, agree, per_image, speed
+
+
 def main():
-    lines, agree, per_image, speed = [], [], [], []
     by_name = {(m, r, s): d for m, r, s, d in runs()}
-    for (method, run, name), folder in by_name.items():
-        rows, info = listed(name), SETS[name]
-        missing = [r["id"] for r in rows if not (folder / f"{r['id']}.npz").exists()]
-        if missing:
-            sys.exit(f"{folder}: {len(missing)} of {len(rows)} images missing, such as {missing[0]}")
-        maps = {r["id"]: read_run(folder, r["id"]) for r in rows}
-        head = {"method": method, "run": run, "set": name}
-        took = [float(np.load(folder / f"{r['id']}.npz")["seconds"]) for r in rows]
-        speed.append(head | {"images": len(rows), "median_seconds": float(np.median(took))})
-        if info["rule"]:
-            truth = {r["id"]: read(ROOT / "labels" / name / f"{r['id']}.npz") for r in rows}
-            whole = all(t["outlined"].all() for t in truth.values())
-            for rule in ("outline", "centre") if whole else ("centre",):
-                counts = {i: count(maps[i], truth[i], rule, info["um"]) for i in maps}
-                for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
-                    some = [r for r in rows if part in ("", r["part"])]
-                    lines.append(head | {"part": part, "rule": rule} | summary(
-                        [counts[r["id"]] for r in some], [r["group"] for r in some]))
-                per_image += [head | {"image": i, "rule": rule, "right": c[0], "found": c[1], "labelled": c[2]}
-                              for i, c in counts.items()]
-        original = by_name.get((method, "original", name))
-        if run == "patina-same" and original:
-            theirs = {i: read_run(original, i) for i in maps}
-            for edge in ("", "without"):
-                counts = {i: agreement(maps[i], theirs[i], info["um"], edge) for i in maps}
-                for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
-                    some = [r for r in rows if part in ("", r["part"])]
-                    agree.append({"method": method, "set": name, "part": part, "edge": edge or "with"} | summary(
-                        [counts[r["id"]] for r in some], [r["group"] for r in some]))
+    tasks = [(m, r, s, d, by_name.get((m, "original", s))) for (m, r, s), d in by_name.items()]
+    with ProcessPoolExecutor() as pool:
+        tables = [sum(t, []) for t in zip(*pool.map(one, tasks))]
+    lines, agree, per_image, speed = tables
     out = HERE / "results"
     out.mkdir(exist_ok=True)
     for file, table in (("scores", lines), ("agreement", agree), ("images", per_image), ("speed", speed)):

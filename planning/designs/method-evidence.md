@@ -32,9 +32,9 @@ and Patina as shipped. The paper's own score stands beside them.
 | --- | --- | --- |
 | [PUMA](https://zenodo.org/records/15050523) | Melanoma | StarDist's threshold was chosen on 10 of them. The outlines began from a network trained on PanNuke |
 | [NuCLS](https://sites.google.com/view/nucls/single-rater) | Triple-negative breast cancer | Many labels are boxes, not outlines |
-| [NuInsSeg](https://zenodo.org/records/10518968), human part | 23 organs | Cellpose-SAM learned from it. No pixel size stated |
+| [NuInsSeg](https://zenodo.org/records/10518968), human part | 23 organs | Cellpose-SAM learned from it. No pixel size stated, and its nuclei look larger than 0.25 µm would make them |
 | [PanNuke](https://arxiv.org/abs/2003.10778), fold 3 | 19 tissues | Cellpose-SAM learned from it. Split by image, not by patient |
-| [CellBinDB](https://zenodo.org/records/14312044), human H&E part | Lung and ovarian cancer, pancreas | It seems to come from three slides, so it counts as "Tried" |
+| [CellBinDB](https://zenodo.org/records/14312044), human H&E part | Lung and ovarian cancer, pancreas | It seems to come from three slides, so it counts as "Tried". One image has a broken label map and is left out |
 | 10 small fields from each of 29 TCGA studies, one per patient | 29 cancers | No labels: they show only whether Patina matches the original |
 
 The labelled sets are sampled, [1,057 images in all](../../e2e/nuclei-benchmark/README.md#the-images), because
@@ -49,12 +49,23 @@ Cellpose-SAM is slow without a graphics card.
 - **Methods are compared with each other** only on images that are fresh for both.
 - **Settings, rules and image lists are committed before the first run.**
 
+## What came out
+
+- **Cellpose-SAM is the same program in Patina.** StarDist is too, except where an image ends
+  ([issue 996](https://github.com/jim-bo/patina/issues/996)). It misses the 1 point rule there. KongNet is the same on images
+  that its network sees in one piece.
+- **Patina's own settings do better than the authors' for StarDist** on all five sets, and a little worse for
+  Cellpose-SAM on four of five, for a third of the time on larger images.
+- **Nuclei by threshold isn't fit for H&E** ([issue 924](https://github.com/jim-bo/patina/issues/924)).
+- **Comparing with the originals found faults in our own scoring**, three of them, all in
+  [the list of changes](../../e2e/nuclei-benchmark/README.md#changes).
+
 ## Steps
 
 1. Records for every method, from what is known, and the page. *Done.*
 2. Download steps, fixed image lists and one scorer: [the nuclei benchmark](../../e2e/nuclei-benchmark/README.md).
 3. The original programs at fixed versions, and all the runs.
-4. The results, and someone who didn't build it trying to choose a method with the page.
+4. [The results](../../e2e/nuclei-benchmark/results/README.md), and someone who didn't build it trying to choose a method with the page.
 
 Then decide whether to go on. It is worth it if the page would change someone's
 choice, and if adding a method takes a record and a run. Next would be slide alignment

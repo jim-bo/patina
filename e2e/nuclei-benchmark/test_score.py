@@ -22,6 +22,11 @@ class Found(unittest.TestCase):
         a = boxes((10, 10, 10), (40, 40, 10))
         self.assertEqual(self.both(a, a), ((2, 2, 2), (2, 2, 2)))
 
+    def test_labels_in_specks_are_broken(self):
+        self.assertFalse(score.shattered(boxes((10, 10, 10), (40, 40, 10))))
+        self.assertTrue(score.shattered(boxes((10, 10, 10), (40, 40, 1), (50, 50, 1))))
+        self.assertFalse(score.shattered(boxes()))
+
     def test_one_missed_and_one_made_up(self):
         self.assertEqual(self.both(boxes((10, 10, 10), (70, 70, 10)), boxes((10, 10, 10), (40, 40, 10))),
                          ((1, 2, 2), (1, 2, 2)))

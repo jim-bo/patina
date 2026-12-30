@@ -1,0 +1,195 @@
+"""Writes results/README.md from the tables score.py made.
+
+    python3 report.py            write it
+    python3 report.py --check    fail if it is out of date
+
+No packages. docs/evidence.md takes its numbers from this page.
+"""
+import csv
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).parent / "results"
+METHODS = {
+    "cellpose-sam": "Cellpose-SAM",
+    "stardist-he": "StarDist",
+    "kongnet-he": "KongNet",
+    "nuclei-threshold": "Nuclei by threshold",
+}
+RUNS = {
+    "original": "Original program",
+    "original-6": "Original, with \"all nuclei\"",
+    "patina-same": "Patina, same settings",
+    "patina-shipped": "Patina as shipped",
+}
+SETS = {
+    "puma": "PUMA (melanoma)",
+    "nucls": "NuCLS (breast cancer)",
+    "pannuke": "PanNuke fold 3 (19 tissues)",
+    "nuinsseg": "NuInsSeg (23 organs)",
+    "cellbindb": "CellBinDB (lung, ovary, pancreas)",
+    "tcga": "TCGA fields (29 cancers, no labels)",
+}
+# Sets a method's authors trained it on, or that may have been used to choose
+# Patina's settings, or whose patients may be in the training images.
+SEEN = {
+    ("cellpose-sam", "pannuke"), ("cellpose-sam", "nuinsseg"), ("stardist-he", "puma"),
+    ("kongnet-he", "pannuke"), ("kongnet-he", "nucls"),
+}
+
+
+def read(name):
+    with open(HERE / f"{name}.csv", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def table(head, rows):
+    return "\n".join("| " + " | ".join(r) + " |" for r in [head, ["---"] * len(head), *rows])
+
+
+def score(r):
+    return f"{float(r['f1']):.2f} ({float(r['f1_low']):.2f} to {float(r['f1_high']):.2f})"
+
+
+def share(value):
+    return "under 1%" if 0 < float(value) < 0.01 else f"{float(value):.0%}"
+
+
+def page():
+    scores = {(r["method"], r["run"], r["set"], r["part"], r["rule"]): r for r in read("scores")}
+    agree = {(r["method"], r["set"], r["edge"]): r for r in read("agreement") if not r["part"]}
+    speed = {(r["method"], r["run"], r["set"]): float(r["median_seconds"]) for r in read("speed")}
+    # KongNet's shipped settings are the authors', so it has one run.
+    for table_ in (scores, speed):
+        for k in [k for k in table_ if k[:2] == ("kongnet-he", "patina-same")]:
+            table_[(k[0], "patina-shipped", *k[2:])] = table_[k]
+
+    def scored(rule, sets):
+        rows = []
+        for m, name in METHODS.items():
+            for run, title in RUNS.items():
+                found = [scores.get((m, run, s, "", rule)) for s in sets]
+                if any(found) and not (m == "kongnet-he" and run == "patina-same"):
+                    rows.append([name, title, *(
+                        score(r) + ("\\*" if (m, s) in SEEN else "") if r else "" for r, s in zip(found, sets))])
+        return table(["Method", "Run", *(SETS[s] for s in sets)], rows)
+
+    def shares(run):
+        rows = []
+        for m, name in METHODS.items():
+            if any(k[:2] == (m, run) for k in scores):
+                rows.append([name] + [
+                    f"{share(r['share_found'])} found, {share(r['share_right'])} right"
+                    for s in list(SETS)[:-1]
+                    for r in [scores[(m, run, s, "", "centre" if s == "nucls" else "outline")]]])
+        return table(["Method", *(SETS[s] for s in list(SETS)[:-1])], rows)
+
+    def parts(run, name, rule):
+        found = {}
+        for (m, r, s, part, u), row in scores.items():
+            if (r, s, u) == (run, name, rule) and part:
+                found.setdefault(part, {})[m] = row
+        return table(["Part", "Images", "Labelled nuclei", *METHODS.values()], [
+            [p, d["stardist-he"]["images"], d["stardist-he"]["labelled"], *(score(d[m]) if m in d else "" for m in METHODS)]
+            for p, d in sorted(found.items())])
+
+    names = [m for m in METHODS if any(k[0] == m for k in agree)]
+    pairs = [[SETS[s], *(f"{float(agree[(m, s, 'with')]['f1']):.3f}, {float(agree[(m, s, 'without')]['f1']):.3f}"
+                         for m in names)] for s in SETS]
+    times = [[METHODS[m], *(f"{speed[(m, r, 'puma')]:.1f}" if (m, r, "puma") in speed else ""
+                            for r in ("original", "patina-same", "patina-shipped"))] for m in METHODS]
+    return f"""# Results: nuclei on H&E
+
+<!-- Made by report.py from the tables in this folder. Change that, not this page. -->
+
+Run on 30 December 2026 by an AI agent working on Patina, on GitHub's machines without a graphics card.
+No pathologist has checked it. [The benchmark](../README.md) says what the images, runs and rules are.
+
+**F1** joins two shares in one number: how many labelled nuclei were found, and how many outlines were a
+labelled nucleus. 1 is perfect. The brackets hold the
+95% range: how far the score would move with other patients, or other images, of the same kind.
+
+**\\*** The method had seen these images or may have: it was trained on them, a setting was
+chosen on some, or the same patients may be in its training images. **Don't use a starred score to say that one method is better than another.**
+
+## Outlines that overlap by at least half
+
+{scored("outline", ["puma", "pannuke", "nuinsseg", "cellbindb"])}
+
+CellBinDB's 99 images seem to come from three slides, one for each tissue, so its narrow ranges say little about other slides.
+NuInsSeg states no pixel size, and its nuclei look larger than 0.25 µm per pixel would make them, so all methods may do
+better there than this says.
+
+The authors of KongNet report F1 0.84 for finding nuclei by their centres, over all folds of PanNuke. The fold here gives 0.83,
+below. What the authors of the other two report on H&E is not in this comparison yet.
+
+## Centres within 3 µm
+
+NuCLS has boxes for many nuclei, so only this can be asked there.
+
+{scored("centre", ["puma", "nucls", "pannuke", "nuinsseg", "cellbindb"])}
+
+## Found and right, for Patina as shipped
+
+"Found" is the share of labelled nuclei that got an outline, and "right" the share of outlines that were a
+labelled nucleus. By outline, except NuCLS by centre.
+
+{shares("patina-shipped")}
+
+## Does Patina give what the original gives?
+
+F1 of Patina against the original at the same settings: over all nuclei, then without those within 8 µm of the
+image's edge.
+
+{table(["Images", *(METHODS[m] for m in names)], pairs)}
+
+- **Cellpose-SAM: yes.** Scores against people's labels are the same.
+- **StarDist: yes, except at the edge of an image.** Patina mirrors the image there and then drops the nuclei whose
+  centre falls on the edge, and StarDist doesn't mirror. Such nuclei are few on a slide and many on a small image,
+  where Patina's F1 at the original's settings is up to 3 percentage points lower.
+- **KongNet: yes where an image is one piece for the network** (PanNuke, CellBinDB). Larger images are cut into pieces, and the
+  network's answer depends on where the cuts are, in the authors' program too. Scores against people's labels
+  are close all the same, except on NuInsSeg, where Patina's outlines score higher.
+
+The edge of the image is [issue 996](https://github.com/jim-bo/patina/issues/996).
+
+## Seconds for one PUMA image, about 0.05 mm²
+
+{table(["Method", "Original program", "Patina, same settings", "Patina as shipped"], times)}
+
+The middle value, on four processor cores. Machines differ, so read it as "about".
+
+## PUMA by part, Patina as shipped
+
+{parts("patina-shipped", "puma", "outline")}
+
+## CellBinDB by tissue, Patina as shipped
+
+{parts("patina-shipped", "cellbindb", "outline")}
+
+The original programs on the same images:
+
+{parts("original", "cellbindb", "outline")}
+
+## PanNuke by tissue, Patina as shipped
+
+20 images each, so the ranges are wide. Cellpose-SAM learned from these images, and KongNet perhaps from the same patients.
+
+{parts("patina-shipped", "pannuke", "outline")}
+
+## The tables
+
+`scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, and
+`images.csv` the counts of each image. [The scorer](../score.py) made them in
+[this run](https://github.com/jim-bo/patina/actions/runs/52699947949).
+"""
+
+
+if __name__ == "__main__":
+    file = HERE / "README.md"
+    if sys.argv[1:] == ["--check"]:
+        if not file.is_file() or file.read_text(encoding="utf-8") != page():
+            sys.exit("results/README.md is out of date. Run: python3 report.py")
+        print("results/README.md matches the tables")
+    else:
+        file.write_text(page(), encoding="utf-8")

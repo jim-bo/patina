@@ -196,7 +196,9 @@ def nuinsseg(rows):
     for r in rows:
         organ, name = r["file"].split("/")
         im = Image.open(io.BytesIO(z.read(f"{organ}/tissue images/{name}.png"))).convert("RGB")
-        lab = tifffile.imread(io.BytesIO(z.read(f"{organ}/label masks/{name}.tif")))
+        # The folder the authors say to score with. In "label masks" an overlap of two
+        # nuclei has a number of its own, so it would count as a third.
+        lab = tifffile.imread(io.BytesIO(z.read(f"{organ}/label masks modify/{name}.tif")))
         vague = f"{organ}/vague areas/mask binary/{name}.png"
         unsure = np.asarray(Image.open(io.BytesIO(z.read(vague))).convert("L")) > 0 if vague in have else None
         yield r["id"], im, from_map(lab, unsure)

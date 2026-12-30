@@ -16,6 +16,100 @@ score = "The same 239 nuclei, with the same types"
 date = "2026-12"
 source = "docs/analysis.md#does-kongnet-match-the-original"
 
+[[port]]
+against = "TIAToolbox 2.2"
+on = "1,347 images: nuclei people marked in five sets, and fields from 29 TCGA studies"
+score = "Not always the same nuclei (F1 0.783 to 0.993), because the network's answer depends on how an image is cut into pieces, in the original too"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives"
+
+[[test]]
+set = "PUMA, 100 images"
+url = "https://zenodo.org/records/15050523"
+setting = "melanoma"
+answer = "people"
+short = "F1 0.81 (original 0.80)"
+score = "F1 0.81, from 74% of the labelled nuclei found and 89% of the outlines right. Original program: F1 0.80"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it. Its first outlines came from a network trained on PanNuke, which may favour this one"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "NuCLS, 362 images of 124 patients"
+url = "https://sites.google.com/view/nucls/single-rater"
+setting = "breast"
+answer = "people"
+short = "F1 0.76 (original 0.76)"
+score = "F1 0.76, from 80% of the labelled nuclei found and 72% of the outlines right. Original program: F1 0.76"
+fresh = "unknown"
+why = "Both use slides of TCGA, so the same patients may be in the model's training images. A match is a centre within 3 µm, because many labels are boxes"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "CellBinDB, 34 images, probably of one slide"
+url = "https://zenodo.org/records/14312044"
+setting = "lung"
+answer = "people"
+few = true
+short = "F1 0.71 (original 0.70)"
+score = "F1 0.71. Original program: F1 0.70"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "CellBinDB, 33 images, probably of one slide"
+url = "https://zenodo.org/records/14312044"
+setting = "ovary"
+answer = "people"
+few = true
+short = "F1 0.56 (original 0.56)"
+score = "F1 0.56. Original program: F1 0.56"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "PanNuke fold 3, 380 images of 19 tissues"
+url = "https://arxiv.org/abs/2003.10778"
+setting = "mixed"
+answer = "people"
+short = "F1 0.73 (original 0.73)"
+score = "F1 0.73, from 69% of the labelled nuclei found and 78% of the outlines right. Original program: F1 0.73"
+fresh = "unknown"
+why = "The model did not learn from these images, but PanNuke is split by image, so the same patient may be on both sides"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "NuInsSeg, 115 images from 23 human organs"
+url = "https://zenodo.org/records/10518968"
+setting = "organs"
+answer = "people"
+short = "F1 0.47 (original 0.42)"
+score = "F1 0.47, from 34% of the labelled nuclei found and 72% of the outlines right. Original program: F1 0.42"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
+[[test]]
+set = "CellBinDB, 32 images of pancreas, probably of one slide"
+url = "https://zenodo.org/records/14312044"
+setting = "organs"
+answer = "people"
+few = true
+short = "F1 0.43 (original 0.43)"
+score = "F1 0.43. Original program: F1 0.43"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "e2e/nuclei-benchmark/results/README.md"
+
 [[test]]
 set = "PanNuke fold 3, 2,722 images"
 url = "https://arxiv.org/abs/2003.10778"
@@ -40,6 +134,9 @@ why = "From another laboratory, and no setting was chosen on it. Its first outli
 date = "2026-12"
 source = "docs/analysis.md#the-types-kongnet-gives"
 
+[[fails]]
+what = "Many nuclei are missed where they don't fit the five types; the network has a map of all nuclei that Patina doesn't use"
+source = "docs/analysis.md#how-the-methods-compare-on-he"
 [[fails]]
 what = "Whole tumour glands called Connective in a bile duct tumour; the authors' own network does the same"
 source = "docs/analysis.md#the-types-kongnet-gives"

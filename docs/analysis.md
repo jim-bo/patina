@@ -55,7 +55,7 @@ keeps it (`cautions`):
   how that changes a percentage of positive cells. Nuclei by threshold misses
   many strongly brown nuclei. KongNet doesn't run on immunostains.
 
-Nothing is said for Cellpose-SAM, which was not measured, or when the slide's
+Nothing is said for Cellpose-SAM, which was not measured on coarse pixels or immunostains, or when the slide's
 pixel size or stain isn't known.
 
 The limits come from small tests in December 2026. For StarDist, six
@@ -87,6 +87,34 @@ two fields of a marker that also stains cytoplasm:
 
 In all four fields many strongly brown nuclei have no outline either way, so a
 percentage of positive cells from it is not reliable.
+
+### How the methods compare on H&E
+
+In December 2026 the four methods ran as shipped on 1,057 small images on which
+people had marked the nuclei. The score is F1, which joins the share of marked
+nuclei that were found and the share of outlines that were right. 1 is perfect.
+
+| Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
+| --- | --- | --- | --- | --- |
+| Melanoma (PUMA) | 0.88 | 0.88\* | 0.81 | 0.16 |
+| Breast cancer (NuCLS), by centre | 0.80 | 0.83 | 0.76\* | 0.38 |
+| 19 tissues (PanNuke) | 0.77\* | 0.74 | 0.73\* | 0.30 |
+| 23 organs (NuInsSeg) | 0.79\* | 0.55 | 0.47 | 0.00 |
+
+\* The method had seen these images, or may have. Don't use that score to call one
+method better than another.
+
+- **Nuclei by threshold misses most nuclei on H&E.** Where the background is
+  stained too, as in NuInsSeg, it finds almost none
+  ([issue 924](https://github.com/jim-bo/patina/issues/924)). Don't use its counts.
+- **StarDist is much faster than Cellpose-SAM:** about 7 seconds against 55
+  for 0.05 mm² on four processor cores.
+- **KongNet misses more than StarDist and Cellpose-SAM**, partly because it
+  only outlines nuclei that it puts in one of its five types.
+- **Results differ a lot between tissues.** Look at the outlines on your own slides.
+
+[The results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) have the original
+programs beside Patina, the ranges and each tissue.
 
 ### How many nuclei StarDist finds on H&E
 
@@ -553,9 +581,10 @@ model's bioimage.io package (December 2026, with the network built from the Kera
 
 Away from the image edge (48 px), every nucleus matches and polygons agree to
 1.5 × 10⁻⁵ px. The differences are all within about 40 px of the image edge:
-Python pads the whole image once and predicts it in one pass, while Patina
-treats the edge of a slide the way StarDist treats it (reflect padding and
-no objects centred within 4 px of it) but tiles the image. On a slide the
+Patina mirrors the image at the edge of a slide, and StarDist doesn't. A nucleus
+that the edge cuts through then looks like a whole one centred on the edge, and
+both leave out objects centred within 4 px of it. So Patina misses nuclei there
+that StarDist finds ([issue 996](https://github.com/jim-bo/patina/issues/996)). On a slide the
 region edge is usually inside tissue, where Patina reads real pixels instead
 of padding.
 

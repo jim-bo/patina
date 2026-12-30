@@ -16,16 +16,18 @@ These words say how strong the evidence is, not how good the method is:
 | **Tested, seen before** | The answer comes from people or a laboratory test, but the method learned from these images, we chose settings on them, or we can't rule that out |
 | **Tested, fresh** | The answer comes from people or a laboratory test, on images that neither the method nor our settings had seen |
 
+**F1** joins two shares in one number: how much of what is there was found, and how much of what was found is right. 1 is perfect. **Dice** does the same for areas.
+
 ## All methods
 
 "Same as the original" and "right" are two questions. A faithful copy of a method can still do badly on your slides.
 
 | Method | What it does | Same as the original? | Best evidence that it is right |
 | --- | --- | --- | --- |
-| [Cellpose-SAM](#cellpose-sam) | Whole cells or nuclei, any stain | Cellpose 4.2 in Python: the same 100 and 103 cells, F1 1.000 | Not tested |
-| [KongNet](#kongnet) | Nuclei and their types on H&E | PyTorch and TIAToolbox 2: the same 239 nuclei, with the same types | **Tested, fresh:** 79% found, 69% right type. Melanoma |
-| [Nuclei by threshold](#nuclei-by-threshold) | Nuclei on H&E, immunostains and fluorescence | No original | Not tested |
-| [StarDist for H&E](#stardist-for-he) | Nuclei on H&E | StarDist in Python: every nucleus matches (F1 1.000) | **Tested, fresh:** 49% found. Organs (not a cancer set) |
+| [Cellpose-SAM](#cellpose-sam) | Whole cells or nuclei, any stain | Cellpose 4.2 in Python: the same 100 and 103 cells, F1 1.000; Cellpose 4.3 in Python: the same nuclei on every set (F1 0.999 or more) | **Tested, fresh:** F1 0.88 (original 0.90). Melanoma |
+| [KongNet](#kongnet) | Nuclei and their types on H&E | PyTorch and TIAToolbox 2: the same 239 nuclei, with the same types; TIAToolbox 2.2: not always the same nuclei (F1 0.783 to 0.993), because the network's answer depends on how an image is cut into pieces, in the original too | **Tested, fresh:** F1 0.81 (original 0.80). Melanoma |
+| [Nuclei by threshold](#nuclei-by-threshold) | Nuclei on H&E, immunostains and fluorescence | No original | **Tested, fresh:** F1 0.16. Melanoma |
+| [StarDist for H&E](#stardist-for-he) | Nuclei on H&E | StarDist in Python: every nucleus matches (F1 1.000); StarDist 0.9.2 in Python: nearly the same nuclei (F1 0.987 to 0.997), but Patina leaves some out at the edge of an image | **Tested, fresh:** F1 0.83 (original 0.78). Breast cancer |
 | [Slide alignment](#slide-alignment) | Lining up two slides | **Never compared** | **Tried:** 1.3 µm median error. Several cancers or tissues together |
 | [Metastasis in lymph nodes](#metastasis-in-lymph-nodes) | Scoring patches of a lymph node section | It is the original | **Tried:** 7 of 11 tumour patches. Breast cancer |
 | [Writing on slides](#writing-on-slides) | Finding possible patient details written on the glass | No original | **Tried:** 129 of 143 flagged. Several cancers or tissues together |
@@ -44,13 +46,18 @@ These words say how strong the evidence is, not how good the method is:
 
 ### Nuclei and cells on H&E
 
+"Original" is the authors' own program on the same images, at its own settings. [The benchmark's results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) have the ranges, the tissues one by one and the time each takes. Compare two methods only on a row where both say "Tested, fresh".
+
 |  | [Cellpose-SAM](#cellpose-sam) | [KongNet](#kongnet) | [Nuclei by threshold](#nuclei-by-threshold) | [StarDist for H&E](#stardist-for-he) |
 | --- | --- | --- | --- | --- |
-| Melanoma | Not tested | **Tested, fresh:** 79% found, 69% right type | Not tested | **Tested, seen before:** 89% found |
-| Several cancers or tissues together | Not tested | **Tested, seen before:** 78% found, 87% right type | Not tested | Not tested |
-| Organs (not a cancer set) | Not tested | Not tested | Not tested | **Tested, fresh:** 49% found |
+| Breast cancer | **Tested, fresh:** F1 0.80 (original 0.79) | **Tested, seen before:** F1 0.76 (original 0.76) | **Tested, fresh:** F1 0.38 | **Tested, fresh:** F1 0.83 (original 0.78) |
+| Lung cancer | **Tried:** F1 0.82 (original 0.85) | **Tried:** F1 0.71 (original 0.70) | **Tried:** F1 0.11 | **Tried:** F1 0.77 (original 0.74) |
+| Melanoma | **Tested, fresh:** F1 0.88 (original 0.90) | **Tested, fresh:** F1 0.81 (original 0.80)<br>**Tested, fresh:** 79% found, 69% right type | **Tested, fresh:** F1 0.16 | **Tested, seen before:** F1 0.88 (original 0.86)<br>**Tested, seen before:** 89% found |
+| Ovarian cancer | **Tried:** F1 0.83 (original 0.86) | **Tried:** F1 0.56 (original 0.56) | **Tried:** F1 0.21 | **Tried:** F1 0.77 (original 0.72) |
+| Several cancers or tissues together | **Tested, seen before:** F1 0.77 (original 0.78) | **Tested, seen before:** F1 0.73 (original 0.73)<br>**Tested, seen before:** 78% found, 87% right type | **Tested, fresh:** F1 0.30 | **Tested, fresh:** F1 0.74 (original 0.71) |
+| Organs (not a cancer set) | **Tested, seen before:** F1 0.79 (original 0.80)<br>**Tried:** F1 0.80 (original 0.82) | **Tested, fresh:** F1 0.47 (original 0.42)<br>**Tried:** F1 0.43 (original 0.43) | **Tested, fresh:** F1 0.00<br>**Tried:** F1 0.23 | **Tested, fresh:** F1 0.55 (original 0.51)<br>**Tested, fresh:** 49% found<br>**Tried:** F1 0.77 (original 0.73) |
 
-**None of these methods was tested on:** breast cancer, colorectal cancer, lung cancer, prostate cancer, kidney cancer, bladder cancer, ovarian cancer, endometrial cancer, stomach cancer, pancreatic cancer, liver and bile duct cancer, head and neck cancer, thyroid cancer, brain tumours, lymphoma.
+**None of these methods was tested on:** colorectal cancer, prostate cancer, kidney cancer, bladder cancer, endometrial cancer, stomach cancer, pancreatic cancer, liver and bile duct cancer, head and neck cancer, thyroid cancer, brain tumours, lymphoma.
 
 ### Tissue, quality and other results on H&E slides
 
@@ -88,9 +95,18 @@ These words say how strong the evidence is, not how good the method is:
 - **Learned from:** Cellpose-SAM training set (Cellpose, TissueNet, LIVECell and other public datasets); image encoder from Segment Anything ViT-L (Apache-2.0).
 - **Licence:** BSD-3-Clause.
 - **Against Cellpose 4.2 in Python:** The same 100 and 103 cells, F1 1.000 ([2026-12](analysis.md#does-it-match-stardist-in-python)). On: one image from the Cellpose gallery, read in two ways.
+- **Against Cellpose 4.3 in Python:** The same nuclei on every set (F1 0.999 or more) ([2026-12](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives)). On: 1,347 images: nuclei people marked in five sets, and fields from 29 TCGA studies.
 - **How to use it:** [manual](analysis.md#models).
 
-**We have not measured how often it is right.**
+| Tested on | Result | How much that says | Date |
+| --- | --- | --- | --- |
+| [PUMA, 100 images](https://zenodo.org/records/15050523) | [F1 0.88, from 83% of the labelled nuclei found and 94% of the outlines right. Original program: F1 0.90](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [NuCLS, 362 images of 124 patients](https://sites.google.com/view/nucls/single-rater) | [F1 0.80, from 85% of the labelled nuclei found and 76% of the outlines right. Original program: F1 0.79](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. A match is a centre within 3 µm, because many labels are boxes. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 34 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.82. Original program: F1 0.85](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 33 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.83. Original program: F1 0.86](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [PanNuke fold 3, 380 images of 19 tissues](https://arxiv.org/abs/2003.10778) | [F1 0.77, from 73% of the labelled nuclei found and 81% of the outlines right. Original program: F1 0.78](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, seen before.** The model learned from PanNuke. Here people marked or checked the answer. | 2026-12 |
+| [NuInsSeg, 115 images from 23 human organs](https://zenodo.org/records/10518968) | [F1 0.79, from 71% of the labelled nuclei found and 88% of the outlines right. Original program: F1 0.80](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, seen before.** The model learned from NuInsSeg. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 32 images of pancreas, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.80. Original program: F1 0.82](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
 
 ### KongNet
 
@@ -99,6 +115,8 @@ These words say how strong the evidence is, not how good the method is:
 - **Learned from:** PanNuke: about 190,000 nuclei in 7,900 tiles of H&E from 19 tissues, mostly TCGA.
 - **Licence:** CC-BY-NC-SA-4.0.
 - **Against PyTorch and TIAToolbox 2:** The same 239 nuclei, with the same types ([2026-12](analysis.md#does-kongnet-match-the-original)). On: eight tiles.
+- **Against TIAToolbox 2.2:** Not always the same nuclei (F1 0.783 to 0.993), because the network's answer depends on how an image is cut into pieces, in the original too ([2026-12](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives)). On: 1,347 images: nuclei people marked in five sets, and fields from 29 TCGA studies.
+- **Watch out for:** [Many nuclei are missed where they don't fit the five types; the network has a map of all nuclei that Patina doesn't use](analysis.md#how-the-methods-compare-on-he).
 - **Watch out for:** [Whole tumour glands called Connective in a bile duct tumour; the authors' own network does the same](analysis.md#the-types-kongnet-gives).
 - **Watch out for:** [Dead cells are mostly missed](analysis.md#the-types-kongnet-gives).
 - **Watch out for:** [Normal epidermis is called Neoplastic more often than Epithelial](analysis.md#the-types-kongnet-gives).
@@ -106,6 +124,13 @@ These words say how strong the evidence is, not how good the method is:
 
 | Tested on | Result | How much that says | Date |
 | --- | --- | --- | --- |
+| [PUMA, 100 images](https://zenodo.org/records/15050523) | [F1 0.81, from 74% of the labelled nuclei found and 89% of the outlines right. Original program: F1 0.80](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. Its first outlines came from a network trained on PanNuke, which may favour this one. Here people marked or checked the answer. | 2026-12 |
+| [NuCLS, 362 images of 124 patients](https://sites.google.com/view/nucls/single-rater) | [F1 0.76, from 80% of the labelled nuclei found and 72% of the outlines right. Original program: F1 0.76](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, seen before.** Both use slides of TCGA, so the same patients may be in the model's training images. A match is a centre within 3 µm, because many labels are boxes. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 34 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.71. Original program: F1 0.70](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 33 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.56. Original program: F1 0.56](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [PanNuke fold 3, 380 images of 19 tissues](https://arxiv.org/abs/2003.10778) | [F1 0.73, from 69% of the labelled nuclei found and 78% of the outlines right. Original program: F1 0.73](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, seen before.** The model did not learn from these images, but PanNuke is split by image, so the same patient may be on both sides. Here people marked or checked the answer. | 2026-12 |
+| [NuInsSeg, 115 images from 23 human organs](https://zenodo.org/records/10518968) | [F1 0.47, from 34% of the labelled nuclei found and 72% of the outlines right. Original program: F1 0.42](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 32 images of pancreas, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.43. Original program: F1 0.43](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
 | [PanNuke fold 3, 2,722 images](https://arxiv.org/abs/2003.10778) | [78% of the labelled nuclei found; right type for 87% of those](analysis.md#the-types-kongnet-gives) | **Tested, seen before.** The model did not learn from these images, but PanNuke is split by image, so the same patient may be on both sides. Here people marked or checked the answer. | 2026-12 |
 | [PUMA, 205 images](https://zenodo.org/records/15050523) | [79% of the labelled nuclei found; right type for 69% of those](analysis.md#the-types-kongnet-gives) | **Tested, fresh.** From another laboratory, and no setting was chosen on it. Its first outlines came from a network trained on PanNuke, which may favour this one. Here people marked or checked the answer. | 2026-12 |
 
@@ -114,12 +139,21 @@ These words say how strong the evidence is, not how good the method is:
 - **Where it comes from:** Patina's own.
 - **Made for:** A simple count where no model is installed. Touching nuclei are not split.
 - **Licence:** Patina's own code, no model.
+- **Watch out for:** [H&E: it misses most nuclei, and nearly all where the background is stained too](analysis.md#how-the-methods-compare-on-he).
 - **Watch out for:** [Slides coarser than 0.6 µm per pixel](analysis.md#slides-these-methods-do-badly-on).
 - **Watch out for:** [Many strongly brown nuclei on immunostains are missed](analysis.md#slides-these-methods-do-badly-on).
 - **Watch out for:** [Dense clumps count as one nucleus](analysis.md#models).
 - **How to use it:** [manual](analysis.md#models).
 
-**We have not measured how often it is right.**
+| Tested on | Result | How much that says | Date |
+| --- | --- | --- | --- |
+| [PUMA, 100 images](https://zenodo.org/records/15050523) | [F1 0.16, from 10% of the labelled nuclei found and 42% of the outlines right](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Nothing to learn, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [NuCLS, 362 images of 124 patients](https://sites.google.com/view/nucls/single-rater) | [F1 0.38, from 28% of the labelled nuclei found and 58% of the outlines right](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Nothing to learn, and no setting was chosen on it. A match is a centre within 3 µm, because many labels are boxes. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 34 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.11](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Nothing to learn, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 33 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.21](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Nothing to learn, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [PanNuke fold 3, 380 images of 19 tissues](https://arxiv.org/abs/2003.10778) | [F1 0.30, from 21% of the labelled nuclei found and 55% of the outlines right](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Nothing to learn, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [NuInsSeg, 115 images from 23 human organs](https://zenodo.org/records/10518968) | [F1 0.00, from under 1% of the labelled nuclei found and 8% of the outlines right](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Nothing to learn, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 32 images of pancreas, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.23](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Nothing to learn, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
 
 ### StarDist for H&E
 
@@ -128,12 +162,21 @@ These words say how strong the evidence is, not how good the method is:
 - **Learned from:** MoNuSeg 2018 training data and TNBC (Naylor et al. 2018).
 - **Licence:** BSD-3-Clause.
 - **Against StarDist in Python:** Every nucleus matches (F1 1.000) ([2026-12](analysis.md#does-it-match-stardist-in-python)). On: the model's own test image, away from its edges.
+- **Against StarDist 0.9.2 in Python:** Nearly the same nuclei (F1 0.987 to 0.997), but Patina leaves some out at the edge of an image ([2026-12](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives)). On: 1,347 images: nuclei people marked in five sets, and fields from 29 TCGA studies.
+- **Watch out for:** [Nuclei cut by the edge of an image are often left out, which matters on small images](analysis.md#does-it-match-stardist-in-python).
 - **Watch out for:** [Slides coarser than 1 µm per pixel](analysis.md#slides-these-methods-do-badly-on).
 - **Watch out for:** [Immunostains: most nuclei are outlined on Ki-67, but not all, and nobody has measured what that does to a percentage](analysis.md#slides-these-methods-do-badly-on).
 - **How to use it:** [manual](analysis.md#models).
 
 | Tested on | Result | How much that says | Date |
 | --- | --- | --- | --- |
+| [PUMA, 100 images](https://zenodo.org/records/15050523) | [F1 0.88, from 86% of the labelled nuclei found and 90% of the outlines right. Original program: F1 0.86](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, seen before.** The probability threshold was chosen on 10 images of this set, and nobody noted which. Here people marked or checked the answer. | 2026-12 |
+| [NuCLS, 362 images of 124 patients](https://sites.google.com/view/nucls/single-rater) | [F1 0.83, from 88% of the labelled nuclei found and 79% of the outlines right. Original program: F1 0.78](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. A match is a centre within 3 µm, because many labels are boxes. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 34 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.77. Original program: F1 0.74](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 33 images, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.77. Original program: F1 0.72](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [PanNuke fold 3, 380 images of 19 tissues](https://arxiv.org/abs/2003.10778) | [F1 0.74, from 67% of the labelled nuclei found and 82% of the outlines right. Original program: F1 0.71](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [NuInsSeg, 115 images from 23 human organs](https://zenodo.org/records/10518968) | [F1 0.55, from 46% of the labelled nuclei found and 67% of the outlines right. Original program: F1 0.51](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
+| [CellBinDB, 32 images of pancreas, probably of one slide](https://zenodo.org/records/14312044) | [F1 0.77. Original program: F1 0.73](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) | **Tried.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
 | [PUMA, 20 images](https://zenodo.org/records/15050523) | [89% of the marked nuclei found; 91% of the outlines were a marked nucleus](analysis.md#how-many-nuclei-stardist-finds-on-he) | **Tested, seen before.** The probability threshold was chosen on 10 of the 20 images. Here people marked or checked the answer. | 2026-12 |
 | [NuInsSeg, 48 images from 23 human organs](https://zenodo.org/records/10518968) | [49% of the marked nuclei found; 67% of the outlines were a marked nucleus](analysis.md#how-many-nuclei-stardist-finds-on-he) | **Tested, fresh.** Not among the model's training images, and no setting was chosen on it. Here people marked or checked the answer. | 2026-12 |
 

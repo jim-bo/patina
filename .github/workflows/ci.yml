@@ -395,7 +395,7 @@ jobs:
       - run: python3 evidence/build.py --check
       # The scorer of the nuclei benchmark, on cases worked out by hand.
       - run: python3 -m pip install --quiet --break-system-packages numpy scipy pillow
-      - run: python3 -m unittest test_score.py
+      - run: python3 -m unittest test_score.py && python3 report.py --check
         working-directory: e2e/nuclei-benchmark
 
   # The one check to require on main and for auto-merge: passes when every

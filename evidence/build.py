@@ -24,6 +24,12 @@ GROUPS = {
     "fluorescence": ("Fluorescence and multiplex slides", "slides"),
     "ct": ("CT", "scans"),
 }
+# What to know before reading a grid.
+NOTES = {
+    "cells-he": "\"Original\" is the authors' own program on the same images, at its own settings. "
+    f"[The benchmark's results]({REPO}e2e/nuclei-benchmark/results/README.md) have the ranges, the tissues one by one "
+    "and the time each takes. Compare two methods only on a row where both say \"Tested, fresh\".",
+}
 WIDEST = 4  # methods side by side in a grid
 ORIGINS = {
     "port": "Rewritten in Patina from",
@@ -222,6 +228,8 @@ def grid(group, records, settings):
                  "<br>".join(f"{n}. {c}" for n, c in zip(names, row[1:]) if c != "Not tested"),
                  ", ".join(n for n, c in zip(names, row[1:]) if c == "Not tested")] for row in rows]
     out = [f"### {title}", ""]
+    if group in NOTES:
+        out += [NOTES[group], ""]
     if rows:
         out += [table(head, rows), ""]
     if empty:
@@ -283,6 +291,9 @@ def page(records, settings):
         "These words say how strong the evidence is, not how good the method is:",
         "",
         table(["Word", "Meaning"], [[f"**{w}**", m] for w, m in WORDS.items()]),
+        "",
+        "**F1** joins two shares in one number: how much of what is there was found, and how much of what was found is right. "
+        "1 is perfect. **Dice** does the same for areas.",
         "",
         "## All methods",
         "",

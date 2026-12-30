@@ -14,9 +14,9 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 | --- | --- | --- | --- | --- |
 | [PUMA](https://zenodo.org/records/15050523): melanoma, 50 primary and 50 metastatic | 100 | 48,383 | 0.2263 µm | the outlines overlap by at least half |
 | [NuCLS](https://sites.google.com/view/nucls/single-rater), corrected single-rater set: breast cancer, 3 per patient at most | 362, from 124 patients | 13,142 | 0.2 µm, worked out from the file names | the centres are within 3 µm, as many labels are boxes |
-| [NuInsSeg](https://zenodo.org/records/10518968), human part: 5 per organ | 115 | 5,732 | not stated, 0.25 µm assumed | outlines |
+| [NuInsSeg](https://zenodo.org/records/10518968), human part: 5 per organ | 115 | 4,984 | not stated, 0.25 µm assumed | outlines |
 | [PanNuke](https://arxiv.org/abs/2003.10778) fold 3: 20 per tissue | 380 | 10,399 | 0.25 µm | outlines |
-| [CellBinDB](https://zenodo.org/records/14312044), human H&E part | 100 | 12,543 | not stated, 0.25 µm assumed | outlines |
+| [CellBinDB](https://zenodo.org/records/14312044), human H&E part | 100, one left out | 7,043 | not stated, 0.25 µm assumed | outlines |
 | TCGA, 10 patients from each of 29 studies, one field each | 290 | none | about 0.25 µm | only the original and Patina are compared |
 
 These are samples, because Cellpose-SAM takes up to a few minutes per image without a
@@ -45,7 +45,7 @@ going and to see why outlines differed. No setting was chosen by its score.
 
 ## The scores
 
-`results/`, made by `score.py`:
+[The results](results/README.md), made by `score.py` and `report.py`:
 
 - `scores.csv`: F1 against people's labels, the share of labelled nuclei found, the share
   of outlines that were right, and the mean F1 of the worst tenth of the images. The 95%
@@ -59,6 +59,8 @@ going and to see why outlines differed. No setting was chosen by its score.
 What to know when reading them:
 
 - **People's labels are not the truth.** They miss nuclei and draw them differently.
+- **NuInsSeg's pixels may be finer than assumed.** Its labelled nuclei cover about twice as many pixels as PUMA's
+  (middle values 796 and 402). If so, every method that is told 0.25 µm does worse there than it could.
 - **KongNet depends on how an image is cut into pieces.** Its authors' network, cut two
   ways, agreed with itself at only F1 0.86 to 0.96 on one image. Only PanNuke's images are
   one piece each, so only there can Patina be expected to give the same nuclei.
@@ -79,12 +81,14 @@ cargo build --release -p patina-analysis --example find_nuclei --example fetch_m
 ../../target/release/examples/fetch_models "$NUC_MODELS" stardist-he
 python fetch.py
 ./run.sh stardist-he ~/stardist/bin/python
-python score.py
+python score.py && python report.py
 ```
 
 `python -m unittest test_score.py` checks the scorer on cases worked out by hand.
 
 ## Changes
+
+Each was made after scores had been seen, for a fault in the labels or in our own scoring. No list and no setting changed.
 
 - **30 December 2026, after the first full run: how an outline becomes pixels.** The first
   way (Pillow's polygons) also took pixels an outline only touches, which made every nucleus
@@ -93,3 +97,10 @@ python score.py
   same nuclei in both programs on PanNuke, yet Patina scored 3 points better. Now a pixel belongs to a nucleus when its
   middle is inside, and there Patina's and the original's pixels are the same. Patina's runs were
   done again; no setting changed.
+- **30 December 2026: NuInsSeg's labels.** We had read its folder `label masks`, where the overlap of two nuclei has a number of
+  its own and so counted as a third nucleus, 748 of 5,732 in all. The authors say to score with `label masks modify`, which
+  gives the overlap to one of the two. Every method's F1 there went up. It showed when StarDist found fewer
+  nuclei than in an earlier test of ours.
+- **30 December 2026: one image of CellBinDB is left out,** `Xenium_V1_human_Pancreas_FFPE_he_image_4275`. Its published label map has
+  5,500 pieces, mostly of one pixel, for about 40 nuclei. That was 44% of the set's labels, and pulled every method's score down.
+  The rule, for any set: leave out an image when more than half of its labels are smaller than 10 pixels. No other image is.
