@@ -40,13 +40,14 @@ def stem(path):
 
 
 # Each takes a path and gives (case, slide, dataset, stain), or None to leave
-# the file out. `case` is the patient where the archive says who that is.
+# the file out. `case` is the patient, and empty where the archive doesn't say
+# who that is: a slide's own name there would pass for a patient's.
 
 
 def sln_breast():
     target = {r["slide"]: r["target"] for r in sheet("target.csv")}
     group = {"1": "metastasis", "0": "no metastasis"}
-    return lambda p: (stem(p), stem(p), group[target[stem(p) + ".svs"]], "H&E")
+    return lambda p: ("", stem(p), group[target[stem(p) + ".svs"]], "H&E")
 
 
 def ptrc_hgsoc():
@@ -61,7 +62,7 @@ def ptrc_hgsoc():
 
 def fhcc_melanoma():
     # The 62 OME-TIFF files are pictures of a few hundred pixels.
-    return lambda p: not p.endswith(".ome.tiff") and (stem(p), stem(p), "", "H&E")
+    return lambda p: not p.endswith(".ome.tiff") and ("", stem(p), "", "H&E")
 
 
 def aurora():
@@ -107,7 +108,7 @@ def post_nat():
     who = {r["scan ID"]: r["patient ID"] for r in sheet("FINAL-BreastPathQ_TrainTest_Clinical_Features.xlsx")}
     
     def row(p):
-        case = f"patient {who[stem(p)]}" if stem(p) in who else stem(p)
+        case = f"patient {who[stem(p)]}" if stem(p) in who else ""
         return case, stem(p), "test" if p.startswith("/test/") else "train", "H&E"
 
     return row
@@ -137,7 +138,7 @@ def nadt():
 
 def upenn_gbm():
     who = {r["ImageID"]: r["PatientID"] for r in sheet("radiology_mapping.csv")}
-    return lambda p: p.endswith(".ndpi") and (who.get(stem(p), stem(p)), stem(p), "", "H&E")
+    return lambda p: p.endswith(".ndpi") and (who.get(stem(p), ""), stem(p), "", "H&E")
 
 
 SETS = {
@@ -191,7 +192,7 @@ def main():
         text = re.sub(r"(?m)^slides = \d+$", f"slides = {len(rows)}", toml.read_text())
         toml.write_text(re.sub(r"(?m)^size_bytes = \d+$", f"size_bytes = {size}", text))
         sums = sum(1 for r in rows if r[5])
-        print(f"{entry}: {len(rows)} slides of {len({r[1] for r in rows})} cases, {size / 1e9:.1f} GB, {sums} with an MD5")
+        print(f"{entry}: {len(rows)} slides of {len({r[1] for r in rows if r[1]})} cases, {size / 1e9:.1f} GB, {sums} with an MD5")
 
 
 if __name__ == "__main__":

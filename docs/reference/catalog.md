@@ -42,7 +42,7 @@ behind a **Filters** button.
 | `modality` | shown as **Image type**: `brightfield`, `multiplex`, `spatial transcriptomics`, `ct`, `mr`, `pet` |
 | `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
 | `access` | `open` (anyone can read it), `needs-access` ([your own account](#datasets-that-need-your-own-account), with the terms accepted) |
-| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x`, `huggingface`, `synapse` |
+| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x`, `huggingface`, `synapse`, `general-commons` (NCI) |
 | `state` | `loadable`, `verified`; `retired` entries only show when asked for |
 
 **Open dataset** (or a double click) shows its slides, listed straight away
@@ -756,7 +756,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, zip, aspera, xenium: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, general-commons, zip, aspera, xenium: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -789,6 +789,7 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
 | `huggingface` | `repo`, `revision`, `prefix` | A dataset repository's files at one commit | SHA-256 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
 | `synapse` | `table`, `record` (one of its files, to test access with) | The entry's slide table | MD5 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
+| `general-commons` | `table` | The entry's slide table | MD5 | Streams, except rows with `download` under `action`; no account |
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
 | `aspera` | `table` | The entry's slide table | MD5, where the archive gives one | From a local copy |
 | `xenium` | `table` | The entry's table of Xenium runs | None in the lock; CRC-32 inside zip archives | The whole run is fetched, then opened |
@@ -908,8 +909,9 @@ collection = "cptac_ov"        # the IDC collection id
 table = "cptac-ov.tsv"         # in catalog/tables/
 ```
 
-A table has one row per slide or scan: `series` (the folder), `case` (patient),
-`slide` (the container id), `size`, and what IDC knows about the specimen:
+A table has one row per slide or scan: `series` (the folder), `case` (the
+patient, left empty where the source doesn't say who that is or the slide holds
+several), `slide` (the container id), `size`, and what IDC knows about the specimen:
 `modality` (`Slide`, `CT`, `MR`, `PET`), `dataset`, `stain`, `organ`,
 `fixative`, `embedding`, `objective`, `mpp`, `width`, `height`, `images` (for
 a scan), and `bucket` when a collection uses more than one. Each becomes a lock row whose key and URL
@@ -945,6 +947,46 @@ too, used on [patina.bio's front page](../view-only.md).
 They open as one slide with a channel per marker, named as the file names it.
 Such a slide can be tens of gigabytes in hundreds of files, so opening one
 takes some seconds.
+
+### NCI's General Commons (`general-commons`)
+
+The [General Commons](https://general.datacommons.cancer.gov) holds the images of
+the Human Tumor Atlas Network (HTAN), study `phs002371_image`, in the formats the
+centres made: SVS, QPTIFF, NDPI and OME-TIFF. They are open to everyone, but
+their bucket is not: NCI hands out an address for one file that works for an
+hour. Patina asks for it when you open a slide, with no account, and again before
+it runs out. If NCI's service is down, as it was for a day in December 2026, the
+slide says so and doesn't open; a [local copy](#keep-a-local-copy) still does.
+
+The 22 entries, `htan-<atlas>-he`, `-cores` and `-multiplex`, have 7,298 images,
+36 TB. `scripts/make-general-commons-entries.py` writes them and their tables. It lists
+the files, and every one of them was opened in Patina, so none is
+listed that can't be shown. A row has the file's id (`series`), `case`, `slide`,
+`size`, `md5`, `file`, and what is known of it: `stain`, `organ`, `scanner`,
+`mpp`, `width`, `height` and `channels`, how many.
+
+- **Patients are HTAN's portal's** for Boston, Dana-Farber and Vanderbilt: the General
+  Commons names a biopsy instead of the patient in 26 cases.
+- **The stain is not in the source.** The colour slides were looked at, some of
+  every scanner, by the agent that made the list, not by a pathologist.
+- **Some are also at the Imaging Data Commons** as DICOM (`htan-hms`,
+  `htan-ohsu`, `htan-tnp-sardana`, `htan-vanderbilt`, `htan-wustl`). The
+  descriptions say which.
+- **69 images of DFCI, 93 of Vanderbilt, 66 of Harvard and one of OHSU don't name their
+  markers**: the channels have numbers. The names are in separate tables that
+  Patina doesn't read yet.
+
+Left out are:
+
+- MERFISH, and CODEX of the HTAPP atlas: thousands of single camera fields, not
+  joined into an image
+- imaging mass cytometry kept as `.mcd`
+- 42 images of Stanford whose staining rounds can't be told apart in the file
+- 32 images of Stanford that need a reader for TIFFs with four samples per pixel
+- one image of OHSU that is cut short at the source, and one that is listed twice.
+
+Such slides open in the desktop app and on a server. On patina.bio they are
+listed only: a browser can't read them from NCI directly.
 
 ### Xenium runs (`xenium`)
 

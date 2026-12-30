@@ -83,6 +83,11 @@ pub(crate) fn https(url: &str) -> Result<String, String> {
             Site::Synapse => patina_slide::synapse::SynapseFile::parse(url).map(|f| f.web_url()),
         }
         .map_err(|e| e.to_string())
+    } else if patina_slide::crdc::is_crdc_url(url) {
+        // Where the commons hands out the file's address for the next hour.
+        patina_slide::crdc::CrdcFile::parse(url)
+            .map(|f| f.web_url())
+            .map_err(|e| e.to_string())
     } else if let Some(rest) = url.strip_prefix("s3://") {
         let (b, k) = rest.split_once('/').ok_or("bad s3 URL")?;
         Ok(format!("https://{b}.s3.amazonaws.com/{}", encode(k)))
@@ -362,9 +367,12 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
     }
     let have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
     let account = Site::of(&row.url);
+    let commons = patina_slide::crdc::is_crdc_url(&row.url);
     let place = if let Some(site) = account {
         site.locate(&row.url)
             .map_err(|e| from_account(&e.to_string()))?
+    } else if commons {
+        patina_slide::crdc::locate(&row.url).map_err(|e| from_account(&e.to_string()))?
     } else {
         Place {
             address: https(&row.url).map_err(FetchError::File)?,
@@ -372,7 +380,7 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
         }
     };
     // A signed address is not for showing.
-    let url = if account.is_some() {
+    let url = if account.is_some() || commons {
         &row.url
     } else {
         &place.address
@@ -437,7 +445,10 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
 
 /// Not reaching Hugging Face may pass; being refused by it is about the file.
 fn from_account(e: &str) -> FetchError {
-    if e.contains("could not ask") || e.contains("answered HTTP") {
+    if ["could not ask", "not answering", "answered HTTP"]
+        .iter()
+        .any(|s| e.contains(s))
+    {
         FetchError::Network(e.to_owned())
     } else {
         FetchError::File(e.to_owned())

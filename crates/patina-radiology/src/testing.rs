@@ -44,6 +44,9 @@ pub struct Phantom {
     pub units: Option<String>,
     /// Frame of Reference UID, of the scan and of a mask on it.
     pub frame_of_reference: String,
+    /// Leave the patient out, and what is said of the study but its UID, as
+    /// some tools do in a file they add to a study.
+    pub nameless: bool,
 }
 
 impl Default for Phantom {
@@ -66,6 +69,7 @@ impl Default for Phantom {
             pet_slope: None,
             units: None,
             frame_of_reference: "1.2.826.0.1.3680043.10.1234.5".into(),
+            nameless: false,
         }
     }
 }
@@ -129,15 +133,20 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     put(tags::BODY_PART_EXAMINED, VR::CS, s("CHEST"));
     put(tags::SERIES_NUMBER, VR::IS, s(&p.series_number.to_string()));
     // A made-up patient, so archive tests have study fields to compare.
-    put(tags::PATIENT_NAME, VR::PN, s("Phantom^Test"));
-    put(tags::PATIENT_ID, VR::LO, s("PHANTOM-001"));
-    put(tags::PATIENT_BIRTH_DATE, VR::DA, s("19700101"));
-    put(tags::PATIENT_SEX, VR::CS, s("O"));
-    put(tags::STUDY_DATE, VR::DA, s("20261221"));
-    put(tags::STUDY_TIME, VR::TM, s("101500"));
-    put(tags::ACCESSION_NUMBER, VR::SH, s("ACC-0001"));
-    put(tags::STUDY_ID, VR::SH, s("1"));
-    put(tags::STUDY_DESCRIPTION, VR::LO, s("Phantom study"));
+    if p.nameless {
+        // One is empty and the others are missing: both happen.
+        put(tags::PATIENT_ID, VR::LO, s(""));
+    } else {
+        put(tags::PATIENT_NAME, VR::PN, s("Phantom^Test"));
+        put(tags::PATIENT_ID, VR::LO, s("PHANTOM-001"));
+        put(tags::PATIENT_BIRTH_DATE, VR::DA, s("19700101"));
+        put(tags::PATIENT_SEX, VR::CS, s("O"));
+        put(tags::STUDY_DATE, VR::DA, s("20261221"));
+        put(tags::STUDY_TIME, VR::TM, s("101500"));
+        put(tags::ACCESSION_NUMBER, VR::SH, s("ACC-0001"));
+        put(tags::STUDY_ID, VR::SH, s("1"));
+        put(tags::STUDY_DESCRIPTION, VR::LO, s("Phantom study"));
+    }
     put(tags::REFERRING_PHYSICIAN_NAME, VR::PN, s(""));
     // Instance numbers run backwards, so sorting by them would be wrong.
     put(

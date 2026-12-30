@@ -1,6 +1,6 @@
 # Explore: linked plots, populations, embeddings and density maps
 
-Explore is Patina's Phase 8. It treats the detected cells as data to look
+Explore treats the detected cells as data to look
 at: one cell selection is shared by the slide, the measurement table and
 every plot, so cells brushed in a scatter plot light up on the tissue, and
 cells drawn around on the tissue show up in the plots. In visualisation

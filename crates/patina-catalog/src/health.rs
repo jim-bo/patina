@@ -128,7 +128,8 @@ fn probe(row: &LockRow) -> Probe {
         }
         return p;
     }
-    if patina_slide::is_account_url(&row.url) {
+    // Behind an address that the source gives out for a while.
+    if patina_slide::is_account_url(&row.url) || patina_slide::crdc::is_crdc_url(&row.url) {
         match patina_slide::HttpSource::open(&row.url) {
             Ok(s) if s.len() == row.size => {
                 p.ok = true;

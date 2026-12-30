@@ -44,6 +44,11 @@ impl Alignments {
         self.job.is_some()
     }
 
+    /// Show this one when the window opens.
+    pub fn choose(&mut self, id: String) {
+        self.selected = Some(id);
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }
@@ -138,6 +143,27 @@ fn place_words(p: &picture::Place, in_um: bool) -> String {
         Some(c) if c.error < 10.0 => format!("{:.1} {unit} off", c.error),
         Some(c) => format!("{:.0} {unit} off", c.error),
     }
+}
+
+/// How the places checked came out, in the colours of their dots.
+fn counts_words(n: picture::Counts, in_um: bool) -> String {
+    let (of, none) = (n.checked(), n.unmatched);
+    if !in_um {
+        return format!(
+            "Of {of} places checked, {} found a match (blue dots) and {none} found none (rings). \
+             The slides have no pixel size, so how far off the matches are is not known in microns.",
+            n.matched()
+        );
+    }
+    format!(
+        "Of {of} places checked, {} are within {} µm (blue dots), {} within {} µm (yellow), {} \
+         further off (red), and {none} found no match (rings).",
+        n.close,
+        picture::CLOSE,
+        n.near,
+        picture::NEAR,
+        n.far
+    )
 }
 
 /// Text on a picture, cut to `width` pixels, on a dark backing.
@@ -346,8 +372,11 @@ impl State {
                     "places": places,
                     "unit": if p.in_um { "um" } else { "px" },
                     "close_up": p.close_up,
-                    "places_checked": p.sampled,
-                    "places_matched": p.matched,
+                    "places_checked": p.counts.checked(),
+                    "places_matched": p.counts.matched(),
+                    "within_5_um": p.in_um.then_some(p.counts.close),
+                    "within_30_um": p.in_um.then_some(p.counts.near),
+                    "further_off": p.in_um.then_some(p.counts.far),
                 });
                 let now = self.ctx.input(|i| i.time);
                 self.alignments.written = Some((now, [r.fixed, r.moving]));
@@ -466,6 +495,31 @@ impl State {
         }
     }
 
+    /// The registrations between the main slide and those beside it: how far
+    /// each can be trusted, whether the panes go by it, and the way to look
+    /// at it.
+    fn registered_beside(&self) -> Vec<&RegistrationRecord> {
+        let Some(main) = self.pane_slide_id(0) else {
+            return Vec::new();
+        };
+        let mut out: Vec<&RegistrationRecord> = Vec::new();
+        for k in 1..self.compare.pane_count() {
+            let Some(beside) = self.pane_slide_id(k) else {
+                continue;
+            };
+            let links = |r: &&RegistrationRecord| {
+                (r.fixed == main && r.moving == beside) || (r.fixed == beside && r.moving == main)
+            };
+            let of = self.compare.registrations.iter().filter(links);
+            if let Some(r) = of.max_by(|a, b| preference(a).cmp(&preference(b)))
+                && !out.iter().any(|o| o.id == r.id)
+            {
+                out.push(r);
+            }
+        }
+        out
+    }
+
     fn alignment_list(&self, ui: &mut egui::Ui, cases: &[Case], at: &mut usize) {
         let count = |s| cases.iter().filter(|c| c.record.status() == s).count();
         ui.horizontal(|ui| {
@@ -581,22 +635,63 @@ impl State {
         let unit = if p.in_um { "µm" } else { "px" };
         let mut words = format!(
             "White nuclei agree; magenta and green side by side are apart. Close-ups are {:.0} \
-             {unit} wide{}. {} of {} places matched (blue dots; \
-             yellow and red are further off, rings found no match).",
+             {unit} wide{}. {}",
             p.close_up,
-            if p.matched > 0 {
+            if p.counts.matched() > 0 {
                 " and start with the worst match"
             } else {
                 ""
             },
-            p.matched,
-            p.sampled
+            counts_words(p.counts, p.in_um)
         );
         if r.transform.is_non_rigid() {
             words +=
                 " A deformed image matches these places too easily, so judge it by the nuclei.";
         }
         ui.add(egui::Label::new(egui::RichText::new(words).weak()).wrap());
+    }
+}
+
+impl ViewerApp {
+    /// In the Compare card: what came of registering the slides on screen
+    /// (#982). A message goes by, and the panes only show that they move
+    /// together.
+    pub(super) fn registered_as(&mut self, ui: &mut egui::Ui) {
+        let st = &self.state;
+        let beside = st.registered_beside();
+        let mut look = None;
+        for r in &beside {
+            ui.add_space(2.0);
+            if beside.len() > 1 {
+                let pair = format!("{} → {}", st.slide_name(&r.moving), st.slide_name(&r.fixed));
+                ui.add(egui::Label::new(egui::RichText::new(pair).weak().small()).truncate());
+            }
+            let (colour, _) = status_look(r.status());
+            let trust = r.trust();
+            let words = match r.status() {
+                RegistrationStatus::Verified => format!("Verified: {trust}"),
+                _ => trust[..1].to_uppercase() + &trust[1..],
+            };
+            ui.add(egui::Label::new(egui::RichText::new(words).color(colour)).wrap());
+            if r.status() != RegistrationStatus::Verified {
+                let mut next = "Check how well it fits before you rely on it.".to_owned();
+                if st.compare.link == compare::LinkMode::Off {
+                    next += " The slides don't move together until you choose Registered above.";
+                }
+                ui.add(egui::Label::new(egui::RichText::new(next).weak()).wrap());
+            }
+            let button = ui.button("Check registrations…");
+            if button
+                .on_hover_text("A picture of how well the two slides fit, and every other pair")
+                .clicked()
+            {
+                look = Some(r.id.clone());
+            }
+        }
+        if let Some(id) = look {
+            self.state.alignments.choose(id);
+            self.pending.push(("registration.review", json!({})));
+        }
     }
 }
 
@@ -612,6 +707,27 @@ mod tests {
             "error_um": error, "error_p90_um": p90, "details": details, "updated_at": id,
         }))
         .unwrap()
+    }
+
+    /// #983: "21 of 40 places matched (blue dots…)" with no blue dot.
+    #[test]
+    fn places_far_apart_are_not_called_close() {
+        let n = picture::Counts {
+            close: 0,
+            near: 1,
+            far: 20,
+            unmatched: 19,
+        };
+        assert_eq!(
+            counts_words(n, true),
+            "Of 40 places checked, 0 are within 5 µm (blue dots), 1 within 30 µm (yellow), 20 \
+             further off (red), and 19 found no match (rings)."
+        );
+        let px = counts_words(n, false);
+        assert!(
+            px.contains("21 found a match") && !px.contains(" 5 µm"),
+            "{px}"
+        );
     }
 
     /// Failed, unverified, then verified; one line to a pair, showing the

@@ -1,0 +1,56 @@
+# Checked 2026-12-30: it has all 311 patients, one record each.
+schema = 1
+id = "htan-commons-image-study"
+name = "HTAN: patients and diagnoses, from the study of the images"
+datasets = [
+    "htan-hms-he",
+    "htan-hms-multiplex",
+    "htan-msk-multiplex",
+    "htan-srrs-he",
+    "htan-stanford-multiplex",
+    "htan-tnp-sardana-he",
+    "htan-tnp-sardana-multiplex",
+    "htan-tnp-tma-multiplex",
+]
+format = "general-commons"
+url = "https://general.datacommons.cancer.gov/v1/graphql/"
+study = "phs002371_image"
+page = "https://general.datacommons.cancer.gov"
+licence = "Open data, no licence stated for the tables"
+licence_seen = "HTAN's documentation lists de-identified clinical data as open access, and the General Commons gives it without signing in; neither names a licence for it, 2026-12-30"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI General Commons, study phs002371_image"
+patient = "participant_id"
+notes = [
+    "34 of the 311 patients have no diagnosis, among them those whose tissue is there for comparison.",
+    "An age of 0 or 18 is a placeholder of this source, so both are read as not stated. A patient who was really 18 has no age here.",
+    "The grading system is not stated, and some atlases say low or high grade where others give G1 to G3.",
+]
+
+[[columns]]
+source = "sex"
+field = "sex"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "age_at_diagnosis"
+field = "age"
+detail = "at diagnosis"
+values = { "0" = "", "18" = "" }
+
+[[columns]]
+source = "primary_diagnosis"
+field = "diagnosis"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "tissue_or_organ_of_origin"
+field = "site"
+
+[[columns]]
+source = "tumor_grade"
+field = "grade"
+detail = "system not stated"
+
+[[columns]]
+source = "vital_status"
+field = "vital-status"

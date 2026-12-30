@@ -165,7 +165,11 @@ pub fn ready(p: &mut Session, shown: bool) {
     plotted(&sum, &mut u.ask);
     u.sum = Some(sum);
     u.list = clinical_stats::find(patients, &u.who, &u.sort, u.down);
-    u.fit = u.list.iter().flat_map(|p| p.slides.clone()).collect();
+    u.fit = u
+        .list
+        .iter()
+        .flat_map(|p| u.who.slides(p).into_iter().cloned())
+        .collect();
     u.asked = Some(now);
     p.apply_query();
 }
@@ -1585,17 +1589,18 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
     facts(ui, id, &one.values);
     ui.add_space(12.0);
     title(ui, &images(one.slides.len(), one.scans.len()));
-    for (key, name) in scans {
-        if ui.button(&name).on_hover_text("Open this scan").clicked() {
-            pending.push((
-                "series.open",
-                match key.strip_prefix("study:") {
-                    Some(uid) => {
-                        json!({ "project": p.id.to_string(), "study": uid, "server": p.server_url })
-                    }
-                    None => json!({ "source": key, "project": p.id.to_string() }),
-                },
-            ));
+    let project = p.id.to_string();
+    let server = p.server_url.clone();
+    let open_scan = |key: &str| {
+        let args = match key.strip_prefix("study:") {
+            Some(uid) => json!({ "project": project, "study": uid, "server": server }),
+            None => json!({ "source": key, "project": project }),
+        };
+        ("series.open", args)
+    };
+    for (key, name) in &scans {
+        if ui.button(name).on_hover_text("Open this scan").clicked() {
+            pending.push(open_scan(key));
         }
     }
     let slides: Vec<_> = one
@@ -1663,7 +1668,17 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
                 .show(ui, |ui| {
                     for (column, value) in &t.values {
                         ui.weak(column);
-                        ui.add(egui::Label::new(value).wrap());
+                        let on = (*column == t.image_column).then_some(t.image.as_str());
+                        let slide = on.filter(|i| slides.iter().any(|s| s.id == **i));
+                        let scan = on.filter(|i| scans.iter().any(|(key, _)| key == i));
+                        if (slide.or(scan)).is_none() {
+                            ui.add(egui::Label::new(value).wrap());
+                        } else if ui.link(value).on_hover_text("Open it").clicked() {
+                            pending.push(match slide {
+                                Some(s) => ("project.open-slide", json!({ "slide": s })),
+                                None => open_scan(&t.image),
+                            });
+                        }
                         ui.end_row();
                     }
                 });
@@ -1675,6 +1690,9 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
             if t.measured {
                 ui.weak(format!("{}. For research, not for care.", t.origin.from));
             } else {
+                for n in &t.notes {
+                    ui.weak(n);
+                }
                 ui.horizontal_wrapped(|ui| origin(ui, &t.origin));
             }
         });

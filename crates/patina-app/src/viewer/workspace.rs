@@ -155,6 +155,11 @@ impl State {
         !self.hidden.contains(&Layer::AnnotationPanel)
     }
 
+    /// The Compare card is open, with the project's slides to put in a pane.
+    pub(super) fn slides_listed(&self) -> bool {
+        self.card_open() && self.current_mode() == Mode::Compare
+    }
+
     fn notes_open(&self) -> bool {
         !self.hidden.contains(&Layer::NotesPanel)
     }
@@ -834,6 +839,8 @@ impl ViewerApp {
                 ui.label(doing);
             });
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.registered_as(ui);
         ui.add_space(6.0);
         self.slides_list(ui);
         self.display_section(ui);

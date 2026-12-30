@@ -1,8 +1,8 @@
-# Checked 2026-12-27: it has all 11 patients.
+# Checked 2026-12-30: it has all 33 patients.
 schema = 1
 id = "htan-commons-ohsu"
 name = "HTAN OHSU: patients and diagnoses"
-datasets = ["htan-em-overviews", "htan-em-stacks"]
+datasets = ["htan-em-overviews", "htan-em-stacks", "htan-ohsu-multiplex"]
 format = "general-commons"
 url = "https://general.datacommons.cancer.gov/v1/graphql/"
 study = "phs002371"
@@ -13,7 +13,7 @@ citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03
 patient = "participant_id"
 notes = [
     "Vital status is not compared: for HTA9_1 this source says Alive and HTAN's own table says Dead.",
-    "It gives no age. Six patients have a second record of their diagnosis, worded a little differently.",
+    "It gives no age. Ten patients have a second record of their diagnosis, worded a little differently.",
     "progression_or_recurrence is not compared. For the 21 WUSTL patients who are in both sources it says No, and HTAN's follow-up table says Yes for 8 of them.",
     "The grading system is not stated.",
 ]

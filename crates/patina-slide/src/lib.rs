@@ -29,6 +29,7 @@ use patina_core::{PatinaError, Result, TileSource};
 
 pub mod accounts;
 pub mod copies;
+pub mod crdc;
 mod dicom;
 pub mod hf;
 mod jpeg2000;
@@ -96,9 +97,10 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
         }
         return Ok(Arc::new(ome));
     }
-    // wsi-rs shows one channel of the first, can't decode the second, and
-    // shows the third with no levels.
+    // wsi-rs shows one channel of the first two, can't decode the third, and
+    // shows the last with no levels.
     if (ome_tiff::is_fluorescence_qptiff(path)
+        || ome_tiff::is_channel_pages(path)
         || ome_tiff::lacks_huffman_tables(path)
         || ome_tiff::is_one_image(path))
         && let Ok(slide) = OmeTiffSlide::open(path)

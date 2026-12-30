@@ -39,10 +39,47 @@ const CACHE_BYTES: usize = 256 << 20;
 const BACKGROUND: [u8; 3] = [24, 26, 30];
 const FRAME: [u8; 3] = [255, 210, 80];
 
-/// Within this many microns a place counts as matched to the cell, and
-/// within the second to a few cells: what a verified alignment's trust says.
-const CLOSE: f64 = 5.0;
-const NEAR: f64 = 30.0;
+/// Within this many microns the alignment is right to the cell, and within
+/// the second to a few cells: what a verified alignment's trust says.
+pub const CLOSE: f64 = 5.0;
+pub const NEAR: f64 = 30.0;
+
+/// The places checked, by the colour of their dots.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Blue: within [`CLOSE`], or a match on slides with no pixel size,
+    /// where how far off it is can't be told in microns.
+    pub close: usize,
+    /// Yellow: within [`NEAR`].
+    pub near: usize,
+    /// Red: further off.
+    pub far: usize,
+    /// A ring: no match was found.
+    pub unmatched: usize,
+}
+
+impl Counts {
+    /// Count a place that is `error` off, and say the colour of its dot.
+    fn add(&mut self, error: Option<f64>, in_um: bool) -> [u8; 3] {
+        let (n, colour) = match error {
+            None => (&mut self.unmatched, [230, 230, 230]),
+            Some(e) if !in_um || e <= CLOSE => (&mut self.close, [80, 200, 255]),
+            Some(e) if e <= NEAR => (&mut self.near, [255, 210, 80]),
+            Some(_) => (&mut self.far, [255, 90, 70]),
+        };
+        *n += 1;
+        colour
+    }
+
+    pub fn checked(&self) -> usize {
+        self.matched() + self.unmatched
+    }
+
+    /// Where a match was found, however far off.
+    pub fn matched(&self) -> usize {
+        self.close + self.near + self.far
+    }
+}
 
 /// A place shown up close.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,9 +100,8 @@ pub struct Picture {
     pub rgb: Vec<u8>,
     /// What the close-ups show, left to right.
     pub places: Vec<Place>,
-    /// Places checked, and those that matched.
-    pub sampled: usize,
-    pub matched: usize,
+    /// The places checked.
+    pub counts: Counts,
     /// Width of a close-up, and whether it (and the errors) are in microns
     /// or in the fixed slide's pixels.
     pub close_up: f64,
@@ -199,8 +235,7 @@ pub fn picture(
         height: HEIGHT,
         rgb: BACKGROUND.repeat(WIDTH * HEIGHT),
         places: Vec::new(),
-        sampled: c.points.len(),
-        matched: found.len(),
+        counts: Counts::default(),
         close_up: um * CELL as f64,
         in_um,
     };
@@ -236,13 +271,8 @@ pub fn picture(
         )
     };
     for (p, k) in c.points.iter().zip(&checks) {
-        let colour = match k.map(|k| k.error) {
-            None => [230, 230, 230],
-            Some(_) if !in_um => [80, 200, 255],
-            Some(e) if e <= CLOSE => [80, 200, 255],
-            Some(e) if e <= NEAR => [255, 210, 80],
-            Some(_) => [255, 90, 70],
-        };
+        // No closer than the check could tell there, as its close-up says.
+        let colour = out.counts.add(k.map(|k| k.error.max(k.resolution)), in_um);
         out.dot(
             on(Picture::corner(0, 2), CELL, small_ds, *p),
             colour,
@@ -444,6 +474,32 @@ fn tissue_square(mask: &[bool], width: usize, ds: f64) -> (Vec2, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #983: a place 95 µm off counted as one that matched, in blue.
+    #[test]
+    fn places_are_counted_by_the_colour_of_their_dot() {
+        let places = [
+            Some(1.0),
+            Some(5.0),
+            Some(12.0),
+            Some(95.0),
+            Some(395.0),
+            None,
+        ];
+        let mut n = Counts::default();
+        let colours = places.map(|e| n.add(e, true));
+        assert_eq!((n.close, n.near, n.far, n.unmatched), (2, 1, 2, 1));
+        assert_eq!((n.checked(), n.matched()), (6, 5));
+        assert_eq!(colours[0], colours[1]);
+        assert_eq!(colours[3], colours[4]);
+        assert!(colours[1] != colours[2] && colours[2] != colours[3]);
+        // With no pixel size there is no telling near from far.
+        let mut n = Counts::default();
+        for e in places {
+            n.add(e, false);
+        }
+        assert_eq!((n.close, n.unmatched), (5, 1));
+    }
 
     #[test]
     fn close_ups_start_with_the_worst_and_an_unmatched_place() {

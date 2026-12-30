@@ -96,7 +96,7 @@ function facts(p, s) {
 }
 
 function record(p, s) {
-  const metadata = { Case: s.case, ...facts(p, s) };
+  const metadata = { ...(s.case && { Case: s.case }), ...facts(p, s) };
   return {
     id: s.image,
     name: s.name,

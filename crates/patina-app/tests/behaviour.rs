@@ -9,7 +9,6 @@ use crate::common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
@@ -105,6 +104,10 @@ struct Step {
     /// Press a key, such as `Escape` or `Cmd+Z`.
     #[serde(default)]
     key: Option<String>,
+    /// Type these letters, as from a keyboard: each is a key press that a
+    /// shortcut may take, and its text.
+    #[serde(default, rename = "type")]
+    write: Option<String>,
     /// Drop a file of this path on the window.
     #[serde(default)]
     drop: Option<PathBuf>,
@@ -224,16 +227,24 @@ fn damaged_slide(path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
-fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
-    // Slides at the address of a store, but on this disk: `loc://demo/...`.
-    static STORE: Once = Once::new();
-    STORE.call_once(|| {
-        let text = format!(
-            "[[storage]]\nname = \"demo\"\nkind = \"posix\"\nroot = {:?}\n",
-            repo("guides/slides").canonicalize().unwrap()
-        );
+/// The bundled slides at the address of a store: `loc://demo/...` for the
+/// catalog's behaviours, `loc://codes/...` for names. The stores are the whole
+/// program's, so tests that run together share one set of them.
+pub(crate) fn guide_slides_as_stores() {
+    static STORES: std::sync::Once = std::sync::Once::new();
+    STORES.call_once(|| {
+        let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
+        let slides = std::fs::canonicalize(slides).unwrap();
+        let store =
+            |name| format!("[[storage]]\nname = \"{name}\"\nkind = \"posix\"\nroot = {slides:?}\n");
+        let text = store("demo") + &store("codes");
         patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
     });
+}
+
+fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
+    // Slides at the address of a store, but on this disk: `loc://demo/...`.
+    guide_slides_as_stores();
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
         // A tiny cell detector, so that no real model is needed.
@@ -549,6 +560,19 @@ fn act(h: &mut App, agent: &mut Option<Agent>, s: &Step, before: &Value) -> Resu
     if let Some(name) = &s.key {
         key(h, name)?;
     }
+    if let Some(text) = &s.write {
+        for c in text.chars() {
+            let key = egui::Key::from_name(&c.to_uppercase().to_string());
+            if let Some(key) = key {
+                h.key_down(key);
+            }
+            h.event(egui::Event::Text(c.to_string()));
+            if let Some(key) = key {
+                h.key_up(key);
+            }
+        }
+        h.run_steps(3);
+    }
     if let Some(r) = &s.run {
         let args = serde_json::to_value(&r.args).unwrap();
         let from = if r.agent { Source::Agent } else { Source::User };
@@ -672,6 +696,7 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    clinical_catalog_slide_offers_a_project
     file_opens_by_itself
     file_is_added_when_asked
     file_that_fails_leaves_the_slide_open
@@ -687,8 +712,12 @@ behaviours! {
     nav_click_selects_double_click_opens
     nav_strip_click_opens
     note_pin_opens_its_note
+    note_reply_takes_what_you_type
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
+    nav_back_returns_to_the_slide_before
+    log_opens_from_the_menu
+    log_opens_from_find_anything
     nav_home_title_switches_place
     nav_home_counts_slides_just_added
     view_stays_where_it_was_put
@@ -742,6 +771,9 @@ behaviours! {
     compare_two_patients_are_said_before_registering
     compare_registration_can_be_cancelled
     compare_card_says_register
+    compare_unverified_registration_says_so
+    compare_verified_registration_says_so
+    compare_second_pane_offers_the_slides
     compare_comes_back_as_it_was
     project_remove_slides_asks_first
     review_decision_opens_the_next_case

@@ -1,0 +1,21 @@
+rule = "MENU-1"
+title = "Action log in the View menu opens the log"
+issue = 700
+start = "multiplex"
+# Tall enough that the menu shows whole.
+size = [1280, 1500]
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [19000, 14000, 2000, 2000] }, agent = true }
+
+[[steps]]
+click = "View"
+
+[[steps]]
+click = "Action log"
+see = ["Newest first", "Add annotation", "Agent"]
+only = []
+
+[[steps]]
+key = "Escape"
+not_see = ["Newest first"]

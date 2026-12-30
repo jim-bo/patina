@@ -7,3 +7,8 @@ click = "Register"
 expect = { "compare.link.mode" = "off", "compare.link.paths.0.status" = "failed" }
 see = ["failed"]
 only = ["compare.last_run", "compare.link.paths", "compare.registrations"]
+
+# On the card too, with the way to look at it.
+[[steps]]
+click = "Close message"
+see = ["Registration failed, a rough guess only", "Check registrations…"]

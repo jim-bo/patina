@@ -45,6 +45,7 @@ const TILE_LENGTH: u16 = 323;
 const TILE_OFFSETS: u16 = 324;
 const TILE_BYTE_COUNTS: u16 = 325;
 const SUB_IFDS: u16 = 330;
+const PAGE_NAME: u16 = 285;
 const X_RESOLUTION: u16 = 282;
 const RESOLUTION_UNIT: u16 = 296;
 const SAMPLE_FORMAT: u16 = 339;
@@ -639,7 +640,16 @@ impl Tiff {
 
     /// The ImageDescription of the IFD at `off`, if any.
     pub fn description(&self, off: u64) -> Result<Option<String>> {
-        Ok(match self.read_tags(off)?.remove(&IMAGE_DESCRIPTION) {
+        self.text(off, IMAGE_DESCRIPTION)
+    }
+
+    /// The PageName of the IFD at `off`, if any.
+    pub fn page_name(&self, off: u64) -> Result<Option<String>> {
+        self.text(off, PAGE_NAME)
+    }
+
+    fn text(&self, off: u64, tag: u16) -> Result<Option<String>> {
+        Ok(match self.read_tags(off)?.remove(&tag) {
             Some(Value::Bytes(b)) => {
                 let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
                 Some(String::from_utf8_lossy(&b[..end]).into_owned())

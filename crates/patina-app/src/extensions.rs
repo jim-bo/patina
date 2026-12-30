@@ -91,6 +91,7 @@ pub(crate) fn builtin_extensions() -> Vec<&'static dyn Extension> {
     list.push(&crate::together::TogetherCommands);
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::guide::GuideCommands);
+    list.push(&crate::viewer::LogCommands);
     list
 }
 

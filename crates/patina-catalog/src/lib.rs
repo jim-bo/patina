@@ -352,6 +352,7 @@ impl Entry {
             "aspera",
             "xenium",
             "synapse",
+            "general-commons",
         ]
         .contains(&self.source.adapter.as_str())
         {
@@ -426,6 +427,14 @@ impl Entry {
         }
         if self.source.adapter == "xenium" && self.source.table.is_empty() {
             return Err(format!("{}: a xenium source needs a table", self.id));
+        }
+        if self.source.adapter == "general-commons"
+            && (self.source.table.is_empty() || self.needs_account())
+        {
+            return Err(format!(
+                "{}: a general-commons source needs a table, and is open to everyone",
+                self.id
+            ));
         }
         if self.source.adapter == "synapse"
             && (self.source.table.is_empty()
@@ -578,6 +587,18 @@ impl Entry {
                 uri.find(&marker)
                     .is_some_and(|i| i + marker.len() < uri.len())
             }
+            "general-commons" => {
+                let Some((series, file)) = uri
+                    .strip_prefix("crdc://")
+                    .and_then(|rest| rest.rsplit_once('/'))
+                else {
+                    return false;
+                };
+                table::layer_table(&self.source.table).is_ok_and(|t| {
+                    t.find("series", series)
+                        .is_some_and(|r| t.get(r, "file") == file)
+                })
+            }
             _ => false,
         }
     }
@@ -615,7 +636,7 @@ impl Entry {
                 .first()
                 .and_then(|a| a.rsplit_once('/'))
                 .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
-            "aspera" | "xenium" | "synapse" => self.homepage.clone(),
+            "aspera" | "xenium" | "synapse" | "general-commons" => self.homepage.clone(),
             a => format!("{a}:{}", self.source.prefix),
         }
     }

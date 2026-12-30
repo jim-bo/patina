@@ -16,6 +16,7 @@
   ["stains", "IHC: P53", ["IHC", "IHC: p53"]],
   ["stains", "ISH: EBER", ["ISH", "ISH: EBER"]],
   ["stains", "Multiplex IF: 25 markers", ["Multiplex IF"]],
+  ["stains", "Imaging mass cytometry", ["Multiplex mass imaging"]],
   ["stains", "Multiplex IHC: 1 marker", ["Multiplex IHC"]],
   ["stains", "Orion 19-channel IF", ["Multiplex IF"]],
   ["stains", "DAPI + cell segmentation stains", ["DAPI", "Cell segmentation stains"]],

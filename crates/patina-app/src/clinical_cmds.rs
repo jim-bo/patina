@@ -177,13 +177,16 @@ mod import {
         let ctx = project(v)?;
         let slides = slides(&ctx)?;
         let dry = args["dry_run"] == true;
-        if !dry
-            && v.by_person()
-            && args.get("tables").is_none()
-            && !published_for(&slides).is_empty()
-        {
+        // A slide opened from the catalog is by itself in the library, which
+        // doesn't know its case or its study: a project does.
+        let library = ctx.1 == crate::project::LIBRARY_ID;
+        let known = !published_for(&slides).is_empty();
+        if !dry && v.by_person() && args.get("tables").is_none() && (known || library) {
             v.request_project_dialog("published-clinical");
             return Ok(Value::Null);
+        }
+        if library && !known {
+            return Err("patient data is kept in a project, and none is open: make one with project.new, add the slides with catalog.add-to-project, then call this again. A slide that is open over a project joins it with catalog.add-open".into());
         }
         let (out, new) = published::add_published(&slides, &str_list(&args["tables"]))?;
         if dry {
@@ -194,6 +197,9 @@ mod import {
             return Err(why.unwrap_or("nothing was added").to_owned());
         }
         store(v, &ctx, "Add published patient data".into(), &new)?;
+        if v.by_person() {
+            v.notify("Published patient data added. It is under Patients in the project.".into());
+        }
         changed(v, json!({ "tables": out }))
     }
 }
@@ -420,6 +426,7 @@ fn count_cells(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
 
 fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
+    let who = who(args)?;
     let Found {
         of, found, read, ..
     } = find(&ctx, args)?;
@@ -434,6 +441,9 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .take(n("limit", PATIENTS))
         .collect();
     let mut out = json!({ "patients": of, "found": found.len(), "shown": shown });
+    if !who.filters.is_empty() {
+        out["fitting"] = clinical_stats::fitting(&shown, &who);
+    }
     if let Some(read) = read {
         out["projects"] = json!(read);
     }
@@ -539,7 +549,7 @@ impl Extension for ClinicalCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
+            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. With filters, fitting has for each patient shown the ids of the slides that fit: a patient's samples can differ, so use those and not all of their slides."),
         );
         #[cfg(not(target_arch = "wasm32"))]
         r.add(

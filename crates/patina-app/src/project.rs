@@ -247,6 +247,8 @@ impl Default for BrowserUi {
 
 pub struct AddDialog {
     pub paths: Vec<String>,
+    /// How many files of scans were in the folder, and stay out.
+    pub scan_files: usize,
     /// Dataset id, or empty for none.
     pub dataset: String,
     pub new_dataset: String,
@@ -1297,13 +1299,44 @@ fn xenium_image(p: &std::path::Path) -> Option<String> {
     Some(image.ok()?.to_string_lossy().into_owned())
 }
 
+/// What there is to add under some paths.
+#[derive(Debug, Default, PartialEq)]
+pub struct SlideFiles {
+    pub slides: Vec<String>,
+    /// How many files of scans (CT, MRI, PET, their masks and reports) were
+    /// left out: a project here holds slides.
+    pub scan_files: usize,
+}
+
+impl SlideFiles {
+    /// Why nothing under `place` can be added.
+    pub fn why_none(&self, place: &str) -> String {
+        match scans_left_out(self.scan_files) {
+            Some(s) => format!("No slide files found in {place}. {s}"),
+            None => format!("No slide files found in {place}"),
+        }
+    }
+}
+
+/// What to tell a person about the files of scans that were left out.
+pub fn scans_left_out(n: usize) -> Option<String> {
+    let files = match n {
+        0 => return None,
+        1 => "1 scan file was".to_owned(),
+        n => format!("{n} scan files were"),
+    };
+    Some(format!(
+        "{files} left out. To see a scan, use File > Open folder."
+    ))
+}
+
 /// Files under `paths` that look like slides: files with a slide
 /// extension, OME-Zarr folders (not looked inside), and the image of each
 /// Xenium run. Folders are
 /// searched recursively. Local paths come back absolute, so the same file
 /// is always the same slide in the library.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
+pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
     use std::path::Path;
     let exts = patina_slide::supported_extensions();
     let is_slide = |p: &Path| {
@@ -1311,7 +1344,7 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
             .and_then(|e| e.to_str())
             .is_some_and(|e| exts.contains(&e.to_lowercase().as_str()))
     };
-    fn walk(dir: &Path, out: &mut Vec<String>, is_slide: &dyn Fn(&Path) -> bool, depth: u32) {
+    fn walk(dir: &Path, found: &mut SlideFiles, is_slide: &dyn Fn(&Path) -> bool, depth: u32) {
         let Ok(rd) = std::fs::read_dir(dir) else {
             return;
         };
@@ -1325,15 +1358,18 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
                 continue;
             }
             if is_zarr_folder(&p) {
-                out.push(p.to_string_lossy().into_owned());
+                found.slides.push(p.to_string_lossy().into_owned());
             } else if let Some(image) = xenium_image(&p) {
-                out.push(image);
+                found.slides.push(image);
             } else if p.is_dir() {
                 if depth < 8 {
-                    walk(&p, out, is_slide, depth + 1);
+                    walk(&p, found, is_slide, depth + 1);
                 }
+            } else if patina_radiology::is_scan_file(&p) {
+                // DICOM is a slide's format too: only the file tells.
+                found.scan_files += 1;
             } else if is_slide(&p) {
-                out.push(p.to_string_lossy().into_owned());
+                found.slides.push(p.to_string_lossy().into_owned());
             }
         }
     }
@@ -1344,23 +1380,29 @@ pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
             p
         }
     };
-    let mut out = Vec::new();
+    let mut found = SlideFiles::default();
     for p in paths {
         let path = Path::new(p);
         if let Some(image) = xenium_image(path) {
-            out.push(image);
+            found.slides.push(image);
         } else if path.is_dir() && !is_zarr_folder(path) {
-            walk(path, &mut out, &is_slide, 0);
+            walk(path, &mut found, &is_slide, 0);
+        } else if patina_radiology::is_scan_file(path) {
+            found.scan_files += 1;
         } else {
-            out.push(p.clone());
+            found.slides.push(p.clone());
         }
     }
-    out.into_iter().map(absolute).collect()
+    found.slides = found.slides.into_iter().map(absolute).collect();
+    found
 }
 
 #[cfg(target_arch = "wasm32")]
-pub fn expand_slide_paths(paths: &[String]) -> Vec<String> {
-    paths.to_vec()
+pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
+    SlideFiles {
+        slides: paths.to_vec(),
+        scan_files: 0,
+    }
 }
 
 /// A server's note that a slide's data changed, from the viewer relay

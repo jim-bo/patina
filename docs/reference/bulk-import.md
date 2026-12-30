@@ -45,7 +45,7 @@ build order with gates, and the decisions the owner needs to make.
 | Piece | What exists | Where |
 | --- | --- | --- |
 | Slide library | One `library.db` per computer indexes slides in place; projects are collections; a slide may be in several projects and datasets | `patina-project` (PR 24), [projects.md](../projects.md) |
-| Folder scan | **Add folder of slides…** walks a folder (depth 8, hidden entries skipped), picks files by extension, treats an OME-Zarr folder as one slide, optional dataset and tags | `expand_slide_paths` in `patina-app/src/project.rs`, `project.add` / `project.add-folder` |
+| Folder scan | **Add folder of slides…** walks a folder (depth 8, hidden entries skipped), picks files by extension, treats an OME-Zarr folder as one slide, leaves out DICOM of scans and counts it, optional dataset and tags | `expand_slide_paths` in `patina-app/src/project.rs`, `project.add` / `project.add-folder` |
 | Multi-file slides | `slide_file` rows with a `role` (default `main`); a `series` column on `slide`. Readers do not list series yet, so multi-image files add their first image | `patina-project/src/lib.rs` |
 | Dedup | A slide is the same slide when its main file path is the same | library |
 | Metadata | CSV import: one column names slides, every other column becomes a key; dry-run preview; re-importing the same file replaces its earlier values | `patina-core/src/metadata_csv.rs` |

@@ -131,6 +131,11 @@ also = [
 term = "breast"
 also = [
     "upper-inner quadrant of breast",
+    "upper-inner quadrant of the breast",
+    "upper-outer quadrant of the breast",
+    "lower-inner quadrant of the breast",
+    "lower-outer quadrant of the breast",
+    "overlapping lesion of the breast",
     "upper-outer quadrant of breast",
     "lower-inner quadrant of breast",
     "lower-outer quadrant of breast",
@@ -172,6 +177,7 @@ also = [
     "caecum",
     "appendix",
     "rectosigmoid junction",
+    "rectosigmoid region",
 ]
 
 [[organs]]
@@ -291,6 +297,7 @@ also = [
     "cranium",
     "scalp",
     "skin of scalp and neck",
+    "skin of the scalp and neck",
     "skin of lip",
     "skin of other and unspecified parts of face",
     "head",
@@ -347,6 +354,8 @@ also = [
     "skin of lower leg",
     "skin of lower limb",
     "skin of lower limb and hip",
+    "skin of the lower limb and hip",
+    "skin of the upper limb and shoulder",
     "skin of upper limb",
     "skin of upper limb and shoulder",
 ]
@@ -364,6 +373,8 @@ also = [
     "lower lobe of right lung",
     "upper lobe of lung",
     "lower lobe of lung",
+    "upper lobe of the lung",
+    "lower lobe of the lung",
     "upper lobe, lung",
     "middle lobe, lung",
     "lower lobe, lung",
@@ -476,7 +487,7 @@ also = ["prostate gland", "periprostatic tissue"]
 
 [[organs]]
 term = "rectum"
-also = ["anorectal structure", "rectosigmoid junction"]
+also = ["anorectal structure", "rectosigmoid junction", "rectosigmoid region"]
 
 [[organs]]
 term = "retroperitoneum"
@@ -494,6 +505,10 @@ also = [
     "skin of scalp and neck",
     "skin of suprapubic region",
     "skin of trunk",
+    "skin of the trunk",
+    "skin of the lower limb and hip",
+    "skin of the upper limb and shoulder",
+    "skin of the scalp and neck",
     "skin of lip",
     "skin of other and unspecified parts of face",
 ]
@@ -663,6 +678,11 @@ also = ["Orion 19-channel IF", "DAPI + cell segmentation stains + 27 proteins"]
 
 [[stains]]
 term = "Multiplex IHC"
+
+# Antibodies tagged with metals and read by their mass.
+[[stains]]
+term = "Multiplex mass imaging"
+also = ["Imaging mass cytometry", "MIBI"]
 
 [[stains]]
 term = "Multiplex, method not stated"

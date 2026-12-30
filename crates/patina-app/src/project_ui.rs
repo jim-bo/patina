@@ -1761,7 +1761,10 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     let w = p.words();
     if let Some(d) = &mut p.ui.add_dialog {
         let mut close = crate::dialog::escape(ctx);
-        crate::dialog::window(format!("Add {} slides", d.paths.len()), ctx)
+        crate::dialog::window(match d.paths.len() {
+            1 => "Add 1 slide".to_owned(),
+            n => format!("Add {n} slides"),
+        }, ctx)
             .resizable(false)
             .show(ctx, |ui| {
                 for path in d.paths.iter().take(6) {
@@ -1769,6 +1772,9 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                 }
                 if d.paths.len() > 6 {
                     ui.weak(format!("and {} more", d.paths.len() - 6));
+                }
+                if let Some(left) = crate::project::scans_left_out(d.scan_files) {
+                    ui.label(left);
                 }
                 ui.add_space(6.0);
                 egui::Grid::new("add-fields").num_columns(2).show(ui, |ui| {

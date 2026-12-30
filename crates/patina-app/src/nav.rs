@@ -83,13 +83,42 @@ impl Place {
 /// The most stops kept to go back to.
 const HISTORY: usize = 50;
 
-/// One step of the history: a place and, in the Viewer, the task the open
-/// slide was in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A project that can be opened again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub enum ProjectAt {
+    /// In the slide library, or the library itself, by id.
+    Library(String),
+    /// A project file.
+    File(String),
+    /// On a server: its address, and the project's id.
+    Server(String, String),
+}
+
+/// What a stop shows, so that going back to it shows that again and not
+/// whatever was opened since (#944).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub enum Opened {
+    Project(ProjectAt),
+    /// A slide of a project, by id.
+    Slide(ProjectAt, String),
+    /// A slide open by itself, by its address.
+    Address(String),
+    /// What can't be opened again from here, such as a scan or a case of a
+    /// reader study, by its name.
+    Other(String),
+}
+
+/// One step of the history: a place, what was open there and, in the
+/// Viewer, the task the slide was in.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stop {
     pub place: Place,
     /// None outside the Viewer, and for a scan, which has no tasks.
     pub mode: Option<Mode>,
+    /// None where nothing is, and in the places that lie over the rest.
+    pub open: Option<Opened>,
 }
 
 /// Where the app is, and where it has been.
@@ -124,15 +153,16 @@ impl Nav {
     /// Note the place and task shown this frame, adding the ones left to
     /// the history.
     pub fn observe(&mut self, now: Stop) {
-        if self.last != Some(now) {
+        if self.last.as_ref() != Some(&now) {
             // Between a slide and a scan the Viewer gains or loses its
             // tasks; that is not a move.
-            let moved =
-                |left: Stop| left.place != now.place || (left.mode.is_some() && now.mode.is_some());
-            if let Some(left) = self.last
-                && !self.stepping
-                && moved(left)
-            {
+            // Nor is another slide in the Viewer, but the place is left as
+            // the slide shown last.
+            let moved = |left: &Stop| {
+                left.place != now.place
+                    || (left.mode != now.mode && left.mode.is_some() && now.mode.is_some())
+            };
+            if let Some(left) = self.last.take_if(|l| !self.stepping && moved(l)) {
                 self.back.push(left);
                 if self.back.len() > HISTORY {
                     self.back.remove(0);
@@ -164,17 +194,17 @@ impl Nav {
 
     /// Where to go back to. `open` gives a stop as it can be gone to now,
     /// or None when it is gone (a closed slide's Viewer); those are skipped.
-    pub fn take_back(&mut self, open: impl Fn(Stop) -> Option<Stop>) -> Option<Stop> {
-        let to = next(&mut self.back, self.last, open)?;
-        self.forward.extend(self.last);
+    pub fn take_back(&mut self, open: impl FnMut(&Stop) -> Option<Stop>) -> Option<Stop> {
+        let to = next(&mut self.back, self.last.as_ref(), open)?;
+        self.forward.extend(self.last.clone());
         self.stepping = true;
         Some(to)
     }
 
     /// Where to go forward to, as [`Nav::take_back`].
-    pub fn take_forward(&mut self, open: impl Fn(Stop) -> Option<Stop>) -> Option<Stop> {
-        let to = next(&mut self.forward, self.last, open)?;
-        self.back.extend(self.last);
+    pub fn take_forward(&mut self, open: impl FnMut(&Stop) -> Option<Stop>) -> Option<Stop> {
+        let to = next(&mut self.forward, self.last.as_ref(), open)?;
+        self.back.extend(self.last.clone());
         self.stepping = true;
         Some(to)
     }
@@ -183,12 +213,12 @@ impl Nav {
 /// The latest of `stops` that is open and isn't where the app already is.
 fn next(
     stops: &mut Vec<Stop>,
-    last: Option<Stop>,
-    open: impl Fn(Stop) -> Option<Stop>,
+    last: Option<&Stop>,
+    mut open: impl FnMut(&Stop) -> Option<Stop>,
 ) -> Option<Stop> {
     while let Some(s) = stops.pop() {
-        if let Some(s) = open(s)
-            && Some(s) != last
+        if let Some(s) = open(&s)
+            && Some(&s) != last
         {
             return Some(s);
         }
@@ -755,7 +785,7 @@ impl Extension for NavCommands {
                 |v, _| v.go("back"),
             )
             .shortcut(Modifiers::COMMAND, Key::OpenBracket)
-            .describe("Go back to the place, or the Viewer's task, shown before this one. Undoes no change to your data."),
+            .describe("Go back to the place, or the Viewer's task, shown before this one, with the slide or project that was open there. Undoes no change to your data."),
         );
         r.add(
             Command::with_args(
@@ -798,13 +828,23 @@ mod tests {
     use super::*;
 
     fn at(place: Place) -> Stop {
-        Stop { place, mode: None }
+        Stop {
+            place,
+            mode: None,
+            open: None,
+        }
+    }
+
+    /// As it was, whatever it was.
+    fn any(s: &Stop) -> Option<Stop> {
+        Some(s.clone())
     }
 
     fn task(mode: Mode) -> Stop {
         Stop {
             place: Place::Viewer,
             mode: Some(mode),
+            open: None,
         }
     }
 
@@ -815,17 +855,17 @@ mod tests {
         n.observe(at(Place::Projects));
         n.observe(at(Place::Viewer));
         assert!(n.can_go_back());
-        assert_eq!(n.take_back(Some), Some(at(Place::Projects)));
+        assert_eq!(n.take_back(any), Some(at(Place::Projects)));
         n.observe(at(Place::Projects));
-        assert_eq!(n.take_back(Some), Some(at(Place::Home)));
+        assert_eq!(n.take_back(any), Some(at(Place::Home)));
         n.observe(at(Place::Home));
         assert!(!n.can_go_back());
-        assert_eq!(n.take_forward(Some), Some(at(Place::Projects)));
+        assert_eq!(n.take_forward(any), Some(at(Place::Projects)));
         n.observe(at(Place::Projects));
         // A new place drops the forward history.
         n.observe(at(Place::Work));
         assert!(!n.can_go_forward());
-        assert_eq!(n.take_back(Some), Some(at(Place::Projects)));
+        assert_eq!(n.take_back(any), Some(at(Place::Projects)));
     }
 
     #[test]
@@ -834,13 +874,13 @@ mod tests {
         n.observe(at(Place::Home));
         n.observe(task(Mode::Slide));
         n.observe(task(Mode::Annotate));
-        assert_eq!(n.take_back(Some), Some(task(Mode::Slide)));
+        assert_eq!(n.take_back(any), Some(task(Mode::Slide)));
         n.observe(task(Mode::Slide));
-        assert_eq!(n.take_forward(Some), Some(task(Mode::Annotate)));
+        assert_eq!(n.take_forward(any), Some(task(Mode::Annotate)));
         n.observe(task(Mode::Annotate));
         // A task that can't be chosen now is skipped.
         assert_eq!(
-            n.take_back(|s| (s.mode != Some(Mode::Slide)).then_some(s)),
+            n.take_back(|s| (s.mode != Some(Mode::Slide)).then(|| s.clone())),
             Some(at(Place::Home))
         );
     }
@@ -854,6 +894,25 @@ mod tests {
         assert!(!n.can_go_back());
     }
 
+    /// #944: the next slide in the strip is no step, and Back is to the
+    /// slide that was on screen when the Viewer was left.
+    #[test]
+    fn a_stop_is_the_slide_shown_last() {
+        let slide = |id: &str| Stop {
+            open: Some(Opened::Address(id.into())),
+            ..task(Mode::Slide)
+        };
+        let mut n = Nav::default();
+        n.observe(slide("a"));
+        n.observe(slide("b"));
+        assert!(!n.can_go_back());
+        n.observe(at(Place::Home));
+        n.observe(slide("c"));
+        assert_eq!(n.take_back(any), Some(at(Place::Home)));
+        n.observe(at(Place::Home));
+        assert_eq!(n.take_back(any), Some(slide("b")));
+    }
+
     #[test]
     fn back_skips_places_that_are_gone() {
         let mut n = Nav::default();
@@ -861,7 +920,7 @@ mod tests {
         n.observe(at(Place::Home));
         // The slide was closed: there is no Viewer to go back to.
         assert_eq!(
-            n.take_back(|s| (s.place != Place::Viewer).then_some(s)),
+            n.take_back(|s| (s.place != Place::Viewer).then(|| s.clone())),
             None
         );
     }
