@@ -68,6 +68,7 @@ ones.
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. | |
 | VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
+| VIEW-4 | Two fingers only move and zoom the slide, whatever tool is in hand. One finger moves the slide too, also from inside a selected outline: it moves an outline by its line. A mouse also moves an outline from inside, but only while all of it is in view. When you move a shape by dragging, a message names it and has **Undo**. | |
 | PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin |
 | PANE-2 | Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
@@ -82,7 +83,7 @@ ones.
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
-| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. | |
+| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. A line drawn to measure has no class until you give it one. | |
 
 ## Messages
 
@@ -90,7 +91,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
-| MSG-1 | You can see it worked | No message | |
+| MSG-1 | You can see it worked | No message, except for a drag that may not have been meant (VIEW-4) | |
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |

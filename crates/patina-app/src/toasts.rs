@@ -62,14 +62,14 @@ struct Toast {
     since: f64,
     id: u64,
     by: Option<By>,
+    /// The step in the undo history that it is about, if it can be undone.
+    step: Option<u64>,
 }
 
 /// The agent whose doing a message is about.
 #[derive(Debug, Clone)]
 struct By {
     agent: String,
-    /// The step in the undo history that it made, if it can be undone.
-    step: Option<u64>,
 }
 
 impl Toast {
@@ -104,9 +104,20 @@ impl Toasts {
             since: now,
             id: self.next_id,
             by: None,
+            step: None,
         });
         self.trim();
         self.last = Some(text);
+    }
+
+    /// Say what a drag did that may not have been meant, with Undo for it.
+    /// Only the last is up.
+    pub fn did(&mut self, did: String, step: Option<u64>, now: f64) {
+        self.items.retain(|t| t.by.is_some() || t.step.is_none());
+        self.push(Notice::news(did), now);
+        if let Some(t) = self.items.last_mut() {
+            t.step = step;
+        }
     }
 
     /// Take a message off that no longer holds.
@@ -124,7 +135,8 @@ impl Toasts {
             kind: Kind::News,
             since: now,
             id: self.next_id,
-            by: Some(By { agent, step }),
+            by: Some(By { agent }),
+            step,
         });
         self.trim();
     }
@@ -169,7 +181,7 @@ impl Toasts {
                 "text": t.text,
                 "error": t.kind == Kind::Error,
                 "agent": by.map(|b| &b.agent),
-                "undo": by.is_some_and(|b| b.step.is_some() && b.step == undo),
+                "undo": t.step.is_some() && t.step == undo,
             })
         };
         self.items.iter().map(one).collect()
@@ -177,8 +189,8 @@ impl Toasts {
 
     /// Show the messages in the bottom-right corner, `right` points in
     /// from the edge so they keep clear of a panel there. `undo` is the step
-    /// that Undo takes back next: an agent's message offers Undo only while
-    /// that is the agent's. True when it was pressed.
+    /// that Undo takes back next: a message offers Undo only while that is
+    /// the step it is about. True when it was pressed.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
@@ -215,6 +227,11 @@ impl Toasts {
                         Kind::News | Kind::Progress => crate::theme::accent(),
                         Kind::Error => crate::theme::tokens::ERROR,
                     };
+                    let undoes = |ui: &mut egui::Ui| {
+                        t.step.is_some()
+                            && t.step == undo
+                            && ui.button("Undo").on_hover_text("Take this back").clicked()
+                    };
                     let frame = egui::Frame::popup(ui.style())
                         .stroke(Stroke::new(1.0, accent.gamma_multiply(0.7)))
                         .inner_margin(egui::Margin::symmetric(12, 8));
@@ -229,11 +246,8 @@ impl Toasts {
                                     ui.label(egui::RichText::new(&by.agent).strong());
                                 });
                                 ui.add(egui::Label::new(&t.text).wrap());
-                                if by.step.is_some() && by.step == undo {
-                                    let b = ui.button("Undo").on_hover_text("Take this back");
-                                    if b.clicked() {
-                                        undone = Some(t.id);
-                                    }
+                                if undoes(ui) {
+                                    undone = Some(t.id);
                                 }
                                 return;
                             }
@@ -245,6 +259,9 @@ impl Toasts {
                                 ui.label(crate::icons::icon(icon).color(accent));
                                 if t.kind != Kind::Error {
                                     ui.add(egui::Label::new(&t.text).wrap());
+                                    if undoes(ui) {
+                                        undone = Some(t.id);
+                                    }
                                     return;
                                 }
                                 // The text can be selected, to pass it on.
@@ -265,7 +282,7 @@ impl Toasts {
                         continue;
                     }
                     // A click anywhere would take the one meant for Undo.
-                    if t.by.is_some() {
+                    if t.by.is_some() || t.step.is_some() {
                         if r.contains_pointer() {
                             hovered.push(t.id);
                         }
@@ -344,6 +361,20 @@ mod tests {
     }
 
     /// AI-6: one message for all an agent does, with the step to undo.
+    #[test]
+    fn a_drag_offers_undo_while_it_is_the_last_change() {
+        let mut t = Toasts::default();
+        t.did("Moved one".into(), Some(3), 0.0);
+        t.did("Moved two".into(), Some(4), 0.0);
+        t.push(Notice::news("Copied"), 0.0);
+        let page = t.page_json(Some(4));
+        let said = |k: usize| (page[k]["text"].as_str().unwrap(), page[k]["undo"] == true);
+        assert_eq!(page.as_array().unwrap().len(), 2);
+        assert_eq!([said(0), said(1)], [("Moved two", true), ("Copied", false)]);
+        assert_eq!(t.page_json(Some(5))[0]["undo"], false);
+        assert_eq!(t.page_json(None)[1]["undo"], false);
+    }
+
     #[test]
     fn only_the_last_thing_an_agent_did_is_up() {
         let mut t = Toasts::default();

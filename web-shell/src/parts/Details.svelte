@@ -1,7 +1,7 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, selectedFeature, featureName, featureClass, size, classColor, hasCells, keys, QC_WORDS } from "../lib/shell.svelte.js";
+  import { ui, act, selectedFeature, featureName, featureClass, isLocked, size, classColor, hasCells, keys, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
@@ -47,11 +47,13 @@
       <div class="line"><input class="name" aria-label="Name" value={featureName(f)} onchange={rename} /></div>
     {/if}
     <div class="line"><p class="facts">{[size(f), by].filter(Boolean).join(" · ")}</p>
-      {#if !viewOnly()}<button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
+      {#if !viewOnly()}<button class="icon" aria-pressed={isLocked(f)} aria-label="Lock {featureName(f)}" title={isLocked(f) ? "Locked. Press to unlock" : "Lock, so that it can't be moved, changed or deleted"} onclick={() => act(isLocked(f) ? "objects.unlock" : "objects.lock", { ids: [f.id] })}><Icon name={isLocked(f) ? "lock" : "unlocked"} /></button>
+      <button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete")}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
     {#if viewOnly()}
       {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {(f.properties?.qc && QC_WORDS[featureClass(f)]) || featureClass(f)}</p>{/if}
     {:else}
+    {#if isLocked(f)}<p class="facts">Locked: it can't be moved, changed or deleted.</p>{/if}
     <div class="chips" role="group" aria-label="Class">
       {#each ui.classes as k (k.name)}<button aria-pressed={featureClass(f) === k.name} onclick={() => act("objects.set-class", { class: featureClass(f) === k.name ? "" : k.name })}><i class="dot" style:background={classColor(k.name)}></i>{k.name}</button>{/each}
     </div>

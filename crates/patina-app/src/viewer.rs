@@ -10478,6 +10478,11 @@ impl ViewerApp {
         let st = &mut self.state;
         let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
         let fill = st.background_fill();
+        // A model's scale starts below the words that say whose slide it is.
+        let mut below = to_erect(clear);
+        if let Some(y) = compare::header_bottom(st, &painter, screen_e) {
+            below.min.y = below.min.y.max(y - 6.0);
+        }
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -10553,7 +10558,7 @@ impl ViewerApp {
                 &vp,
                 screen,
                 screen_e,
-                to_erect(clear),
+                below,
                 hover,
             );
         }
@@ -10959,6 +10964,8 @@ impl ViewerApp {
             serde_json::json!({
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
+                // Bumped when one is added, changed or taken away.
+                "annotations_rev": sl.annotations.edits(),
                 "annotations_unread": sl.annotations_unread,
                 // Tiles that can't be shown: what to do, and the technical words.
                 "problem": sl.first_error.as_ref().map(|e| serde_json::json!({
@@ -14208,7 +14215,13 @@ impl eframe::App for ViewerApp {
             let mut list = std::mem::take(&mut self.pending).into_iter();
             while let Some((id, args)) = list.next() {
                 if !defers(id) {
+                    let step = self.state.undo_step();
                     self.invoke_ui(id, &args);
+                    // Only a drag on the slide queues this, and one that was
+                    // meant to move the slide does too.
+                    if id == "objects.translate" && self.state.undo_step() != step {
+                        self.state.say_moved(ctx.input(|i| i.time));
+                    }
                     continue;
                 }
                 let (r, missed) =
