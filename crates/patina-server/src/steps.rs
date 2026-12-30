@@ -377,10 +377,13 @@ pub(crate) fn compute(
                 progress,
             )?;
             let um = params.pixel_size_um;
+            // Some of the tiles never take the place of all of them.
+            let some = params.tiles.map(|n| format!("_{n}tiles"));
             let folder = folder.join("embeddings").join(plain(project)).join(format!(
-                "{}_{}px_{um}um",
+                "{}_{}px_{um}um{}",
                 plain(id),
-                made.tile
+                made.tile,
+                some.unwrap_or_default()
             ));
             let e = |e: std::io::Error| format!("{}: {e}", folder.display());
             patina_slide::near::private_dir(&folder, true).map_err(e)?;
@@ -1151,7 +1154,8 @@ pub(crate) struct RunBody {
     #[serde(default)]
     detector: Option<String>,
     /// The step's settings: the detector's, the measuring's, `min_part_mm2`
-    /// for slide QC, or `pixel_size_um` and `min_tissue` for embedding.
+    /// for slide QC, or `pixel_size_um`, `min_tissue` and `tiles` (at most so many,
+    /// drawn by chance) for embedding.
     #[serde(default)]
     params: Option<Value>,
     /// Also do slides that have this step's result with these settings.

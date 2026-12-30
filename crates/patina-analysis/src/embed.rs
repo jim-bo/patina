@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::mpsc::sync_channel;
 
 use patina_core::{Channels, Progress, TileSource};
+use patina_stats::Rng;
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
@@ -72,6 +73,9 @@ pub struct Params {
     /// The part of a tile that has to be tissue. Of fluorescence slides,
     /// tiles are found by how bright they are instead.
     pub min_tissue: f64,
+    /// At most this many tiles, drawn by chance from all that are tissue. The
+    /// same slide gives the same ones. All of them when `None`.
+    pub tiles: Option<usize>,
 }
 
 impl Params {
@@ -83,7 +87,16 @@ impl Params {
                 .filter(|x| (min..=max).contains(x))
                 .ok_or_else(|| format!("{key}: a number from {min} to {max}")),
         };
+        let tiles = match &v["tiles"] {
+            Value::Null => None,
+            x => Some(
+                x.as_u64()
+                    .filter(|n| *n > 0)
+                    .ok_or("tiles: a whole number from 1")? as usize,
+            ),
+        };
         Ok(Self {
+            tiles,
             pixel_size_um: number("pixel_size_um", 0.5, 0.1, 20.0)?,
             min_tissue: number("min_tissue", 0.25, 0.0, 1.0)?,
         })
@@ -91,10 +104,29 @@ impl Params {
 
     /// With every setting said.
     pub fn to_value(self) -> Value {
-        json!({
+        let mut all = json!({
             "pixel_size_um": self.pixel_size_um, "min_tissue": self.min_tissue,
             "version": VERSION,
-        })
+        });
+        if let Some(n) = self.tiles {
+            all["tiles"] = n.into();
+        }
+        all
+    }
+
+    /// The tiles to describe, in the order they lie on the slide.
+    fn some(&self, mut coords: Vec<[i64; 2]>) -> Vec<[i64; 2]> {
+        let Some(n) = self.tiles.filter(|n| *n < coords.len()) else {
+            return coords;
+        };
+        let mut rng = Rng::new(1);
+        for i in 0..n {
+            let j = i + rng.below(coords.len() - i);
+            coords.swap(i, j);
+        }
+        coords.truncate(n);
+        coords.sort_by_key(|[x, y]| (*y, *x));
+        coords
     }
 }
 
@@ -194,6 +226,7 @@ pub fn embed(
     if coords.is_empty() {
         return Err("no tissue found on the slide".into());
     }
+    let coords = params.some(coords);
     progress.set_total(coords.len());
     progress.set_message("Describing tiles");
     let mut features = Vec::with_capacity(coords.len() * dim);
@@ -495,7 +528,31 @@ mod tests {
     }
 
     #[test]
+    fn some_of_the_tiles_are_the_same_ones_each_time() {
+        let source = SyntheticSource::new(8000, 6000, 512);
+        let run = |tiles: Value| {
+            let params = json!({ "pixel_size_um": 4.0, "tiles": tiles });
+            let params = Params::from_value(&params).unwrap();
+            embed(&source, &Mean, &params, &Progress::new()).unwrap()
+        };
+        let (all, some) = (run(Value::Null), run(json!(5)));
+        assert_eq!(some.coords.len(), 5);
+        assert_eq!(some, run(json!(5)));
+        // In the order of the slide, each with its own numbers, and not
+        // simply the first ones.
+        assert_ne!(some.coords, all.coords[..5]);
+        let at = |c: &[i64; 2]| all.coords.iter().position(|a| a == c).unwrap();
+        let at: Vec<usize> = some.coords.iter().map(at).collect();
+        assert!(at.is_sorted_by(|a, b| a < b));
+        for (i, a) in at.iter().enumerate() {
+            assert_eq!(some.features[i * 3..][..3], all.features[a * 3..][..3]);
+        }
+        assert_eq!(run(json!(1_000_000)), all);
+    }
+
+    #[test]
     fn settings_out_of_range_are_refused() {
+        assert!(Params::from_value(&json!({ "tiles": 0 })).is_err());
         assert!(Params::from_value(&json!({ "pixel_size_um": 0 })).is_err());
         assert!(Params::from_value(&json!({ "min_tissue": "much" })).is_err());
         assert_eq!(
