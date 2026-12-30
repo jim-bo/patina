@@ -927,6 +927,8 @@ listed that can't be shown. A row has the file's id (`series`), `case`, `slide`,
 `size`, `md5`, `file`, and what is known of it: `stain`, `organ`, `scanner`,
 `mpp`, `width`, `height` and `channels`, how many.
 
+- **Patients are HTAN's portal's** for Boston, Dana-Farber and Vanderbilt: the General
+  Commons names a biopsy instead of the patient in 26 cases.
 - **The stain is not in the source.** The colour slides were looked at, some of
   every scanner, by the agent that made the list, not by a pathologist.
 - **Some are also at the Imaging Data Commons** as DICOM (`htan-hms`,

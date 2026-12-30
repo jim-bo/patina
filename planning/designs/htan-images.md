@@ -33,6 +33,10 @@ camera fields, tables and channel lists, not images to view.
 - **Everyone uses their own account** with a source that needs one.
 - **Only what opens is listed.** Every General Commons image was opened once.
 - **No diagnosis for Duke.** The source's two lists disagree for 481 of 598 patients.
+- **Copies for three centres.** HTAN's portal has the 104 patients the General Commons
+  lacks (Boston, Dana-Farber, Vanderbilt), but its files can't be fetched. Dated
+  copies are in the repository, with the grades of Boston's biopsies:
+  [how](../../docs/reference/clinical.md#copies-kept-in-patina).
 - **Patients join on HTAN's own number.** Matching through a paper's numbers
   failed for one centre; the published tables match all 69.
 

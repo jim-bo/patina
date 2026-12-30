@@ -16,8 +16,9 @@ Protecting patient data is a plan of its own:
   numbers, and a table to save.
 - **Studies stay comparable.** Published values are kept as they are, and a
   mapping to shared fields says what can be compared.
-- **Patina keeps no copy of a published table.** It reads each from its
-  publisher.
+- **Published tables are read from their publisher.** Where that can't work and the
+  licence allows it, a small dated copy is kept in the repository (decided
+  2026-12-30).
 - **A patient number alone never joins two tables.** Plain numbers repeat
   between studies.
 

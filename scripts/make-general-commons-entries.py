@@ -12,6 +12,7 @@ hours for the 7,374 files. `write` makes the entries and their tables.
 """
 
 import collections
+import csv
 import json
 import re
 import sys
@@ -44,6 +45,13 @@ ATLAS = {
     "HTA7": "hms", "HTA8": "msk", "HTA9": "ohsu", "HTA10": "stanford", "HTA11": "vanderbilt",
     "HTA12": "wustl", "HTA13": "tnp-sardana", "HTA14": "tnp-tma", "HTA15": "srrs",
 }
+
+# The listing gives a biopsy's number for the patient's in 26 cases, such as
+# HTA3_50412_6902083 for a biopsy of HTA3_50412, and one slide the wrong patient.
+# HTAN's portal says which specimen each image shows, and so whose it is
+# (make-htan-portal-tables.py).
+with (ROOT / "clinical" / "copies" / "htan-portal-slides.tsv").open(encoding="utf-8") as listed:
+    PATIENTS = {r["series"]: r["HTANParticipantID"] for r in csv.DictReader(listed, delimiter="\t")}
 
 # What each entry is: title, organs when the listing names none, and what a
 # reader needs to know beyond the numbers.
@@ -211,6 +219,7 @@ def slides_of(source):
             continue
         seen.add(f["md5sum"])
         (case,) = f["participant_ids"]
+        case = PATIENTS.get(file_id, case)
         atlas = ATLAS[case.split("_")[0]]
         # A few give each slide's scanner a number of its own.
         scanner = re.sub(r" SS\d+$", "", said(about.get("imaging_equipment_model")).replace("Built-in microscope", ""))

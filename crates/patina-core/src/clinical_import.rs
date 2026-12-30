@@ -462,6 +462,11 @@ pub struct Published {
     /// one for each centre: what tells their addresses apart.
     #[serde(default)]
     pub parts: Vec<String>,
+    /// The file in `catalog/clinical/copies/` with Patina's own copy, for a
+    /// table that can't be read from its publisher as it is. `url` then says
+    /// where it was copied from.
+    #[serde(default)]
+    pub copy: String,
     /// The study's number in the General Commons.
     #[serde(default)]
     pub study: String,
@@ -499,6 +504,14 @@ const PUBLISHED: &[(&str, &str)] = &[
     (
         "duke-breast-cancer-mri.toml",
         include_str!("../../../catalog/clinical/duke-breast-cancer-mri.toml"),
+    ),
+    (
+        "htan-bronchial-grades.toml",
+        include_str!("../../../catalog/clinical/htan-bronchial-grades.toml"),
+    ),
+    (
+        "htan-bronchial-patients.toml",
+        include_str!("../../../catalog/clinical/htan-bronchial-patients.toml"),
     ),
     (
         "htan-commons-duke.toml",
@@ -543,6 +556,14 @@ const PUBLISHED: &[(&str, &str)] = &[
     (
         "htan-patients.toml",
         include_str!("../../../catalog/clinical/htan-patients.toml"),
+    ),
+    (
+        "htan-portal-patients.toml",
+        include_str!("../../../catalog/clinical/htan-portal-patients.toml"),
+    ),
+    (
+        "htan-portal-slides.toml",
+        include_str!("../../../catalog/clinical/htan-portal-slides.toml"),
     ),
     (
         "htan-therapies.toml",
@@ -651,7 +672,12 @@ impl Published {
         {
             return Err(format!(
                 "{} has no column {} any more: the publisher changed it",
-                self.url, c.source
+                if self.copy.is_empty() {
+                    &self.url
+                } else {
+                    &self.copy
+                },
+                c.source
             ));
         }
         columns.retain(|c| {
@@ -801,6 +827,7 @@ mod tests {
         let mut files: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
             .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .filter(|f| f != "copies")
             .collect();
         files.sort();
         let listed: Vec<&str> = PUBLISHED.iter().map(|(n, _)| *n).collect();
@@ -812,6 +839,7 @@ mod tests {
                 "{file}"
             );
             assert!(p.url.starts_with("https://") && p.page.starts_with("https://"));
+            assert!(p.copy.is_empty() || p.format == Format::Csv, "{file}");
             assert_eq!(p.url.contains("{part}"), !p.parts.is_empty(), "{file}");
             assert_eq!(p.sample.is_some(), p.level == Level::Sample, "{file}");
             let sources: Vec<String> = p.columns.iter().map(|c| c.source.clone()).collect();
