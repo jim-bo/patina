@@ -21422,6 +21422,13 @@
               "null"
             ]
           },
+          "slide_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of `slide`, where the list says it (the home page)."
+          },
           "label": {
             "type": "string",
             "description": "What runs, for people: \"Cell detection: StarDist H&E nuclei\"."

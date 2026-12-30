@@ -5,8 +5,8 @@
   import { untrack } from "svelte";
   import { route, href, replaceQuery } from "../lib/router.svelte.js";
   import { catalog, loadCatalog, list, allSlides, cover, KIND as SCANS } from "../lib/catalog.svelte.js";
-  import { filtered, counted, readPicked, writePicked } from "../lib/facets.js";
-  import { hasOwn } from "../lib/session.svelte.js";
+  import { filtered, counted, carried, readPicked, writePicked } from "../lib/facets.js";
+  import { hasOwn, publicSite } from "../lib/session.svelte.js";
   import { AT_ONCE } from "../lib/projects.svelte.js";
   import { add, fill, filling } from "../lib/adding.svelte.js";
   import { HERE, NEEDS, size } from "../lib/elsewhere.js";
@@ -175,7 +175,7 @@
 {/snippet}
 
 {#snippet card({ d, has })}
-  <li><a class="tile set" href={href.catalog(d.id)}>
+  <li><a class="tile set" href={href.catalog(d.id, 1, d.needs ? "" : carried(d, picked))}>
     <strong>{d.title}</strong>
     <span class="muted">{count(d.slides, "slide")}{#if d.needs === "download" && d.bytes}, {size(d.bytes)}{/if} · {d.licence === "NOASSERTION" ? "no licence stated" : d.licence}</span>
     <span class="muted">{[d.organs.slice(0, 4).join(", ") + (d.organs.length > 4 ? ` and ${d.organs.length - 4} more` : ""), d.stains.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</span>
@@ -191,7 +191,13 @@
 
 <main class="page">
   {#if !data}
-    <p class="muted" role="status">{catalog.asked ? "This site shows no catalog." : "Loading the catalog…"}</p>
+    {#if publicSite() && !catalog.read}
+      <p class="muted" role="status">Loading the catalog…</p>
+    {:else}
+      <h1>Data catalog</h1>
+      <p role="status">This {publicSite() ? "site" : "server"} has no data catalog.</p>
+      <p class="muted">The catalog of public datasets is on <a href={`https://patina.bio/app/${href.catalog(route.dataset)}`} target="_blank" rel="noopener">patina.bio</a>, and in the desktop app under <strong>File &gt; Data catalog…</strong></p>
+    {/if}
   {:else if !route.dataset}
     <h1>Data catalog</h1>
     <p class="muted">{n(data.slides)} slides from {data.datasets.length} public datasets open here, free to show with credit (CC0 and CC BY).{#if data.elsewhere?.length}{" "}{data.elsewhere.length} more datasets need the desktop app, and most of those a download.{/if}</p>
@@ -253,6 +259,7 @@
               {/if}
             </div>
           {/if}
+          {#if found && !found.length}<p class="muted">No slide fits. Remove a filter or change the words.</p>{/if}
           <ul class="grid">
             {#each shown as s (s.image)}
               <li><a class="tile" href={href.catalogSlide(dataset.id, s.page, s.image)}>
@@ -307,6 +314,9 @@
     .with-filters { display: grid; grid-template-columns: 240px minmax(0, 1fr); column-gap: 28px; align-content: start; }
     .with-filters > :global(*) { grid-column: 2; }
     .with-filters > :global(.filters) { grid-column: 1; grid-row: 1 / span 20; }
+    /* Beside the results however long either is: a pick far down the filters
+       must not leave its few results out of sight above. */
+    .with-filters > :global(.filters) { position: sticky; top: calc(var(--top) + 8px); align-self: start; max-height: calc(100dvh - var(--top) - 16px); overflow-y: auto; overscroll-behavior: contain; }
   }
   @media (max-width: 899px) {
     .bar { gap: 10px; }

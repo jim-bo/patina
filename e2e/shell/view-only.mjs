@@ -753,17 +753,37 @@ try {
     check(await page.getByText("1 of 3 datasets").isVisible(), "a dataset with CT is not found by it");
     await shot(page, phone ? "catalog-filters-phone" : "catalog-filters");
     await page.getByRole("button", { name: "Remove CT" }).click();
+    await page.getByPlaceholder("Filter datasets").fill("");
+    // A pick moves no other choice.
+    if (phone) await page.getByRole("button", { name: /^Filters/ }).click();
+    const choices = page.locator(phone ? "dialog" : "aside.filters").locator("fieldset .chip");
+    const places = () => choices.evaluateAll((all) => all.map((c) => [c.firstChild.data.trim(), c.offsetLeft, c.offsetTop].join(" ")));
+    const unpicked = await places();
+    await choices.filter({ hasText: /^skin 1/ }).click();
+    await page.getByRole("button", { name: "Remove skin" }).waitFor({ state: phone ? "attached" : "visible", timeout: 10000 });
+    check(JSON.stringify(await places()) === JSON.stringify(unpicked), `a pick moves the choices: ${unpicked} became ${await places()}`);
+    await choices.filter({ hasText: /^eye/ }).click();
+    // Picked at the end of the filters, the results are still in view.
+    if (!phone) check(await page.getByRole("link", { name: /Made-up tissue/ }).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }), "a pick leaves its results out of sight");
+    if (phone) await page.locator("dialog").getByRole("button", { name: /^Show 2 / }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
+    // What was picked and its slides carry goes along; the rest does not.
+    await page.getByRole("button", { name: "Remove skin" }).waitFor({ timeout: 10000 });
+    check((await page.getByRole("button", { name: "Remove eye" }).count()) === 0, "a dataset is filtered by an organ none of its slides has");
+    await page.getByText("1 found").waitFor({ timeout: 10000 });
+    await page.getByRole("button", { name: "Remove skin" }).click();
     check(await page.getByText(/CC-BY-4\.0 · doi:10\.0\/none/).isVisible(), "a dataset's page has no credit");
     const search = page.getByPlaceholder(/Find a case/);
     await search.fill("nothing-like-it");
     await page.getByText("0 found").waitFor({ timeout: 10000 });
+    await page.getByText("No slide fits").waitFor({ timeout: 10000 });
     await search.fill("case-1 skin");
     await page.getByText("1 found").waitFor({ timeout: 10000 });
     await pick(/^Tumour outlines 1/);
     await page.getByText("1 found").waitFor({ timeout: 10000 });
     await waitFor(page, () => document.querySelector(".grid img")?.naturalWidth > 100);
+    check((await page.locator(".grid img").first().evaluate((e) => getComputedStyle(e).objectFit)) === "contain", "a slide's picture is cut to its middle");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the catalog scrolls sideways");
     await shot(page, phone ? "catalog-phone" : "catalog");
     await page.getByRole("link", { name: /MADE-UP-1/ }).click();

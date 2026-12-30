@@ -207,6 +207,12 @@ def about(entry):
     }
 
 
+def ranked(counter):
+    """Most first, then by name, as web-shell/src/lib/facets.js sorts them, so
+    that the first pick moves nothing."""
+    return sorted(counter.items(), key=lambda x: (-x[1], x[0]))
+
+
 def https(uri):
     """A public bucket's object by its web address. The bucket's own name is
     enough: S3 answers for any region, some with a redirect."""
@@ -315,12 +321,14 @@ def main():
                 for f, c in counts.items():
                     c.update(found[f])
             write(base / f"{at // PAGE}.json", page)
-        write(base / "facets.json", {f: c.most_common() for f, c in (counts | {"scans": with_scans}).items()})
+        write(base / "facets.json", {f: ranked(c) for f, c in (counts | {"scans": with_scans}).items()})
         (base / "all.tsv").write_text("\n".join(short) + "\n")
         datasets.append(about(entry) | {
             "description": (f"{len(rows)} of these {entry['slides']} runs open here. " if ready else "") + entry.get("description", ""),
             # Each antibody and probe on the slides, for the search box.
             "targets": sorted({t for _, r in rows for t in terms("stains", r["stain"]) if ": " in t}),
+            # What its card says and no slide does: a filter by it would show none.
+            "not_on_slides": [v for f, key in (("organ", "organs"), ("stain", "methods")) for v in about(entry)[key] if v not in counts[f]],
             # Of those scans, the kinds this site offers, and who for.
             "scans": sorted(with_scans),
             "scanned": len(scanned),

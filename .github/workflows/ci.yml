@@ -366,8 +366,10 @@ jobs:
         run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-run
       - if: needs.changes.outputs.cloud == 'namespace'
         run: scripts/source-times.sh save
+      - run: scripts/crash-report.sh keep
       - name: Test the app
         run: |
+          ulimit -c unlimited
           status=0
           if [ -n "${{ matrix.filter }}" ]; then
             cargo test --profile ci -p patina-app --test app --no-fail-fast -- ${{ matrix.filter }} || status=1
@@ -379,6 +381,9 @@ jobs:
             cargo test --profile ci -p patina-app --lib --bins --no-fail-fast || status=1
           fi
           exit $status
+      - name: Where it crashed, if it did
+        if: failure()
+        run: scripts/crash-report.sh show
       - name: Documentation examples
         if: matrix.unit && !cancelled()
         run: cargo test --profile ci -p patina-app --doc

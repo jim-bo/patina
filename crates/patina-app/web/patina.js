@@ -519,6 +519,8 @@
   /// Back returns to it; panning and zooming only update the current one.
   function trackPlace(place) {
     if (restoring || !place) return;
+    // A link just pasted, which `hashchange` below has yet to hear of.
+    if (signInLink()) return;
     const hash = placeHash(place);
     if (hash === (location.hash || "")) {
       lastPlace = place;
@@ -602,8 +604,9 @@
 
   // A sign-in link pasted into an open tab changes only the fragment,
   // which does not reload the page; reload so the new code is used.
+  const signInLink = () => location.hash.startsWith("#sign-in=");
   addEventListener("hashchange", () => {
-    if (location.hash.startsWith("#sign-in=")) location.reload();
+    if (signInLink()) location.reload();
   });
 
   const shellMode = () => document.getElementById("patina")?.dataset.shell === "html";
