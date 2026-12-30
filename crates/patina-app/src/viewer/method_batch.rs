@@ -19,7 +19,7 @@ use patina_methods::{
 use serde_json::{Map, Value, json};
 
 use super::State;
-use super::methods::{allowed, input_of, outlines, reads};
+use super::methods::{allowed, input_of, outlines, pixel_size, reads};
 use crate::actions;
 use crate::loader::{Job, block_on};
 use crate::toasts::Notice;
@@ -188,20 +188,22 @@ impl Batch {
     }
 
     /// The numbers of the results the slide has from this very method,
-    /// command, settings and outlines, if it has them all.
-    fn earlier(&self, slide: &str, outlines: Option<&Value>) -> Option<(Value, bool)> {
+    /// command, settings, pixel size and outlines, if it has them all.
+    fn earlier(&self, slide: &Slide, outlines: Option<&Value>) -> Option<(Value, bool)> {
         if self.planned.layers.is_empty() {
             return None;
         }
         let outlines = json!(outlines.map(outlines_digest));
-        let had = block_on(
-            self.store
-                .list_predictions(&self.project, &slide.to_owned()),
-        )
-        .ok()?;
+        let had = block_on(self.store.list_predictions(&self.project, &slide.id)).ok()?;
         let find = |id: &String| had.iter().find(|l| l.id == *id);
         let all: Option<Vec<_>> = self.planned.layers.iter().map(find).collect();
-        let all = all.filter(|a| a.iter().all(|l| l.provenance.run["outlines"] == outlines))?;
+        let size = pixel_size(slide);
+        let same = |run: &Value| {
+            let was = run["um_per_px"].as_f64();
+            let sized = size.is_none_or(|s| was.is_some_and(|w| (w - s).abs() <= s * 1e-9));
+            sized && run["outlines"] == outlines
+        };
+        let all = all.filter(|a| a.iter().all(|l| same(&l.provenance.run)))?;
         let reviewed = all.iter().all(|l| l.provenance.reviewed);
         Some((all[0].provenance.run["numbers"].clone(), reviewed))
     }
@@ -246,7 +248,7 @@ impl Batch {
             Ok(o) => o,
             Err(e) => return self.fail(&slide, e),
         };
-        if let Some((numbers, reviewed)) = self.earlier(&w.0, outlines.as_ref()) {
+        if let Some((numbers, reviewed)) = self.earlier(&slide, outlines.as_ref()) {
             self.keep_values(&slide, &numbers);
             self.done.push(Done {
                 slide: w.0,
@@ -407,7 +409,7 @@ fn source(m: &Method) -> String {
 }
 
 /// A method's numbers as columns. What a number is out of differs from slide
-/// to slide, so it has a column of its own, and so has the area.
+/// to slide, so it has a column of its own, and so has the area it is about.
 fn entries(numbers: &Value) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     for n in numbers.as_array().into_iter().flatten() {
@@ -431,7 +433,11 @@ fn entries(numbers: &Value) -> Vec<Entry> {
             put(format!("{name}: out of"), None, of);
         }
         if let Some(a) = n["area_mm2"].as_f64() {
-            put(format!("{name}: area"), Some("mm²".into()), a.to_string());
+            put(
+                format!("{name}: area looked at"),
+                Some("mm²".into()),
+                a.to_string(),
+            );
         }
     }
     out
@@ -583,7 +589,7 @@ impl State {
                         return None;
                     }
                 };
-                let input = input_of(now.path.clone(), &info);
+                let input = input_of(now.path.clone(), &info, &now.slide);
                 if let Err(e) = reads(&b.method, input.modality) {
                     b.leave_out((now.slide.id, now.slide.name), e);
                     return None;
@@ -795,7 +801,7 @@ mod tests {
             [
                 ("Share", Some("%"), "12.5"),
                 ("Share: out of", None, "80 patches"),
-                ("Share: area", Some("mm²"), "2"),
+                ("Share: area looked at", Some("mm²"), "2"),
                 ("Highest score", Some(""), "0.9"),
             ]
         );

@@ -242,12 +242,33 @@ fn results(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             rows.len(),
             p.slides.len()
         ));
-        let copy = ui.button("Copy table");
+        // Copying shows nothing by itself, so the button says it for a while.
+        let id = ui.scope_id().with("copied");
+        let now = ui.input(|i| i.time);
+        let copied = ui.data(|d| d.get_temp::<f64>(id));
+        let copied = copied.is_some_and(|at| now - at < 3.0);
+        let copy = ui.button(if copied { "Copied" } else { "Copy table" });
         let copy = copy.on_hover_text("To paste into a spreadsheet: a row for each slide");
         if copy.clicked() {
             ui.ctx().copy_text(as_text(&rows, &cols));
+            ui.data_mut(|d| d.insert_temp(id, now));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(3));
         }
     });
+    let mut methods: Vec<&str> = cols
+        .iter()
+        .filter_map(|(src, _)| src.strip_prefix("method:"))
+        .collect();
+    methods.dedup();
+    if !methods.is_empty() {
+        ui.weak(format!(
+            "From an outside method ({}): the output of a model, not a finding. It ran with the \
+             method's own settings where a column names no others. What the numbers can't tell, \
+             and whether someone checked them, is with the method's layers on each slide.",
+            methods.join(", ")
+        ));
+    }
     ui.add_space(4.0);
     egui::ScrollArea::horizontal().show(ui, |ui| {
         egui::Grid::new("project-results")

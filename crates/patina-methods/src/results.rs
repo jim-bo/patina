@@ -68,6 +68,7 @@ pub(crate) struct Context<'a> {
     /// [`crate::outlines_digest`] of the outlines it was given.
     pub outlines: Option<&'a str>,
     pub size: [u64; 2],
+    pub um_per_px: Option<f64>,
 }
 
 const POINTS: &str = "scored_points.json";
@@ -107,6 +108,7 @@ pub(crate) fn read(out: &Path, cx: &Context) -> Result<Results, String> {
             "params": cx.params,
             "area": cx.area,
             "outlines": cx.outlines,
+            "um_per_px": cx.um_per_px,
             "numbers": r.summary,
             "settings": settings(cx.method, cx.params, |_, _| true),
             "limits": cx.method.limits,

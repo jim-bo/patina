@@ -134,6 +134,7 @@ impl Run {
         let stop = Arc::new(AtomicU8::new(GO));
         let (tx, outcome) = mpsc::channel();
         let size = [slide.width, slide.height];
+        let um_per_px = slide.um_per_px;
         let key = key(&method, &params, &roi);
         let area = json!(roi);
         let given = request.annotations.as_ref();
@@ -160,6 +161,7 @@ impl Run {
                     area: &area,
                     outlines: outlines.as_deref(),
                     size,
+                    um_per_px,
                 };
                 results::read(&job.path().join("out"), &cx)
                     .map_err(|e| Failure::Failed(format!("{}: {e}", method.name)))

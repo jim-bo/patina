@@ -237,8 +237,10 @@ fn a_person_allows_it_and_one_undo_takes_its_results_back() {
     shot(&mut h, "done");
     assert!(h.query_by_label("Places: 1 places").is_some());
     assert!(
-        h.query_by_label("Done on plain.tif. Unreviewed model output:")
-            .is_some()
+        h.query_by_label(
+            "Done on plain.tif, with the method's own settings. Unreviewed model output:"
+        )
+        .is_some()
     );
     // In the window twice, and on both cards of the panel, which opened.
     let limits = h.query_all_by_label("It can't tell whether anything is there.");
@@ -481,8 +483,10 @@ fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
     h.run_steps(4);
     shot(&mut h, "many-done");
     assert!(
-        h.query_by_label("Done on 2 slides. Unreviewed model output:")
-            .is_some()
+        h.query_by_label(
+            "Done on 2 slides, with the method's own settings. Unreviewed model output:"
+        )
+        .is_some()
     );
     assert!(h.query_by_label("1 slide failed").is_some());
 
@@ -522,7 +526,16 @@ fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
     assert_eq!(st["slides"]["from_an_earlier_run"], 2, "{st}");
     assert_eq!(st["results"][1]["numbers"][0]["value"], 1.0, "{st}");
     assert_eq!(runs(), 2);
-    // But with other outlines to read, the result may be another.
+    // A slide whose pixels turn out to be another size is run again.
+    let size = json!({ "slide": ids["second.tif"], "pixel_size": 0.3 });
+    run(&mut h, "project.update-slide", size);
+    let both = json!({ "id": "lab.test", "slides": [ids["plain.tif"], ids["second.tif"]] });
+    run(&mut h, "method.run", both);
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["slides"]["from_an_earlier_run"], 1, "{st}");
+    assert_eq!(runs(), 3);
+    // And with other outlines to read, the result may be another.
     let square = json!([[[10, 10], [60, 10], [60, 50], [10, 50], [10, 10]]]);
     run(
         &mut h,
@@ -534,7 +547,7 @@ fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
     settle(&mut h);
     let st = run(&mut h, "method.status", json!({}));
     assert_eq!(st["slides"]["from_an_earlier_run"], 1, "{st}");
-    assert_eq!(runs(), 3);
+    assert_eq!(runs(), 4);
     let e = try_as(
         &mut h,
         Source::Agent,
@@ -603,6 +616,15 @@ fn a_stopped_run_goes_on_where_it_ended() {
     assert_eq!(st["state"], "cancelled", "{st}");
     assert_eq!(st["slides"]["done"], 1, "{st}");
     assert_eq!(st["slides"]["waiting"], 2, "{st}");
+    // Who comes back to go on finds what they had chosen.
+    h.get_by_label("All 3 slides of the project").click();
+    h.run_steps(4);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    assert!(h.query_by_label("Run on 3 slides").is_none());
+    run(&mut h, "method.dialog", json!({}));
+    h.run_steps(4);
+    assert!(h.query_by_label("Run on 3 slides").is_some());
 
     run(&mut h, "method.run", all.clone());
     until(&mut h, 1);

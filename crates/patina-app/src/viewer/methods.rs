@@ -48,6 +48,8 @@ struct Running {
     id: String,
     name: String,
     limits: String,
+    /// Those that are not the method's own, in words.
+    settings: String,
     place: Place,
     /// Who started it.
     by: String,
@@ -81,8 +83,9 @@ struct Dialog {
     /// Slides in the project, and selected in its list.
     slides: usize,
     selected: usize,
-    /// The name of the selected slide, if there is one.
+    /// The name of the selected slide, if there is one, and of the open one.
     only: String,
+    open_name: String,
     /// Which of them it can have, unless it is only the open one.
     choice: Result<Choice, String>,
     /// How long that took to find out: a project can be large and its files
@@ -108,6 +111,15 @@ pub(super) struct Methods {
     /// What it was run on, if on the open slide.
     last_on: Option<Place>,
     dialog: Option<Dialog>,
+    /// What was chosen in the window when it was last closed.
+    chosen: Option<Chosen>,
+}
+
+/// What a person chose in the window, for when they open it again.
+struct Chosen {
+    at: Option<PathBuf>,
+    params: Vec<(PathBuf, Map<String, Value>)>,
+    on: On,
 }
 
 impl Default for Methods {
@@ -118,6 +130,7 @@ impl Default for Methods {
             last: json!({ "state": "idle" }),
             last_on: None,
             dialog: None,
+            chosen: None,
         }
     }
 }
@@ -215,6 +228,7 @@ impl Dialog {
             slides: 0,
             selected: 0,
             only: String::new(),
+            open_name: String::new(),
             choice: Err(String::new()),
             took: Duration::ZERO,
             ask_folder: false,
@@ -267,17 +281,31 @@ impl State {
         match op {
             "dialog" => {
                 let mut d = Dialog::new(self.consent_file());
+                // A run on many slides that goes on, or was stopped, is
+                // where they left it.
+                let halfway = self.methods.batch.is_some()
+                    || self.methods.last["slides"]["waiting"].as_u64() > Some(0);
+                let chosen = self.methods.chosen.take();
+                let on = chosen.as_ref().map(|c| c.on).filter(|_| halfway);
+                if let Some(c) = chosen {
+                    d.params = c.params;
+                    let there = |at: &PathBuf| d.methods().any(|m| m.dir == *at);
+                    if c.at.as_ref().is_some_and(there) {
+                        d.at = c.at;
+                    }
+                }
                 if let Some(id) = args["id"].as_str() {
                     let one = d.methods().find(|m| m.id == id).map(|m| m.dir.clone());
                     d.at = Some(one.ok_or_else(|| no_method(id))?);
                 }
-                if self.slide.is_none() {
-                    let p = self.project.as_ref();
-                    d.on = match p.is_some_and(|p| !p.selection.is_empty()) {
-                        true => On::Selected,
-                        false => On::All,
-                    };
-                }
+                let p = self.project.as_ref();
+                let selected = p.is_some_and(|p| !p.selection.is_empty());
+                d.on = match on {
+                    Some(on) => on,
+                    None if selected && self.project_browser_visible() => On::Selected,
+                    None if self.slide.is_some() => On::Open,
+                    None => On::All,
+                };
                 self.methods.dialog = Some(d);
                 Ok(Value::Null)
             }
@@ -352,7 +380,7 @@ impl State {
         if !self.may_annotate() {
             return Err("You may not add results to this project.".into());
         }
-        let input = input_of(path, s.info());
+        let input = input_of(path, s.info(), slide);
         let place = Place {
             store: p.store.clone(),
             project: p.id.clone(),
@@ -412,6 +440,7 @@ impl State {
             Scope::Slide => None,
             Scope::Roi => Some(self.method_area(args["annotation"].as_str())?),
         };
+        let settings = method.planned(&params)?.changed;
         let request = Request {
             slide,
             standing: place.standing,
@@ -426,6 +455,7 @@ impl State {
             id: method.id,
             name: method.name,
             limits: method.limits,
+            settings,
             place,
             by: self.actor(),
             cancelled: false,
@@ -487,6 +517,7 @@ impl State {
             last["numbers"] = json!(out.summary);
             last["ignored"] = json!(out.ignored);
             last["limits"] = json!(r.limits);
+            last["settings"] = json!(r.settings);
             self.keep_results(&r, &out).map_err(Failure::Failed)
         });
         match kept {
@@ -604,6 +635,8 @@ impl State {
         if let ([one], Some(p)) = (&selected[..], p) {
             d.only = p.slide(one).map(|s| s.name.clone()).unwrap_or_default();
         }
+        let open = p.and_then(|p| p.slide(&p.open.as_ref()?.slide));
+        d.open_name = open.map(|s| s.name.clone()).unwrap_or_default();
         if d.selected == 0 && d.on == On::Selected {
             d.on = On::All;
             d.dirty = true;
@@ -651,6 +684,12 @@ impl State {
         }
         if open {
             self.methods.dialog = Some(d);
+        } else {
+            self.methods.chosen = Some(Chosen {
+                at: d.at,
+                params: d.params,
+                on: d.on,
+            });
         }
         asked
     }
@@ -678,13 +717,17 @@ pub(super) fn allowed(
     cleared(standing)?;
     let path = file_of(&slide.uri).ok_or(
         "Outside methods read the slide's file, and this slide has none on this computer. For a \
-         slide of the Data catalog, keep a local copy first.",
+         slide of the Data catalog, keep a local copy first: in Catalog, open its dataset, tick \
+         the slide and add it to the copy.",
     )?;
     Ok((standing, path))
 }
 
 /// The slide as a method gets it.
-pub(super) fn input_of(path: PathBuf, info: &SlideInfo) -> SlideInput {
+/// The size of its pixels is the project's, however the slide was opened: a
+/// stream and its local copy can state it a hair apart, and a model answers
+/// even to that.
+pub(super) fn input_of(path: PathBuf, info: &SlideInfo, slide: &Slide) -> SlideInput {
     let (modality, channels) = match &info.channels {
         Channels::Rgb => (Modality::Brightfield, Vec::new()),
         Channels::Multi { channels, .. } => {
@@ -697,9 +740,14 @@ pub(super) fn input_of(path: PathBuf, info: &SlideInfo) -> SlideInput {
         modality,
         width: info.width(),
         height: info.height(),
-        um_per_px: info.microns_per_pixel,
+        um_per_px: pixel_size(slide).or(info.microns_per_pixel),
         channels,
     }
+}
+
+/// How large the project takes the slide's pixels to be, in µm.
+pub(super) fn pixel_size(slide: &Slide) -> Option<f64> {
+    slide.pixel_size.map(|[x, y]| (x + y) / 2.0)
 }
 
 /// The outlines of these classes as a method gets them.
@@ -930,7 +978,11 @@ impl Dialog {
         let before = self.on;
         ui.add_enabled_ui(!running, |ui| {
             ui.label("Run on");
-            let r = egui::RadioButton::new(self.on == On::Open, "The open slide");
+            let name = match &*self.open_name {
+                "" => "The open slide".to_owned(),
+                n => format!("The open slide, {n}"),
+            };
+            let r = egui::RadioButton::new(self.on == On::Open, name);
             if ui.add_enabled(self.open, r).clicked() {
                 self.on = On::Open;
             }
@@ -1069,8 +1121,9 @@ fn last_batch(ui: &mut egui::Ui, last: &Value) -> Option<Edit> {
             k => format!(" ({k} of them in an earlier run)"),
         };
         ui.label(format!(
-            "Done on {}{had}. Unreviewed model output:",
-            slides(n("done"))
+            "Done on {}{had}, with {}. Unreviewed model output:",
+            slides(n("done")),
+            settings(last)
         ));
         // In the order the method gives them.
         let mut names: Vec<String> = Vec::new();
@@ -1173,6 +1226,14 @@ fn last_run(ui: &mut egui::Ui, m: &Method, methods: &Methods, here: bool) -> Opt
     None
 }
 
+/// The settings of the last run, which may not be those in the form.
+fn settings(last: &Value) -> String {
+    match last["settings"].as_str().unwrap_or_default() {
+        "" => "the method's own settings".to_owned(),
+        s => s.to_owned(),
+    }
+}
+
 fn last_slide(ui: &mut egui::Ui, last: &Value, here: bool) {
     let name = last["slide_name"].as_str().unwrap_or_default();
     ui.add_space(6.0);
@@ -1190,7 +1251,10 @@ fn last_slide(ui: &mut egui::Ui, last: &Value, here: bool) {
         ));
         return;
     }
-    ui.label(format!("Done on {name}. Unreviewed model output:"));
+    ui.label(format!(
+        "Done on {name}, with {}. Unreviewed model output:",
+        settings(last)
+    ));
     for n in last["numbers"].as_array().into_iter().flatten() {
         ui.label(crate::predictions::number_words(n));
     }
@@ -1315,6 +1379,20 @@ fn words(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_method_gets_the_pixel_size_the_project_has() {
+        let info: SlideInfo = serde_json::from_value(json!({
+            "name": "a", "levels": [{ "width": 10, "height": 8, "downsample": 1.0 }],
+            "tile_size": 256, "microns_per_pixel": 0.226321, "associated": [],
+        }))
+        .unwrap();
+        let mut slide = Slide::default();
+        let size = |s: &Slide| input_of("/a.tif".into(), &info, s).um_per_px;
+        assert_eq!(size(&slide), Some(0.226321));
+        slide.pixel_size = Some([0.226316, 0.226316]);
+        assert_eq!(size(&slide), Some(0.226316));
+    }
 
     #[test]
     fn only_a_state_the_project_keeps_clears_a_slide() {

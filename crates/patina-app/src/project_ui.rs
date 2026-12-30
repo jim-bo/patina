@@ -1564,7 +1564,12 @@ fn kv_section(
                     };
                     ui.add(egui::Label::new(value).truncate());
                     ui.horizontal(|ui| {
-                        ui.weak(RichText::new(&kv.source).small());
+                        // A method's name can be long, and the whole panel
+                        // would grow with it.
+                        ui.set_max_width(68.0);
+                        let from = RichText::new(&kv.source).small().weak();
+                        let button = egui::vec2(46.0, ui.spacing().interact_size.y);
+                        ui.add_sized(button, egui::Label::new(from).truncate());
                         // What the slide reader found (width, levels...)
                         // is a fact about the file: it comes back on the
                         // next read, so it has no remove button.
