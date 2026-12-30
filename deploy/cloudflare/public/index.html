@@ -41,7 +41,9 @@
   header nav a { color: var(--night-muted); text-decoration: none; }
   header nav a:hover { color: #fff; }
   .spacer { flex: 1; }
-  .gh { color: var(--night-ink); text-decoration: none; font-size: 14.5px; padding: 7px 14px; border: 1px solid #3a424b; border-radius: 8px; }
+  .gh { color: var(--night-ink); text-decoration: none; font-size: 14.5px; padding: 7px 14px; border: 1px solid #3a424b; border-radius: 8px; white-space: nowrap; }
+  .gh.enter { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .gh[hidden] { display: none; }
 
   .hero { background: radial-gradient(1200px 500px at 78% 0%, #1f3a34 0%, var(--night) 60%); color: var(--night-ink); padding: 64px 0 0; overflow: hidden; }
   .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 48px; align-items: center; }
@@ -174,7 +176,7 @@
   }
   @media (max-width: 720px) {
     .wrap { padding: 0 18px; }
-    header.top .wrap { height: 54px; gap: 12px; }
+    header.top .wrap { height: 54px; gap: 10px; }
     header nav { display: none; }
     .hero { padding: 0; background: var(--night); }
     .hero .wrap { grid-template-columns: minmax(0, 1fr); }
@@ -216,6 +218,7 @@
     </nav>
     <span class="spacer"></span>
     <a class="gh" href="https://github.com/jim-bo/patina">GitHub</a>
+    <a class="gh enter" id="sign-in" hidden>Sign in</a>
   </div>
 </header>
 
@@ -378,6 +381,10 @@
   </div>
 </footer>
 
+<script type="module">
+import { offer } from "./sign-in.js";
+offer(document.getElementById("sign-in"));
+</script>
 <script type="module">
 // A browser with WebMCP: its agent can find something to open from here.
 if (document.modelContext) import("/app/find.js").then((f) => f.offer(document.modelContext)).catch(() => {});
