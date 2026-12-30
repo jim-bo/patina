@@ -316,6 +316,9 @@ fn fit(s: &Series, view: Rect, zoom: f32, pan: Vec2) -> Rect {
     Rect::from_center_size(view.center() + pan, Vec2::new(w, h) * fit * zoom)
 }
 
+/// How far a plate reaches past its text.
+const PLATE: Vec2 = Vec2::new(6.0, 2.0);
+
 /// Write over a scan on a dark plate, so it reads over bone and a white
 /// window alike. Returns the plate, with nothing in it if there is no text.
 fn on_plate(
@@ -331,7 +334,7 @@ fn on_plate(
     if galley.is_empty() {
         return Rect::from_min_size(r.min, Vec2::ZERO);
     }
-    let plate = r.expand2(Vec2::new(6.0, 2.0));
+    let plate = r.expand2(PLATE);
     painter.rect_filled(plate, 3.0, Color32::from_black_alpha(190));
     painter.galley(r.min, galley, color);
     plate
@@ -339,8 +342,24 @@ fn on_plate(
 
 /// Said on every picture of a scan, inside `view`.
 fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
+    let (at, align) = notice_at(view);
+    on_plate(painter, at, align, NOTICE_SIZE, NOTICE.to_owned());
+}
+
+const NOTICE: &str = "Research use only, not for diagnosis";
+const NOTICE_SIZE: f32 = 11.0;
+
+/// The plate that [`not_for_diagnosis`] writes on, for what keeps off it.
+fn notice_rect(painter: &egui::Painter, view: Rect) -> Rect {
+    let (at, align) = notice_at(view);
+    let font = egui::FontId::proportional(NOTICE_SIZE);
+    let size = (painter.layout_no_wrap(NOTICE.to_owned(), font, Color32::WHITE)).size();
+    align.anchor_size(at, size).expand2(PLATE)
+}
+
+fn notice_at(view: Rect) -> (Pos2, egui::Align2) {
     let pad = 8.0;
-    let (at, align) = if view.width() < 560.0 {
+    if view.width() < 560.0 {
         (
             view.center_top() + Vec2::new(0.0, pad + 40.0),
             egui::Align2::CENTER_TOP,
@@ -350,9 +369,7 @@ fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
             view.center_bottom() - Vec2::new(0.0, pad),
             egui::Align2::CENTER_BOTTOM,
         )
-    };
-    let text = "Research use only, not for diagnosis".to_owned();
-    on_plate(painter, at, align, 11.0, text);
+    }
 }
 
 /// Say over the picture that it is of another slice than the one asked for.
@@ -746,6 +763,9 @@ pub struct SeriesView {
     clear: Rect,
     /// Where the slice's details were written last frame, if they were.
     pub details: Option<Rect>,
+    /// Where the outlines' names were, and the notice they keep off.
+    pub names: Vec<Rect>,
+    pub notice: Option<Rect>,
     /// And its window and zoom, where they have a corner of their own.
     pub readout: Option<Rect>,
     /// How this series and others were left ([`Self::come_back`]).
@@ -911,6 +931,8 @@ impl SeriesView {
             canvas: Rect::NOTHING,
             clear: Rect::NOTHING,
             details: None,
+            names: Vec::new(),
+            notice: None,
             readout: None,
             left: AsLeft::default(),
             ctx: ctx.clone(),
@@ -1838,13 +1860,17 @@ impl SeriesView {
             );
         }
         self.outlines.arrived(&self.all);
+        let notice = notice_rect(&painter, clear);
+        self.notice = Some(notice);
+        self.names.clear();
         if in_view && tex.is_some() {
             let s = &self.all[self.current];
             // Findings go on top: they are the reader's own.
             let over = painter.with_clip_rect(view);
             let published = self.outlines.paint(&over, s, self.index, img);
             let marks = self.marks.paint(&over, s, self.index, img);
-            crate::series_names::paint(&over, marks.into_iter().chain(published));
+            self.names =
+                crate::series_names::paint(&over, marks.into_iter().chain(published), notice);
             let most = self.zoom >= MOST_ZOOM;
             self.marks.look_inside(s, self.index, img, clear, most);
         }
