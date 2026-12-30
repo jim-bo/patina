@@ -289,7 +289,9 @@ impl RegistrationRecord {
                 if self.details["error_before_warp"].is_number() {
                     "deformable registration, not verified".into()
                 } else if self.method == "landmarks" {
-                    format!("from {} landmarks, not verified", self.landmarks.len())
+                    let n = self.landmarks.len();
+                    let s = if n == 1 { "" } else { "s" };
+                    format!("from {n} landmark{s}, not verified")
                 } else {
                     "registration not verified".into()
                 }

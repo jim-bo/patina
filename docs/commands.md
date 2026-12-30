@@ -270,7 +270,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
-| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one. Undoes no change to your data. |
+| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one, with the slide or project that was open there. Undoes no change to your data. |
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
@@ -543,7 +543,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
 | `registration.review` | Check registrations… |  |  |  | Go through the project's registrations in one window: failed and unverified pairs first, with a picture of each to judge it by. |
 | `registration.worklist` | Registrations to check | yes | yes |  | Every pair of slides that has been registered, once each with the registration in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture. |
-| `registration.picture` | Picture of a registration | yes |  |  | Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. |
+| `registration.picture` | Picture of a registration | yes |  |  | Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. A place counts in places_matched however far off its match is: go by within_5_um, within_30_um (beyond 5 µm) and further_off, which are null for slides with no pixel size. |
 | `registration.show` | Show a registration | yes |  |  | Open a registration's two slides side by side, linked through the registration. |
 
 ## `review`
@@ -652,7 +652,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `state.get` | Viewer state | yes | yes |  | The viewer state as JSON: slide, size, pixel size, viewport, visible region, channels, layers, tool, selection, undo labels. |
-| `state.action-log` | Action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
+| `state.action-log` | Read the action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
 
 ## `stats`
 
@@ -754,6 +754,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
 | `view.predictions` | Show predictions |  |  |  | Show or hide all prediction layers (score maps and scored points) on the open slide. |
+| `view.action-log` | Action log |  |  |  | Show what was done in this window since it opened, newest first: by you, by a script or by an agent, and what could not be done. |
 
 ## `work`
 

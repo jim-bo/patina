@@ -886,3 +886,24 @@ fn an_unsent_note_waits_on_its_slide() {
     open(&mut h, "Demo multiplex");
     assert_eq!(text(&h, "Write a note").as_deref(), Some(""));
 }
+
+/// A point has no size to fit: Show leaves the tissue around it in view.
+#[test]
+fn showing_a_point_keeps_the_tissue_around_it_in_view() {
+    let mut h = harness(StartOptions::default());
+    h.state_mut().automate(Cmd::Demo);
+    settle(&mut h);
+    let post = json!({ "kind": "observation", "text": "Necrosis?",
+                       "anchor": { "point": [20_000, 15_000] } });
+    agent(&mut h, "notes.post", post);
+    person(&mut h, "notes.panel", json!({ "open": true }));
+    h.run_steps(4);
+    h.get_by_label("Show Point").click();
+    settle(&mut h);
+    let s = h.state().state_json();
+    let r: Vec<f64> = serde_json::from_value(s["visible_rect"].clone()).unwrap();
+    // The demo slide has 0.25 µm a pixel.
+    let um = (r[3] - r[1]) * 0.25;
+    assert!((100.0..1000.0).contains(&um), "{um} µm of tissue in view");
+    assert!(r[0] < 20_000.0 && r[2] > 20_000.0, "{r:?}");
+}

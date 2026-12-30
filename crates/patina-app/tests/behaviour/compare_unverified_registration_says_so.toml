@@ -1,0 +1,24 @@
+rule = "MSG-7"
+title = "A registration that nothing could verify says so on the Compare card, and leads to checking it"
+issue = 982
+start = "compare-both"
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["patina:demo-moved"] } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+
+[[steps]]
+run = { command = "compare.open", args = { pane = 1, slide = "patina:demo-moved" } }
+
+# Landmarks alone verify nothing. (What the message at the end of an automatic
+# one says, for each outcome, is tested beside `outcome` in viewer/compare.rs.)
+[[steps]]
+run = { command = "registration.add-landmark", args = { fixed_px = [20000, 15000], moving_px = [21000, 15500] } }
+expect = { "compare.link.mode" = "off", "compare.link.paths.0.status" = "not_verified" }
+see = ["From 1 landmark, not verified", "Check registrations…", "don't move together"]
+
+[[steps]]
+click = "Check registrations…"
+see = ["Not verified"]

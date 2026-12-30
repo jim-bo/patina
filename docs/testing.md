@@ -71,6 +71,7 @@ only = ["compare.active"]
   - `hover` a control, greyed out or not, long enough for its tooltip.
   - `drag` a control `by` some points or onto a `pane`.
   - `click_pane`, `click_slide` or `drag_slide` on the slide itself.
+  - `type` text into the field that has the keyboard, as a person would after a click.
   - `key`, such as `Escape`, `Cmd+Z`, `Cmd+Shift+Z` or `Alt+3`; `drop` a file; `wait` some seconds.
   - `run` a command where a pointer can't reach, with `agent = true` to do it
     as an AI agent would, and `refused` where it must be.
