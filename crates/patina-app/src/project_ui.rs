@@ -8,6 +8,7 @@
 
 use egui::{Color32, RichText, Sense, Ui};
 use patina_api::{Value, json};
+use patina_core::clinical::case_of;
 use patina_core::phi_standing::PhiStanding;
 use patina_core::project::{KvCondition, Op, Scope, Slide};
 use patina_core::review::tag_words;
@@ -180,6 +181,12 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     .clicked()
     {
         new_scope = Some(Scope::All);
+    }
+    // Come to from the Patients tab, which says how many there are.
+    if scope == Scope::NoPatient {
+        let alone = p.slides.iter().filter(|s| case_of(s).is_none()).count();
+        tree_row(ui, true, format!("Without a patient ({alone})"))
+            .on_hover_text("Slides with no Case among their values");
     }
     ui.add_space(6.0);
     ui.horizontal(|ui| {

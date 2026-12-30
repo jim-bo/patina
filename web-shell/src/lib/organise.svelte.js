@@ -243,11 +243,12 @@ export function renameThing(kind, thing, name) {
 export const deleteThing = (kind, thing) =>
   change(`Delete ${kind} ${thing.name}`, `Moved the ${kind} ${thing.name} to the trash; its slides stay`, () => remove(() => drop(`/${kind}s/${one(thing.id)}`)));
 
-/// The project's slides `scope` shows: { kind: "all" | "unsorted" },
+/// The project's slides `scope` shows: { kind: "all" | "unsorted" | "nopatient" },
 /// { kind: "dataset", id } or { kind: "tag", name }.
 export function inScope(slide, scope) {
   const within = slide.datasets ?? [];
   if (scope.kind === "dataset") return within.includes(scope.id);
   if (scope.kind === "tag") return (slide.tags ?? []).some((t) => t.toLowerCase() === scope.name.toLowerCase());
+  if (scope.kind === "nopatient") return !slide.case;
   return scope.kind !== "unsorted" || !within.length;
 }

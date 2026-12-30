@@ -22,8 +22,10 @@ pub struct Palette {
 const SHOWS: &[&str] = &["notes.trail"];
 
 /// These take what to do as arguments. None is required, but without any
-/// they do nothing.
+/// they do nothing, or far more than a person meant: every model on offer is
+/// gigabytes, and "Download models…" asks which.
 const NOTHING_ALONE: &[&str] = &[
+    "analysis.download-models",
     "compare.link",
     "compare.view",
     "detections.select",

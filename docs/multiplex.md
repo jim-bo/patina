@@ -51,6 +51,10 @@ tissue is. It makes no channel more than
 twice as dim as before, so that a speck of bright debris can't hide the cells.
 Without a nuclear stain, Auto goes by the whole slide.
 
+A slide opens with its first channels shown, but not those whose name says that they hold
+no marker (blank, background, autofluorescence, a control), nor the nuclear stain of
+later cycles, which repeats the first one's. They are in the list, to show with a click.
+
 Default colours follow QuPath and OMERO: the colour stored in the file first,
 then the name (nuclear stains such as DAPI or Hoechst in blue, a fluorophore
 such as `Opal 570` or `AF647` by its emission), then the emission wavelength

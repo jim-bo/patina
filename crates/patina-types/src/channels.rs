@@ -293,7 +293,8 @@ const FLUOROPHORES: [(&str, f64); 22] = [
 pub fn name_color(name: &str) -> Option<[u8; 3]> {
     let n = name.to_lowercase().replace(['_', '-'], " ");
     let compact = n.replace(' ', "");
-    if NUCLEAR.iter().any(|k| n.contains(k)) || n.contains("hematoxylin") {
+    let nuclear = NUCLEAR.iter().any(|k| n.contains(k)) || n.contains("hematoxylin");
+    if nuclear || is_nuclear_stain(name) {
         return Some(BLUE);
     }
     FLUOROPHORES
@@ -302,17 +303,60 @@ pub fn name_color(name: &str) -> Option<[u8; 3]> {
         .map(|(_, nm)| wavelength_color(*nm))
 }
 
-/// A channel with no marker in it, by its name: blank, empty or a control
-/// (`Control-488nm`), or
+/// A channel with no marker in it, by its name: blank, empty, background or
+/// a control (`Control-488nm`), or
 /// tissue autofluorescence (`AF1`, but not the dye `AF488`).
 pub fn is_control(name: &str) -> bool {
     name.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .any(|w| {
-            matches!(w, "blank" | "empty" | "control" | "autofluorescence" | "af")
-                || w.strip_prefix("af")
-                    .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+            matches!(
+                w,
+                "blank"
+                    | "empty"
+                    | "control"
+                    | "background"
+                    | "bg"
+                    | "autofluorescence"
+                    | "autofluor"
+                    | "af"
+            ) || w
+                .strip_prefix("af")
+                .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
         })
+}
+
+/// Whether a channel's name says that it is a nuclear stain and nothing else:
+/// `DNA (2)`, `DAPI_3` or `Hoechst 33342`, but not `DNA-PK` or `Nucleolin`.
+fn is_nuclear_stain(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let words = name
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.trim_matches(|c: char| c.is_ascii_digit()));
+    let mut stain = false;
+    for w in words {
+        match w {
+            "dapi" | "hoechst" | "dna" | "draq" | "sytox" | "nuclei" | "nuclear" | "nucleus" => {
+                stain = true;
+            }
+            // Numbers, cycles, and iridium, which stains DNA in mass
+            // cytometry.
+            "" | "cycle" | "cyc" | "round" | "c" | "r" | "ch" | "channel" | "reg" | "stain"
+            | "ir" => {}
+            _ => return false,
+        }
+    }
+    stain
+}
+
+/// The nuclear stains after the earliest cycle's.
+fn repeated_stains(names: &[&str]) -> Vec<usize> {
+    let cycle = |i: usize| crate::markers::parse_name(names[i]).cycle.unwrap_or(0);
+    let mut all: Vec<usize> = (0..names.len())
+        .filter(|&i| is_nuclear_stain(names[i]) && !is_control(names[i]))
+        .collect();
+    all.sort_by_key(|&i| (cycle(i), i));
+    all.into_iter().skip(1).collect()
 }
 
 /// The channels `displays` leaves switched off, by name. Empty for RGB.
@@ -435,11 +479,14 @@ impl ChannelDisplay {
         // Blank and autofluorescence channels are controls: all background,
         // which washes the picture out. They start hidden when there are
         // others to show.
+        // So does the nuclear stain of every cycle but the first: it is the
+        // same nuclei again.
         let names: Vec<&str> = channels.iter().map(|c| c.name.as_str()).collect();
         if names.iter().any(|n| !is_control(n)) {
+            let again = repeated_stains(&names);
             let mut shown = 0;
-            for (n, d) in names.iter().zip(out.iter_mut()) {
-                d.visible = !is_control(n) && shown < Self::DEFAULT_VISIBLE;
+            for (i, (n, d)) in names.iter().zip(out.iter_mut()).enumerate() {
+                d.visible = !is_control(n) && !again.contains(&i) && shown < Self::DEFAULT_VISIBLE;
                 shown += usize::from(d.visible);
             }
         }
@@ -670,6 +717,28 @@ mod tests {
             "10_CD8a_Argo624",
         ];
         assert_eq!(shown(&orion), [0, 2, 3, 4, 6, 7]);
+        // Issue 1030: one nuclear stain is enough, and it is the earliest.
+        let cycles = [
+            "DNA",
+            "Control-488nm",
+            "Control-555nm",
+            "Control-647nm",
+            "DNA (2)",
+            "CD3",
+            "Background",
+            "DNA (3)",
+            "CD8a",
+        ];
+        assert_eq!(shown(&cycles), [0, 5, 8]);
+        assert_eq!(shown(&["DAPI_2", "CD3", "DAPI_1", "CD8"]), [1, 2, 3]);
+        assert_eq!(shown(&["191Ir_DNA1", "193Ir_DNA2", "CD3"]), [0, 2]);
+        // It is blue, whatever it is called.
+        for name in ["DNA", "DNA (1)", "DAPI_2", "DRAQ5"] {
+            assert_eq!(name_color(name), Some(BLUE), "{name}");
+        }
+        assert_eq!(name_color("DNA-PKcs"), None);
+        // Proteins of the nucleus are markers.
+        assert_eq!(shown(&["DAPI", "Nucleolin", "DNA-PKcs"]), [0, 1, 2]);
         // AF488 is a dye, not autofluorescence.
         assert_eq!(shown(&["DAPI", "CD3 AF488"]), [0, 1]);
         // An image with nothing else still shows something.

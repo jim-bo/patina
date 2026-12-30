@@ -125,9 +125,8 @@ def main():
     import numpy as np
 
     m = matching(py_labels, rs_labels, thresh=0.5)
-    # Away from the image edges both see the same context, so the polygons
-    # should agree exactly; near the edges padding differs (StarDist pads
-    # with zeros inside the network, Patina mirrors the slide).
+    # Both see the same context, at the edges too (issue 996). The inside is
+    # scored apart, to tell a fault at the edge from one everywhere.
     margin = args.edge_margin
     h, w = img.shape[:2]
 

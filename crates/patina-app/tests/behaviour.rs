@@ -320,6 +320,7 @@ fn look(h: &mut App) -> Value {
         "gpu_channel_bytes",
         "channel_stats",
         "cursor",
+        "still_loading",
     ] {
         state.remove(own);
     }
@@ -847,6 +848,12 @@ fn everything_find_anything_offers_shows_something() {
             // see, and would wait for.
             let label = h.state().command_label(id);
             if why.is_some() || label.ends_with('…') || !tried.insert(id) {
+                continue;
+            }
+            // Nothing is downloaded: the models would stay on this computer,
+            // and the other tests find other cells with them.
+            assert_ne!(id, "analysis.download-models", "gigabytes, unasked");
+            if id == "phi.install-models" {
                 continue;
             }
             let before = (look(&mut h), words(&h));

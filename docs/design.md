@@ -93,7 +93,7 @@ The weight of a message matches what it asks of you.
 | --- | --- | --- | --- |
 | MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, removing points, finding cells again when that replaces cells that had a class, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
 | MSG-2 | It worked, but you can't see it, such as a copy, an export, or a command from **Find anything** that changed nothing you see | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
-| MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
+| MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends. A slide that is still loading says so on the slide itself, until every part is sharp and every channel is there | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
 | MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |
 | MSG-7 | It worked, but you have to check it, such as a registration that isn't verified | Stays until you close it. Says what to check and where | |
@@ -126,7 +126,7 @@ differently.
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
 | PAR-1 | The browser and the Mac app offer the same tasks, controls and words. | Figures, the tissue classifier, starting slide QC, patient-data checks, guided demos, making a registration, Trident folders, Xenium runs and runs on a cluster over SSH work only in the Mac app, as do adding slides from files and changing a slide's case, values and pixel size. Asking for access to a project and managing a group's people work only in the browser, as do seeing who mentioned you and what is new since the last visit, listing the areas where two people's outlines differ, zooming in from a measurement in a slide QC check to its outlines, and seeing the patients of all of a server's projects together (the app does this for the projects on its own computer) |
-| PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, and for a view-only site saying that it is one |
+| PAR-2 | Where an interface can't do something, it says so and says where you can. | Checked only for the browser's **Find anything**, for a slide flagged for patient information, and for a view-only site saying that it is one |
 
 ## Agents
 
