@@ -31,7 +31,7 @@ the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
   little between Mesa versions. A failure writes `name.new.png` and
   `name.diff.png` beside the snapshot; CI uploads them as `snapshot-diffs-*`.
 - Accept intended changes with `UPDATE_SNAPSHOTS=1 cargo test -p patina-app
-  --test ui`, then look at the new PNGs before committing them.
+  --test app -- ui::`, then look at the new PNGs before committing them.
 - Build harnesses with `.wgpu_setup(common::shared_gpu())`
   (`tests/common/mod.rs`), never `.wgpu()`. Every harness in a test binary
   then renders on one wgpu device made once per process. `.wgpu()` makes a
