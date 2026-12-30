@@ -154,7 +154,7 @@ It uses [TIAToolbox's ResNet-18 trained on PatchCamelyon](https://huggingface.co
 
 - **It can't tell whether a slide has a metastasis.** The slide without one has 39 high scores, all of them wrong.
 - **It can say where to look first.** On `test_065`, a patch inside an outline scored higher than one outside it in 98.6% of pairs. Still, only one of its 19 points was in an outline: the second.
-- **Its counts move with very little.** The Data catalog's streamed `test_065` states a pixel size 0.002% smaller than the file does. That moves the patches by a pixel or two, and gives 44 high scores in place of 48. Don't read anything into a difference of a few patches.
+- **Its counts move with very little.** The table is for slide files added from a folder. Add `test_065` from the Data catalog instead, with or without a local copy, and Patina takes a pixel size 0.002% smaller, as the catalog's stream states it. That moves the patches by a pixel or two, and gives 44 high scores in place of 48. Don't read anything into a difference of a few patches.
 - It took 15 to 18 seconds a slide on four processor cores, with the packages already installed.
 
 ## Checking it

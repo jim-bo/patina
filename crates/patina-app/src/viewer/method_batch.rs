@@ -365,9 +365,9 @@ impl Batch {
     }
 
     /// The numbers of the slides that belong to a patient, beside what else
-    /// is known about them. Gives the table's id and the edit that takes it
-    /// back.
-    fn table(&self) -> Result<Option<(String, ProjectEdit)>, String> {
+    /// is known about them. Gives the table's id and, if it changed, the edit
+    /// that takes that back.
+    fn table(&self) -> Result<Option<(String, Option<ProjectEdit>)>, String> {
         let slides = self.done.iter().filter(|d| !entries(&d.numbers).is_empty());
         let mut numbers = Vec::new();
         for d in slides {
@@ -398,8 +398,17 @@ impl Batch {
         let asked: BTreeSet<String> = numbers.iter().map(|n| n.slide.clone()).collect();
         let by = (&*m.name, &*m.version);
         let t = slide_cells::method_table(old.as_ref(), &asked, numbers, (id.clone(), name), by);
+        if let Some(old) = &old {
+            // When it was written doesn't count.
+            if t.stored(Some(old), "", &old.updated_at) == *old {
+                return Ok(Some((id, None)));
+            }
+        }
         block_on(self.store.save_clinical(&self.project, &t)).map_err(|e| e.to_string())?;
-        Ok(Some((id.clone(), ProjectEdit::Clinical(vec![(id, old)]))))
+        Ok(Some((
+            id.clone(),
+            Some(ProjectEdit::Clinical(vec![(id, old)])),
+        )))
     }
 }
 
@@ -451,7 +460,9 @@ impl State {
     /// Which of these slides of the project a method can have, all of them
     /// where `ids` is none.
     pub(super) fn method_choice(&self, ids: Option<&[String]>) -> Result<Choice, String> {
-        let p = self.project.as_ref().ok_or("Open a project first.")?;
+        // The slide library counts as a project too, with the slides of all.
+        let p = self.project.as_ref().filter(|p| !p.library_view);
+        let p = p.ok_or("Open a project first: a method runs on the slides of one project.")?;
         for action in [Action::Annotate, Action::Organise] {
             p.access.check(action)?;
         }
@@ -657,10 +668,14 @@ impl State {
             edits.push(ProjectEdit::Values(std::mem::take(&mut b.values)));
         }
         let table = table.map(|(id, edit)| {
-            edits.push(edit);
+            edits.extend(edit);
             id
         });
-        let label = format!("Run {} on {}", b.method.name, slides(b.done.len()));
+        // A run that went on takes back only what it added.
+        let label = match new {
+            0 => format!("Collect the numbers of {}", b.method.name),
+            n => format!("Run {} on {}", b.method.name, slides(n)),
+        };
         self.remember_edits_of((b.source.clone(), b.project.clone()), label, edits);
         if self.is_here(&b) {
             self.project_changed();
@@ -687,6 +702,7 @@ impl State {
             "state": state,
             "method": b.method.id,
             "name": b.method.name,
+            "project": b.project,
             "settings": b.planned.changed,
             "limits": b.method.limits,
             "slides": {
