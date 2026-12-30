@@ -11273,6 +11273,8 @@ impl ViewerApp {
                 "series": s.series_rect.map(corners),
                 // The slice's details, written on the scan.
                 "details": (s.series.as_ref()).and_then(|v| v.details).map(|r| corners(to_rect(r))),
+                "names": (s.series.as_ref()).map(|v| v.names.iter().map(|r| corners(to_rect(*r))).collect::<Vec<_>>()),
+                "notice": (s.series.as_ref()).and_then(|v| v.notice).map(|r| corners(to_rect(r))),
                 "slide": (s.slide.is_some() && !s.slide_covered()).then(|| corners(s.screen)),
             },
             "commands": commands,

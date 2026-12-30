@@ -105,7 +105,7 @@
       <button aria-pressed={lens === "registered"} onclick={() => lensTo("registered")}>Lens</button>
       <button aria-pressed={lens === "split"} onclick={() => lensTo("split")}>Split lens</button>
     </div>
-    {#if lens !== "off"}<p class="facts">Point at either slide to see the other one there.{aligned.length ? "" : " They are not registered, so it shows the same position on the glass."}</p>{/if}
+    {#if lens !== "off"}<p class="facts">{ui.phone ? "Hold a finger on" : "Point at"} either slide to see the other one there.{aligned.length ? "" : " They are not registered, so it shows the same position on the glass."}</p>{/if}
     <button class="quiet" onclick={() => open("")}>Stop comparing</button>
   {:else if route.scan}
     <p class="facts">The scan and the slide move on their own: Patina does not know where on the scan the slide was cut.</p>
