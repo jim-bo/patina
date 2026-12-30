@@ -539,6 +539,8 @@
   const now = $derived(scanOnly ? "look" : viewer.page?.mode === "compare" ? "compare" : ui.task);
   const tool = $derived(s?.tool ?? "move");
   const drawing = $derived(tool !== "move" && !scanOnly);
+  // Shapes pick what lies in them instead of being drawn.
+  const selecting = $derived(!!s?.selecting && drawing && tool !== "points");
   const sel = $derived(selectedFeature());
   const details = $derived(!!sel && !scanOnly && now !== "compare");
   // One cell pressed on the slide: what was measured in it.
@@ -998,6 +1000,7 @@
         </div>
       {/if}
       {#if findings.drawing}<div class="stage-tip" role="status">{drawTip}. Press Esc to stop.</div>
+      {:else if selecting}<div class="stage-tip selecting"><span role="status">Selection mode: {toolName} selects what is inside it or crosses it, and draws nothing.</span><button onclick={() => act("tools.selection-mode")}>Draw instead</button></div>
       {:else if drawing}<div class="stage-tip" role="status">Drawing{both ? " on the slide" : ""}: {toolName}{drawClass && tool !== "line" ? `, labelled ${drawClass}` : ""}. {#if tally}<b>{tally}</b>.{" "}{/if}Press Esc or pick Move to stop.</div>{/if}
     {:else}
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
@@ -1013,6 +1016,9 @@
       <nav class="float dock" aria-label="Task">
         {#if findings.drawing}
           <button class="wide" onclick={stopFinding}><Icon name="close" />{drawTip}</button>
+        {:else if selecting}
+          <button class="wide" onclick={() => act("tools.move")}><Icon name="close" /><span>Stop: {toolName}<small>Selection mode: it selects, and draws nothing</small></span></button>
+          <button class="wide other" onclick={() => act("tools.selection-mode")}>Draw instead</button>
         {:else if drawing}
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" /><span>Stop drawing: {toolName}{#if tally}<small>{#if drawClass}Now: {drawClass}.{" "}{/if}{tally}</small>{/if}</span></button>
         {:else}

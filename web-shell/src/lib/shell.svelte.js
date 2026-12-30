@@ -287,6 +287,7 @@ export function size(f) {
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }
 
+export const pointsIn = (f) => sizes(f).num_points ?? 0;
 /// How many points were placed for each class, in the order they were begun,
 /// and for `placing`, the class in hand, even before its first.
 export function pointCounts(placing) {

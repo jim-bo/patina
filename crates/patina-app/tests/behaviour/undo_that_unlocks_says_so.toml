@@ -1,0 +1,19 @@
+rule = "UNDO-1"
+title = "Undo that takes the lock off an annotation names it, until Redo puts it back"
+issue = 933
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [20000, 15000, 4000, 3000], class = "Tumor" } }
+
+[[steps]]
+run = { command = "objects.lock" }
+
+[[steps]]
+key = "Cmd+Z"
+meanwhile = true
+see = ["“Rectangle (Tumor)” is no longer locked. Redo locks it again."]
+
+[[steps]]
+key = "Cmd+Shift+Z"
+not_see = ["“Rectangle (Tumor)” is no longer locked. Redo locks it again."]

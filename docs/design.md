@@ -79,11 +79,11 @@ ones.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| CTRL-1 | You move the handle you grabbed, and only that. A finger that goes up or down over a slider scrolls, and leaves it as it was. | |
+| CTRL-1 | You move the handle you grabbed, and only that. A drag belongs to what it began on until it ends, whatever it passes over. A finger that goes up or down over a slider scrolls, and leaves it as it was. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
 | CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
-| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. A line drawn to measure has no class until you give it one. | |
+| CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. A line drawn to measure has no class until you give it one. A click on a point already placed counts nothing twice, and says so; in another class it counts, and says that the cell now counts twice. While selection mode is on, the drawing tools say that they select, with a button to draw instead. | |
 
 ## Messages
 
@@ -91,7 +91,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
-| MSG-1 | You can see it worked | No message, except for a drag that may not have been meant (VIEW-4), about 10 seconds | |
+| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
@@ -103,7 +103,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. | |
+| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. When Undo or Redo takes the lock off an annotation, a message names it. | |
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, only settings that change what that does, and Esc cancels it. | |

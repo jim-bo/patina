@@ -1,0 +1,19 @@
+rule = "UNDO-1"
+title = "Giving counted points another class says so, and Undo in the message puts it back"
+issue = 931
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { geometry = { type = "MultiPoint", coordinates = [[20000, 15000], [21000, 15000], [22000, 15000]] }, class = "Tumor" } }
+expect = { "annotations" = 1 }
+
+[[steps]]
+run = { command = "objects.set-class", args = { class = "Stroma" } }
+meanwhile = true
+see = ["3 points changed from Tumor to Stroma"]
+expect = { "undo" = "Set class" }
+
+[[steps]]
+click = "Undo"
+expect = { "redo" = "Set class" }
+not_see = ["3 points changed from Tumor to Stroma"]

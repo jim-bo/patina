@@ -228,6 +228,25 @@ fn how_sure(v: &dyn Viewer, d: &Detections, set: &CellSet, args: &Value, out: &m
         set.iter().filter_map(|i| d.get(i).map(|x| x.id)).collect();
     let cautions = patina_core::analysis::cautions_behind(d, |x| ids.contains(&x.id));
     out["cautions"] = json!(cautions);
+    // What the classes among them were made from.
+    let classes: std::collections::HashSet<&str> = set
+        .iter()
+        .filter_map(|i| d.get(i)?.class.as_deref())
+        .collect();
+    let has = |c: &Option<String>| c.as_deref().is_some_and(|c| classes.contains(c));
+    out["classified_by"] = d
+        .classified()
+        .iter()
+        .filter(|r| !r.cells.is_empty() && (has(&r.above) || has(&r.below)))
+        .map(|r| {
+            json!({
+                "measurement": r.measurement,
+                "threshold": r.threshold,
+                "above": r.above,
+                "below": r.below,
+            })
+        })
+        .collect();
     let scope = &args["scope"];
     let (Some(drawn), Some(info)) = (v.annotations(), v.slide_info()) else {
         return;
@@ -807,7 +826,8 @@ fn register(r: &mut Registry) {
              standard deviation, quantiles, minimum and maximum, optionally per class. \
              cautions: why the runs that found these cells may have done badly. For an \
              annotation, looked_in: whether cells were looked for in all of it, part (with \
-             the share), nowhere, or unsure; null when not known.",
+             the share), nowhere, or unsure; null when not known. classified_by: the \
+             measurements and thresholds that classes among them were made from.",
         ),
     );
     r.add(

@@ -115,6 +115,10 @@
   // On a public site, the scans that came with the slides can go again.
   const goes = (i) => i.kind === "slide" || (mine && !!i.of);
   const chosenScans = $derived(images.scans.filter((s) => ticked.includes(s.key)));
+  // Why a button for the ticked images can't be pressed.
+  const nothing = $derived(chosen.length || chosenScans.length ? undefined : "Tick a slide first");
+  const noSlides = $derived(nothing ?? (chosenScans.length ? "This is for slides only: untick the scans" : undefined));
+  const notOne = $derived(noSlides ?? (chosen.length > 1 ? "Tick one slide to rename it" : undefined));
   const idOf = (i) => (i.kind === "scan" ? i.key : i.id);
   const tick = (i) => (ticked = ticked.includes(idOf(i)) ? ticked.filter((t) => t !== idOf(i)) : [...ticked, idOf(i)]);
   const done = () => (ticked = []);
@@ -330,17 +334,17 @@
     </ul>
   {/if}
 
-  {#if chosen.length || chosenScans.length}
+  {#if canOrganise && total}
+    <!-- There before anything is ticked, with every button, so that ticking
+         a slide moves none of the others (#937). -->
     <div class="bar ticked">
-      <span class="grow" role="status">{[chosen.length && how(chosen.length, "slide"), chosenScans.length && how(chosenScans.length, "scan")].filter(Boolean).join(" and ")} ticked</span>
-      {#if chosen.length && !chosenScans.length}
-      <button onclick={() => (ask = { what: "dataset", slides: chosen })}>Add to dataset</button>
-      {#if dataset}<button disabled={org.busy} onclick={() => clear(o.link(dataset, chosen, true))}>Take out of {dataset.name}</button>{/if}
-      <button onclick={() => (ask = { what: "tags", slides: chosen })}>Tags</button>
-      {#if chosen.length === 1}<button onclick={() => naming("Rename slide", chosen[0].name, "Rename", "Name", (name) => o.renameSlide(chosen[0], name))}>Rename slide</button>{/if}
-      {/if}
-      <button disabled={org.busy} onclick={() => clear(o.removeImages(chosen, chosenScans))}>Remove from project</button>
-      <button class="ghost" onclick={done}>Untick all</button>
+      <span class="grow" role="status">{[chosen.length && how(chosen.length, "slide"), chosenScans.length && how(chosenScans.length, "scan")].filter(Boolean).join(" and ") || "Nothing"} ticked</span>
+      <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "dataset", slides: chosen })}>Add to dataset</button>
+      {#if dataset}<button disabled={!!noSlides || org.busy} title={noSlides} onclick={() => clear(o.link(dataset, chosen, true))}>Take out of {dataset.name}</button>{/if}
+      <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "tags", slides: chosen })}>Tags</button>
+      <button disabled={!!notOne} title={notOne} onclick={() => naming("Rename slide", chosen[0].name, "Rename", "Name", (name) => o.renameSlide(chosen[0], name))}>Rename slide</button>
+      <button disabled={!!nothing || org.busy} title={nothing} onclick={() => clear(o.removeImages(chosen, chosenScans))}>Remove from project</button>
+      <button class="ghost" disabled={!!nothing} title={nothing} onclick={done}>Untick all</button>
     </div>
   {/if}
 
@@ -417,7 +421,7 @@
   .show { display: none; }
   .here .grow { font-size: 17px; overflow-wrap: anywhere; }
   .ticked { position: sticky; top: var(--top); z-index: 4; background: var(--bg); padding: 8px 0; gap: 8px; }
-  .ticked .grow { flex: 1 0 auto; }
+  .ticked .grow { flex: 1 0 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ticked button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .more { margin: 20px 0 0; }
   .said { position: fixed; z-index: 31; left: calc(50% + var(--rail) / 2); transform: translateX(-50%); bottom: calc(var(--tabs) + 16px); width: max-content; max-width: min(520px, calc(100vw - var(--rail) - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #000a; }
@@ -429,7 +433,9 @@
     .side:not(.listed) .lists { display: none; }
     .side li button, .side .ghost { min-height: 44px; align-items: center; }
   }
-  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } :is(.ticked, .here) .grow { flex: 1 0 100%; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } .here .grow { flex: 1 0 100%; }
+    /* One line that scrolls sideways, as it stays on top of the slides. */
+    .ticked { flex-wrap: nowrap; overflow-x: auto; } .ticked > * { flex: none; } .ticked .grow { flex: none; min-width: 8.5em; } }
   .patient { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .patient header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
   .patient h2 { flex: 1; margin: 0; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }

@@ -498,6 +498,8 @@ struct OpenSlide {
     blackout: crate::blackout::Blackout,
     /// Where two people's outlines differ, as last drawn.
     differ: annotate::DifferCache,
+    /// Where the cells were looked for, as last drawn.
+    searched: crate::searched::Searched,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -521,6 +523,13 @@ struct EmbedRun {
 }
 
 impl OpenSlide {
+    /// Moves on with every change to the prediction layers and to the kept
+    /// sets of cells, which the store lists together.
+    #[cfg(target_arch = "wasm32")]
+    fn layers_generation(&self) -> (u64, u64) {
+        (self.predictions.generation, self.cell_sets.generation)
+    }
+
     fn new(source: Arc<dyn TileSource>, ctx: &egui::Context) -> Self {
         let displays = ChannelDisplay::defaults(&source.info().channels);
         let overview_job = spawn_overview(ctx, &source, &displays);
@@ -562,6 +571,7 @@ impl OpenSlide {
             explore: Default::default(),
             blackout: Default::default(),
             differ: Default::default(),
+            searched: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -958,8 +968,9 @@ struct FetchedPredictions {
 #[cfg(target_arch = "wasm32")]
 struct PendingPredictions {
     slide: String,
-    /// The layers' generation here when they were asked for.
-    generation: u64,
+    /// The generations of the layers and of the kept sets of cells here when
+    /// they were asked for.
+    generation: (u64, u64),
     result: std::rc::Rc<std::cell::RefCell<Option<Result<FetchedPredictions, String>>>>,
 }
 
@@ -3852,9 +3863,9 @@ impl State {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
         let (out, ctx, slide_id) = (result.clone(), self.ctx.clone(), slide.clone());
         let open = self.open_project_slide_id().as_ref() == Some(&slide);
-        let here = self.slide.as_ref().filter(|_| open).map(|s| &s.predictions);
-        let have = here.map_or_else(Vec::new, |p| p.stored());
-        let generation = here.map_or(0, |p| p.generation);
+        let here = self.slide.as_ref().filter(|_| open);
+        let have = here.map_or_else(Vec::new, |s| s.predictions.stored());
+        let generation = here.map_or((0, 0), OpenSlide::layers_generation);
         wasm_bindgen_futures::spawn_local(async move {
             let loaded: Result<FetchedPredictions, String> = async {
                 let all = match store.list_predictions(&project, &slide_id).await {
@@ -3905,7 +3916,7 @@ impl State {
             return;
         }
         // Something changed here while they were on their way: ask again.
-        let now = self.slide.as_ref().map(|s| s.predictions.generation);
+        let now = self.slide.as_ref().map(OpenSlide::layers_generation);
         if result.is_ok() && now != Some(generation) {
             self.sync_predictions();
             return;
@@ -7899,8 +7910,18 @@ impl ViewerApp {
         let finding = (id == "notes.review")
             .then(|| self.state.finding_now(args["id"].as_str()?))
             .flatten();
+        let counted = (id == "objects.set-class" && source == Source::User)
+            .then(|| crate::objects::class_change(self.state.annotations()?, args))
+            .flatten()
+            .map(|said| (said, self.state.undo_step()));
         let result = c.call(&mut self.state, args);
         self.state.compare.target = None;
+        if let Some((said, step)) = counted
+            && result.is_ok()
+            && self.state.undo_step() != step
+        {
+            self.state.say_did(said);
+        }
         if let Some(before) = finding {
             self.state.remember_finding(before);
         }
@@ -10274,6 +10295,7 @@ impl ViewerApp {
             // without another it would keep the size from before.
             ctx.request_repaint();
         }
+        let me = patina_api::Viewer::actor(st);
         st.screen = screen;
         st.ppp = f64::from(ctx.pixels_per_point());
         st.frame += 1;
@@ -10403,6 +10425,7 @@ impl ViewerApp {
                 pan: false,
                 double_click_zoom: false,
                 edits: Vec::new(),
+                said: None,
             }
         } else {
             let (source, displays, wand) = (&s.source, &s.displays, &mut st.wand);
@@ -10411,6 +10434,7 @@ impl ViewerApp {
                 |p, r, sens| wand.region(source.as_ref(), displays, downsample, p, r, sens);
             st.draw.read_only = read_only;
             st.draw.hidden = hidden.clone();
+            st.draw.me.clone_from(&me);
             let out = annotate::input(
                 &mut st.draw,
                 st.tool,
@@ -10427,6 +10451,9 @@ impl ViewerApp {
             }
             out
         };
+        if let Some(why) = tools.said {
+            st.notice = Some(Notice::news(why));
+        }
         // A click on a note's pin opens the note, and picks nothing under it.
         let pin = response
             .interact_pointer_pos()
@@ -10706,7 +10733,11 @@ impl ViewerApp {
                 st.people.by_person || compared.is_some(),
             ),
         };
-        if !st.hidden.contains(&Layer::Detections) {
+        let cells_shown = !st.hidden.contains(&Layer::Detections);
+        let size = [info.width() as f64, info.height() as f64];
+        (s.searched).look(&s.detections, &s.annotations, size, cells_shown);
+        s.searched.paint(&painter, &vp, screen);
+        if cells_shown {
             s.cell_sets.paint(&painter, &vp, screen, st.draw.opacity);
             st.color_afar = analysis::paint(
                 &painter,
@@ -10973,6 +11004,7 @@ impl ViewerApp {
         toggled_layer(id)
             .map(|layer| self.state.layer_visible(layer))
             .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
+            .or_else(|| (id == "tools.selection-mode").then_some(self.state.selection_mode))
     }
 
     /// Refresh [`Self::page_state`], if an embedding asked for it.
@@ -11169,6 +11201,8 @@ impl ViewerApp {
             });
             serde_json::json!({
                 "tool": s.tool.name(),
+                // The drawing tools select instead of draw.
+                "selecting": s.selection_mode,
                 "annotations": sl.annotations.len(),
                 // Bumped when one is added, changed or taken away.
                 "annotations_rev": sl.annotations.edits(),
@@ -11182,6 +11216,8 @@ impl ViewerApp {
                 "undo": s.label_of_undo(),
                 "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
+                // A dashed line shows where they were looked for.
+                "searched_edge": sl.searched.shown(),
                 "detections_loading": s.detections_loading(),
                 // They come once something shows them (the Cells task).
                 "measurements_pending": s.measurements_pending(),
@@ -14485,7 +14521,7 @@ impl eframe::App for ViewerApp {
                     // Only a drag on the slide queues this, and one that was
                     // meant to move the slide does too.
                     if id == "objects.translate" && self.state.undo_step() != step {
-                        self.state.say_moved(ctx.input(|i| i.time));
+                        self.state.say_moved();
                     }
                     continue;
                 }

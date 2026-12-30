@@ -7,8 +7,15 @@
   // Empty until the person sets it: any number put here, such as the mean,
   // would split every slide near the middle and read as a finding.
   let threshold = $state(null);
-  let above = $state("Positive");
-  let below = $state("Negative");
+  // Positive is a word for a stain. A nucleus is not positive for its area,
+  // so there the names say only which side is which, until someone writes
+  // better ones.
+  const STAIN = /^Gene: | (mean|median|max|min|sum|std\.? ?dev\.?)$/i;
+  // A click on a name is to write another one over it.
+  const all = (e) => e.currentTarget.select();
+  const suggested = $derived(!by || STAIN.test(by) ? ["Positive", "Negative"] : ["High", "Low"]);
+  let written = $state([null, null]);
+  const above = $derived(written[0] ?? suggested[0]), below = $derived(written[1] ?? suggested[1]);
   let result = $state(null);
   const stats = $derived(measurements.find((m) => m.name === by));
   $effect(() => {
@@ -50,8 +57,8 @@
         {#if !set}<p class="facts">Find cells you are sure of on both sides, and set it between them. The mean is not a cut-off.</p>{/if}
       {/if}
       <div class="axes">
-        <label>At or above <input bind:value={above} /></label>
-        <label>Below <input bind:value={below} /></label>
+        <label>At or above <input onfocus={all} bind:value={() => above, (v) => (written[0] = v)} /></label>
+        <label>Below <input onfocus={all} bind:value={() => below, (v) => (written[1] = v)} /></label>
       </div>
       <button class="solid" disabled={!!first} title={first} onclick={classify}>Classify cells</button>
       {#if result}<p class="facts">{result.by.replace("^2", "²")}, split at {result.at.toLocaleString(undefined, { maximumSignificantDigits: 6 })}: {result.counts.map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}

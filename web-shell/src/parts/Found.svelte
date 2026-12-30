@@ -1,7 +1,7 @@
 <script>
   // How the cells on the slide were found and classified, and with what settings: the same
   // record as the desktop app's About this layer.
-  import { run } from "../lib/viewer.svelte.js";
+  import { run, viewer } from "../lib/viewer.svelte.js";
   import { keys } from "../lib/shell.svelte.js";
   let layers = $state([]);
   $effect(() => {
@@ -13,6 +13,7 @@
     return () => (gone = true);
   });
 </script>
+{#if viewer.page?.slide?.searched_edge}<p class="facts">Cells were looked for only inside the dashed line.</p>{/if}
 {#if layers.length}
   <!-- Types that a model gave: said beside their counts, not only in the fold below. -->
   {#each layers.filter((l) => l.id === "detections" && l.check) as l (l.id)}<p class="facts">{l.check}</p>{/each}
