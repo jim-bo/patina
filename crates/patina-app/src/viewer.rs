@@ -8004,6 +8004,16 @@ impl ViewerApp {
         }
         let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers, "phi_check": req.phi_check});
         let n = req.keys.len();
+        let whence = if self
+            .state
+            .catalog
+            .request_rows(&req)
+            .is_none_or(|(e, _, _)| patina_catalog::search::loads(&e) == "streams")
+        {
+            "They stream from the source; nothing was copied."
+        } else {
+            "They open from your local copy, so keep it."
+        };
         let out = self.invoke("catalog.add-to-project", &args, Source::User);
         let where_ = self
             .state
@@ -8026,9 +8036,7 @@ impl ViewerApp {
                 .as_array()
                 .map(|a| crate::catalog::layer_message(a))
                 .unwrap_or_default();
-            format!(
-                "Added {added} slides to {where_}{layers}. They stream from the source; nothing was copied."
-            )
+            format!("Added {added} slides to {where_}{layers}. {whence}")
         }));
     }
 

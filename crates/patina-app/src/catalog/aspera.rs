@@ -30,6 +30,10 @@ pub struct AsperaPanel {
     finished: bool,
 }
 
+/// Said until the first bytes come: `ascli` tries for minutes where a network
+/// blocks it.
+pub const CONNECTING: &str = "Connecting to the archive. Where a network blocks Aspera, it takes up to three minutes to find out.";
+
 pub fn needed(e: &Entry) -> bool {
     e.source.adapter == "aspera"
 }

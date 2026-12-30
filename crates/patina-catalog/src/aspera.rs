@@ -170,7 +170,7 @@ fn receive(
         )));
     }
     Err(FetchError::Network(format!(
-        "Aspera could not fetch {name}: {}. It needs outgoing connections on port 33001, TCP and UDP, which some networks block",
+        "Aspera could not fetch {name}: {}. It needs outgoing connections on port 33001, TCP and UDP, which some networks block. Try another network, or ask whoever runs this one to allow it",
         reason(&text)
     )))
 }
@@ -203,7 +203,10 @@ fn reason(said: &str) -> String {
             .map(str::trim)
             .filter(|l| !l.is_empty() && !l.contains("context="))
     };
-    let error = lines().find_map(|l| l.strip_prefix("ERRR").or(l.strip_prefix("ERROR")));
+    // The transfer program's own words come first: ascli's are its number.
+    let error = lines()
+        .find_map(|l| l.strip_prefix("ascp: "))
+        .or_else(|| lines().find_map(|l| l.strip_prefix("ERRR").or(l.strip_prefix("ERROR"))));
     error
         .or_else(|| lines().next_back())
         .map_or("it gave no reason", |l| {
@@ -293,6 +296,12 @@ mod tests {
         assert_eq!(
             reason("WARN old\nERRR Transfer: failed to authenticate.\nUse option -h\n"),
             "Transfer: failed to authenticate"
+        );
+        assert_eq!(
+            reason(
+                "ascp: Failed to open TCP connection for SSH, exiting.\nERRR ascp failed (pid 1 exit 1)\n"
+            ),
+            "Failed to open TCP connection for SSH, exiting"
         );
         assert_eq!(reason("GET https://f/?context=abc\n"), "it gave no reason");
         assert_eq!(reason("cannot load such file\n"), "cannot load such file");

@@ -3353,6 +3353,12 @@ fn copy_bar(
         (None, Some(d)) => Some(d.join(&e.id)),
         (None, None) => copies.last_folder().map(|d| d.join(&e.id)),
     };
+    // Nothing ticked is every slide shown, which can be a whole study.
+    let every = if chosen.len() > 1 && panel.browse.ticked.is_empty() {
+        "all "
+    } else {
+        ""
+    };
     let look = look_at_copy(panel, &copies, e, chosen, folder.as_deref(), &status);
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Local copy").strong());
@@ -3438,6 +3444,9 @@ fn copy_bar(
         if !matches!(s.state, CopyState::Complete | CopyState::Downloading) {
             ui.label(egui::RichText::new(copy_state(s)).small().weak());
         }
+        if s.state == CopyState::Downloading && s.bytes_done == 0 && aspera::needed(e) {
+            ui.label(egui::RichText::new(aspera::CONNECTING).small().weak());
+        }
     }
     if look.more == 0 || chosen.is_empty() {
         return;
@@ -3445,9 +3454,9 @@ fn copy_bar(
     ui.horizontal_wrapped(|ui| {
         let fits = matches!(look.space, Some(Ok(_))) && panel.access.granted(e) && panel.aspera.ready(e);
         let label = if status.is_some() {
-            format!("Add {what} to the copy ({})", gb(look.bytes))
+            format!("Add {every}{what} to the copy ({})", gb(look.bytes))
         } else {
-            format!("Keep a copy of {what} ({})", gb(look.bytes))
+            format!("Keep a copy of {every}{what} ({})", gb(look.bytes))
         };
         if ui
             .add_enabled(fits, egui::Button::new(label))

@@ -1662,6 +1662,10 @@ fn a_link_shows_a_dataset() {
     );
     assert!(h.query_by_label_contains("slides stream until").is_none());
     assert_eq!(h.state().state_json()["notice"], Value::Null);
+    assert!(
+        h.query_by_label_contains("Keep a copy of all 4,212 slides")
+            .is_some()
+    );
     // The table's tick boxes have names (issue 975).
     assert!(h.query_by_label("All slides shown").is_some());
 
