@@ -160,13 +160,16 @@ const pause = () => new Promise((r) => setTimeout(r, 50));
 /// The scan the viewer holds: its route key, project, and the last link
 /// (key, series, slice, window) it was opened or moved by.
 let held = null;
+/// Scans opened since the viewer last closed one. It shows them again as
+/// they were left, so where the site says to start is for the first time.
+const seen = new Set();
 let want = null;
 let working = null;
 
 /// Show what the address asks for: `slide` of `project` (at `view` if
 /// given), a scan, or both side by side. A scan is { key, open } with
 /// `open` what series.open takes, and `link`, `slice` and `window` from the
-/// address. Both stay open underneath, so flipping between a patient's scan
+/// address, and `start` where the site says to begin. Both stay open underneath, so flipping between a patient's scan
 /// and slide is instant and each keeps its place. Asked again before it is
 /// done, it goes straight to the newest.
 export function show(what) {
@@ -201,7 +204,12 @@ async function settle(w) {
   };
   const holds = () => !!(held && page()?.series);
   if (w.scan && !(holds() && held.key === w.scan.key && held.series === w.scan.series)) {
-    await run("series.open", { ...w.scan.open, show: mode });
+    if (!page()?.series) seen.clear();
+    const start = seen.has(w.scan.key) ? {} : (w.scan.start ?? {});
+    const slice = w.scan.slice ?? start.slice;
+    w.scan.window ??= start.window ?? null;
+    await run("series.open", { ...w.scan.open, ...(slice != null ? { slice } : {}), show: mode });
+    seen.add(w.scan.key);
     held = { key: w.scan.key, series: w.scan.series, project: w.project, link: w.scan.link };
   } else if (w.scan) {
     await run("series.show", { mode });

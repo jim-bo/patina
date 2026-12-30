@@ -1024,6 +1024,8 @@ pub(crate) struct State {
     series_keep: bool,
     /// What the wheel, a drag and a swipe do over any series opened here.
     series_gestures: crate::series::Gestures,
+    /// How scans were left, for going back to them.
+    series_left: crate::series_left::AsLeft,
     /// Where the series and the slide were drawn last frame, for a page
     /// putting its controls beside each.
     series_rect: Option<Rect>,
@@ -1879,7 +1881,7 @@ impl State {
     /// Open a radiology series from disk in the slice viewer, closing the
     /// slide.
     #[cfg(not(target_arch = "wasm32"))]
-    fn open_series(&mut self, target: &str) -> Result<(), String> {
+    fn open_series(&mut self, target: &str, start: Option<usize>) -> Result<(), String> {
         let target = std::path::Path::new(target);
         let mut view = crate::series::SeriesView::open(target, &self.ctx)?;
         // A scan from the Data catalog is in a folder named by its series.
@@ -1889,7 +1891,10 @@ impl State {
             masks.into_iter().map(crate::catalog::mask_shown).collect(),
             &self.ctx,
         )?;
-        self.show_series(view);
+        if let Some(i) = start {
+            view.set_index(i as i64);
+        }
+        self.show_series(view, start.is_some());
         self.series_project = None;
         Ok(())
     }
@@ -1941,7 +1946,7 @@ impl State {
                 return Err("give path (files on disk) or project and study".into());
             };
             #[cfg(not(target_arch = "wasm32"))]
-            self.open_series(path)?;
+            self.open_series(path, start)?;
             #[cfg(target_arch = "wasm32")]
             return Err(format!(
                 "the browser opens series from the server only (project and study), not {path}"
@@ -1959,7 +1964,7 @@ impl State {
         start: Option<usize>,
     ) -> Result<(), String> {
         match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
-            crate::series::Opened::Ready(view) => self.show_series(*view),
+            crate::series::Opened::Ready(view) => self.show_series(*view, start.is_some()),
             crate::series::Opened::Pending(p) => {
                 self.series = None;
                 self.series_pending = Some(p);
@@ -1968,9 +1973,10 @@ impl State {
         Ok(())
     }
 
-    fn show_series(&mut self, view: crate::series::SeriesView) {
+    /// `asked`: the slice it is on was asked for.
+    fn show_series(&mut self, view: crate::series::SeriesView, asked: bool) {
         if self.series_keep {
-            return self.put_series(view);
+            return self.put_series(view, asked);
         }
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
@@ -1985,10 +1991,13 @@ impl State {
         }
         self.slide = None;
         self.readout = None;
-        self.put_series(view);
+        self.put_series(view, asked);
     }
 
-    fn put_series(&mut self, mut view: crate::series::SeriesView) {
+    fn put_series(&mut self, mut view: crate::series::SeriesView, asked: bool) {
+        // The one before notes how it is left as it goes.
+        self.series = None;
+        view.come_back(&self.series_left, asked);
         view.gestures = self.series_gestures;
         self.series_pending = None;
         #[cfg(not(target_arch = "wasm32"))]
@@ -2003,6 +2012,10 @@ impl State {
     /// Share the canvas with the open slide this way.
     fn show_series_as(&mut self, show: crate::series::Show) {
         self.series_show = show;
+        if self.series_only() {
+            // A slide's drawing tool does nothing here: put it down.
+            self.set_tool(Tool::Move);
+        }
         let paused = !self.series_visible();
         if let Some(v) = &mut self.series {
             v.set_paused(paused);
@@ -2035,6 +2048,20 @@ impl State {
             return None;
         }
         c.disabled_reason(self)
+    }
+
+    /// Why a drawing tool can't be picked now: they draw on slides, and only
+    /// a scan is open.
+    fn why_no_tool(&self, id: &str) -> Option<String> {
+        if !self.series_only() {
+            return None;
+        }
+        if id == "tools.selection-mode" {
+            return Some("Selection mode works on slides, not on scans".into());
+        }
+        let mut tools = Tool::ALL.into_iter().filter(|t| *t != Tool::Move);
+        let tool = tools.find(|t| t.command_id() == id)?;
+        Some(crate::series::not_on_scans(tool, self.shell))
     }
 
     /// The open series' name, for navigation.
@@ -2283,7 +2310,7 @@ impl State {
         // A CT, MR or PET series opens in the slice viewer.
         #[cfg(not(target_arch = "wasm32"))]
         if crate::series::is_series_target(target) {
-            if let Err(e) = self.open_series(target) {
+            if let Err(e) = self.open_series(target, None) {
                 self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
             }
             return;
@@ -4597,8 +4624,16 @@ impl Viewer for State {
         Some(self)
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn why_not(&self, id: &str) -> Option<String> {
+        self.why_no_tool(id)
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn why_not(&self, id: &str) -> Option<String> {
+        if let Some(why) = self.why_no_tool(id) {
+            return Some(why);
+        }
         match id {
             "catalog.next-section" => return self.why_no_section(true),
             "catalog.previous-section" => return self.why_no_section(false),
@@ -4666,6 +4701,7 @@ impl Viewer for State {
                 self.series = None;
                 self.series_pending = None;
                 self.series_keep = false;
+                self.series_left = Default::default();
                 return Ok(serde_json::json!({ "series": null }));
             }
             _ => {}
@@ -7254,6 +7290,7 @@ impl ViewerApp {
                 series_project: None,
                 series_keep: false,
                 series_gestures: Default::default(),
+                series_left: Default::default(),
                 series_rect: None,
                 slide_scroll: None,
                 fills: Default::default(),
@@ -10864,7 +10901,10 @@ impl ViewerApp {
         };
         if let Some(p) = &mut self.state.series_pending {
             match p.poll(ui.ctx()) {
-                Some(Ok(view)) => self.state.show_series(view),
+                Some(Ok(view)) => {
+                    let asked = p.asked();
+                    self.state.show_series(view, asked);
+                }
                 Some(Err(e)) => {
                     self.state.notice =
                         Some(Notice::error(format!("Could not open {}: {e}", p.name)));
@@ -10888,6 +10928,7 @@ impl ViewerApp {
             v.keys_on_hover =
                 self.state.series_show == crate::series::Show::Beside && self.state.slide.is_some();
             v.insets = insets;
+            v.slide_tool = Some(self.state.tool).filter(|t| *t != Tool::Move);
         }
         // Keep the scan and its list clear of a guided demo's card.
         #[cfg(not(target_arch = "wasm32"))]
@@ -10913,9 +10954,15 @@ impl ViewerApp {
         let asked = self.state.series.as_mut().map(|v| v.ui(ui));
         let asked = asked.unwrap_or_default();
         self.pending.extend(asked.run);
+        let refused = (self.state.series.as_mut())
+            .and_then(|v| v.marks.take_refused().or_else(|| v.tell.take()));
+        if let Some(why) = refused {
+            self.state.notice = Some(Notice::news(why));
+        }
         let loading = self.state.series.as_ref().is_some_and(|v| !v.done());
         if asked.close {
             self.state.series = None;
+            self.state.series_left = Default::default();
         }
         // Settled (for `wait` and screenshots) once every slice has loaded.
         self.idle_frames = if loading {
@@ -11104,6 +11151,8 @@ impl ViewerApp {
             // Where each is on the canvas, [left, top, right, bottom].
             "parts": {
                 "series": s.series_rect.map(corners),
+                // The slice's details, written on the scan.
+                "details": (s.series.as_ref()).and_then(|v| v.details).map(|r| corners(to_rect(r))),
                 "slide": (s.slide.is_some() && !s.slide_covered()).then(|| corners(s.screen)),
             },
             "commands": commands,
@@ -14277,6 +14326,16 @@ impl eframe::App for ViewerApp {
                 ((window.max.y - r.min.y) as f32 - 32.0).max(below)
             }
             _ => below,
+        };
+        // And above the window and zoom in the corner of a scan.
+        let scan = self
+            .state
+            .series
+            .as_ref()
+            .filter(|_| self.state.series_visible());
+        let below = match scan.and_then(|v| v.readout) {
+            Some(r) => (window.max.y as f32 - r.min.y - 36.0).max(below),
+            None => below,
         };
         let undo = self.state.undo_step();
         if self.options.shell {

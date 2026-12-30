@@ -81,13 +81,13 @@ export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "tar
   let project = existsSync(saved) ? JSON.parse(readFileSync(saved, "utf8")).project : null;
   // Or whatever `fill` puts in a project, giving its id.
   if (!project && fill) {
-    project = await fill(api);
+    project = await fill(api, { url, token: login.token });
     writeFileSync(saved, JSON.stringify({ project }));
   }
   if (!project) {
     const p = await api("POST", "/projects", { name: "Radiology check", description: "One CT study from the Imaging Data Commons." });
     project = p.id ?? p.info?.id;
-    if (process.env.RAD_FILES) await send(url, login.token, project, process.env.RAD_FILES);
+    if (process.env.RAD_FILES) await storeFolder(url, login.token, project, process.env.RAD_FILES);
     else {
       let job = await api("POST", `/projects/${project}/dicomweb/idc`, { studies: [study] });
       console.error(`pulling ${study} from IDC: ${job.label}`);
@@ -106,7 +106,7 @@ export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "tar
 }
 
 /// Store the DICOM files of a folder in the project's archive.
-async function send(url, token, project, folder) {
+export async function storeFolder(url, token, project, folder) {
   const parts = [];
   for (const f of readdirSync(folder).filter((f) => f.endsWith(".dcm"))) {
     parts.push(Buffer.from("--rad\r\nContent-Type: application/dicom\r\n\r\n"), readFileSync(join(folder, f)), Buffer.from("\r\n"));

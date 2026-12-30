@@ -62,15 +62,15 @@ pub fn measure(case: &Case, settings: &Settings) -> Result<Measured, String> {
 fn structure(placed: &Placed, name: &str) -> Result<u16, String> {
     let all = placed.structures();
     let names = || {
-        let names: Vec<&str> = all.iter().map(|s| s.name.as_str()).collect();
+        let names = patina_radiology::seg::told_apart(all);
         names.join(", ")
     };
     match all {
         [one] if name.is_empty() => Ok(one.number),
         _ if name.is_empty() => Err(format!("it outlines several structures: {}", names())),
         _ => {
-            let found = all.iter().find(|s| s.name.eq_ignore_ascii_case(name));
-            let found = found.map(|s| s.number);
+            let found = patina_radiology::seg::named(all, name)?;
+            let found = found.map(|i| all[i].number);
             found.ok_or_else(|| format!("no structure is called {name}, only {}", names()))
         }
     }

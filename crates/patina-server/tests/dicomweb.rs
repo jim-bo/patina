@@ -1702,6 +1702,64 @@ fn features(lab: &Lab, login: &str, body: Value) -> (u16, Value) {
     (r.status().as_u16(), v)
 }
 
+/// Issue 815: two structures of one file can have the same name.
+#[test]
+fn structures_of_one_name_are_told_apart_and_measured() {
+    let lab = lab();
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom {
+        slices: 12,
+        series_uid: SERIES_A.into(),
+        ..Phantom::default()
+    };
+    let mut files = write_phantom(&dir.path().join("ct"), &p).unwrap();
+    let mask = dir.path().join("mask.dcm");
+    let twins = ["Trachea and bronchus"; 2];
+    patina_radiology::testing::write_named_mask(&mask, &p, "MANUAL", twins).unwrap();
+    files.push(mask);
+    let files: Vec<_> = files.iter().map(|f| std::fs::read(f).unwrap()).collect();
+    let all: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let studies = url(&lab, &lab.project, "studies");
+    let sent = Some(multipart_body(&all));
+    let r = send("POST", &studies, Some(&bearer("alice")), None, sent);
+    assert_eq!(r.status, 200);
+
+    // The menu of what can be measured.
+    let list = format!(
+        "{}/api/v1/projects/{}/features/{STUDY}/{SERIES_A}",
+        lab.server.url, lab.project
+    );
+    let got = send("GET", &list, Some(&bearer("alice")), None, None).json();
+    let names: Vec<&str> = (got["outlines"][0]["structures"].as_array())
+        .unwrap_or_else(|| panic!("{got}"))
+        .iter()
+        .map(|s| s.as_str().unwrap())
+        .collect();
+    let apart = ["Trachea and bronchus (1)", "Trachea and bronchus (2)"];
+    assert_eq!(names, apart, "{got}");
+
+    let ask = |structures: &[&str]| {
+        let body = json!({ "study": STUDY, "series": SERIES_A, "structures": structures });
+        features(&lab, "alice", body)
+    };
+    let (s, r) = ask(&apart);
+    assert_eq!(s, 200, "{r}");
+    let done = over(&lab, &r["jobs"][0]);
+    assert_eq!(done["state"], "done", "{done}");
+    let tables = done["result"]["tables"].as_array().unwrap();
+    assert_eq!(tables.len(), 2, "{done}");
+    assert_ne!(tables[0]["name"], tables[1]["name"], "{done}");
+
+    // Which of the two is not guessed.
+    let (s, r) = ask(&["Trachea and bronchus"]);
+    let said = if s == 200 {
+        over(&lab, &r["jobs"][0]).to_string()
+    } else {
+        r.to_string()
+    };
+    assert!(said.contains("more than once"), "{said}");
+}
+
 #[test]
 fn measures_an_outline_into_the_patient_data() {
     let lab = lab_for_agents();
