@@ -30,6 +30,9 @@ on:
       originals_from:
         description: "Nuclei only: the number of an earlier run whose original programs' results to use again (14 days)"
         default: ""
+      only:
+        description: "Nuclei only: the image sets to run, such as: ocelot puma. Empty for all"
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.originals_from }}
@@ -308,6 +311,7 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}
       METHOD: ${{ matrix.method }}
+      ONLY: ${{ inputs.only }}
       NUC_BENCH: ${{ github.workspace }}/bench
       NUC_MODELS: ${{ github.workspace }}/models
     defaults:

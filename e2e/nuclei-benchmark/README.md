@@ -7,13 +7,14 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 
 ## The images
 
-1,347 small images, chosen by a fixed rule that looks at no score (`choose.py`,
+1,845 small images, chosen by a fixed rule that looks at no score (`choose.py`,
 `lists/*.csv`). `pixels.json` holds a checksum of each and of its labels, so everyone scores the same ones.
 
 | Set | Images | Labelled nuclei | Pixel size | A nucleus is found when |
 | --- | --- | --- | --- | --- |
 | [PUMA](https://zenodo.org/records/15050523): melanoma, 50 primary and 50 metastatic | 100 | 48,383 | 0.2263 µm | the outlines overlap by at least half |
-| [NuCLS](https://sites.google.com/view/nucls/single-rater), corrected single-rater set: breast cancer, 3 per patient at most | 362, from 124 patients | 13,142 | 0.2 µm, worked out from the file names | the centres are within 3 µm, as many labels are boxes |
+| [NuCLS](https://sites.google.com/view/nucls/single-rater), corrected single-rater set: breast cancer, 3 per patient at most | 356, from 122 patients | 12,858 | 0.2 µm, worked out from the file names | the centres are within 3 µm, as many labels are boxes |
+| [OCELOT 2023](https://zenodo.org/records/8417503): cancers of the kidney, endometrium, stomach, bladder, head and neck, and prostate, 3 per patient at most | 504, from 210 patients | 86,876 | 0.1943 µm | the centres are within 3 µm, as the labels are points |
 | [NuInsSeg](https://zenodo.org/records/10518968), human part: 5 per organ | 115 | 4,984 | not stated, 0.25 µm assumed | outlines |
 | [PanNuke](https://arxiv.org/abs/2003.10778) fold 3: 20 per tissue | 380 | 10,399 | 0.25 µm | outlines |
 | [CellBinDB](https://zenodo.org/records/14312044), human H&E part | 100, one left out | 7,043 | not stated, 0.25 µm assumed | outlines |
@@ -24,13 +25,18 @@ graphics card. The 95% ranges show what that costs in certainty.
 
 ### Which method has seen which images
 
-| | PUMA | NuCLS | NuInsSeg | PanNuke fold 3 | CellBinDB |
-| --- | --- | --- | --- | --- | --- |
-| StarDist | Patina's threshold was chosen on 10 of its images, nobody noted which | no | no | no | no |
-| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | no | same patients possible, other images | no |
-| Cellpose-SAM | no | no | **trained on it** | **trained on it** | no |
+| | PUMA | NuCLS | OCELOT | NuInsSeg | PanNuke fold 3 | CellBinDB |
+| --- | --- | --- | --- | --- | --- | --- |
+| StarDist | Patina's threshold was chosen on 10 of its images, nobody noted which | no | no | no | no | no |
+| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | patients may overlap: both use TCGA | no | same patients possible, other images | no |
+| Cellpose-SAM | no | patients may overlap, through PanNuke | patients may overlap, through PanNuke | **trained on it** | **trained on it** | no |
 
-"No" means: not in the list of training sets its authors give.
+"No" means: not in the list of training sets its authors give. OCELOT and NuCLS have slides from TCGA, as have some of the
+training sets. Three patients of OCELOT and two of NuCLS are also in MoNuSeg or MoNuSAC, which StarDist or Cellpose-SAM learned
+from, and are left out. PanNuke, which KongNet and Cellpose-SAM learned from, doesn't say which patients it has.
+
+[OCELOT](https://arxiv.org/abs/2303.13110) is by Lunit (Ryu and others, CVPR 2023), for non-commercial use (CC BY-NC 4.0). Two pathologists marked the centre
+of each cell and a third merged the two. Some nuclei that can be seen have no mark, and a method that finds one of those is counted as wrong.
 
 ## The runs
 
@@ -45,7 +51,7 @@ going and to see why outlines differed. No setting was chosen by its score.
 
 ## The scores
 
-[The results](results/README.md), made by `score.py` and `report.py`:
+[The results on one page](results/README.md) and [all the scores](results/details.md), made by `score.py` and `report.py`:
 
 - `scores.csv`: F1 against people's labels, the share of labelled nuclei found, the share
   of outlines that were right, and the mean F1 of the worst tenth of the images. The 95%
@@ -88,7 +94,7 @@ python score.py && python report.py
 
 ## Changes
 
-Each was made after scores had been seen, for a fault in the labels or in our own scoring. No list and no setting changed.
+Each was made after scores had been seen, for a fault in the labels or in our own scoring. No setting changed, and the lists only by the last two.
 
 - **30 December 2026, after the first full run: how an outline becomes pixels.** The first
   way (Pillow's polygons) also took pixels an outline only touches, which made every nucleus
@@ -104,3 +110,7 @@ Each was made after scores had been seen, for a fault in the labels or in our ow
 - **30 December 2026: one image of CellBinDB is left out,** `Xenium_V1_human_Pancreas_FFPE_he_image_4275`. Its published label map has
   5,500 pieces, mostly of one pixel, for about 40 nuclei. That was 44% of the set's labels, and pulled every method's score down.
   The rule, for any set: leave out an image when more than half of its labels are smaller than 10 pixels. No other image is.
+- **30 December 2026: OCELOT added,** because melanoma and breast cancer are too few to say how a method does elsewhere.
+  Its images, the 3 µm rule and the settings were fixed before anything was run on it. Each of its six cancers gets its own score.
+- **30 December 2026: two patients of NuCLS are left out,** 6 images. We found them in MoNuSeg and MoNuSAC when we checked OCELOT. No
+  F1 there moved by more than 0.003. NuCLS is now also marked as possibly seen by Cellpose-SAM, through PanNuke.

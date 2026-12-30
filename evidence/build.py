@@ -26,11 +26,9 @@ GROUPS = {
 }
 # What to know before reading a grid.
 NOTES = {
-    "cells-he": "\"Original\" is the authors' own program on the same images, at its own settings. "
-    f"[The benchmark's results]({REPO}e2e/nuclei-benchmark/results/README.md) have the ranges, the tissues one by one "
-    "and the time each takes. Compare two methods only on a row where both say \"Tested, fresh\". "
-    "\"Several cancers or tissues\" has 19 tissues, 20 images each, among them colon, kidney and prostate; they are not rows here, because so few "
-    "images say little about one cancer. On a phone, slide the table sideways for all four methods.",
+    "cells-he": "The score is F1, and \"original\" is the authors' own program on the same images. "
+    f"[The benchmark in one page]({REPO}e2e/nuclei-benchmark/results/README.md) says what these numbers can and can't tell you. "
+    "Compare two methods only on a row where both say \"Tested, fresh\".",
 }
 WIDEST = 4  # methods side by side in a grid
 ORIGINS = {

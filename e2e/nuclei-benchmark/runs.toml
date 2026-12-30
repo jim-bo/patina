@@ -1,5 +1,6 @@
 # Every run of the benchmark and its settings, fixed on 2026-12-30, before the
-# first of them. Change one only with a dated line under "Changes" in README.md.
+# first of them. The set ocelot was added later that day, with the same settings.
+# Change one only with a dated line under "Changes" in README.md.
 #
 # original        the authors' program at the authors' settings
 # patina-same     Patina at those settings
@@ -9,7 +10,7 @@
 
 [stardist-he]
 package = "stardist==0.9.2"
-sets = ["puma", "nucls", "nuinsseg", "pannuke", "cellbindb", "tcga"]
+sets = ["puma", "nucls", "ocelot", "nuinsseg", "pannuke", "cellbindb", "tcga"]
 # The two thresholds stored with the model. The authors state no pixel size, so
 # this is that of most of its training images.
 original = { pixel_size_um = 0.25, prob_threshold = 0.6924782541382084, nms_threshold = 0.3 }
@@ -18,7 +19,7 @@ patina-shipped = '{}'
 
 [kongnet-he]
 package = "tiatoolbox==2.2.1"
-sets = ["puma", "nucls", "nuinsseg", "pannuke", "cellbindb", "tcga"]
+sets = ["puma", "nucls", "ocelot", "nuinsseg", "pannuke", "cellbindb", "tcga"]
 # TIAToolbox's own values for KongNet_PanNuke_1, which use the maps of the five
 # types. original-6 also uses the network's sixth map, "all nuclei", as
 # TIAToolbox's class for outlines does when nobody chooses.
@@ -30,7 +31,7 @@ patina-shipped = "as patina-same"
 
 [cellpose-sam]
 package = "cellpose==4.3"
-sets = ["puma", "nucls", "nuinsseg", "pannuke", "cellbindb", "tcga"]
+sets = ["puma", "nucls", "ocelot", "nuinsseg", "pannuke", "cellbindb", "tcga"]
 # The package's defaults, which leave the image at its own size, with the model
 # file Patina uses (cpsam). The package now starts with a newer one, cpsam_v2.
 original = { flow_threshold = 0.4, cellprob_threshold = 0.0, min_size = 15 }
@@ -40,5 +41,5 @@ patina-shipped = '{}'
 
 [nuclei-threshold]
 # Patina's own method, so there is no original.
-sets = ["puma", "nucls", "nuinsseg", "pannuke", "cellbindb"]
+sets = ["puma", "nucls", "ocelot", "nuinsseg", "pannuke", "cellbindb"]
 patina-shipped = '{}'

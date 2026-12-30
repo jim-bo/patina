@@ -27,6 +27,7 @@ SEED = "patina-nuclei-1"
 SETS = {
     "puma": {"title": "PUMA", "um": 0.2263, "rule": "outline", "group": "image"},
     "nucls": {"title": "NuCLS, corrected single-rater set", "um": 0.2, "rule": "centre", "group": "patient"},
+    "ocelot": {"title": "OCELOT 2023", "um": 0.1943, "rule": "centre", "group": "patient"},
     "nuinsseg": {"title": "NuInsSeg, human part", "um": 0.25, "assumed": True, "rule": "outline", "group": "image"},
     "pannuke": {"title": "PanNuke, fold 3", "um": 0.25, "rule": "outline", "group": "image"},
     "cellbindb": {"title": "CellBinDB, human H&E part", "um": 0.25, "assumed": True, "rule": "outline", "group": "image"},
@@ -38,6 +39,7 @@ FILES = {
         (ZENODO.format(15050523, "01_training_dataset_tif_ROIs.zip"), "images.zip", "1e16d440f0f94156fd5c0ea3f082bd90"),
         (ZENODO.format(15050523, "01_training_dataset_geojson_nuclei.zip"), "labels.zip", "1f695c66db9461251c581e850f73c044"),
     ],
+    "ocelot": [(ZENODO.format(8417503, "ocelot2023_v1.0.1.zip"), "all.zip", "215230295b0440b4dc356519ef9ff644")],
     "nuinsseg": [(ZENODO.format(10518968, "NuInsSeg.zip"), "all.zip", "08f9a33e23e983d82ee93aa58e69d095")],
     "cellbindb": [(ZENODO.format(14312044, "CellBinDB.zip"), "all.zip", "e770f1287619eb45e74d131430e20fe5")],
     "pannuke": [(
@@ -187,6 +189,17 @@ def puma(rows):
         yield r["id"], im, from_rings(rings, im.size)
 
 
+def ocelot(rows):
+    from PIL import Image
+
+    top, files = "ocelot2023_v1.0.1", zipfile.ZipFile(archive("ocelot")[0])
+    for r in rows:
+        im = Image.open(io.BytesIO(files.read(f"{top}/images/{r['file']}.jpg"))).convert("RGB")
+        lines = files.read(f"{top}/annotations/{r['file']}.csv").decode().split()
+        at = np.array([list(map(float, n.split(",")[:2])) for n in lines]).reshape(-1, 2)
+        yield r["id"], im, {"labels": np.zeros(im.size[::-1], np.int32), "centres": at + 0.5, "outlined": np.zeros(len(at), bool)}
+
+
 def nuinsseg(rows):
     from PIL import Image
     import tifffile
@@ -267,4 +280,4 @@ def tcga(rows):
         yield from pool.map(one, rows)
 
 
-READ = {"puma": puma, "nucls": nucls, "nuinsseg": nuinsseg, "pannuke": pannuke, "cellbindb": cellbindb, "tcga": tcga}
+READ = {"puma": puma, "nucls": nucls, "ocelot": ocelot, "nuinsseg": nuinsseg, "pannuke": pannuke, "cellbindb": cellbindb, "tcga": tcga}
