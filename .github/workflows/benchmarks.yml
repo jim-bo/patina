@@ -14,7 +14,8 @@ name: Benchmarks
 #
 # `nuclei` is the third (e2e/nuclei-benchmark): the authors' own programs and
 # Patina on the same images. It takes 16 machines for a few hours, so it
-# is not part of `both`. Its machines keep outlines and counts, never images.
+# is not part of `both`. It hands on outlines and counts, and keeps the images
+# only in the cache.
 #
 # No slide leaves the machines: GrandQC's labelled set may not be passed on,
 # and the others have licences of their own (see the two READMEs).
@@ -257,9 +258,38 @@ jobs:
           path: programs.tar.gz
           retention-days: 1
 
+  # Once for all machines: nineteen at a time were too many for Zenodo. The
+  # images go through the cache, which only this repository's workflows can
+  # read. An artifact could be downloaded by anyone, and most of the licences
+  # don't let us pass the images on.
+  nuclei-images:
+    name: nuclei images
+    if: inputs.which == 'nuclei'
+    runs-on: ubuntu-latest
+    env:
+      NUC_BENCH: ${{ github.workspace }}/bench
+    steps:
+      - *checkout
+      - id: have
+        uses: actions/cache/restore@v4
+        with: &images
+          path: |
+            bench/images
+            bench/labels
+          key: nuclei-images-${{ hashFiles('e2e/nuclei-benchmark/pixels.json', 'e2e/nuclei-benchmark/sets.py') }}
+      - *python
+      - if: "!steps.have.outputs.cache-hit"
+        working-directory: e2e/nuclei-benchmark
+        run: |
+          python -m pip install --quiet -r requirements/base.txt
+          python fetch.py
+      - if: "!steps.have.outputs.cache-hit"
+        uses: actions/cache/save@v4
+        with: *images
+
   nuclei:
     name: nuclei (${{ matrix.method }} ${{ matrix.shard }})
-    needs: nuclei-build
+    needs: [nuclei-build, nuclei-images]
     strategy:
       fail-fast: false
       # Of the 20 GitHub gives, so that other checks don't wait for hours.
@@ -300,8 +330,15 @@ jobs:
       - run: mkdir -p "$NUC_MODELS"
       - if: matrix.method != 'nuclei-threshold'
         run: ../../target/release/examples/fetch_models "$NUC_MODELS" "$METHOD"
-      - run: python fetch.py
-      - run: rm -r "$NUC_BENCH/downloads"
+      - &use-images
+        name: The images
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            bench/images
+            bench/labels
+          key: nuclei-images-${{ hashFiles('e2e/nuclei-benchmark/pixels.json', 'e2e/nuclei-benchmark/sets.py') }}
+          fail-on-cache-miss: true
       - run: ./run.sh "$METHOD" ${{ matrix.method != 'nuclei-threshold' && !inputs.originals_from && '"$RUNNER_TEMP/original/bin/python"' || '' }}
       - name: Name the results after this machine
         id: part
@@ -348,11 +385,11 @@ jobs:
             mkdir -p "bench/runs/$m"
             mv "$d" "bench/runs/$m/"
           done
+      - *use-images
       - name: Add up
         working-directory: e2e/nuclei-benchmark
         run: |
           python -m pip install --quiet -r requirements/base.txt
-          python fetch.py puma nucls nuinsseg pannuke cellbindb
           python score.py | tee "$RUNNER_TEMP/summary.txt"
           { echo "## Nuclei on H&E"; echo '```'; cat "$RUNNER_TEMP/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

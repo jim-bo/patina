@@ -8,7 +8,7 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 ## The images
 
 1,347 small images, chosen by a fixed rule that looks at no score (`choose.py`,
-`lists/*.csv`). `pixels.json` holds a checksum of each, so everyone scores the same ones.
+`lists/*.csv`). `pixels.json` holds a checksum of each and of its labels, so everyone scores the same ones.
 
 | Set | Images | Labelled nuclei | Pixel size | A nucleus is found when |
 | --- | --- | --- | --- | --- |

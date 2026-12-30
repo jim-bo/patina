@@ -3,8 +3,8 @@
     python fetch.py [SET...]      into $NUC_BENCH/images and $NUC_BENCH/labels
 
 With SHARD=2/6, only the second sixth of each list. What is there already is
-kept. The pixels are checked against pixels.json, so everyone scores the same
-images; --note writes that file.
+kept. Images and labels are checked against pixels.json, so everyone scores the
+same ones; --note writes that file.
 """
 import hashlib
 import json
@@ -25,11 +25,13 @@ def main(names, note):
         rows = [r for r in share(listed(name)) if note or not (images / f"{r['id']}.png").exists()]
         nuclei = 0
         for i, im, lab in READ[name](rows) if rows else ():
-            digest = hashlib.sha256(np.asarray(im).tobytes()).hexdigest()[:16]
-            if note:
-                known.setdefault(name, {})[i] = digest
-            elif known[name][i] != digest:
-                wrong.append(f"{name} {i}")
+            seen = {name: np.asarray(im)} | ({f"{name} labels": lab["labels"].astype("<i4")} if lab else {})
+            for what, pixels in seen.items():
+                digest = hashlib.sha256(pixels.tobytes()).hexdigest()[:16]
+                if note:
+                    known.setdefault(what, {})[i] = digest
+                elif known[what][i] != digest:
+                    wrong.append(f"{what} {i}")
             if lab:
                 np.savez_compressed(labels / f"{i}.npz", **lab)
                 nuclei += len(lab["centres"])
