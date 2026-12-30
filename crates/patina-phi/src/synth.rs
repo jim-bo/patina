@@ -295,6 +295,16 @@ pub const MULTIPLEX_QC_CHANNELS: [&str; 4] = ["DAPI", "CD3", "PanCK", "Autofluor
 /// focus, a patch of (3, 1) has lost its CD3 stain and (3, 2) has specks in CD3 only.
 /// Another `seed` puts the cells elsewhere.
 pub fn multiplex_qc_slide(path: &Path, seed: u64) -> std::io::Result<()> {
+    multiplex_qc_slide_with(path, seed, false)
+}
+
+/// The same with the four areas in the tissue's lower left corner far out of
+/// focus (about 7 µm) in every channel: so far that they have no fine texture.
+pub fn multiplex_far_slide(path: &Path) -> std::io::Result<()> {
+    multiplex_qc_slide_with(path, 1, true)
+}
+
+fn multiplex_qc_slide_with(path: &Path, seed: u64, far: bool) -> std::io::Result<()> {
     const A: usize = 666;
     const W: usize = 7 * A;
     const H: usize = 6 * A;
@@ -357,6 +367,28 @@ pub fn multiplex_qc_slide(path: &Path, seed: u64) -> std::io::Result<()> {
                         }
                     }
                     p[y * W + x] = sum / 36.0;
+                }
+            }
+        }
+    }
+    if far {
+        // Four running means of 25 pixels each way come close to a Gaussian.
+        let (x0, y0, r) = (A, 3 * A, 12);
+        for p in &mut px {
+            for pass in 0..8 {
+                // Along the rows, then down the columns.
+                let (step, across) = if pass % 2 == 0 { (1, W) } else { (W, 1) };
+                for line in 0..2 * A {
+                    let first = y0 * W + x0 + line * across;
+                    let was: Vec<f32> = (0..2 * A + 2 * r)
+                        .map(|i| p[first + i * step - r * step])
+                        .collect();
+                    let mut sum: f32 = was[..2 * r].iter().sum();
+                    for i in 0..2 * A {
+                        sum += was[i + 2 * r];
+                        p[first + i * step] = sum / (2 * r + 1) as f32;
+                        sum -= was[i];
+                    }
                 }
             }
         }

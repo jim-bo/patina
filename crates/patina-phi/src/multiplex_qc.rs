@@ -5,7 +5,9 @@
 //! scores; `parity.py` beside it compares the two. In short:
 //!
 //! - **tissue** is where the nuclear stain and the autofluorescence have
-//!   texture at 4 µm per pixel. Glass, haze and glow are smooth.
+//!   texture at 4 µm per pixel. Glass, haze and glow are smooth. So is tissue
+//!   far out of focus, but its nuclear stain keeps a coarse pattern at 16 µm
+//!   per pixel, by which it is told from glass (`far.py` has the scores).
 //! - brightness is measured against the slide itself: 0 is empty glass, 1 is
 //!   the middle of the slide's tissue in that channel.
 //! - the tissue is cut into **areas** of 333 µm. Each rule gives an area a
@@ -17,7 +19,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use patina_core::multiplex_qc::{
-    AREA_UM, FAULTS, Found, Picked, SAMPLE, Settings, Summary, WIDE_BLUR, next,
+    AREA_UM, FAR_BLUR, FAULTS, Found, Picked, SAMPLE, Settings, Summary, WIDE_BLUR, next,
 };
 use patina_core::{Channels, TileData, TileKey, TileSource, markers};
 use serde::{Deserialize, Serialize};
@@ -35,6 +37,9 @@ const BLOCKS: usize = HALF / CELL;
 /// Tissue is found on pixels of about this size, then thinned by [`THIN`].
 const LOW_UM: f64 = 4.0;
 const THIN: usize = 4;
+/// How strong the coarse pattern of tissue far out of focus is at least, as a
+/// share of what is usual in the slide's tissue.
+const SOFT: f32 = 0.35;
 /// Share of an area that must be tissue for it to be looked at.
 const MIN_COVER: f64 = 0.5;
 
@@ -128,6 +133,9 @@ pub struct Numbers {
     /// How little fine detail the area has as a whole. `all` compares its
     /// blocks with each other, so blur over most of the area shows here only.
     pub dull: f64,
+    /// The same for blur so strong that `dull` has no detail left to go by:
+    /// detail of 1.5 to 3 µm against 4 to 16 µm.
+    pub far: f64,
     pub specks: Vec<(usize, f64)>,
     pub weak: Vec<(usize, f64)>,
 }
@@ -324,6 +332,7 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
     // Blur: fine detail against coarse, where there is any detail.
     let mut sharp: Vec<Vec<f32>> = Vec::new();
     let mut whole: Vec<f64> = Vec::new();
+    let mut far: Vec<f64> = Vec::new();
     for &b in &dense {
         let x = gauss(&a[b], HALF, 0.6);
         let fine = blocks(&minus(&x, &gauss(&x, HALF, 1.2)), &mut spread);
@@ -347,6 +356,17 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
             whole.push(f64::from(m));
         }
         sharp.push(v);
+
+        let detail = |s: f64, t: f64| minus(&gauss(&a[b], HALF, s), &gauss(&a[b], HALF, t));
+        let mid = blocks(&detail(1.5, 3.0), &mut spread);
+        let coarse = blocks(&detail(4.0, 16.0), &mut spread);
+        let v: Vec<f32> = (0..BLOCKS * BLOCKS)
+            .filter(|i| inside[*i] && coarse[*i] >= 0.015 * levels[b].bright)
+            .map(|i| (mid[i] + 0.1).ln() - (coarse[i] + 0.1).ln())
+            .collect();
+        if v.len() > BLOCKS {
+            far.push(f64::from(median(&v)));
+        }
     }
     let dull: Vec<f32> = (0..BLOCKS * BLOCKS)
         .map(|i| {
@@ -360,6 +380,7 @@ pub fn measure(px: &[Vec<f32>], levels: &[Level], bands: &Bands, on: &[bool]) ->
         .collect();
     r.all[0] = top(&dull, &inside, 5);
     r.dull = -whole.iter().sum::<f64>() / whole.len() as f64;
+    r.far = -far.iter().sum::<f64>() / far.len() as f64;
 
     // Brightness against the area's middle.
     let step: Vec<Vec<f32>> = here
@@ -608,6 +629,24 @@ fn each<T: Send>(
     Ok(done.into_iter().map(|d| d.1).collect())
 }
 
+/// The mean of each [`THIN`] x [`THIN`] pixels; at the far edges, of those there are.
+fn thinned(p: &[f32], w: usize, tw: usize, th: usize) -> Vec<f32> {
+    let (mut sum, mut n) = (vec![0f32; tw * th], vec![0f32; tw * th]);
+    for (y, line) in p.chunks_exact(w).enumerate() {
+        for (x, v) in line.iter().enumerate() {
+            let i = y / THIN * tw + x / THIN;
+            sum[i] += v;
+            n[i] += 1.0;
+        }
+    }
+    sum.iter().zip(&n).map(|(s, n)| s / n.max(1.0)).collect()
+}
+
+/// The values of `v` where `m` holds.
+fn pick(v: &[f32], m: &[bool]) -> Vec<f32> {
+    v.iter().zip(m).filter(|x| *x.1).map(|x| *x.0).collect()
+}
+
 fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
     let (info, um) = (src.info(), um(src)?);
     let n = bands.names.len();
@@ -668,6 +707,13 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
     let scan = grow_or_shrink(&opened(&any, tw, 2), tw, 4, false);
     let step = lv.downsample * k as f64;
     let sharper = LOW_UM / (um * step);
+    // How bright the kept channels are, and the nuclear stain's coarse pattern.
+    let wide = 2.0 * sharper;
+    let mean: Vec<Vec<f32>> = whole.iter().map(|p| thinned(p, w, tw, th)).collect();
+    let light: Vec<Vec<f32>> = mean.iter().map(|p| gauss(p, tw, wide)).collect();
+    let mut coarse = minus(&mean[0], &light[0]);
+    coarse.iter_mut().for_each(|v| *v = v.abs());
+    let coarse = gauss(&coarse, tw, wide);
     let mut sum = vec![0f32; tw * th];
     for p in whole {
         let mut s = minus(&p, &gauss(&p, w, 2.0 * sharper));
@@ -692,7 +738,7 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
     let cut = otsu(&inside);
     let m: Vec<bool> = sum.iter().zip(&scan).map(|(v, s)| *s && *v > cut).collect();
     let tissue = opened(&m, tw, 3);
-    let levels = thin
+    let levels: Vec<Level> = thin
         .iter()
         .map(|p| {
             let mut seen: Vec<f32> = p.iter().copied().filter(|v| *v > 0.0).collect();
@@ -716,6 +762,32 @@ fn low(src: &dyn TileSource, bands: &Bands) -> Result<Low, String> {
             }
         })
         .collect();
+    // The levels above are those of tissue in focus. Tissue far out of focus
+    // joins it here, or it would be left out without a word (#894). Glowing
+    // drops and dirt on the glass have a coarse pattern too, but are brighter
+    // than tissue or lack its autofluorescence.
+    let among = |v: &[f32], q: f64| percentile(&mut pick(v, &tissue), q);
+    let least = SOFT * among(&coarse, 50.0);
+    let limits: Vec<(f32, f32)> = keep
+        .iter()
+        .zip(&light)
+        .enumerate()
+        .map(|(i, (b, l))| {
+            let glass = levels[*b].glass;
+            let dim = match i {
+                0 => f32::MIN,
+                _ => glass + GLASS * (among(l, 50.0) - glass),
+            };
+            (dim, among(l, 99.0))
+        })
+        .collect();
+    let like_tissue = |i: usize| {
+        let mut each = light.iter().zip(&limits);
+        scan[i] && coarse[i] > least && each.all(|(l, (a, b))| (*a..*b).contains(&l[i]))
+    };
+    let m: Vec<bool> = (0..tw * th).map(|i| tissue[i] || like_tissue(i)).collect();
+    let soft = opened(&m, tw, 3);
+    let tissue = tissue.iter().zip(&soft).map(|(a, b)| *a || *b).collect();
     Ok(Low {
         tissue,
         width: tw,
@@ -944,12 +1016,11 @@ fn judge(numbers: &[Numbers], bands: &Bands, settings: &Settings) -> Vec<Vec<Fou
             f64::from(median(&v))
         })
         .collect();
-    let dull: Vec<f32> = numbers
-        .iter()
-        .map(|n| n.dull as f32)
-        .filter(|d| d.is_finite())
-        .collect();
-    let dull = f64::from(median(&dull));
+    let usual = |of: fn(&Numbers) -> f64| {
+        let v: Vec<f32> = numbers.iter().map(|n| of(n) as f32).collect();
+        f64::from(median(&v))
+    };
+    let (dull, far) = (usual(|n| n.dull), usual(|n| n.far));
     numbers
         .iter()
         .map(|n| {
@@ -972,10 +1043,14 @@ fn judge(numbers: &[Numbers], bands: &Bands, settings: &Settings) -> Vec<Vec<Fou
                 .map(|(b, _)| bands.names[*b].clone())
                 .filter(|m| settings.cares_for(m))
                 .collect();
+                let wide = || {
+                    let how = *how as usize;
+                    n.dull - dull > WIDE_BLUR[how] || n.far - far > FAR_BLUR[how]
+                };
                 if if f.one_marker {
                     !markers.is_empty()
                 } else {
-                    n.all[k] > over || (f.key == "blur" && n.dull - dull > WIDE_BLUR[*how as usize])
+                    n.all[k] > over || (f.key == "blur" && wide())
                 } {
                     out.push(Found {
                         fault: f.key.to_owned(),

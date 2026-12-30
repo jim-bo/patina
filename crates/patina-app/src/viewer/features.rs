@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use patina_core::analysis::{CANCELLED, Progress};
-use patina_radiology::seg::Placed;
+use patina_radiology::seg::{Placed, named as named_in, told_apart};
 use patina_radiology::{Error, decode_pixels};
 use patina_radiomics::{NAMED, Settings, unit_on_ct};
 use serde_json::{Value, json};
@@ -199,7 +199,7 @@ impl State {
         let (source, _, mask) = view.outlines.measurable(view.series()).next()?;
         Some(Draft {
             source: source.to_owned(),
-            structure: mask.structures().first()?.name.clone(),
+            structure: told_apart(mask.structures()).first()?.clone(),
             settings: NAMED[0].0,
         })
     }
@@ -221,16 +221,19 @@ impl State {
             .ok_or_else(|| format!("there are no settings called {named}"))?;
         let from = args["source"].as_str();
         // Each with the one file that has it.
-        let mut work: Vec<(Arc<Placed>, u16)> = Vec::new();
+        let mut work: Vec<(Arc<Placed>, u16, String)> = Vec::new();
         for name in names {
             let files = view.outlines.measurable(view.series());
             let files = files.filter(|f| from.is_none_or(|s| s == f.0));
-            let mut have = files.filter_map(|(_, _, mask)| {
-                let mut all = mask.structures().iter();
-                let s = all.find(|s| s.name.eq_ignore_ascii_case(name))?;
-                Some((mask, s.number))
-            });
-            let (mask, n) = have
+            let mut have = Vec::new();
+            for (_, _, mask) in files {
+                let all = mask.structures();
+                if let Some(i) = named_in(all, name)? {
+                    have.push((mask, all[i].number, told_apart(all).swap_remove(i)));
+                }
+            }
+            let mut have = have.into_iter();
+            let (mask, n, told) = have
                 .next()
                 .ok_or_else(|| format!("{name} is not outlined on this series"))?;
             if have.next().is_some() {
@@ -238,7 +241,7 @@ impl State {
                     "{name} is in several files of outlines: give source to say which"
                 ));
             }
-            work.push((Arc::new(mask.clone()), n));
+            work.push((Arc::new(mask.clone()), n, told));
         }
         let (uid, label) = (series.series_instance_uid.clone(), series.label());
         let progress = Arc::new(Progress::new());
@@ -247,10 +250,10 @@ impl State {
         let (hears, ctx) = (progress.clone(), self.ctx.clone());
         let measure = move || {
             let mut out = Vec::new();
-            for (mask, n) in work {
+            for (mask, n, name) in work {
                 let s = mask.structures().iter().find(|s| s.number == n);
                 let s = s.ok_or("the structure is gone")?;
-                hears.set_message(format!("Measuring {}", s.name));
+                hears.set_message(format!("Measuring {name}"));
                 let m = mask.measure(&series, n, &settings, |k| {
                     if hears.cancelled() {
                         return Err(Error::Unsupported(CANCELLED.into()));
@@ -261,14 +264,14 @@ impl State {
                 if hears.cancelled() {
                     return Err(CANCELLED.to_owned());
                 }
-                let m = m.map_err(|e| format!("{}: {e}", s.name))?;
+                let m = m.map_err(|e| format!("{name}: {e}"))?;
                 let number = |(name, v): (String, f64)| Number {
                     value: v.is_finite().then_some(v),
                     unit: unit_on_ct(&name).map(str::to_owned),
                     name,
                 };
                 out.push(Of {
-                    structure: s.name.clone(),
+                    structure: name,
                     outlined_by: s.drawn_by(),
                     checked: if mask.by_patina() { "no" } else { "not stated" }.into(),
                     settings: named.clone(),
@@ -388,11 +391,11 @@ impl State {
                         .show_ui(ui, |ui| {
                             for (source, title, mask) in &files {
                                 ui.weak(title);
-                                for s in mask.structures() {
-                                    let on = d.source == *source && d.structure == s.name;
-                                    if ui.selectable_label(on, &s.name).clicked() {
+                                for name in told_apart(mask.structures()) {
+                                    let on = d.source == *source && d.structure == name;
+                                    if ui.selectable_label(on, &name).clicked() {
                                         d.source = (*source).to_owned();
-                                        d.structure.clone_from(&s.name);
+                                        d.structure = name;
                                     }
                                 }
                             }

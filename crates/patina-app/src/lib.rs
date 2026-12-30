@@ -94,6 +94,7 @@ mod render;
 mod review;
 mod review_mode;
 mod series;
+mod series_left;
 mod series_marks;
 mod series_names;
 mod series_outlines;

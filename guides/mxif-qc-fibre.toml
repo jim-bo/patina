@@ -86,7 +86,7 @@ click = ["Continue"]
 done = { "work.case.active" = true }
 expect = { "work.case.current.case" = "Pancreas 2" }
 expect_say = "The slide with the fibre should come first."
-see = "The areas crossed by the fibre are outlined as debris. One of them is also outlined as out of focus, which it is not: the outlines can be wrong, so look at the tissue."
+see = "The areas crossed by the fibre are outlined as debris. Two areas are also outlined as out of focus, though most of the tissue in them is sharp: the outlines can be wrong, so look at the tissue."
 
 [[steps]]
 title = "Ask for a repeat"
