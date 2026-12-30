@@ -3265,10 +3265,25 @@ fn bent_notice(pair: &str) -> String {
 
 /// Which slide a pane shows and how it moves, in its top left corner.
 fn paint_header(st: &State, painter: &egui::Painter, rect: ERect, k: usize) {
-    // Two lines, so that a long name never hides how far to trust the link.
+    let (bg, galley) = header(st, painter, rect, k);
+    painter.rect_filled(bg, 3.0, Color32::from_black_alpha(160));
+    painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+}
+
+/// Where the first pane's own words end, so that nothing else is drawn on
+/// them. None when it is the only pane.
+pub(crate) fn header_bottom(st: &State, painter: &egui::Painter, rect: ERect) -> Option<f32> {
+    (st.compare.pane_count() > 1).then(|| header(st, painter, rect, 0).0.bottom())
+}
+
+fn header(
+    st: &State,
+    painter: &egui::Painter,
+    rect: ERect,
+    k: usize,
+) -> (ERect, std::sync::Arc<egui::Galley>) {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = (rect.width() - 18.0).max(0.0);
-    job.wrap.max_rows = 4;
     let plain = egui::TextFormat::simple(egui::FontId::proportional(12.0), Color32::WHITE);
     // Whose slide it is stands out: two patients' slides look alike.
     let mut whose = egui::TextFormat::simple(egui::FontId::proportional(15.0), Color32::BLACK);
@@ -3285,8 +3300,7 @@ fn paint_header(st: &State, painter: &egui::Painter, rect: ERect, k: usize) {
         rect.min + EVec2::splat(6.0),
         galley.size() + EVec2::splat(6.0),
     );
-    painter.rect_filled(bg, 3.0, Color32::from_black_alpha(160));
-    painter.galley(bg.min + EVec2::splat(3.0), galley, Color32::WHITE);
+    (bg, galley)
 }
 
 /// How the ids start of registrations that are only in the app, not in the

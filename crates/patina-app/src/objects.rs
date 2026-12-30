@@ -58,24 +58,39 @@ fn locked_and_missing(set: &patina_api::Annotations, ids: &[String]) -> (Vec<Str
     (locked, missing)
 }
 
+/// Why a locked annotation was left as it is.
+fn is_locked(a: &patina_core::Annotation) -> String {
+    let name = crate::annotate::display_name(a);
+    format!("“{name}” is locked. Unlock it first.")
+}
+
+/// What a drag has just moved, for the message that offers Undo.
+pub fn moved(set: &patina_api::Annotations) -> String {
+    let n = set.selected().filter(|a| !a.locked).count();
+    match set.primary() {
+        Some(a) if n == 1 => format!("Moved \u{201c}{}\u{201d}", crate::annotate::display_name(a)),
+        _ => format!("Moved {n} annotations"),
+    }
+}
+
 /// The reply of a change that skips locked annotations (N61): an error
 /// when the request named nothing it could change, else the count with
 /// what was left alone and why.
 fn locked_reply(
+    set: &patina_api::Annotations,
     count_key: &str,
     n: usize,
     locked: Vec<String>,
     missing: Vec<String>,
 ) -> Result<Value, String> {
     if n == 0 && !locked.is_empty() {
-        return Err(format!(
-            "{} locked; unlock first (objects.unlock)",
-            if locked.len() == 1 {
-                format!("annotation {} is", locked[0])
-            } else {
-                format!("annotations {} are", locked.join(", "))
-            }
-        ));
+        return Err(match set.get(&locked[0]) {
+            Some(a) if locked.len() == 1 => is_locked(a),
+            _ => format!(
+                "{} annotations are locked. Unlock them first.",
+                locked.len()
+            ),
+        });
     }
     if n == 0 && !missing.is_empty() {
         return Err(format!("no annotation {}", missing.join(", ")));
@@ -402,8 +417,9 @@ pub fn register(r: &mut Registry) {
             let fc = geojson::to_feature_collection(set.selected(), set.classes());
             let (locked, missing) = locked_and_missing(set, &ids);
             let n = set.remove(&ids, false);
+            let reply = locked_reply(set, "cut", n, locked, missing);
             v.copy_text(fc.to_string());
-            locked_reply("cut", n, locked, missing)
+            reply
         })
         .shortcut(cmd, Key::X)
         .needs_slide()
@@ -450,10 +466,12 @@ pub fn register(r: &mut Registry) {
                 let (locked, missing) = locked_and_missing(set, &ids);
                 let locked = if force { Vec::new() } else { locked };
                 let n = set.remove(&ids, force);
-                if !locked.is_empty() && n > 0 {
-                    v.notify(format!("{} locked annotation(s) not deleted", locked.len()));
+                let left = locked.len();
+                let reply = locked_reply(set, "deleted", n, locked, missing);
+                if left > 0 && n > 0 {
+                    v.notify(format!("{left} locked annotation(s) not deleted"));
                 }
-                locked_reply("deleted", n, locked, missing)
+                reply
             },
         )
         .shortcut(none, Key::Delete)
@@ -889,12 +907,12 @@ pub fn register(r: &mut Registry) {
                 let set = need_annotations(v)?;
                 let old = set.get(&id).ok_or_else(|| format!("no annotation {id}"))?;
                 if old.locked && shape.is_some() && args["locked"].as_bool() != Some(false) {
-                    return Err(format!("annotation {id} is locked; unlock it first"));
+                    return Err(is_locked(old));
                 }
                 let mut new = old.clone();
                 apply_props(&mut new, args, set.classes())?;
                 if old.locked && new.class != old.class && args["locked"].as_bool() != Some(false) {
-                    return Err(format!("annotation {id} is locked; unlock it first"));
+                    return Err(is_locked(old));
                 }
                 if let Some(s) = shape {
                     new.shape = s;
@@ -1122,10 +1140,12 @@ pub fn register(r: &mut Registry) {
                 } else {
                     0
                 };
-                if !locked.is_empty() && n > 0 {
-                    v.notify(format!("{} locked annotation(s) not changed", locked.len()));
+                let left = locked.len();
+                let reply = locked_reply(set, "changed", n, locked, missing);
+                if left > 0 && n > 0 {
+                    v.notify(format!("{left} locked annotation(s) not changed"));
                 }
-                locked_reply("changed", n, locked, missing)
+                reply
             },
         )
         .hidden()
@@ -1188,7 +1208,7 @@ pub fn register(r: &mut Registry) {
                         }
                     });
                 }
-                locked_reply("moved", n, locked, missing)
+                locked_reply(set, "moved", n, locked, missing)
             },
         )
         .hidden()
@@ -1236,7 +1256,7 @@ pub fn register(r: &mut Registry) {
                 let set = need_annotations(v)?;
                 let locked = selected_locked(set);
                 let n = set.fill_holes_selected();
-                locked_reply("changed", n, locked, Vec::new())
+                locked_reply(set, "changed", n, locked, Vec::new())
             },
         )
         .needs_slide()
@@ -1255,7 +1275,7 @@ pub fn register(r: &mut Registry) {
                 let set = need_annotations(v)?;
                 let locked = selected_locked(set);
                 let n = set.simplify_selected(tol);
-                let mut out = locked_reply("changed", n, locked, Vec::new())?;
+                let mut out = locked_reply(set, "changed", n, locked, Vec::new())?;
                 out["tolerance"] = json!(tol);
                 Ok(out)
             },

@@ -703,6 +703,7 @@ behaviours! {
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells
     view_escape_clears_picked_cells
+    view_moved_outline_offers_undo
     nav_opening_the_open_project_closes_nothing
     project_delete_key_asks_to_remove
     undo_takes_back_a_decision_on_a_finding
@@ -741,6 +742,7 @@ behaviours! {
     project_remove_slides_asks_first
     review_decision_opens_the_next_case
     message_tile_error_goes_with_the_slide
+    scan_has_no_slide_tools
     scan_zoom_keys_work
 }
 

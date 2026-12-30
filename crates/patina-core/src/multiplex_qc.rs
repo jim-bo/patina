@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::workflow::digest;
 
 /// The version of the rules. A lock made with another one no longer holds.
-pub const RULES: &str = "multiplex 2026-12-29: eight rules on areas of 333 µm, each compared with the rest of its slide";
+pub const RULES: &str = "multiplex 2026-12-29b: eight rules on areas of 333 µm, each compared with the rest of its slide";
 /// Side of an area, µm.
 pub const AREA_UM: f64 = 333.0;
 /// Areas a slide offers for judging, half of them flagged where there are
@@ -46,6 +46,10 @@ pub struct Fault {
 /// middle of its slide. In `e2e/mxif-qc-benchmark/wide.py` ordinary areas stay
 /// under 0.27, and nearly all with blur drawn over them are above 0.7.
 pub const WIDE_BLUR: [f64; 3] = [0.6, 0.45, 0.3];
+/// The same for an area far out of focus, by its coarser detail. In
+/// `e2e/mxif-qc-benchmark/far.py` ordinary areas stay under 0.4, and nearly all
+/// blurred by 4 to 10 µm are above 0.8.
+pub const FAR_BLUR: [f64; 3] = [0.7, 0.55, 0.4];
 
 pub const FAULTS: [Fault; 8] = [
     Fault {

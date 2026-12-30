@@ -134,7 +134,7 @@ export function learn(log, crate, programs) {
   const unit = crate.replaceAll("-", "_");
   const times = {};
   let now;
-  for (const line of log.replace(/\x1b\[[0-9;]*m/g, "").split("\n")) {
+  for (const line of log.replace(/(?:\x1b|\^\[)\[[0-9;]*m/g, "").split("\n")) {
     const name = /Running (?:unittests )?\S+ \(\S*\/([\w-]+)-[0-9a-f]{16}\)/.exec(line)?.[1];
     if (name) now = name === unit ? "unit" : programs.includes(name) ? name : undefined;
     const took = /^.*test result: .* finished in ([\d.]+)s/.exec(line)?.[1];

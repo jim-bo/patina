@@ -1,0 +1,23 @@
+rule = "VIEW-4"
+title = "Dragging a selected outline says that it moved, and Undo in the message puts it back"
+issue = 886
+start = "multiplex"
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [20000, 15000, 12000, 9000], class = "Tumor" } }
+expect = { "annotations" = 1 }
+
+[[steps]]
+run = { command = "view.set", args = { center = [26000, 19500], zoom = 0.05 } }
+not_see = ["Moved"]
+
+[[steps]]
+drag_slide = [[0.5, 0.5], [0.6, 0.5]]
+meanwhile = true
+see = ["Moved “Rectangle (Tumor)”"]
+expect = { "undo" = "Move" }
+
+[[steps]]
+click = "Undo"
+expect = { "redo" = "Move" }
+not_see = ["Moved"]

@@ -18,7 +18,7 @@ click = "Set class"
 
 [[steps]]
 click = "Stroma"
-see = ["is locked; unlock first"]
+see = ["is locked. Unlock it first."]
 
 [[steps]]
 run = { command = "objects.set-class", args = { class = "Stroma" }, agent = true, refused = "locked" }

@@ -3,6 +3,7 @@
 // classes, the cells' summary, the project's slides). Parts read and set
 // it directly; every change to the slide itself still goes through a
 // registry command, as an agent's would.
+import { tick } from "svelte";
 import { viewer, run } from "./viewer.svelte.js";
 import { publicSite, viewOnly } from "./session.svelte.js";
 import { here } from "./here.svelte.js";
@@ -69,6 +70,9 @@ export const ui = $state({
   /// What is on screen, { scan, slide, name }, and the one each problem came up on.
   image: null,
   about: {},
+  /// The locked annotations that kept a change from being made, by the
+  /// problem that says so.
+  locked: {},
   /// The viewer's own messages (`page.messages`) that were closed, by id.
   closed: [],
   /// What the first scroll or drag did, and the other thing it could do.
@@ -137,8 +141,34 @@ export function tell(text) {
 /// undefined when it failed).
 export const act = (id, args) => {
   const image = ui.image;
-  return run(id, args).catch((e) => say(e, image));
+  const locked = lockedOnly(id, args);
+  return run(id, args).catch((e) => {
+    if (locked) ui.locked[String(e?.message || e)] = locked;
+    say(e, image);
+  });
 };
+// What a lock keeps from happening.
+const KEPT = new Set(["edit.delete", "edit.cut", "objects.set-class", "objects.update", "objects.translate", "objects.fill-holes", "objects.simplify"]);
+/// The annotations command `id` is about, when all of them are locked.
+function lockedOnly(id, args) {
+  if (!KEPT.has(id)) return null;
+  const ids = args?.ids ?? (args?.id ? [args.id] : (viewer.page?.slide?.selected ?? []));
+  const all = ids.map((i) => ui.features.find((f) => f.id === i));
+  return all.length && all.every((f) => f && isLocked(f)) ? [...ids] : null;
+}
+export const closeProblem = (text) => {
+  delete ui.locked[text];
+  ui.problems = ui.problems.filter((p) => p !== text);
+};
+/// What was locked is no longer what is chosen, so its message is over.
+export function lockedPassed(selected) {
+  for (const [text, ids] of Object.entries(ui.locked)) if (!ids.some((id) => selected.includes(id))) closeProblem(text);
+}
+export async function unlock(text) {
+  const ids = ui.locked[text];
+  closeProblem(text);
+  await act("objects.unlock", { ids });
+}
 /// The name of the image a problem is about, unless that is on screen.
 export function elsewhere(text) {
   const [of, now] = [ui.about[text], ui.image];
@@ -219,6 +249,7 @@ function shapeName(f) {
   const t = f.properties?.patina?.shape ?? f.geometry?.type ?? "";
   return { Polygon: "Polygon", MultiPolygon: "Region", LineString: "Line", Point: "Point", MultiPoint: "Points" }[t] ?? (t || "Annotation");
 }
+export const isLocked = (f) => f.properties?.isLocked === true;
 export const featureClass = (f) => f.properties?.classification?.name ?? null;
 /// Slide QC's outlines are a computer's work, so they are listed apart
 /// from what people drew or a dataset brought.
@@ -248,14 +279,46 @@ export function size(f) {
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }
 
-/// The middle of a feature's bounds, in slide pixels.
-export function centre(f) {
+/// How many points were placed for each class, in the order they were begun,
+/// and for `placing`, the class in hand, even before its first.
+export function pointCounts(placing) {
+  const n = new Map();
+  for (const f of drawn()) {
+    const points = sizes(f).num_points, name = featureClass(f) ?? "No class";
+    if (points) n.set(name, (n.get(name) ?? 0) + points);
+  }
+  if (placing && !n.has(placing)) n.set(placing, 0);
+  return [...n];
+}
+export const countsText = (placing) => pointCounts(placing).map(([name, n]) => `${name} ${n.toLocaleString()}`).join(" · ");
+/// What was drawn, in a few words. Points are counted one by one: a set of
+/// them is one annotation only to the computer.
+export function drawnText() {
+  const points = pointCounts().reduce((a, [, n]) => a + n, 0);
+  const other = drawn().filter((f) => !sizes(f).num_points).length;
+  if (!points) return `${other}`;
+  return `${other ? `${other.toLocaleString()} shape${other === 1 ? "" : "s"}, ` : ""}${points.toLocaleString()} point${points === 1 ? "" : "s"}`;
+}
+
+/// A feature's bounds in slide pixels: [left, top, right, bottom].
+function bounds(f) {
   const pts = [];
   const walk = (c) => (typeof c[0] === "number" ? pts.push(c) : c.forEach(walk));
   walk(f.geometry?.coordinates ?? []);
   if (!pts.length) return null;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  const least = (i) => pts.reduce((a, p) => Math.min(a, p[i]), Infinity), most = (i) => pts.reduce((a, p) => Math.max(a, p[i]), -Infinity);
+  return [least(0), least(1), most(0), most(1)];
+}
+/// The middle of a feature's bounds, in slide pixels.
+export function centre(f) {
+  const b = bounds(f);
+  return b && [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+}
+/// The zoom that shows a feature with some of the tissue around it, no
+/// closer than the slide's own pixels.
+function closeUp(f) {
+  const b = bounds(f), [w, h] = clearSize();
+  return Math.min(1, 0.5 * Math.min(w / Math.max(1, b[2] - b[0]), h / Math.max(1, b[3] - b[1])));
 }
 
 /// Select an annotation and bring it into view.
@@ -273,10 +336,16 @@ export function clearSize() {
   const [x0, y0, x1, y1] = viewer.page?.parts?.slide ?? [0, 0, 390, 400], { left, right, top, bottom } = here.pad;
   return [Math.max(100, x1 - x0 - left - right), Math.max(100, y1 - y0 - top - bottom)];
 }
-export async function pick(f, { add = false, go = true } = {}) {
+export async function pick(f, { add = false, go = true, close = false } = {}) {
   await act("objects.select", { ids: [f.id], toggle: add });
   const c = centre(f);
-  if (c && go && !add) await bring(c);
+  if (!c || !go || add) return;
+  if (close) {
+    // Its card opens once the page hears of it, and covers more of the slide.
+    for (let k = 0; k < 40 && !selectedIds().has(f.id); k++) await new Promise((r) => setTimeout(r, 25));
+    await tick();
+  }
+  await bring(c, close ? closeUp(f) : undefined);
 }
 
 // For tests and the console: the shell's state, read-only by convention.

@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex};
 use egui::{Color32, Pos2, Rect, Vec2};
 use patina_api::{Command, CommandResult, Extension, Menu, Registry, Value, Viewer, json};
 
+use crate::series_left::{AsLeft, Left};
 use crate::series_marks::{Marks, Shape};
 use crate::series_outlines::Outlines;
 use patina_radiology::{
@@ -231,6 +232,11 @@ impl PendingSeries {
         Some(r.and_then(|all| SeriesView::from_listed(source, all, early, self.start, ctx)))
     }
 
+    /// Whether a slice was asked for.
+    pub fn asked(&self) -> bool {
+        self.start.is_some()
+    }
+
     /// Whether there is a slice to show while the rest is listed.
     pub fn has_slice(&self) -> bool {
         self.early.lock().is_ok_and(|e| e.is_some())
@@ -310,6 +316,27 @@ fn fit(s: &Series, view: Rect, zoom: f32, pan: Vec2) -> Rect {
     Rect::from_center_size(view.center() + pan, Vec2::new(w, h) * fit * zoom)
 }
 
+/// Write over a scan on a dark plate, so it reads over bone and a white
+/// window alike. Returns the plate, with nothing in it if there is no text.
+fn on_plate(
+    painter: &egui::Painter,
+    at: Pos2,
+    align: egui::Align2,
+    size: f32,
+    text: String,
+) -> Rect {
+    let color = Color32::from_gray(225);
+    let galley = painter.layout_no_wrap(text, egui::FontId::proportional(size), color);
+    let r = align.anchor_size(at, galley.size());
+    if galley.is_empty() {
+        return Rect::from_min_size(r.min, Vec2::ZERO);
+    }
+    let plate = r.expand2(Vec2::new(6.0, 2.0));
+    painter.rect_filled(plate, 3.0, Color32::from_black_alpha(190));
+    painter.galley(r.min, galley, color);
+    plate
+}
+
 /// Said on every picture of a scan, inside `view`.
 fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
     let pad = 8.0;
@@ -324,16 +351,8 @@ fn not_for_diagnosis(painter: &egui::Painter, view: Rect) {
             egui::Align2::CENTER_BOTTOM,
         )
     };
-    let galley = painter.layout_no_wrap(
-        "Research use only, not for diagnosis".to_owned(),
-        egui::FontId::proportional(11.0),
-        Color32::from_gray(225),
-    );
-    // On a dark plate, so it reads over bone and a white window alike.
-    let at = align.anchor_size(at, galley.size()).min;
-    let plate = Rect::from_min_size(at, galley.size()).expand2(Vec2::new(6.0, 2.0));
-    painter.rect_filled(plate, 3.0, Color32::from_black_alpha(190));
-    painter.galley(at, galley, Color32::from_gray(225));
+    let text = "Research use only, not for diagnosis".to_owned();
+    on_plate(painter, at, align, 11.0, text);
 }
 
 /// Say over the picture that it is of another slice than the one asked for.
@@ -703,6 +722,11 @@ pub struct SeriesView {
     pub insets: [f32; 4],
     /// Outlines of findings, and the one being drawn.
     pub marks: Marks,
+    /// The tool picked for drawing on a slide beside this, which does
+    /// nothing here.
+    pub slide_tool: Option<patina_api::Tool>,
+    /// Something the person should be told, once.
+    pub tell: Option<String>,
     /// Masks stored with this scan, and those others have published for it.
     pub outlines: Outlines,
     /// What was measured in them.
@@ -720,11 +744,18 @@ pub struct SeriesView {
     pub canvas: Rect,
     /// The part of it that no card covers.
     clear: Rect,
+    /// Where the slice's details were written last frame, if they were.
+    pub details: Option<Rect>,
+    /// And its window and zoom, where they have a corner of their own.
+    pub readout: Option<Rect>,
+    /// How this series and others were left ([`Self::come_back`]).
+    left: AsLeft,
     ctx: egui::Context,
 }
 
 impl Drop for SeriesView {
     fn drop(&mut self) {
+        self.leave();
         self.loaded.cancel.store(true, Ordering::Relaxed);
     }
 }
@@ -741,6 +772,19 @@ fn loaders(source: &Source) -> (usize, bool) {
         let cores = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
         (cores, false)
     }
+}
+
+/// Why a drawing tool for slides does nothing on a scan, and in the browser
+/// (`page`) what does.
+pub fn not_on_scans(tool: patina_api::Tool, page: bool) -> String {
+    let name = tool.name();
+    let name = name[..1].to_uppercase() + &name[1..];
+    let instead = if page {
+        ". To outline something on the scan, choose Look, then New finding"
+    } else {
+        ""
+    };
+    format!("{name} draws on slides, not on scans{instead}")
 }
 
 /// What was clicked in the view that it can't do itself.
@@ -853,6 +897,8 @@ impl SeriesView {
             toolbar: true,
             insets: [0.0; 4],
             marks: Marks::default(),
+            slide_tool: None,
+            tell: None,
             outlines,
             #[cfg(not(target_arch = "wasm32"))]
             features: Default::default(),
@@ -864,6 +910,9 @@ impl SeriesView {
             hover: None,
             canvas: Rect::NOTHING,
             clear: Rect::NOTHING,
+            details: None,
+            readout: None,
+            left: AsLeft::default(),
             ctx: ctx.clone(),
         };
         v.reset_window();
@@ -894,6 +943,7 @@ impl SeriesView {
         if i == self.current {
             return Ok(());
         }
+        self.leave();
         self.loaded.cancel.store(true, Ordering::Relaxed);
         let paused = self.loaded.paused.load(Ordering::Relaxed);
         self.current = i;
@@ -910,7 +960,59 @@ impl SeriesView {
         self.zoom = 1.0;
         self.pan = Vec2::ZERO;
         self.reset_window();
+        self.as_left(false);
         Ok(())
+    }
+
+    /// Note how the series shown is left.
+    fn leave(&self) {
+        let left = Left {
+            index: self.index,
+            window: self.window,
+            step: self.step,
+            preset: self.preset.clone(),
+            invert: self.invert,
+            zoom: self.zoom,
+            pan: self.pan,
+        };
+        let uid = &self.series().series_instance_uid;
+        self.left.keep(&self.name, uid, left);
+    }
+
+    /// Keep how series are left in `all`, and show this one as it was left
+    /// there, if it was; on the slice it is on now if that was `asked` for.
+    pub fn come_back(&mut self, all: &AsLeft, asked: bool) {
+        let last = all.last(&self.name).filter(|_| !asked);
+        let at = last.and_then(|uid| {
+            let mut series = self.all.iter();
+            series.position(|s| s.series_instance_uid == uid)
+        });
+        if let Some(i) = at {
+            // Before `all` hears of the one it opened on, not looked at yet.
+            let _ = self.choose(i);
+        }
+        self.left = all.clone();
+        self.as_left(asked);
+    }
+
+    fn as_left(&mut self, stay: bool) {
+        let Some(l) = self.left.get(&self.series().series_instance_uid) else {
+            return;
+        };
+        self.invert = l.invert;
+        self.zoom = l.zoom;
+        self.pan = l.pan;
+        if !stay {
+            self.set_index(l.index as i64);
+        }
+        if l.preset.as_deref() == Some("Auto") {
+            self.auto_preset();
+        } else {
+            self.auto = AutoState::Settled;
+            self.step = l.step;
+            self.window = l.window;
+            self.preset = l.preset;
+        }
     }
 
     fn reset_window(&mut self) {
@@ -1673,8 +1775,12 @@ impl SeriesView {
         }
         let shift = ui.input(|i| i.modifiers.shift);
         let d = resp.drag_delta();
-        if self.marks.shape.is_some() && resp.hovered() {
-            ui.set_cursor_icon(egui::CursorIcon::Crosshair);
+        if resp.hovered() {
+            if self.marks.shape.is_some() {
+                ui.set_cursor_icon(egui::CursorIcon::Crosshair);
+            } else if self.slide_tool.is_some() {
+                ui.set_cursor_icon(egui::CursorIcon::NotAllowed);
+            }
         }
         // Outlines go on the slice asked for, once it is the one in view.
         let in_view = self.texture.as_ref().is_some_and(|t| t.0 == self.index);
@@ -1683,6 +1789,13 @@ impl SeriesView {
             self.marks.cancel();
         } else if in_view && self.input_marks(&resp, clear) {
             // Drawing.
+        } else if let Some(tool) = self.slide_tool
+            && (resp.clicked() || resp.dragged_by(egui::PointerButton::Primary))
+        {
+            // It would change the window, or the slice, in place of drawing.
+            if resp.clicked() || resp.drag_started() {
+                self.tell = Some(not_on_scans(tool, true));
+            }
         } else if resp.dragged_by(egui::PointerButton::Middle) {
             self.pan += d;
         } else if resp.dragged_by(egui::PointerButton::Primary) {
@@ -1755,8 +1868,10 @@ impl SeriesView {
             let text = format!("Loading slice {}, showing {}", self.index + 1, k + 1);
             say_which(&painter, clear, below, &text);
         }
+        (self.details, self.readout) = (None, None);
         if self.overlay {
-            self.corner_text(&painter, clear, tex.is_none());
+            let (details, readout) = self.corner_text(&painter, clear, tex.is_none());
+            (self.details, self.readout) = (Some(details), readout);
         } else if tex.is_none() {
             let msg = match self.failed() {
                 Some(e) => format!("Could not show this slice:\n{e}"),
@@ -1793,24 +1908,16 @@ impl SeriesView {
         }
     }
 
-    fn corner_text(&self, painter: &egui::Painter, view: Rect, waiting: bool) {
+    /// Returns where the bottom corners are written on.
+    fn corner_text(
+        &self,
+        painter: &egui::Painter,
+        view: Rect,
+        waiting: bool,
+    ) -> (Rect, Option<Rect>) {
         let s = self.series();
-        let font = egui::FontId::proportional(13.0);
-        let col = Color32::from_gray(225);
         let pad = 8.0;
-        let put = |pos: Pos2, align: egui::Align2, text: String| {
-            // A dark halo so the text reads over bright bone.
-            for o in [Vec2::new(1.0, 1.0), Vec2::new(-1.0, -1.0)] {
-                painter.text(
-                    pos + o,
-                    align,
-                    &text,
-                    font.clone(),
-                    Color32::from_black_alpha(200),
-                );
-            }
-            painter.text(pos, align, text, font.clone(), col);
-        };
+        let put = |pos: Pos2, align, text| on_plate(painter, pos, align, 13.0, text);
         let mut tl = vec![s.modality.clone()];
         if !s.description.is_empty() {
             tl.push(s.description.clone());
@@ -1856,19 +1963,19 @@ impl SeriesView {
         if !self.toolbar {
             bl.push(window.clone());
         }
-        put(
+        let details = put(
             view.left_bottom() + Vec2::new(pad, -pad),
             egui::Align2::LEFT_BOTTOM,
             bl.join("\n"),
         );
 
-        if self.toolbar {
+        let readout = self.toolbar.then(|| {
             put(
                 view.right_bottom() - Vec2::splat(pad),
                 egui::Align2::RIGHT_BOTTOM,
                 format!("{window}\nZoom: {:.0}%", self.zoom * 100.0),
-            );
-        }
+            )
+        });
 
         let loaded = self.loaded_count();
         let mut tr = Vec::new();
@@ -1898,6 +2005,7 @@ impl SeriesView {
             };
             put(view.center(), egui::Align2::CENTER_CENTER, msg);
         }
+        (details, readout)
     }
 
     fn scrollbar(&mut self, ui: &mut egui::Ui, bar: Rect, n: usize) {
