@@ -1299,15 +1299,28 @@ const BEHAVIOURS = [
         await t.finger([x, y], [x, y + dy], { hold: 200 });
       };
       for (const task of ["Look", "Annotate", "Cells", "Compare", "Review"]) {
-        if (task === "Compare") await t.compare();
-        else await t.task(task);
+        await t.task(task);
         await tray.waitFor();
         await t.still();
+        same(0, await tray.locator(".scroll").first().evaluate((e) => e.scrollTop), `${task}: how far down it opens`);
+        if (task === "Compare") {
+          await t.compare();
+          await t.button("Lens").click();
+          await page.getByText("Hold a finger on either slide").waitFor();
+          await t.button("No lens").click();
+        }
         // As short as it goes, then taller again.
         const before = await tall();
         await by(-(size.height - before));
         const most = await tall();
         const top = (await tray.boundingBox()).y;
+        // What a note would be about ends where the tray begins.
+        await t.still();
+        const foot = await page.evaluate(() => {
+          const { place, parts, slide } = window.patina.page(), [, cy, zoom] = place.view, [, y0, , y1] = parts.slide;
+          return (y0 + y1) / 2 + (slide.in_view[3] - cy) * zoom;
+        });
+        if (task !== "Compare") check(foot <= top + 2, `${task}: the part in view ends at ${foot}, the tray begins at ${top}`);
         check(top >= 120, `${task}: it leaves the slide's name and some slide in view (${top})`);
         await by(Math.max(0, most - 200));
         const least = await tall();

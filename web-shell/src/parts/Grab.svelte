@@ -15,8 +15,11 @@
   let dragged = false;
 
   const tray = () => bar.closest(".sheet");
-  /// The most it can have, as `max-height` in viewer.css says.
-  const most = () => tray().offsetParent.clientHeight - parseFloat(getComputedStyle(tray()).getPropertyValue("--clear"));
+  /// The most it can have: `--most` in viewer.css.
+  function most() {
+    const all = tray().offsetParent.clientHeight;
+    return bar.closest(".touring") ? all - 346 : all * 0.8 - 60;
+  }
 
   function down(e) {
     if (!e.isPrimary || e.button) return;

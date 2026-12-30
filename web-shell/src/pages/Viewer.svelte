@@ -586,7 +586,7 @@
       : ui.phone
       // Undo takes a row of its own over slides side by side, where it would
       // lie on whose slide it is.
-      ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? Math.min(ui.tray.kept ?? stage.h * 0.47, stage.h * 0.6) : (flips ? 128 : 74) + (stepped() ? 58 : 0) }
+      ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? (ui.tray.kept ?? stage.h * 0.47) : (flips ? 128 : 74) + (stepped() ? 58 : 0) }
       : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
   // What hides the slide now, also where the canvas doesn't make room for it.
@@ -1004,9 +1004,10 @@
       {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
       {#if !ui.sheet && !drawing && !findings.drawing && !details && !cellPicked}<TopTiles />{/if}
       {#if !drawing && !findings.drawing && (ui.sheet || details || cellPicked)}
-        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"} style:max-height={ui.tray.tall === null ? null : `min(${ui.tray.tall}px, calc(100% - var(--clear)))`}>
+        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"} style:max-height={ui.tray.tall === null ? null : `min(${ui.tray.tall}px, var(--most))`}>
           <Grab close={() => { if (!ui.sheet) act(details ? "objects.select" : "selection.clear", details ? { ids: [] } : {}); ui.sheet = false; }} />
-          <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad">{#if details}<Details />{:else}<CellCard />{/if}</div>{/if}</div>
+          <!-- Each task from its top. -->
+          {#key ui.sheet && now}<div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad">{#if details}<Details />{:else}<CellCard />{/if}</div>{/if}</div>{/key}
         </section>
       {/if}
       <nav class="float dock" aria-label="Task">

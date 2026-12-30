@@ -174,6 +174,11 @@ async function outOfSight(page, where, phone) {
   const after = await look(), card = await page.locator(".tour").boundingBox();
   check(after.card.top < before.card.top - 40, `${where}: the tray gets taller (${before.card.top}, then ${after.card.top})`);
   check(after.card.top - 28 >= card.y + card.height, `${where}: the tray keeps off the tour's card`);
+  // Folded away, the tour is one line.
+  await page.getByRole("button", { name: "Fold the tour away" }).tap();
+  const shut = page.locator(".tour.shut");
+  check((await shut.boundingBox()).height < 60, `${where}: the folded tour is ${(await shut.boundingBox()).height} high`);
+  await shut.tap();
 }
 
 async function walk(name, viewport, helped) {
