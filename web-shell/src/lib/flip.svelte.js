@@ -177,7 +177,10 @@ export async function dropped(id, x, y) {
   if (viewer.page?.mode !== "compare") return open(image);
   const { panes } = await run("compare.state");
   const pane = panes.findIndex(({ rect: [l, t, w, h] }) => x >= l && x < l + w && y >= t && y < t + h);
-  // The left one is the slide in the address.
-  if (pane === 0) go(href.slide(route.project, image.id));
-  else if (pane > 0) await act("compare.open", { slide: image.id, pane });
+  if (pane < 0 || String(panes[pane].slide) === String(image.id)) return;
+  if ((await act("compare.open", { slide: image.id, pane })) === undefined || pane > 0) return;
+  // The left one is the slide in the address. Opened from there it would end
+  // the comparison with another patient's slide, so the address follows it.
+  for (let i = 0; i < 200 && String(viewer.page?.place?.slide) !== String(image.id); i++) await new Promise((r) => setTimeout(r, 50));
+  go(href.slide(route.project, image.id));
 }

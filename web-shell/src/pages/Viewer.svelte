@@ -577,6 +577,13 @@
   /// A phone shows Undo and Redo once there is something to take back.
   const undoes = $derived(ui.phone && !scanOnly && !missing && !!(s?.undo || s?.redo));
 
+  // What a phone shows while its tray is shut, for a note begun once it is
+  // open.
+  $effect(() => {
+    const at = viewer.page?.place, region = viewer.page?.slide?.in_view;
+    if (!ui.sheet && at?.view && region) untrack(() => (ui.before = { slide: at.slide, view: [...at.view], region: [...region] }));
+  });
+
   // Tell the canvas which part of it the floating cards cover, so fit and
   // zoom-to-annotation centre in the part you can see. Side by side, the
   // details card lies over the slide instead: making room for it would move
@@ -755,6 +762,11 @@
   // Counting with points: what each class has so far.
   const drawClass = $derived(s?.draw_class ?? null);
   const tally = $derived(tool === "points" ? countsText(drawClass) : "");
+  // How to end an outline made corner by corner, which nothing else says.
+  const corners = $derived(s?.corners ?? 0);
+  const howToEnd = $derived(tool !== "polygon" ? "Press Esc or pick Move to stop."
+    : corners >= 3 ? "To finish, click the first corner, double-click or press Enter."
+    : "Click each corner, or drag around it. Press Esc or pick Move to stop.");
   const chosen = $derived((s?.selected ?? []).join());
   $effect(() => {
     const ids = chosen ? chosen.split(",") : [];
@@ -1003,7 +1015,7 @@
       {/if}
       {#if findings.drawing}<div class="stage-tip" role="status">{drawTip}. Press Esc to stop.</div>
       {:else if selecting}<div class="stage-tip selecting"><span role="status">Selection mode: {toolName} selects what is inside it or crosses it, and draws nothing.</span><button onclick={() => act("tools.selection-mode")}>Draw instead</button></div>
-      {:else if drawing}<div class="stage-tip" role="status">Drawing{both ? " on the slide" : ""}: {toolName}{drawClass && tool !== "line" ? `, labelled ${drawClass}` : ""}. {#if tally}<b>{tally}</b>.{" "}{/if}Press Esc or pick Move to stop.</div>{/if}
+      {:else if drawing}<div class="stage-tip" role="status">Drawing{both ? " on the slide" : ""}: {toolName}{drawClass && tool !== "line" ? `, labelled ${drawClass}` : ""}. {#if tally}<b>{tally}</b>.{" "}{/if}{howToEnd}</div>{/if}
     {:else}
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
       {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
@@ -1022,7 +1034,7 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" /><span>Stop: {toolName}<small>Selection mode: it selects, and draws nothing</small></span></button>
           <button class="wide other" onclick={() => act("tools.selection-mode")}>Draw instead</button>
         {:else if drawing}
-          <button class="wide" onclick={() => act("tools.move")}><Icon name="close" /><span>Stop drawing: {toolName}{#if tally}<small>{#if drawClass}Now: {drawClass}.{" "}{/if}{tally}</small>{/if}</span></button>
+          <button class="wide" onclick={() => act("tools.move")}><Icon name={tool === "polygon" && corners >= 3 ? "check" : "close"} /><span>{tool === "polygon" && corners >= 3 ? "Finish" : "Stop drawing"}: {toolName}{#if tool === "polygon"}<small>{corners >= 3 ? "Closes the outline and keeps it" : "Tap each corner, or draw around it"}</small>{:else if tally}<small>{#if drawClass}Now: {drawClass}.{" "}{/if}{tally}</small>{/if}</span></button>
         {:else}
           {#each tasks() as [id, n, icon]}
             <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{:else if id === "review" && toAnswer}<em>{toAnswer}</em>{/if}<span>{n}</span></button>

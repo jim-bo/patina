@@ -186,9 +186,9 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `edit.cut` | Cut | yes |  |  | Cut the selected annotations: copy them to the clipboard as GeoJSON and delete them (locked ones are copied but kept). |
 | `edit.copy` | Copy |  |  | not an MCP tool | Copy the selected annotations to the clipboard as GeoJSON. |
 | `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |
-| `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
+| `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. With no ids, while one point of a set of points is picked by itself, only that point goes. |
 | `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
-| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells. |
+| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: end the shape being drawn, where an outline with corners enough is kept; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells. |
 
 ## `embedding`
 
@@ -422,6 +422,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `objects.lock` | Lock selected | yes |  |  | Lock annotations (the selection by default) so tools cannot move or delete them. |
 | `objects.unlock` | Unlock selected | yes |  |  | Unlock annotations (the selection by default). |
 | `objects.translate` | Move annotations | yes |  |  | Move annotations (the selection by default) by dx, dy slide pixels. Locked ones stay put. |
+| `objects.move-point` | Move one point | yes |  |  | Move one point of a set of points; the others stay. |
+| `objects.remove-point` | Remove one point | yes |  |  | Remove one point of a set of points; the others stay. The last one takes the set with it. |
 | `objects.merge` | Merge selected | yes |  |  | Merge the selected area annotations into one. |
 | `objects.subtract` | Subtract from first selected | yes |  |  | Cut the other selected areas out of the first selected one. |
 | `objects.fill-holes` | Fill holes | yes |  |  | Remove the holes from the selected areas. |
@@ -699,7 +701,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `tools.rectangle` | Rectangle |  |  |  | Rectangle tool: drag a box. |
 | `tools.ellipse` | Ellipse |  |  |  | Ellipse tool: drag a box to fit an ellipse in. |
 | `tools.line` | Line |  |  |  | Line tool: drag a straight line. |
-| `tools.polygon` | Polygon |  |  |  | Polygon tool: click vertices, then double-click or click the first vertex to close; or drag freehand. |
+| `tools.polygon` | Polygon |  |  |  | Polygon tool: click vertices, then double-click, press Enter or click the first vertex to close; or drag freehand. Stopping closes it too, and Undo takes back the last vertex. |
 | `tools.polyline` | Polyline |  |  |  | Polyline tool: click vertices and double-click to finish, or drag freehand. |
 | `tools.brush` | Brush |  |  |  | Brush tool: paint an area; the brush scales with zoom. Hold Alt to erase. Starting inside the selected area adds to it. |
 | `tools.wand` | Wand |  |  |  | Wand tool: like the brush, but grows into nearby pixels of similar colour so it snaps to tissue edges. Hold Alt to erase. |

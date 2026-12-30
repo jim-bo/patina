@@ -34,6 +34,8 @@ enum Drawing {
         tool: Tool,
         pts: Vec<Pt>,
         freehand: bool,
+        /// Corners that Undo took back, for Redo.
+        undone: Vec<Pt>,
     },
     /// A brush or wand stroke building `area`, which replaces `target` if
     /// set.
@@ -80,6 +82,18 @@ pub struct Interaction {
     pub hidden: Hidden,
     /// Who draws, to know their own points from another person's.
     pub me: String,
+    /// The one point of a set that was clicked, for Delete.
+    point: Option<PickedPoint>,
+}
+
+/// One point of a set of points, picked by itself.
+#[derive(Debug, Clone, PartialEq)]
+struct PickedPoint {
+    id: String,
+    index: usize,
+    /// The set's [`Annotations::edits`] then. After a change the index could
+    /// be another point's.
+    edits: u64,
 }
 
 /// The annotations switched off in the layer list.
@@ -116,6 +130,7 @@ impl Default for Interaction {
             read_only: false,
             hidden: Hidden::default(),
             me: String::new(),
+            point: None,
         }
     }
 }
@@ -124,6 +139,82 @@ impl Interaction {
     /// Drop any shape being drawn; false when there was none.
     pub fn cancel(&mut self) -> bool {
         self.drawing.take().is_some()
+    }
+
+    /// Pick point `index` of the set `id` by itself, or none.
+    pub fn pick_point(&mut self, set: &Annotations, point: Option<(&str, usize)>) {
+        self.point = point.map(|(id, index)| PickedPoint {
+            id: id.to_owned(),
+            index,
+            edits: set.edits(),
+        });
+    }
+
+    /// The point picked by itself: its set and which one it is. Only while
+    /// that set alone is selected.
+    pub fn picked_point<'a>(&self, set: &'a Annotations) -> Option<(&'a Annotation, usize)> {
+        let p = self.point.as_ref()?;
+        let a = set.primary().filter(|a| a.id == p.id)?;
+        let there = matches!(&a.shape, Shape::Points(all) if p.index < all.len());
+        (there && set.selected_ids().len() == 1 && set.edits() == p.edits).then_some((a, p.index))
+    }
+
+    /// How many corners the outline being clicked has, while there is one.
+    pub fn corners(&self) -> Option<usize> {
+        match &self.drawing {
+            Some(Drawing::Path {
+                pts,
+                freehand: false,
+                ..
+            }) => Some(pts.len()),
+            _ => None,
+        }
+    }
+
+    /// Whether Redo has a corner to put back.
+    pub fn corner_undone(&self) -> bool {
+        matches!(&self.drawing, Some(Drawing::Path { undone, .. }) if !undone.is_empty())
+    }
+
+    /// Take back the last corner of the outline being clicked, or with
+    /// `again` put the last one taken back in its place. False when there is
+    /// none.
+    pub fn step_corner(&mut self, again: bool) -> bool {
+        let Some(Drawing::Path {
+            pts,
+            freehand: false,
+            undone,
+            ..
+        }) = &mut self.drawing
+        else {
+            return false;
+        };
+        let (from, to) = if again { (undone, pts) } else { (pts, undone) };
+        let Some(p) = from.pop() else { return false };
+        to.push(p);
+        if self.corners() == Some(0) {
+            self.drawing = None;
+        }
+        true
+    }
+
+    /// Stop drawing. An outline that was clicked and has corners enough comes
+    /// back as `objects.add` takes it, so that nothing is lost.
+    pub fn stop(&mut self) -> Option<Value> {
+        match self.drawing.take()? {
+            Drawing::Path {
+                tool,
+                pts,
+                freehand: false,
+                ..
+            } => finish_path(tool, pts, 0.0).map(|a| with_class(a, self)),
+            _ => None,
+        }
+    }
+
+    /// A shape is being drawn or dragged.
+    pub fn under_way(&self) -> bool {
+        self.drawing.is_some()
     }
 
     /// A brush or wand stroke is under way.
@@ -156,14 +247,43 @@ fn to_screen(vp: &Viewport, screen: Rect, p: Pt) -> Pos2 {
     Pos2::new(s.x as f32, s.y as f32)
 }
 
-/// Click selection: pick the annotation under `p`, or clear.
-fn select_at(set: &Annotations, hidden: &Hidden, p: Pt, tol: f64, toggle: bool) -> Edit {
+/// Click selection: pick the annotation under `p`, or clear. Of a set of
+/// points, whose dots are reached from `dot` away, the point there is picked
+/// too.
+fn select_at(set: &Annotations, hidden: &Hidden, p: Pt, tol: f64, dot: f64, toggle: bool) -> Edit {
+    if let Some((id, point)) = point_at(set.all().iter().rev(), hidden, p, dot).filter(|_| !toggle)
+    {
+        return ("objects.select", json!({ "ids": [id], "point": point }));
+    }
     match set.hit_test_where(p, tol, |a| hidden.shows(a)) {
         Some(a) if toggle => ("objects.select", json!({ "ids": [a.id], "toggle": true })),
         Some(a) => ("objects.select", json!({ "ids": [a.id] })),
         None if toggle => ("objects.select", json!({ "ids": [], "toggle": true })),
         None => ("objects.select", json!({ "ids": [] })),
     }
+}
+
+/// The nearest dot of `among` within `reach` of `p`: its set and which of its
+/// points it is.
+fn point_at<'a>(
+    among: impl Iterator<Item = &'a Annotation>,
+    hidden: &Hidden,
+    p: Pt,
+    reach: f64,
+) -> Option<(&'a str, usize)> {
+    let mut best: Option<(&str, usize, f64)> = None;
+    for a in among.filter(|a| a.visible && hidden.shows(a)) {
+        let Shape::Points(all) = &a.shape else {
+            continue;
+        };
+        for (i, v) in all.iter().enumerate() {
+            let d = (v[0] - p[0]).hypot(v[1] - p[1]);
+            if d <= reach && best.is_none_or(|b| d < b.2) {
+                best = Some((&a.id, i, d));
+            }
+        }
+    }
+    best.map(|(id, i, _)| (id, i))
 }
 
 /// Grows the wand region around a level-0 point within a level-0 radius.
@@ -233,6 +353,9 @@ fn input_inner(
         )
     });
     let tol = PICK_PT / vp.zoom;
+    // A finger is less exact than a mouse.
+    let finger = ctx.input(|i| i.any_touches() || i.has_touch_screen());
+    let dot = if finger { FINGER_PICK_PT } else { PICK_PT } / vp.zoom;
     let here = resp.interact_pointer_pos().map(|p| to_slide(vp, screen, p));
     let start = origin.map(|p| to_slide(vp, screen, p));
     // Two fingers move and zoom the slide, whatever tool is in hand. What the
@@ -265,9 +388,9 @@ fn input_inner(
                 } else {
                     // An outline whose edge is out of view is not what a drag
                     // inside it is about, and nothing would show it moving.
-                    let finger = ctx.input(|i| i.any_touches());
-                    let seen = |a: &Annotation| !finger && in_view(&a.shape, vp, screen);
-                    begin_move(set, &it.hidden, s, tol, seen)
+                    let touched = ctx.input(|i| i.any_touches());
+                    let seen = |a: &Annotation| !touched && in_view(&a.shape, vp, screen);
+                    begin_move(set, &it.hidden, s, tol, dot, seen)
                 };
             }
             match &mut it.drawing {
@@ -293,10 +416,17 @@ fn input_inner(
                         if let Some(a) = set.get(&id) {
                             let mut shape = a.shape.clone();
                             shape.move_vertex(index, pos);
-                            out.edits.push((
-                                "objects.update",
-                                json!({ "id": id, "geometry": geojson::geometry(&shape) }),
-                            ));
+                            out.edits.push(match &shape {
+                                // Says that one of them moved.
+                                Shape::Points(_) => (
+                                    "objects.move-point",
+                                    json!({ "id": id, "point": index, "to": pos }),
+                                ),
+                                _ => (
+                                    "objects.update",
+                                    json!({ "id": id, "geometry": geojson::geometry(&shape) }),
+                                ),
+                            });
                         }
                     }
                     _ => {}
@@ -306,7 +436,7 @@ fn input_inner(
                 && let Some(h) = here
             {
                 out.edits
-                    .push(select_at(set, &it.hidden, h, tol, mods.command));
+                    .push(select_at(set, &it.hidden, h, tol, dot, mods.command));
             }
         }
         Some(t @ (Tool::Rectangle | Tool::Ellipse | Tool::Line)) => {
@@ -368,7 +498,7 @@ fn input_inner(
                 && let Some(h) = here
             {
                 out.edits
-                    .push(select_at(set, &it.hidden, h, tol, mods.command));
+                    .push(select_at(set, &it.hidden, h, tol, dot, mods.command));
             }
         }
         Some(t @ (Tool::Polygon | Tool::Polyline)) => {
@@ -382,6 +512,7 @@ fn input_inner(
                     tool: t,
                     pts: vec![s],
                     freehand: true,
+                    undone: Vec::new(),
                 });
             }
             if let (Some(Drawing::Path { pts, freehand, .. }), Some(h)) = (&mut it.drawing, here)
@@ -405,6 +536,7 @@ fn input_inner(
                         pts,
                         freehand: false,
                         tool: Tool::Polygon,
+                        ..
                     }) if pts.len() >= 3
                         && ((h[0] - pts[0][0]).powi(2) + (h[1] - pts[0][1]).powi(2)).sqrt()
                             <= tol =>
@@ -414,13 +546,18 @@ fn input_inner(
                     Some(Drawing::Path {
                         pts,
                         freehand: false,
+                        undone,
                         ..
-                    }) => pts.push(h),
+                    }) => {
+                        undone.clear();
+                        pts.push(h);
+                    }
                     _ => {
                         it.drawing = Some(Drawing::Path {
                             tool: t,
                             pts: vec![h],
                             freehand: false,
+                            undone: Vec::new(),
                         })
                     }
                 }
@@ -439,13 +576,8 @@ fn input_inner(
             {
                 let none = egui::Modifiers::NONE;
                 enter = ctx.input_mut(|i| i.consume_key(none, egui::Key::Enter));
-                if ctx.input_mut(|i| i.consume_key(none, egui::Key::Backspace))
-                    && let Some(Drawing::Path { pts, .. }) = &mut it.drawing
-                {
-                    pts.pop();
-                    if pts.is_empty() {
-                        it.drawing = None;
-                    }
+                if ctx.input_mut(|i| i.consume_key(none, egui::Key::Backspace)) {
+                    it.step_corner(false);
                 }
             }
             if (freehand_done || closed || enter || resp.double_clicked_by(Primary))
@@ -516,8 +648,6 @@ fn input_inner(
                 && let Some(h) = here
             {
                 let counting = points_for(set, &it.hidden, it);
-                // A finger is less exact than a mouse.
-                let finger = ctx.input(|i| i.any_touches() || i.has_touch_screen());
                 let reach = if finger { FINGER_DOT_PT } else { DOT_PT } / vp.zoom;
                 match on_a_dot(set, it, counting, h, reach) {
                     Dot::None => {}
@@ -593,6 +723,8 @@ fn points_for<'a>(
 /// its dot, which is drawn with a radius of 4.
 const DOT_PT: f64 = 5.0;
 const FINGER_DOT_PT: f64 = 9.0;
+/// How far from a dot a finger picks it or takes hold of it.
+const FINGER_PICK_PT: f64 = 16.0;
 const COUNTED: &str = "This cell is already counted. To count one right beside it, zoom in first.";
 
 /// What lies under a click that would count a cell.
@@ -656,8 +788,20 @@ fn begin_move(
     hidden: &Hidden,
     s: Pt,
     tol: f64,
+    dot: f64,
     by_inside: impl Fn(&Annotation) -> bool,
 ) -> Option<Drawing> {
+    // Of a set of points that is selected by itself, the one point there.
+    if let Some(a) = set.primary().filter(|a| !a.locked)
+        && set.selected_ids().len() == 1
+        && let Some((id, index)) = point_at(std::iter::once(a), hidden, s, dot)
+    {
+        return Some(Drawing::Vertex {
+            id: id.to_owned(),
+            index,
+            pos: s,
+        });
+    }
     // A vertex of the primary selection first, then any selected shape.
     if let Some(a) = set.primary().filter(|a| !a.locked && hidden.shows(a))
         && let Some(index) = a
@@ -898,6 +1042,23 @@ pub fn paint(
             draw_label(painter, a, vp, screen, opts, &mut taken);
         }
     }
+    // The point picked by itself, so that it is clear what Delete takes.
+    if opts.show
+        && it.drawing.is_none()
+        && let Some((a, i)) = it.picked_point(set)
+        && let Shape::Points(all) = &a.shape
+    {
+        painter.circle_stroke(
+            to_screen(vp, screen, all[i]),
+            9.0,
+            Stroke::new(3.0, Color32::BLACK),
+        );
+        painter.circle_stroke(
+            to_screen(vp, screen, all[i]),
+            9.0,
+            Stroke::new(1.5, SELECTED),
+        );
+    }
     // Live previews.
     let preview = |shape: Shape| {
         let mut a = Annotation::new(String::new(), shape);
@@ -947,6 +1108,7 @@ pub fn paint(
             tool,
             pts,
             freehand,
+            ..
         }) => {
             let mut pts = pts.clone();
             if !freehand && let Some(h) = hover {
@@ -2487,7 +2649,8 @@ pub fn selected(
             run.push((id, json!({})));
         }
         if ic::button(ui, ic::TRASH, "Delete", "Delete (Backspace)").clicked() {
-            run.push(("edit.delete", json!({})));
+            // All that is selected, also where one point is picked.
+            run.push(("edit.delete", json!({ "ids": set.selected_ids() })));
         }
         let areas = set.selected().filter(|a| a.shape.is_area()).count();
         if areas >= 2 && ui.button("Merge").clicked() {

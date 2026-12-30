@@ -478,8 +478,13 @@ impl PathClass {
     }
 }
 
-/// Colour of annotations with no class and no colour of their own.
+/// Colour of cells with no class and no colour of their own.
 pub const UNCLASSIFIED_COLOR: [u8; 3] = [255, 0, 0];
+
+/// Colour of annotations with no class and no colour of their own: a grey
+/// that no class has, the same in the browser's list (`NO_CLASS` in
+/// `web-shell/src/lib/shell.svelte.js`) and on the slide.
+pub const NO_CLASS_COLOR: [u8; 3] = [128, 132, 142];
 
 /// One annotation.
 #[derive(Debug, Clone, PartialEq)]
@@ -537,7 +542,7 @@ impl Annotation {
                 let c = self.class.as_deref()?;
                 classes.iter().find(|k| k.name == c).map(|k| k.color)
             })
-            .unwrap_or(UNCLASSIFIED_COLOR)
+            .unwrap_or(NO_CLASS_COLOR)
     }
 
     /// Area, perimeter or length and vertex count, in pixels and, when the

@@ -416,9 +416,18 @@ pub trait Viewer {
         let _ = tool;
     }
 
-    /// Drop the shape being drawn or dragged; false when there is none.
+    /// End the shape being drawn or dragged; false when there is none. An
+    /// outline that was clicked and has corners enough is kept.
     fn cancel_drawing(&mut self) -> bool {
         false
+    }
+
+    /// Pick one point of the selected set of points by itself, or none.
+    fn pick_point(&mut self, _point: Option<usize>) {}
+
+    /// The point picked by itself: its set and which one it is.
+    fn picked_point(&self) -> Option<(String, usize)> {
+        None
     }
 
     /// Selection mode: the drawing tools select the annotations inside the
