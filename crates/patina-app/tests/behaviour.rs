@@ -320,6 +320,7 @@ fn look(h: &mut App) -> Value {
         "gpu_channel_bytes",
         "channel_stats",
         "cursor",
+        "still_loading",
     ] {
         state.remove(own);
     }
