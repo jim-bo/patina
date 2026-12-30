@@ -126,7 +126,7 @@ test("times are read from a log of cargo test", () => {
     "2026 test result: ok. 27 passed; 0 failed; finished in 4.09s",
     "2026      Running unittests src/main.rs (target/ci/deps/patina-7e6ccfae4b4d77ce)",
     "2026 test result: ok. 0 passed; 0 failed; finished in 9.00s",
-    "2026      Running tests/explore.rs (target/ci/deps/explore-7e6ccfae4b4d77ce)",
+    "2026 ^[[1m^[[92m     Running^[[0m tests/explore.rs (target/ci/deps/explore-7e6ccfae4b4d77ce)",
     "2026 test result: FAILED. 1 passed; 1 failed; finished in 81.24s",
   ].join("\n");
   assert.deepEqual(learn(log, "patina-app", ["explore"]), { unit: 4.09, explore: 81.24 });
