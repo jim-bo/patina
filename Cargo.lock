@@ -6206,7 +6206,7 @@ checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
 name = "patina-analysis"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "candle-core",
@@ -6232,7 +6232,7 @@ dependencies = [
 
 [[package]]
 name = "patina-anatomy"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "candle-core",
  "getrandom 0.3.4",
@@ -6251,7 +6251,7 @@ dependencies = [
 
 [[package]]
 name = "patina-api"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "egui",
  "patina-core",
@@ -6260,7 +6260,7 @@ dependencies = [
 
 [[package]]
 name = "patina-app"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "apple-native-keyring-store",
  "async-trait",
@@ -6328,7 +6328,7 @@ dependencies = [
 
 [[package]]
 name = "patina-catalog"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -6353,7 +6353,7 @@ dependencies = [
 
 [[package]]
 name = "patina-cohort"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "flate2",
  "patina-core",
@@ -6370,7 +6370,7 @@ dependencies = [
 
 [[package]]
 name = "patina-core"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "geo",
@@ -6387,7 +6387,7 @@ dependencies = [
 
 [[package]]
 name = "patina-dicom-codecs"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "dicom-core 0.10.1",
  "dicom-dictionary-std 0.10.1",
@@ -6400,7 +6400,7 @@ dependencies = [
 
 [[package]]
 name = "patina-dicom-store"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "dicom-core 0.10.1",
  "dicom-dictionary-std 0.10.1",
@@ -6423,7 +6423,7 @@ dependencies = [
 
 [[package]]
 name = "patina-ext-example"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "patina-analysis",
  "patina-api",
@@ -6431,7 +6431,7 @@ dependencies = [
 
 [[package]]
 name = "patina-figure"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -6446,7 +6446,7 @@ dependencies = [
 
 [[package]]
 name = "patina-macos"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -6455,7 +6455,7 @@ dependencies = [
 
 [[package]]
 name = "patina-methods"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "patina-core",
  "rustix 1.1.6",
@@ -6468,7 +6468,7 @@ dependencies = [
 
 [[package]]
 name = "patina-phi"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "ab_glyph",
  "dicom-core 0.9.1",
@@ -6501,7 +6501,7 @@ dependencies = [
 
 [[package]]
 name = "patina-predict"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -6516,7 +6516,7 @@ dependencies = [
 
 [[package]]
 name = "patina-project"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "patina-core",
@@ -6529,7 +6529,7 @@ dependencies = [
 
 [[package]]
 name = "patina-radiology"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "dicom-core 0.10.1",
@@ -6558,11 +6558,11 @@ dependencies = [
 
 [[package]]
 name = "patina-radiomics"
-version = "0.2.4"
+version = "0.2.5"
 
 [[package]]
 name = "patina-register"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "patina-analysis",
@@ -6574,7 +6574,7 @@ dependencies = [
 
 [[package]]
 name = "patina-remote"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -6593,7 +6593,7 @@ dependencies = [
 
 [[package]]
 name = "patina-server"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "argon2",
  "async-trait",
@@ -6651,7 +6651,7 @@ dependencies = [
 
 [[package]]
 name = "patina-slide"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "async-trait",
  "criterion",
@@ -6680,7 +6680,7 @@ dependencies = [
 
 [[package]]
 name = "patina-stats"
-version = "0.2.4"
+version = "0.2.5"
 
 [[package]]
 name = "pbkdf2"
