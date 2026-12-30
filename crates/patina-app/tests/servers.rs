@@ -418,6 +418,10 @@ fn signed_in_servers_are_remembered() {
     settle(&mut h);
     h.get_by_label(&title("This computer"));
     assert!(h.query_by_label("Biopsies").is_none());
+    // Home on "This computer" points straight to connected servers that have projects (#1010).
+    h.get_by_label("Lab server (1 project)").click();
+    settle(&mut h);
+    h.get_by_label("Biopsies");
     // Signing out forgets it.
     run(
         &mut h,

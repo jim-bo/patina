@@ -1448,6 +1448,8 @@ struct JobProgress {
     part_failed: bool,
     /// A fetched scan to open.
     open: Option<PathBuf>,
+    /// A server project slides were added to: `(server_url, project_id, name)`.
+    opened_project: Option<(String, String, String)>,
 }
 
 impl CatalogJob {
@@ -1541,6 +1543,10 @@ pub struct Browse {
     pub want_projects: Option<String>,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
+    /// The server project a finished add wrote to: `(server_url, project_id, name)`.
+    pub opened_project: Option<(String, String, String)>,
+    /// Request to open a server project from the catalog outcome bar.
+    pub want_open_project: Option<(String, String)>,
     /// Annotation layers (`<dataset>/<layer>`) ticked or unticked by hand;
     /// the rest come with Add unless they are on request.
     layer_ticks: BTreeMap<String, bool>,
@@ -1622,6 +1628,10 @@ impl CatalogPanel {
             };
             let result = (|| {
                 let (pid, created) = crate::catalog_add::server_project(&store, &project, &entry)?;
+                let server_url = store.url().to_owned();
+                set(&|p| {
+                    p.opened_project = Some((server_url.clone(), pid.clone(), project.clone()))
+                });
                 let out = crate::catalog_add::register_rows(
                     &store,
                     &pid,
@@ -1855,6 +1865,11 @@ impl CatalogPanel {
             if job.server.is_some() {
                 self.browse.want_projects.clone_from(&job.server);
             }
+            self.browse.opened_project = if done.is_ok() {
+                p.opened_project.clone()
+            } else {
+                None
+            };
             let before = &job.before;
             self.browse.message = Some(match done {
                 Ok(m) => Ok(format!("{before}{m}")),
@@ -3361,10 +3376,21 @@ fn action_bar(
             }
         });
     } else if let Some(m) = &panel.browse.message {
-        match m {
-            Ok(t) => ui.colored_label(egui::Color32::from_rgb(110, 190, 120), t),
-            Err(t) => ui.colored_label(egui::Color32::from_rgb(220, 120, 60), t),
+        let open_target = match m {
+            Ok(_) => panel.browse.opened_project.clone(),
+            Err(_) => None,
         };
+        ui.horizontal_wrapped(|ui| {
+            match m {
+                Ok(t) => ui.colored_label(egui::Color32::from_rgb(110, 190, 120), t),
+                Err(t) => ui.colored_label(egui::Color32::from_rgb(220, 120, 60), t),
+            };
+            if let Some((url, pid, name)) = open_target
+                && ui.button(format!("Open {name}")).clicked()
+            {
+                panel.browse.want_open_project = Some((url, pid));
+            }
+        });
     }
 }
 
