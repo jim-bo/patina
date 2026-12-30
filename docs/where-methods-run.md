@@ -50,7 +50,7 @@ Every method in Patina runs on an ordinary processor. This page says which also 
 | [Cellular neighbourhoods](neighbourhoods.md) | Patina's own code, no model |
 | [UMAP and other plots](explore.md) | Patina's own code |
 
-[Outside methods](outside-methods.md) bring their own code, so each decides for itself. `lymph-node-metastasis` uses PyTorch: tested on a processor, untried on a Mac GPU, and its Linux packages have no CUDA.
+[Outside methods](outside-methods.md) bring their own code, so each decides for itself. `lymph-node-metastasis` uses PyTorch: tested on a processor and, on 2026-12-30, on the GPU of an Apple M4 Pro. There it took 3 to 8 seconds a slide on four CAMELYON16 slides, gave the same counts, and no patch's score differed by more than 0.000005. Its Linux packages have no CUDA.
 
 ## The tests
 
