@@ -1365,7 +1365,7 @@ fn reloading_detections_from_a_server_keeps_class_colours() {
         "Unclassified cells",
     ];
     save(&four);
-    h.run_steps(3);
+    wait_for_cells(&mut h, 4);
     let before = run(&mut h, "detections.summary", json!({}))["colors"].clone();
 
     // A colleague saves a new class that sorts alphabetically before all four.
@@ -1376,7 +1376,7 @@ fn reloading_detections_from_a_server_keeps_class_colours() {
         "Endothelial cells",
         "Unclassified cells",
     ]);
-    h.run_steps(3);
+    wait_for_cells(&mut h, 5);
     let with_b = run(&mut h, "detections.summary", json!({}))["colors"].clone();
     for c in four {
         assert_eq!(
@@ -1399,7 +1399,7 @@ fn reloading_detections_from_a_server_keeps_class_colours() {
         "Endothelial cells",
         "Unclassified cells",
     ]);
-    h.run_steps(3);
+    wait_for_cells(&mut h, 4);
     let without_epi = run(&mut h, "detections.summary", json!({}))["colors"].clone();
     for c in [
         "B cells",
