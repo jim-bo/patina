@@ -100,7 +100,7 @@ back to it. In order, it shows:
   opens it again in the viewer.
 - **Your work**: cases assigned to you in review workflows
   ([workflows.md](workflows.md)), reader studies you read or coordinate, and
-  your analysis jobs.
+  your analysis jobs, each with a link to its slide.
 - **Projects** you can see, the ones you opened lately first.
 - **Recent slides**: the others you opened lately, across projects.
 - **Help**: the viewer, the documentation, and the address to connect Claude

@@ -668,7 +668,13 @@ is kept under a hash of the code it is built from
 runs. The tile server is deployed only when its image or the files in
 `tiles/` changed (`scripts/tiles.mjs` compares a fingerprint with the live
 one). It ends by checking the live site (`scripts/check-live.mjs`): the new
-pages are served, and the tile server makes a tile.
+pages are served, people can sign in, and the tile server makes a tile.
+
+Cloudflare can take GitHub's machine for a bot and answer every request in
+place of the site (403 with `cf-mitigated: challenge`). The check can't see the
+site then. It asks Cloudflare whether the Worker deployed just now serves
+everyone and has its `ACCOUNTS_SECRET`, passes if so, and leaves a warning that
+names what nobody has looked at. Open the site in a browser after such a run.
 
 ### Headers
 

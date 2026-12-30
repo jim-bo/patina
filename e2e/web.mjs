@@ -338,7 +338,14 @@ try {
   });
 
   step = "a link pasted into the open tab signs in";
-  await page.evaluate((h) => (location.hash = h), new URL(again).hash);
+  // The page looks at its own place before it hears of the paste (#873):
+  // here the address changes first and the event comes later.
+  await page.evaluate(async (h) => {
+    history.replaceState(null, "", h);
+    await new Promise((r) => setTimeout(r, 700));
+  }, new URL(again).hash);
+  check(page.url().includes("#sign-in="), "the page took a pasted link out of the address before using it");
+  await page.evaluate(() => dispatchEvent(new HashChangeEvent("hashchange")));
   await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
   await waitFor(page, async () => {
     try {

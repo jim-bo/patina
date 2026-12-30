@@ -257,6 +257,9 @@ async function namesAndNotice() {
       await page.waitForTimeout(200);
     }
     await page.screenshot({ path: `e2e-out/made-up-notice-${way}.png` });
+    // The texts of the two left corners, on the scan as it opened (issue 1016).
+    const { heading, details } = await page.evaluate(() => window.patina.page().parts);
+    check(heading && details && heading[3] <= details[1] && details[3] <= height, `${way}: the lower left text (${details}) is below the upper left one (${heading})`);
     check(seen > 0 && !under.length, `${way}: no name is under "not for diagnosis" (${seen} names, ${near} close to it, ${under.length} under it)`);
     await context.close();
   }

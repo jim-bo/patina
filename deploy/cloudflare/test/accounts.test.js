@@ -379,6 +379,8 @@ test("a slide can't be added by its address, nor work started", async () => {
     ["POST", "/dicomweb/idc"],
     ["POST", "/dicomweb/studies"],
     ["PUT", "/phi"],
+    ["POST", "/phi/check"],
+    ["POST", "/steps"],
     ["POST", "/workflows"],
     ["GET", "/slides/s/tiles/0/0/0"],
   ]) {

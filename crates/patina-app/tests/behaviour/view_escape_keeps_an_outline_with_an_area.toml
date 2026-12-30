@@ -1,0 +1,30 @@
+rule = "VIEW-3"
+title = "Esc keeps an outline that has three corners or more, and Undo in the message drops it"
+issue = 1041
+start = "multiplex"
+
+[[steps]]
+click = "Annotate #2"
+
+[[steps]]
+click = "Polygon"
+
+[[steps]]
+click_slide = [0.4, 0.4]
+
+[[steps]]
+click_slide = [0.5, 0.4]
+
+[[steps]]
+click_slide = [0.5, 0.6]
+expect = { annotations = 0 }
+
+[[steps]]
+key = "Escape"
+meanwhile = true
+see = ["Kept the polygon you were drawing"]
+expect = { annotations = 1 }
+
+[[steps]]
+click = "Undo"
+expect = { annotations = 0 }

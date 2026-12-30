@@ -763,6 +763,8 @@ pub struct SeriesView {
     clear: Rect,
     /// Where the slice's details were written last frame, if they were.
     pub details: Option<Rect>,
+    /// The same for the text above them, with the scan's kind and name.
+    pub heading: Option<Rect>,
     /// Where the outlines' names were, and the notice they keep off.
     pub names: Vec<Rect>,
     pub notice: Option<Rect>,
@@ -931,6 +933,7 @@ impl SeriesView {
             canvas: Rect::NOTHING,
             clear: Rect::NOTHING,
             details: None,
+            heading: None,
             names: Vec::new(),
             notice: None,
             readout: None,
@@ -1893,10 +1896,10 @@ impl SeriesView {
             let text = format!("Loading slice {}, showing {}", self.index + 1, k + 1);
             say_which(&painter, clear, below, &text);
         }
-        (self.details, self.readout) = (None, None);
+        (self.details, self.heading, self.readout) = (None, None, None);
         if self.overlay {
-            let (details, readout) = self.corner_text(&painter, clear, tex.is_none());
-            (self.details, self.readout) = (Some(details), readout);
+            let ([details, heading], readout) = self.corner_text(&painter, clear, tex.is_none());
+            (self.details, self.heading, self.readout) = (Some(details), Some(heading), readout);
         } else if tex.is_none() {
             let msg = match self.failed() {
                 Some(e) => format!("Could not show this slice:\n{e}"),
@@ -1933,13 +1936,14 @@ impl SeriesView {
         }
     }
 
-    /// Returns where the bottom corners are written on.
+    /// Returns where the left corners, the lower one first, and then the lower
+    /// right one are written on.
     fn corner_text(
         &self,
         painter: &egui::Painter,
         view: Rect,
         waiting: bool,
-    ) -> (Rect, Option<Rect>) {
+    ) -> ([Rect; 2], Option<Rect>) {
         let s = self.series();
         let pad = 8.0;
         let put = |pos: Pos2, align, text| on_plate(painter, pos, align, 13.0, text);
@@ -1953,7 +1957,7 @@ impl SeriesView {
         if !s.body_part.is_empty() {
             tl.push(s.body_part.clone());
         }
-        put(
+        let top = put(
             view.left_top() + Vec2::splat(pad),
             egui::Align2::LEFT_TOP,
             tl.join("\n"),
@@ -1988,10 +1992,23 @@ impl SeriesView {
         if !self.toolbar {
             bl.push(window.clone());
         }
+        // On a view as low as a phone's held sideways, fewer and longer lines:
+        // the texts in the two left corners would lie over each other.
+        let room = view.max.y - pad - PLATE.y - top.max.y - 4.0;
+        let fits = |text: &String| {
+            let font = egui::FontId::proportional(13.0);
+            let g = painter.layout_no_wrap(text.clone(), font, Color32::WHITE);
+            g.size().y + PLATE.y <= room
+        };
+        let mut lines = (1..=bl.len()).map(|n| {
+            let line = |c: &[String]| c.join(" \u{b7} ");
+            bl.chunks(n).map(line).collect::<Vec<_>>().join("\n")
+        });
+        let bl_text = lines.find(fits).unwrap_or_else(|| bl.join(" \u{b7} "));
         let details = put(
             view.left_bottom() + Vec2::new(pad, -pad),
             egui::Align2::LEFT_BOTTOM,
-            bl.join("\n"),
+            bl_text,
         );
 
         let readout = self.toolbar.then(|| {
@@ -2030,7 +2047,7 @@ impl SeriesView {
             };
             put(view.center(), egui::Align2::CENTER_CENTER, msg);
         }
-        (details, readout)
+        ([details, top], readout)
     }
 
     fn scrollbar(&mut self, ui: &mut egui::Ui, bar: Rect, n: usize) {
