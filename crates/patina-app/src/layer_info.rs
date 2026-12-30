@@ -279,6 +279,17 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
             json!(said.join("\n"))
         }
     };
+    let mut cautions: Vec<&Value> = Vec::new();
+    for c in behind
+        .iter()
+        .filter_map(|(r, _)| r.as_ref()?["cautions"].as_array())
+    {
+        cautions.extend(
+            c.iter()
+                .filter(|c| !cautions.contains(c))
+                .collect::<Vec<_>>(),
+        );
+    }
     let typed = d.classes.iter().any(|c| !c.0.is_empty());
     // A run that named types some cells still have. Another run beside it, or
     // a cut-off over some of the cells, doesn't make those types any surer.
@@ -314,6 +325,7 @@ fn detection_record(dets: &Detections, d: &analysis::DetLayer) -> Value {
         "description": description,
         "made_by": made_by,
         "method": method,
+        "cautions": cautions,
         "classified_by": classified_by(dets, &d.tag),
         "check": text(&guessed.unwrap_or(&run)["check"]),
         // To count more of the slide the same way.

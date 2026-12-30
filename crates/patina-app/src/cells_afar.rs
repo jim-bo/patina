@@ -14,7 +14,7 @@ use eframe::egui::{self, Color32, Rect as ERect};
 use patina_core::annotation::PathClass;
 use patina_core::{Detections, Rect, Viewport};
 
-use crate::analysis::{DetectionFilter, UNTYPED_COLOR, det_color, detection_sources, to_screen};
+use crate::analysis::{ClassColors, DetectionFilter, UNTYPED_COLOR, detection_sources, to_screen};
 
 /// Smallest side of a square the cells are counted into, in points. Squares
 /// are 1-2 times this, as their side in slide pixels is a power of two.
@@ -81,10 +81,8 @@ fn hash_of(v: &impl std::hash::Hash) -> u64 {
 
 /// The colours the classes in `names` are drawn in, hashed.
 fn colours_hash(dets: &Detections, classes: &[PathClass], names: &[Option<String>]) -> u64 {
-    let cs: Vec<[u8; 3]> = names
-        .iter()
-        .map(|c| det_color(dets, classes, c.as_deref()))
-        .collect();
+    let palette = crate::analysis::ClassColors::of(dets, classes);
+    let cs: Vec<[u8; 3]> = names.iter().map(|c| palette.color(c.as_deref())).collect();
     hash_of(&cs)
 }
 
@@ -241,8 +239,9 @@ impl Map {
             rgb: (columns.is_empty() && grouped.is_none()).then(|| [zeros(), zeros(), zeros()]),
             values: columns.iter().map(|_| [zeros(), zeros()]).collect(),
         };
+        let palette = ClassColors::of(dets, classes);
         // Cells of one class tend to come together, so its colour is
-        // looked up once.
+        // looked up once and its name kept for colour-change checks.
         let mut colours: std::collections::HashMap<Option<&str>, [u8; 3]> = Default::default();
         for &i in &shown {
             let p = dets.centroid(i);
@@ -250,9 +249,7 @@ impl Map {
                 (cell(p[1], side) - first[1]) as usize * w + (cell(p[0], side) - first[0]) as usize;
             c.n[at] += 1.0;
             let class = dets.items()[i].class.as_deref();
-            let colour = *colours
-                .entry(class)
-                .or_insert_with(|| det_color(dets, classes, class));
+            let colour = *colours.entry(class).or_insert_with(|| palette.color(class));
             if let Some((_, column)) = grouped {
                 // Those in no group come first.
                 let v = dets.value(i, column);

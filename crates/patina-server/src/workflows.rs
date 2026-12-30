@@ -140,11 +140,17 @@ fn listed(w: &Workflow, rows: &[work::CaseRow]) -> Value {
 async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
     let a = st.db.assignments(&w.id).await?;
     let all = units(st, h, w).await?;
-    let rows = work::case_rows(w, &all, &a, None);
+    let mut rows = work::case_rows(w, &all, &a, None);
+    let template = wft::template_of(w);
+    let mut jobs = Value::Null;
+    if let Some(t) = template.as_ref().filter(|t| wft::on_scans(t)) {
+        jobs = crate::scan_runs::jobs_of(st, t, w, &all).await;
+        crate::scan_runs::say_problems(t, &jobs, &mut rows);
+    }
     let mut v = listed(w, &rows);
     v["reviewer_rows"] = json!(work::reviewer_rows(w, &rows));
     v["case_rows"] = json!(rows);
-    if let Some(t) = wft::template_of(w) {
+    if let Some(t) = template {
         v["template_summary"] = json!(TemplateSummary::of(&t, true));
         v["grid"] = json!(wft::run_grid(&t, w, &all, &a));
         let multiplex = multiplex_state(st, w, &t, &all).await;
@@ -152,7 +158,6 @@ async fn detail(st: &Server, h: &Handle, w: &Workflow) -> ApiResult<Value> {
             v["multiplex_qc"] = multiplex;
         }
         if wft::on_scans(&t) {
-            let jobs = crate::scan_runs::jobs_of(st, &t, w, &all).await;
             v["jobs"] = jobs["jobs"].clone();
             v["problems"] = jobs["problems"].clone();
             v["answers"] = json!(answers_of(&t, w));
@@ -279,12 +284,12 @@ pub(crate) async fn my_work_for(st: &Server, user: &crate::db::User) -> ApiResul
             // each person step waiting on me.
             let a = st.db.assignments(&w.id).await?;
             let all = units(st, &h, &w).await?;
-            items.extend(work::my_items(
-                me,
-                &w,
-                &name,
-                work::case_rows(&w, &all, &a, None),
-            ));
+            let mut r = work::case_rows(&w, &all, &a, None);
+            if wft::on_scans(&t) {
+                let jobs = crate::scan_runs::jobs_of(st, &t, &w, &all).await;
+                crate::scan_runs::say_problems(&t, &jobs, &mut r);
+            }
+            items.extend(work::my_items(me, &w, &name, r));
             tasks.extend(wft::my_tasks(me, &t, &w, &name, &all, &a));
         }
     }
@@ -389,8 +394,6 @@ pub(crate) async fn list(
 #[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct NewWorkflow {
     name: String,
-    #[serde(default)]
-    kind: Option<String>,
     #[serde(default)]
     protocol: String,
     #[serde(default)]
@@ -595,7 +598,6 @@ pub(crate) async fn create(
             &crate::auth::new_token()?.replace(['-', '_'], "x")[..12]
         ),
         project: p.clone(),
-        kind: b.kind.unwrap_or_else(|| work::KIND_PHI_REVIEW.to_owned()),
         name: b.name,
         protocol: b.protocol,
         due: b.due.filter(|d| !d.trim().is_empty()),
@@ -680,6 +682,7 @@ pub(crate) async fn get_one(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
+#[schema(as = WorkflowChange)]
 pub(crate) struct Change {
     name: Option<String>,
     protocol: Option<String>,
@@ -911,6 +914,7 @@ pub(crate) async fn distribute(
 }
 
 #[derive(Deserialize, Default, utoipa::ToSchema)]
+#[schema(as = WorkflowRun)]
 pub(crate) struct RunBody {
     /// One step; every automatic step when left out.
     #[serde(default)]
@@ -1139,7 +1143,7 @@ impl Server {
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
-pub(crate) struct AnswerBody {
+pub(crate) struct StepAnswer {
     slide: String,
     step: String,
     /// Item id to answer.
@@ -1161,14 +1165,14 @@ pub(crate) struct AnswerBody {
     tag = "work",
     summary = "Answers to a workflow step's sheet on one slide",
     params(("p" = String, Path, description = "Project id"), ("w" = String, Path, description = "Workflow id")),
-    request_body = AnswerBody,
+    request_body = StepAnswer,
     responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
 pub(crate) async fn answer(
     State(st): St,
     c: Caller,
     UrlPath((p, id)): UrlPath<(String, String)>,
-    Json(b): Json<AnswerBody>,
+    Json(b): Json<StepAnswer>,
 ) -> ApiResult<Json<Value>> {
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let mut w = workflow_of(&st, &p, &id).await?;

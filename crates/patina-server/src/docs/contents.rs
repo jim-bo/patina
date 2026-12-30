@@ -1407,7 +1407,12 @@ impl ProjectStore for Project {
                 Some(p) => s.predictions.insert(layer_id.to_owned(), p),
                 None => s.predictions.remove(layer_id),
             };
-            old.into_iter().for_each(|p| t.drop_file(p.file));
+            match old {
+                Some(p) if data.is_none() && p.summary.kind != "cells" => {
+                    self.trash_prediction(&mut t, &s, p).await?;
+                }
+                old => old.into_iter().for_each(|p| t.drop_file(p.file)),
+            }
             t.put(&s)
         })
     }

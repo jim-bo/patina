@@ -50,6 +50,8 @@ mod features;
 mod guide;
 mod history;
 #[cfg(not(target_arch = "wasm32"))]
+mod method_batch;
+#[cfg(not(target_arch = "wasm32"))]
 mod methods;
 pub use history::cells as count_cells;
 #[cfg(not(target_arch = "wasm32"))]
@@ -538,15 +540,19 @@ impl OpenSlide {
             }
             out
         });
+        let info = source.info().clone();
         Self {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
-            info: source.info().clone(),
             source,
             displays,
             views: Vec::new(),
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
-            predictions: Default::default(),
+            predictions: crate::predictions::PredictionState {
+                size: Some([info.width() as f64, info.height() as f64]),
+                ..Default::default()
+            },
+            info,
             cell_sets: Default::default(),
             explore: Default::default(),
             blackout: Default::default(),
@@ -3545,6 +3551,7 @@ impl State {
         open.detections_replaced = false;
         let mut d = stored.unwrap_or_default();
         d.bump_generation_past(s.detections.generation());
+        d.keep_class_order(s.detections.seen_classes());
         s.detections = d;
         s.follow_names();
         // This is what the server has: nothing to save back.
@@ -3793,6 +3800,7 @@ impl State {
             }) {
                 Ok(Some((mut d, fingerprint))) => {
                     d.bump_generation_past(s.detections.generation());
+                    d.keep_class_order(s.detections.seen_classes());
                     s.detections = d;
                     s.follow_names();
                     open.saved_detections = s.detections.generation();
@@ -5433,6 +5441,11 @@ impl Viewer for State {
         }
     }
 
+    fn reload_predictions(&mut self) {
+        self.sync_predictions();
+        self.ctx.request_repaint();
+    }
+
     fn request_project_dialog(&mut self, kind: &str) {
         self.project_dialog = Some(kind.to_owned());
     }
@@ -5654,6 +5667,7 @@ impl Viewer for State {
                 if matches!(layer.data, PredictionData::Cells(_)) {
                     return Err("add a set of cells with cellsets.add".into());
                 }
+                layer.check_new()?;
                 if self
                     .slide
                     .as_ref()
@@ -5724,6 +5738,9 @@ impl Viewer for State {
                     .remove(id)
                     .expect("checked");
                 let label = format!("Remove prediction {}", before.name);
+                if self.project.as_ref().is_some_and(|p| p.open.is_some()) {
+                    self.notify(format!("Moved {} to the trash", before.name));
+                }
                 self.remember_prediction(label, id.to_owned(), Some(before), None);
                 self.ctx.request_repaint();
                 Ok(serde_json::json!({ "removed": id }))
@@ -8002,23 +8019,27 @@ impl ViewerApp {
             .as_ref()
             .filter(|s| !s.library_view)
             .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        let said = |v: &Value| {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            let existing = v["existing"].as_u64().unwrap_or(0);
+            crate::catalog::added_words(added, existing, &where_)
+        };
         // The layers' files are on their way: the bar shows the job, and its
         // outcome will say this first.
         if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
             && v["layers"]["background"] == true
         {
-            let added = v["added"].as_u64().unwrap_or(n as u64);
-            job.before = format!("Added {added} slides to {where_}. ");
+            job.before = format!("{}. ", said(v));
             return;
         }
         self.state.catalog.browse.message = Some(out.map(|v| {
-            let added = v["added"].as_u64().unwrap_or(n as u64);
             let layers = v["layers"]
                 .as_array()
                 .map(|a| crate::catalog::layer_message(a))
                 .unwrap_or_default();
             format!(
-                "Added {added} slides to {where_}{layers}. They stream from the source; nothing was copied."
+                "{}{layers}. They stream from the source; nothing was copied.",
+                said(&v)
             )
         }));
     }
@@ -10436,7 +10457,13 @@ impl ViewerApp {
             let d = response.drag_delta();
             vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
         }
-        if response.hovered() {
+        let held = (tools.pan && !overview_dragging)
+            .then(|| still_held(&ctx, &response))
+            .flatten();
+        if let Some(d) = held {
+            vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
+        }
+        if response.hovered() || held.is_some() {
             let (scroll, pinch, pointer, source) = ctx.input(|i| {
                 (
                     i.smooth_scroll_delta(),
@@ -13449,6 +13476,26 @@ fn corners(r: Rect) -> [f64; 4] {
     [r.min.x, r.min.y, r.max.x, r.max.y].map(f64::round)
 }
 
+/// How far a finger that began on `r` moved, where egui has let go of it: a
+/// finger held still for a while is a long press to egui, also while another
+/// one moves, and after it nothing is hovered or dragged until it is lifted.
+fn still_held(ctx: &egui::Context, r: &egui::Response) -> Option<egui::Vec2> {
+    let (touched, began, moved) = ctx.input(|i| {
+        let p = &i.pointer;
+        (
+            i.any_touches() && p.primary_down(),
+            p.press_origin(),
+            p.delta(),
+        )
+    });
+    (touched
+        && !r.hovered()
+        && r.contains_pointer()
+        && ctx.dragged_id().is_none()
+        && began.is_some_and(|p| ctx.layer_id_at(p) == Some(r.layer_id)))
+    .then_some(moved)
+}
+
 /// What drove the last scroll event this frame (a wheel, a trackpad, its
 /// momentum), if there was one. Scrolling with Command or Control held is
 /// zoom, which egui reports as such, so it is left out.
@@ -14919,6 +14966,8 @@ impl State {
                 self.close_catalog();
                 self.nav.work = false;
                 self.nav.home = true;
+                // The cards count what was added to a project since.
+                self.refresh_library();
             }
             Place::Work => {
                 self.close_catalog();

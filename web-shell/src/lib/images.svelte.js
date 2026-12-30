@@ -66,6 +66,22 @@ export async function siteScan(key) {
   return (await siteStudies()).flatMap(siteScans).find((s) => s.key === key) ?? null;
 }
 
+const lists = new Map();
+/// The outlines others published for a scan of the Imaging Data Commons
+/// (`idc:<series>`, also `idc-nc:` and `idc-2:`), those people made first. None
+/// for another scan, or where there is no list.
+export function outlinesOn(key) {
+  const series = /^idc(?:-nc|-2)?:([0-9a-f-]{36})$/.exec(key ?? "")?.[1];
+  if (!series) return Promise.resolve([]);
+  if (!lists.has(series)) {
+    const read = api(`/catalog/outlines/${series}`).then((r) => r.outlines ?? []);
+    lists.set(series, read);
+    // Asked for again next time.
+    read.catch(() => lists.delete(series));
+  }
+  return lists.get(series);
+}
+
 const MODALITY = { MR: "MRI", PT: "PET", US: "Ultrasound", CR: "X-ray", DX: "X-ray", MG: "Mammogram" };
 /// What a study holds besides images: masks, contours, reports, saved views.
 const NOT_IMAGES = ["SEG", "RTSTRUCT", "RTPLAN", "RTDOSE", "RTRECORD", "REG", "SR", "PR", "KO", "ANN", "DOC", "FID", "M3D"];
@@ -179,9 +195,11 @@ export async function loadImages(project) {
   images.loading = true;
   if (images.project !== project) Object.assign(images, { project: null, scans: [], patients: [], error: null, missing: null });
   try {
-    const [found, scans] = await Promise.all([
+    const [found, standings, scans] = await Promise.all([
       // The full records: the plain list has only ids and names.
       api(`/projects/${encodeURIComponent(project)}/slides/query`),
+      // A list without its PHI chips is still a list.
+      publicSite() ? [] : api(`/projects/${encodeURIComponent(project)}/phi`).catch(() => []),
       publicSite() && session.own.includes(project)
         ? publicScansOf(project)
         : publicSite()
@@ -191,8 +209,10 @@ export async function loadImages(project) {
     if (mine !== asked) return;
     // The site's own list is of patients with an H&E slide.
     const known = new Set(scans.filter((x) => x.slide != null).map((x) => String(x.slide)));
+    const phi = new Map(standings.map((s) => [s.slide, s.standing]));
     const slides = found.map((s) => ({
       ...s,
+      phi: phi.get(s.id) ?? null,
       kind: "slide",
       key: String(s.id),
       label: stainOf(s, known.has(String(s.id)) ? "H&E" : null),

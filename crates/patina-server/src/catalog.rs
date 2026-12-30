@@ -165,6 +165,21 @@ pub(crate) async fn show(
     Ok(Json(api::show_json(&entry, lock.as_ref())))
 }
 
+/// The outlines published for a scan.
+#[utoipa::path(
+    get,
+    path = "/api/v1/catalog/outlines/{scan}",
+    tag = "catalog",
+    summary = "The outlines others published for one of the catalog's scans, and who made them",
+    params(("scan" = String, Path, description = "The scan's CRDC series UUID in the Imaging Data Commons")),
+    responses((status = 200, description = "outlines: for each file its source, set, made, software (nobody drew or corrected it), title, note, doi and licence; none for a scan without any", body = Object), (status = 401, description = "Not signed in", body = ErrorBody))
+)]
+pub(crate) async fn outlines(_c: Caller, UrlPath(scan): UrlPath<String>) -> Json<Value> {
+    // The first call unpacks the list, which takes a moment.
+    let found = tokio::task::spawn_blocking(move || patina_catalog::outlines::of_scan(&scan)).await;
+    Json(json!({ "outlines": found.unwrap_or_default() }))
+}
+
 /// One dataset as Croissant.
 #[utoipa::path(
     get,
@@ -283,6 +298,7 @@ pub(crate) async fn channels(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
+#[schema(as = MappingCheck)]
 pub(crate) struct CheckBody {
     /// The mapping file (TOML).
     text: String,
@@ -783,6 +799,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
     Router::new()
         .route("/api/v1/catalog", get(search))
         .route("/api/v1/catalog/copies", get(copies))
+        .route("/api/v1/catalog/outlines/{scan}", get(outlines))
         .route("/api/v1/catalog/{id}", get(show))
         .route(
             "/api/v1/catalog/{id}/copy",

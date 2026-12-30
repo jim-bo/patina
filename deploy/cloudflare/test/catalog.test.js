@@ -13,10 +13,10 @@ import { RENDERER, versions } from "../src/renderer.js";
 import { IDLE_MS, USD_PER_SECOND } from "../tiles/cost.js";
 import { imageId, missing, version } from "../scripts/warm-catalog.mjs";
 import { sign } from "../scripts/r2.mjs";
-import { isRun } from "../src/catalog.js";
+import { forgetLists, isRun, scanOutlines } from "../src/catalog.js";
 import { features } from "../src/outlines.js";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -267,6 +267,11 @@ test("requests to R2 are signed as S3 asks", () => {
   assert.match(h.authorization, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
 });
 
+test("a marker is found with or without its hyphen", () => {
+  const items = [{ text: "breast IHC: Ki-67", has: {} }, { text: "breast H&E", has: {} }];
+  for (const words of ["Ki67", "ki-67", "breast KI67"]) assert.equal(filtered(items, words, {}).length, 1, words);
+});
+
 test("catalog filters: alternatives in a group, all groups must hold, live counts", () => {
   const items = [
     { text: "Lung one", has: { stain: ["H&E", "IHC"], organ: ["lung"] } },
@@ -289,6 +294,22 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
 });
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("the outlines published for a scan are those the apps list", async () => {
+  const out = mkdtempSync(join(tmpdir(), "lists-"));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const env = { ASSETS: { fetch: async (r) => new Response(readFileSync(join(out, new URL(r.url).pathname.replace("/catalog-data/", ""))), { headers: { "content-type": "application/json" } }) } };
+  forgetLists();
+  // The same file is held to `of_scan` in crates/patina-catalog/src/outlines.rs.
+  const { scan, outlines } = JSON.parse(file("fixtures/scan-outlines.json"));
+  assert.deepEqual(await scanOutlines(env, scan), { outlines });
+  assert.deepEqual(await scanOutlines(env, "00000000-0000-4000-8000-000000000000"), { outlines: [] });
+  // What may not be used commercially is left out here.
+  const sets = JSON.parse(readFileSync(join(out, "outlines/sets.json"), "utf8"));
+  assert.ok(Object.values(sets).every((s) => /^CC(0| BY) /.test(s.licence)) && !sets.nsclc_radiomics);
+  forgetLists();
+  rmSync(out, { recursive: true });
+});
 
 test("published outlines become the features the apps make of them", () => {
   const out = mkdtempSync(join(tmpdir(), "lists-"));
@@ -360,5 +381,24 @@ test("a slide's outlines are read from its dataset when it is opened", async (t)
     answer = bad;
     const r = await ask(IMG);
     assert.deepEqual([r.status, r.headers.get("cache-control")], [503, "no-store"]);
+  }
+});
+
+test("datasets that don't open on the site are listed apart, with why, and none of their slides", (t) => {
+  const out = mkdtempSync(join(tmpdir(), "patina-catalog-"));
+  t.after(() => rmSync(out, { recursive: true }));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const { datasets, elsewhere } = JSON.parse(readFileSync(join(out, "datasets.json"), "utf8"));
+  const of = (id) => elsewhere.find((d) => d.id === id);
+  assert.deepEqual([of("acrobat").needs, of("acrobat").why], ["download", ["zip"]]);
+  assert.deepEqual([of("nadt-prostate").needs, of("nadt-prostate").why], ["download", ["aspera"]]);
+  // CZI files can't be read in parts, though its rule names no action.
+  assert.equal(of("surgen").needs, "download");
+  assert.deepEqual([of("tiger").needs, of("tiger").why], ["app", ["non-commercial"]]);
+  assert.deepEqual(of("hest-1k").why, ["archive", "non-commercial", "account"]);
+  for (const d of elsewhere) {
+    assert.ok(d.why.length && ["download", "app"].includes(d.needs), d.id);
+    assert.ok(!datasets.some((x) => x.id === d.id), d.id);
+    assert.ok(!existsSync(join(out, d.id)), d.id);
   }
 });

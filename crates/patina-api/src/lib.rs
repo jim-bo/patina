@@ -637,6 +637,10 @@ pub trait Viewer {
     /// they were changed there.
     fn reload_display(&mut self) {}
 
+    /// Read the open slide's prediction layers from its project again, after
+    /// a command changed them there.
+    fn reload_predictions(&mut self) {}
+
     /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
     /// `add-folder`, `export`, `import-csv`, `import-clinical`,
     /// `published-clinical`, `import-qupath` or `relink`.

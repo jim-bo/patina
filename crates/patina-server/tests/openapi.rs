@@ -310,3 +310,70 @@ fn every_route_is_described() {
         "not in the OpenAPI document: {missing:#?}"
     );
 }
+
+/// The names of the types in `text` that the API description describes: of
+/// two with the same name, one takes the other's place there.
+fn described(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let (mut asked, mut other) = (false, None);
+    for line in text.lines().map(str::trim) {
+        if line.starts_with("#[") && line.contains("ToSchema") {
+            asked = true;
+        } else if let Some((_, name)) = line.split_once("schema(as = ") {
+            other = name.split(')').next().map(str::to_owned);
+        }
+        let mut words = line.split(|c: char| !c.is_alphanumeric() && c != '_');
+        if !line.starts_with(['#', '/']) && words.any(|w| w == "struct" || w == "enum") {
+            let name = other.take().or(words.next().map(str::to_owned));
+            out.extend(name.filter(|_| std::mem::take(&mut asked)));
+        }
+    }
+    out
+}
+
+#[test]
+fn no_two_bodies_share_a_name() {
+    fn read(dir: &std::path::Path, found: &mut Vec<(String, std::path::PathBuf)>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                read(&path, found);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                let names = described(&std::fs::read_to_string(&path).unwrap());
+                found.extend(names.into_iter().map(|n| (n, path.clone())));
+            }
+        }
+    }
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    for e in std::fs::read_dir(crates).unwrap().flatten() {
+        let src = e.path().join("src");
+        if src.is_dir() {
+            read(&src, &mut found);
+        }
+    }
+    assert!(found.len() > 200, "only {} types found", found.len());
+    found.sort();
+    let twice: Vec<_> = found.windows(2).filter(|w| w[0].0 == w[1].0).collect();
+    assert!(
+        twice.is_empty(),
+        "give one of each two another name with #[schema(as = ...)]: {twice:#?}"
+    );
+}
+
+#[test]
+fn answering_a_phi_review_is_described_as_it_is() {
+    let spec: serde_json::Value =
+        serde_json::from_str(&patina_server::openapi::spec_json()).unwrap();
+    let fields = |path: &str| -> Vec<String> {
+        let body = &spec["paths"][path]["post"]["requestBody"]["content"]["application/json"];
+        let at = body["schema"]["$ref"].as_str().unwrap();
+        let of = &spec.pointer(at.trim_start_matches('#')).unwrap()["properties"];
+        of.as_object().unwrap().keys().cloned().collect()
+    };
+    let mut review = fields("/api/v1/projects/{p}/review/answer");
+    review.sort();
+    assert_eq!(review, ["answer", "key", "slide"]);
+    let step = fields("/api/v1/projects/{p}/workflows/{w}/answer");
+    assert!(step.contains(&"answers".to_owned()), "{step:?}");
+}

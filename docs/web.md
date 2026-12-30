@@ -84,7 +84,10 @@ other) and
 **Review** (what a workflow asks about the slide, stepping through the annotations, and deciding the slide when
 a slide review is running). The task's contents are in one card on the
 left; the selected annotation's name, class, size and the cells inside it
-float on the right. The project's slides run along the bottom, the
+float on the right. Beside that count stands what it leaves out or was warned
+of: that cells were looked for in only part of the outline, and any
+[caution](analysis.md) of the run that found them. **In view** finds cells in
+the part of the slide that no card covers. The project's slides run along the bottom, the
 overview and zoom sit bottom right, and **Find anything** (Ctrl+K or ⌘K)
 at the top right searches slides, annotations and every command that works
 here; what needs the Mac app is grey and says so. **Undo** and **Redo** are

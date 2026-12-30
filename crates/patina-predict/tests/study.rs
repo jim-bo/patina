@@ -178,12 +178,31 @@ fn a_planted_signal_is_found_and_every_look_is_counted() {
     assert_eq!((second.times, &second.scores), (2, &first.scores));
     assert!(page().contains("Trained 2 times") && page().contains("has not been opened for this"));
 
+    // Known patients of the test set set its cut-off and are not tested.
+    let plain = std::fs::read_to_string(&at).unwrap();
+    let known =
+        |n: usize| std::fs::write(&at, format!("{plain}[local]\npositive = {n}\n")).unwrap();
+    for too_few_or_all in [8, 20] {
+        known(too_few_or_all);
+        assert_eq!(run("test", &at, &out, &[]), 2);
+    }
+    assert_eq!(opened(&out).unwrap().len(), 2);
+    known(10);
+    assert_eq!(run("test", &at, &out, &[]), 0);
+    let looks = opened(&out).unwrap();
+    assert_eq!((looks[2].known.len(), looks[2].scores.len()), (10, 50));
+    assert!(looks[2].known.iter().all(|s| s.positive));
+    assert!(page().contains("10 known positive patients") && page().contains("opened 3 times"));
+    let table = std::fs::read_to_string(out.join("scores.csv")).unwrap();
+    assert_eq!(table.matches(",known,").count(), 10);
+    std::fs::write(&at, plain).unwrap();
+
     // An outcome changed after the lock.
     let table = dir.path().join("patients.csv");
     let text = std::fs::read_to_string(&table).unwrap();
     std::fs::write(&table, text.replace("P0,yes", "P0,no")).unwrap();
     assert_eq!(run("test", &at, &out, &[]), 2);
-    assert_eq!(opened(&out).unwrap().len(), 2);
+    assert_eq!(opened(&out).unwrap().len(), 3);
 }
 
 #[test]

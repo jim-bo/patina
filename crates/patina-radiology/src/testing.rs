@@ -42,6 +42,8 @@ pub struct Phantom {
     pub pet_slope: Option<f64>,
     /// The code of what the values are in (Units); none leaves it out.
     pub units: Option<String>,
+    /// Frame of Reference UID, of the scan and of a mask on it.
+    pub frame_of_reference: String,
 }
 
 impl Default for Phantom {
@@ -63,6 +65,7 @@ impl Default for Phantom {
             modality: "CT".into(),
             pet_slope: None,
             units: None,
+            frame_of_reference: "1.2.826.0.1.3680043.10.1234.5".into(),
         }
     }
 }
@@ -115,6 +118,11 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     put(tags::SOP_CLASS_UID, VR::UI, s(uids::CT_IMAGE_STORAGE));
     put(tags::SOP_INSTANCE_UID, VR::UI, s(&sop));
     put(tags::STUDY_INSTANCE_UID, VR::UI, s(&p.study_uid));
+    put(
+        tags::FRAME_OF_REFERENCE_UID,
+        VR::UI,
+        s(&p.frame_of_reference),
+    );
     put(tags::SERIES_INSTANCE_UID, VR::UI, s(&p.series_uid));
     put(tags::MODALITY, VR::CS, s(&p.modality));
     put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
@@ -384,6 +392,11 @@ pub fn write_named_mask(
             s(&format!("{}.900", p.series_uid)),
         ),
         (tags::STUDY_INSTANCE_UID, VR::UI, s(&p.study_uid)),
+        (
+            tags::FRAME_OF_REFERENCE_UID,
+            VR::UI,
+            s(&p.frame_of_reference),
+        ),
         (
             tags::SERIES_INSTANCE_UID,
             VR::UI,

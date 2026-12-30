@@ -895,15 +895,7 @@ const READER_KEYS: [&str; 6] = [
 /// The chip that says where a slide stands with PHI: text, fill and text
 /// colour. None while it has not been checked.
 fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
-    let text = match PhiStanding::of(slide, None) {
-        PhiStanding::ContainsPhi => "PHI",
-        PhiStanding::Original => "original",
-        PhiStanding::Flagged => "PHI?",
-        PhiStanding::BlackoutsUnchecked => "check blackouts",
-        PhiStanding::Deidentified => "de-identified",
-        PhiStanding::NothingFound => "checked",
-        PhiStanding::NotChecked | PhiStanding::PublicSource => return None,
-    };
+    let text = PhiStanding::of(slide, None).chip()?;
     let quiet = matches!(text, "de-identified" | "checked");
     Some(if text == "PHI" {
         // Not the colour of the copy beside it, which waits for a check.
@@ -1540,7 +1532,7 @@ fn kv_section(
         if s.metadata.is_empty() {
             ui.weak("None yet");
         }
-        let column = ((ui.available_width() - 72.0) / 2.0).max(60.0);
+        let column = ((ui.available_width() - 100.0) / 2.0).max(60.0);
         egui::Grid::new("kv")
             .num_columns(3)
             .max_col_width(column)
@@ -1564,7 +1556,12 @@ fn kv_section(
                     };
                     ui.add(egui::Label::new(value).truncate());
                     ui.horizontal(|ui| {
-                        ui.weak(RichText::new(&kv.source).small());
+                        // A method's name can be long, and the whole panel
+                        // would grow with it.
+                        ui.set_max_width(68.0);
+                        let from = RichText::new(&kv.source).small().weak();
+                        let button = egui::vec2(44.0, ui.spacing().interact_size.y);
+                        ui.add_sized(button, egui::Label::new(from).truncate());
                         // What the slide reader found (width, levels...)
                         // is a fact about the file: it comes back on the
                         // next read, so it has no remove button.

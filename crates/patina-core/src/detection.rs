@@ -194,6 +194,10 @@ pub struct Detections {
     cells: crate::explore::CellSet,
     /// Bumped whenever the cell selection changes, so plots redraw.
     cells_rev: u64,
+    /// Non-empty class names seen on these detections, kept in stable order
+    /// while the slide stays open so classes without an explicit colour keep
+    /// distinct, unchanging colours.
+    seen_classes: Vec<String>,
 }
 
 /// One "classify by one measurement" that still decides the class of some
@@ -340,6 +344,30 @@ impl Detections {
         self.generation
     }
 
+    /// Non-empty class names seen on these detections, in a stable order
+    /// while the slide stays open.
+    pub fn seen_classes(&self) -> &[String] {
+        &self.seen_classes
+    }
+
+    fn remember_class(&mut self, class: Option<&str>) {
+        if let Some(c) = class.filter(|c| !c.is_empty())
+            && !self.seen_classes.iter().any(|s| s == c)
+        {
+            self.seen_classes.push(c.to_owned());
+        }
+    }
+
+    /// Put the classes `before` names first, in that order, so that a set
+    /// read again (or swapped in by Undo or a cell-set switch) gives each
+    /// class the colour it already had while the slide stays open.
+    pub fn keep_class_order(&mut self, before: &[String]) {
+        let new = std::mem::replace(&mut self.seen_classes, before.to_vec());
+        for c in new {
+            self.remember_class(Some(&c));
+        }
+    }
+
     pub fn selected(&self) -> Option<usize> {
         self.selected
     }
@@ -392,6 +420,7 @@ impl Detections {
             })
             .collect();
         let n = self.columns.len();
+        let before = self.seen_classes.len();
         let rows = rows.into_iter();
         self.reserve(rows.size_hint().0);
         for (mut d, vals) in rows {
@@ -404,6 +433,7 @@ impl Detections {
             }
             self.push_geometry(d);
         }
+        self.seen_classes[before..].sort();
         self.generation += 1;
     }
 
@@ -446,9 +476,16 @@ impl Detections {
     /// Set the class of many detections at once: `classes[i]` for
     /// detection `i`.
     pub fn set_classes(&mut self, classes: Vec<Option<String>>) {
+        let before = self.seen_classes.len();
         for (d, c) in self.items.iter_mut().zip(classes) {
             d.class = c;
+            if let Some(name) = d.class.as_deref().filter(|s| !s.is_empty())
+                && !self.seen_classes.iter().any(|s| s == name)
+            {
+                self.seen_classes.push(name.to_owned());
+            }
         }
+        self.seen_classes[before..].sort();
         self.generation += 1;
     }
 
@@ -483,12 +520,17 @@ impl Detections {
         if marks.last_id != self.items.last().map(|d| d.id) || of.len() != self.items.len() {
             return false;
         }
+        let before = self.seen_classes.len();
         for (d, c) in self.items.iter_mut().zip(of) {
             let c = &names[*c as usize];
             if &d.class != c {
                 d.class.clone_from(c);
             }
         }
+        for name in names {
+            self.remember_class(name.as_deref());
+        }
+        self.seen_classes[before..].sort();
         self.gating.clone_from(&marks.gating);
         self.explore.populations.clone_from(&marks.populations);
         self.explore.color_by.clone_from(&marks.color_by);
@@ -521,6 +563,7 @@ impl Detections {
     }
 
     fn push_geometry(&mut self, d: Detection) {
+        self.remember_class(d.class.as_deref());
         let c = ring_centroid(&d.nucleus);
         let c = [c[0] as f32, c[1] as f32];
         let b = ring_bounds(d.outline());
@@ -628,6 +671,7 @@ impl Detections {
         other.cells_rev = other.cells_rev.max(self.cells_rev) + 1;
         // Ids stay unique, whichever of the two made the last.
         other.next_id = other.next_id.max(self.next_id);
+        other.keep_class_order(&self.seen_classes);
         std::mem::replace(self, other)
     }
 
@@ -806,6 +850,14 @@ impl Detections {
                 count[1] += 1;
             }
         }
+        let before = self.seen_classes.len();
+        if count[0] > 0 {
+            self.remember_class(above);
+        }
+        if count[1] > 0 {
+            self.remember_class(below);
+        }
+        self.seen_classes[before..].sort();
         self.explore.classified.push(ThresholdRule {
             measurement: column.to_owned(),
             threshold,
@@ -1514,6 +1566,7 @@ impl Detections {
         {
             self.explore = serde_json::from_str(&e).unwrap_or_default();
         }
+        self.seen_classes.sort();
         self.generation = 1;
         Ok(())
     }
@@ -2174,5 +2227,86 @@ mod tests {
         let more = d.exchange(before);
         assert!(d.marks() == marks && d.set_marks(&marks));
         assert!(!more.marks().same_cells(&marks));
+    }
+
+    #[test]
+    fn seen_classes_are_deterministic_and_stable() {
+        let cell = |class: Option<&str>| {
+            (
+                Detection {
+                    class: class.map(str::to_owned),
+                    nucleus: vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0]],
+                    ..Default::default()
+                },
+                vec![],
+            )
+        };
+        let mut d = Detections::new();
+        d.append(
+            &[],
+            vec![
+                cell(Some("Macrophages")),
+                cell(None),
+                cell(Some("")),
+                cell(Some("Epithelial cells")),
+            ],
+        );
+        // Initial batch is sorted alphabetically, ignoring empty/untyped.
+        assert_eq!(d.seen_classes(), ["Epithelial cells", "Macrophages"]);
+
+        // Later additions append after existing classes without shifting them.
+        d.append(&[], vec![cell(Some("B cells")), cell(Some("A cells"))]);
+        assert_eq!(
+            d.seen_classes(),
+            ["Epithelial cells", "Macrophages", "A cells", "B cells"]
+        );
+
+        // Removing cells keeps previously seen classes in place.
+        d.remove_where(|x, _| x.class.as_deref() == Some("Epithelial cells"));
+        assert_eq!(
+            d.seen_classes(),
+            ["Epithelial cells", "Macrophages", "A cells", "B cells"]
+        );
+
+        // Binary round-trip produces a deterministic sorted list of live classes.
+        let mut decoded = Detections::decode(&d.encode()).unwrap();
+        assert_eq!(
+            decoded.seen_classes(),
+            ["A cells", "B cells", "Macrophages"]
+        );
+
+        // keep_class_order puts earlier classes first and appends new ones.
+        decoded.append(&[], vec![cell(Some("C cells"))]);
+        decoded.keep_class_order(d.seen_classes());
+        assert_eq!(
+            decoded.seen_classes(),
+            [
+                "Epithelial cells",
+                "Macrophages",
+                "A cells",
+                "B cells",
+                "C cells"
+            ]
+        );
+
+        // Exchanging a set (Undo/Redo, Clear, cell-set switch) keeps the open
+        // slide's class order intact.
+        let mut replacement = Detections::new();
+        replacement.append(&[], vec![cell(Some("0 cells")), cell(Some("Macrophages"))]);
+        let _prev = d.exchange(replacement);
+        assert_eq!(
+            d.seen_classes(),
+            [
+                "Epithelial cells",
+                "Macrophages",
+                "A cells",
+                "B cells",
+                "0 cells"
+            ]
+        );
+
+        // Clearing resets the list.
+        d.clear();
+        assert!(d.seen_classes().is_empty());
     }
 }

@@ -5,6 +5,7 @@
 //! that takes *it* back, so redo needs nothing more.
 
 use patina_core::clinical::Table;
+use patina_core::prediction::PredictionLayer;
 use patina_core::project::{ProjectId, ProjectStore, SlideId, SlideUpdate};
 use patina_core::{DisplaySettings, PatinaError, Result, TrashEntry};
 
@@ -16,6 +17,30 @@ pub struct Values {
     pub source: String,
     /// The key, the value to set, and the value it has now.
     pub keys: Vec<(String, Option<String>, Option<String>)>,
+}
+
+/// One prediction layer of a slide: what to save, and what is there now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayerEdit {
+    pub slide: SlideId,
+    /// The slide's name, to say which one was left alone.
+    pub name: String,
+    pub id: String,
+    /// The stored bytes, or `None` to remove the layer.
+    pub to: Option<Vec<u8>>,
+    /// What it says now ([`PredictionLayer::content_fingerprint`]), or
+    /// `None` where there is none.
+    pub now: Option<String>,
+}
+
+/// Most memory that layers kept for Redo may take.
+const LAYER_BYTES: usize = 256 << 20;
+
+/// What a stored layer says ([`PredictionLayer::content_fingerprint`]):
+/// other colours are no change.
+fn content(bytes: &[u8]) -> Option<String> {
+    let s = PredictionLayer::decode_summary(bytes).ok()?;
+    Some(s.content)
 }
 
 /// What an edit deletes. It goes to the trash, from which undo takes it.
@@ -66,6 +91,9 @@ pub enum ProjectEdit {
     Displays(Vec<(SlideId, Option<DisplaySettings>, Option<DisplaySettings>)>),
     /// Tables of patients or samples to store, or with `None` to remove.
     Clinical(Vec<(String, Option<Table>)>),
+    /// Prediction layers, on any of the project's slides. One that someone
+    /// changed since is left as it is.
+    Predictions(Vec<LayerEdit>),
     Delete(Thing),
     /// Take entries out of the trash, each with the id its slide or dataset
     /// had.
@@ -114,6 +142,7 @@ impl ProjectEdit {
             Self::Values(v) => v.iter_mut().for_each(|v| each(&mut v.slides)),
             Self::Displays(d) => d.iter_mut().for_each(|(i, ..)| swap(i, before, after)),
             Self::Delete(Thing::Slides(ids)) => each(ids),
+            Self::Predictions(l) => l.iter_mut().for_each(|l| swap(&mut l.slide, before, after)),
             Self::Project { .. }
             | Self::Clinical(_)
             | Self::Tag { .. }
@@ -263,6 +292,43 @@ impl ProjectEdit {
                     back.push((id.clone(), had));
                 }
                 Self::Clinical(back)
+            }
+            Self::Predictions(layers) => {
+                let (mut back, mut held) = (Vec::new(), 0);
+                for l in layers {
+                    let had = store.load_prediction(p, &l.slide, &l.id).await;
+                    let had = match had {
+                        Ok(h) => h,
+                        // The slide itself may be gone.
+                        Err(PatinaError::NotFound(_)) => {
+                            left_out.push(format!("{} is not there any more", l.name));
+                            continue;
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    if had.as_deref().map(content) != l.now.clone().map(Some) {
+                        left_out.push(format!("A layer on {} was changed since and stays", l.name));
+                        continue;
+                    }
+                    let to = l.to.clone();
+                    store.save_prediction(p, &l.slide, &l.id, to).await?;
+                    held += had.as_ref().map_or(0, Vec::len);
+                    if held > LAYER_BYTES {
+                        back.clear();
+                        continue;
+                    }
+                    back.push(LayerEdit {
+                        slide: l.slide.clone(),
+                        name: l.name.clone(),
+                        id: l.id.clone(),
+                        to: had,
+                        now: l.to.as_deref().and_then(content),
+                    });
+                }
+                if held > LAYER_BYTES {
+                    left_out.push("The layers are too large to be put back with Redo".into());
+                }
+                Self::Predictions(back)
             }
             Self::Delete(thing) => {
                 match thing {

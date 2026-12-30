@@ -2,9 +2,10 @@
 // and all groups must hold, as in the desktop's Data catalog
 // (crates/patina-catalog/src/search.rs).
 
-/// Every word of `words` is somewhere in `text`.
+/// Every word of `words` is somewhere in `text`, with or without its hyphens
+/// (Ki67 finds Ki-67).
 export function matches(text, words) {
-  const t = text.toLowerCase();
+  const t = `${text} ${text.replaceAll("-", "")}`.toLowerCase();
   return words.toLowerCase().split(/\s+/).every((w) => t.includes(w));
 }
 

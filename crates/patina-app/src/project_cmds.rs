@@ -203,7 +203,8 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if let Some(n) = came_with_notice(&came_with) {
         v.notify(n);
     }
-    let mut out = json!({ "added": ids.len(), "ids": ids });
+    let mut out =
+        json!({ "added": joined.len(), "existing": ids.len() - joined.len(), "ids": ids });
     if !came_with.is_empty() {
         out["came_with"] = json!(came_with);
     }
@@ -485,8 +486,12 @@ fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
             "The annotations {} had before are back. The others are in the trash now.",
             back.name
         ),
+        "prediction" => format!("The prediction layer {} is back.", back.name),
         kind => format!("The {kind} {} is back.", back.name),
     };
+    if back.kind == "prediction" {
+        v.reload_predictions();
+    }
     for left in &back.left_out {
         said.push(' ');
         said.push_str(left);
@@ -913,7 +918,7 @@ impl Extension for ProjectCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("What was removed from the project (slides with their annotations, datasets, tags). project.restore puts one back by its id."),
+            .describe("What was removed from the project (slides with their annotations, datasets, tags, prediction layers). project.restore puts one back by its id."),
         );
         r.add(
             Command::new("project.open-trash", "Trash…", Menu::File, |v| {
@@ -937,7 +942,7 @@ impl Extension for ProjectCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Organise)
-            .describe("Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards."),
+            .describe("Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; a prediction layer on its slide; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards."),
         );
         r.add(
             Command::with_args(

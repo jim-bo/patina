@@ -921,6 +921,7 @@ fn remote_mcp_sets_up_a_study() {
     ));
     assert!(e.contains("only tighten"), "{e}");
     assert_eq!(phi_states(&t, at, &p)[&s3]["phi"], "contains_phi");
+    assert_eq!(phi_states(&t, at, &p)[&s3]["standing"], "contains_phi");
     let url = format!("{}/api/v1/projects/{p}/phi", t.url);
     for (who, want) in [(bt, 403), (at, 200)] {
         let auth = format!("Bearer {who}");

@@ -320,3 +320,74 @@ fn a_newer_layer_saved_elsewhere_is_kept() {
     let _ = h.state_mut().invoke("edit.undo", &json!({}), Source::User);
     assert!(stored() > 0.7, "Undo");
 }
+
+/// A layer that can't be shown is refused, one off the slide says so, and a
+/// removed one comes back from the trash into the open slide.
+#[test]
+fn a_layer_off_the_slide_says_so_and_a_removed_one_is_in_the_trash() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("p.patina");
+    let mut h = harness();
+    settle(&mut h);
+    let new = json!({ "path": path.to_string_lossy(), "name": "P" });
+    run(&mut h, "project.new", new);
+    let paths = json!({ "paths": ["patina:demo"] });
+    let first = run(&mut h, "project.add-slides", paths.clone());
+    assert_eq!(
+        (&first["added"], &first["existing"]),
+        (&json!(1), &json!(0))
+    );
+    let again = run(&mut h, "project.add-slides", paths);
+    assert_eq!(
+        (&again["added"], &again["existing"]),
+        (&json!(0), &json!(1))
+    );
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    let slide = slides["slides"][0]["id"].clone();
+    run(&mut h, "project.open-slide", json!({ "slide": slide }));
+    settle(&mut h);
+
+    let layer = |t: Value| json!({ "name": "Score", "tiles": t, "values": [0.5, 0.6] });
+    let mut bad = layer(json!([[0, 0, 256, 256], [256, 0, 256, 256]]));
+    bad["display"] = json!({ "opacity": 55 });
+    let e = h.state_mut().invoke("predictions.add", &bad, Source::User);
+    assert!(e.unwrap_err().contains("0 to 1"));
+    let far = 10_000_000;
+    let half = layer(json!([[0, 0, 256, 256], [far, 0, 256, 256]]));
+    let said = run(&mut h, "predictions.add", half);
+    assert_eq!(said["outside"], "partly", "{said}");
+    assert_eq!(said["outside_count"], 1);
+    let set = json!({ "id": "score", "range": [1, 0] });
+    let e = h.state_mut().invoke("predictions.set", &set, Source::User);
+    assert!(e.unwrap_err().contains("max"));
+
+    run(&mut h, "predictions.remove", json!({ "id": "score" }));
+    let trash = run(&mut h, "project.trash", json!({}));
+    assert_eq!(trash[0]["kind"], "prediction", "{trash}");
+    let id = trash[0]["id"].clone();
+    run(&mut h, "project.restore", json!({ "entry": id }));
+    let list = run(&mut h, "predictions.list", json!({}));
+    assert_eq!(list["layers"][0]["name"], "Score", "{list}");
+    // Back already, so there is nothing for Undo to complain of.
+    run(&mut h, "edit.undo", json!({}));
+
+    // Two maps are showing. One goes and comes back, and both still are.
+    let mut other = layer(json!([[0, 0, 256, 256], [256, 0, 256, 256]]));
+    other["name"] = json!("Other");
+    run(&mut h, "predictions.add", other);
+    let show = json!({ "id": "score", "visible": true });
+    run(&mut h, "predictions.set", show);
+    let showing = |h: &mut _| {
+        let list = run(h, "predictions.list", json!({}));
+        let all = list["layers"].as_array().unwrap().clone();
+        let on = |l: &Value| l["visible"] == true;
+        all.iter().filter(|l| on(l)).count()
+    };
+    assert_eq!(showing(&mut h), 2);
+    run(&mut h, "predictions.remove", json!({ "id": "other" }));
+    let said = h.state().notice().unwrap_or_default().to_owned();
+    assert_eq!(said, "Moved Other to the trash");
+    assert_eq!(showing(&mut h), 1);
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(showing(&mut h), 2);
+}

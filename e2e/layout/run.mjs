@@ -30,6 +30,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lintPage } from "./lint.mjs";
+import { freePort } from "../port.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -63,7 +64,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 // ---- server ----
-const port = 7900 + Math.floor(Math.random() * 90);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const CLASSIC = `${origin}/app/classic.html`;
 const server = spawn(serverBin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--no-docs", "--name", "Synthetic Lab"], {

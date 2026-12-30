@@ -3,7 +3,7 @@
 
 use patina_radiology::seg::{Loop, Placed};
 use patina_radiology::testing::{Phantom, phantom_hu, write_mask, write_phantom};
-use patina_radiology::{Segmentation, scan};
+use patina_radiology::{Published, Segmentation, scan};
 
 fn placed(scan_of: &Phantom, mask_of: &Phantom) -> Result<Placed, String> {
     let dir = tempfile::tempdir().unwrap();
@@ -200,4 +200,176 @@ fn a_new_label_map_reads_back() {
             .to_string()
             .contains("no structure was found")
     );
+}
+
+/// Change a mask's file before it is read.
+fn changed(
+    path: &std::path::Path,
+    change: impl FnOnce(&mut dicom_object::DefaultDicomObject),
+) -> Vec<u8> {
+    let mut o = dicom_object::open_file(path).unwrap();
+    change(&mut o);
+    let mut out = Vec::new();
+    o.write_all(&mut out).unwrap();
+    out
+}
+
+/// The phantom's scan and its mask, stored a byte a pixel (FRACTIONAL):
+/// `value` for what is in and `other` for the rest.
+fn fractional(name: &str, value: u8, other: u8, last: u8) -> Result<Placed, String> {
+    use dicom_core::{DataElement, PrimitiveValue, VR};
+    use dicom_dictionary_std::tags;
+    let p = Phantom::default();
+    let dir = tempfile::tempdir().unwrap();
+    write_phantom(&dir.path().join("ct"), &p).unwrap();
+    let file = dir.path().join("mask.dcm");
+    patina_radiology::testing::write_named_mask(&file, &p, "MANUAL", [name, "Rod"]).unwrap();
+    let bytes = changed(&file, |o| {
+        let bits = o
+            .element(tags::PIXEL_DATA)
+            .unwrap()
+            .to_bytes()
+            .unwrap()
+            .into_owned();
+        // The first structure alone, as these files have it.
+        let half = (p.size * p.size) as usize * p.slices;
+        let on = |i: usize| bits[i / 8] >> (i % 8) & 1 == 1;
+        let mut shares: Vec<u8> = (0..half)
+            .map(|i| if on(i) { value } else { other })
+            .collect();
+        *shares.last_mut().unwrap() = last;
+        let frames = o.take(tags::PER_FRAME_FUNCTIONAL_GROUPS_SEQUENCE).unwrap();
+        let frames = frames.items().unwrap();
+        let seq = |tag, v: Vec<_>| {
+            DataElement::new(tag, VR::SQ, dicom_core::value::DataSetSequence::from(v))
+        };
+        o.put(seq(
+            tags::PER_FRAME_FUNCTIONAL_GROUPS_SEQUENCE,
+            frames[..p.slices].to_vec(),
+        ));
+        let named = o.take(tags::SEGMENT_SEQUENCE).unwrap();
+        o.put(seq(
+            tags::SEGMENT_SEQUENCE,
+            named.items().unwrap()[..1].to_vec(),
+        ));
+        let text = |tag, vr, v: &str| DataElement::new(tag, vr, PrimitiveValue::from(v));
+        o.put(text(tags::SEGMENTATION_TYPE, VR::CS, "FRACTIONAL"));
+        o.put(text(tags::NUMBER_OF_FRAMES, VR::IS, &p.slices.to_string()));
+        o.put(DataElement::new(
+            tags::BITS_ALLOCATED,
+            VR::US,
+            PrimitiveValue::from(8u16),
+        ));
+        o.put(DataElement::new(
+            tags::PIXEL_DATA,
+            VR::OB,
+            PrimitiveValue::from(shares),
+        ));
+    });
+    let series = scan(&dir.path().join("ct")).unwrap().remove(0);
+    Segmentation::read(&bytes)
+        .and_then(|s| s.place(&series))
+        .map_err(|e| e.to_string())
+}
+
+/// A mask of shares where each pixel is all in or all out has an edge: the
+/// same one as the mask kept as bits. One of real shares has none.
+#[test]
+fn shares_that_are_all_or_nothing_have_an_edge() {
+    let p = Phantom::default();
+    let bits = placed(&p, &p).unwrap();
+    for value in [1, 255] {
+        let m = fractional("Body", value, 0, 0).unwrap();
+        assert_eq!(m.outlines(5, 1), bits.outlines(5, 1), "{value}");
+    }
+    let e = fractional("Body", 255, 0, 128).unwrap_err();
+    assert!(e.contains("a probability or a share"), "{e}");
+}
+
+/// The I-SPY trials' masks say why a pixel is out: 0 is what is in.
+#[test]
+fn a_functional_tumour_volume_is_where_nothing_took_a_pixel_out() {
+    let p = Phantom::default();
+    let bits = placed(&p, &p).unwrap();
+    let m = fractional("VOLSER Analysis Mask", 0, 33, 32).unwrap();
+    assert_eq!(m.structures()[0].name, "Functional tumour volume");
+    assert_eq!(m.outlines(5, 1), bits.outlines(5, 1));
+}
+
+/// A mask that names no scan, or one nobody published, goes on the scan a list
+/// has it down for, if both share a frame of reference: also on slices that
+/// face another way.
+#[test]
+fn a_listed_mask_can_go_by_its_frame_of_reference() {
+    use dicom_dictionary_std::tags;
+    let dir = tempfile::tempdir().unwrap();
+    let p = Phantom::default();
+    let file = dir.path().join("mask.dcm");
+    write_mask(&file, &p, "MANUAL").unwrap();
+    let unnamed = changed(&file, |o| {
+        o.remove_element(tags::REFERENCED_SERIES_SEQUENCE);
+    });
+    let of = |name: &str, scan_of: Phantom| {
+        let to = dir.path().join(name);
+        write_phantom(&to, &scan_of).unwrap();
+        scan(&to).unwrap().remove(0)
+    };
+    let other = |frame: &str| Phantom {
+        series_uid: "1.2.826.0.1.3680043.10.1234.2".into(),
+        frame_of_reference: frame.into(),
+        ..Phantom::default()
+    };
+    let same = of("same", other(&p.frame_of_reference));
+    let read = |b: &[u8]| Published::read(b).unwrap();
+    let e = read(&unnamed).place(&same).unwrap_err().to_string();
+    assert!(e.contains("doesn't say which scan"), "{e}");
+    let want = placed(&p, &p).unwrap().outlines(5, 2);
+    let m = read(&unnamed).place_listed(&same).unwrap();
+    assert_eq!(m.outlines(5, 2), want);
+    let named = std::fs::read(&file).unwrap();
+    assert!(read(&named).place(&same).is_err());
+    let m = read(&named).place_listed(&same).unwrap();
+    assert_eq!(m.outlines(5, 2), want);
+
+    let apart = of("apart", other("1.2.3"));
+    assert!(read(&named).place_listed(&apart).is_err());
+
+    // Each pixel of the turned scan is in what lies there in the patient.
+    let mut turned = same.clone();
+    turned.orientation = Some([0.0, 1.0, 0.0, 0.0, 0.0, -1.0]);
+    for (k, s) in turned.slices.iter_mut().enumerate() {
+        let x = -90.0 + 3.3 * k as f64;
+        (s.position, s.location) = (Some([x, -101.0, 26.0]), Some(-x));
+    }
+    let m = read(&named).place_listed(&turned).unwrap();
+    let [row, col] = turned.pixel_spacing.unwrap();
+    let o = turned.orientation.unwrap();
+    let mut seen = 0;
+    for (k, s) in turned.slices.iter().enumerate() {
+        let loops = m.outlines(k, 1);
+        for y in 0..turned.rows {
+            for x in 0..turned.cols {
+                let (h, v) = (f64::from(x) * col, f64::from(y) * row);
+                let at = [0, 1, 2].map(|i| s.position.unwrap()[i] + o[i] * h + o[3 + i] * v);
+                let [i, j] = [at[0], at[1]].map(|mm| ((mm + 100.0) / 0.8).round());
+                let z = at[2] / p.spacing_mm;
+                // Beyond the mask, or halfway between two of its pixels.
+                let on = 0.0..f64::from(p.size);
+                if !on.contains(&i) || !on.contains(&j) || !(0.0..=11.0).contains(&z) {
+                    continue;
+                }
+                if (z.fract() - 0.5).abs() < 1e-3 {
+                    continue;
+                }
+                let body = phantom_hu(&p, z.round() as usize, i as u32, j as u32) >= 0;
+                seen += usize::from(body);
+                assert_eq!(
+                    inside(&loops, [f64::from(x) + 0.5, f64::from(y) + 0.5]),
+                    body,
+                    "slice {k}, pixel {x}, {y}"
+                );
+            }
+        }
+    }
+    assert!(seen > 100, "{seen}");
 }

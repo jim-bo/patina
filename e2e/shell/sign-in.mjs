@@ -15,6 +15,7 @@ import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -49,7 +50,7 @@ await new Promise((resolve, reject) => {
   });
   p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error(`user add exited ${c}`))));
 });
-const port = 7800 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--name", "E2E Lab"], {
   stdio: ["ignore", "pipe", "inherit"],

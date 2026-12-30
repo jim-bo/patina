@@ -29,6 +29,7 @@
 //! wait                  # until every visible tile and image has loaded
 //! sleep MS
 //! screenshot OUT.png    # waits first
+//! capture window        # the whole window as it is now, also while something runs
 //! capture [X0 Y0 X1 Y1] # the canvas (or a slide region) as base64 PNG in JSON
 //! state                 # JSON: slide, viewport, level, channels, layers
 //! commands              # JSON: every registered command, with descriptions
@@ -251,6 +252,12 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "sleep" => Cmd::Sleep(num(w.next(), "milliseconds")?),
         "window" => Cmd::Window(num(w.next(), "width")?, num(w.next(), "height")?),
         "screenshot" if !rest.is_empty() => Cmd::Screenshot(rest.into()),
+        // The window as it is now, also while something runs.
+        "capture" if rest == "window" => Cmd::Capture {
+            region: None,
+            max_size: 1568,
+            window: true,
+        },
         "capture" => {
             let n: Vec<f64> = w
                 .map(|x| x.parse().map_err(|_| format!("{x} is not a number")))
