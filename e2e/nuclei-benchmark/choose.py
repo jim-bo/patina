@@ -14,9 +14,12 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from sets import FIELD, HERE, NUCLS, archive, drive_folder, open_slide, order
 
-EACH = {"puma": 50, "nucls": 3, "nuinsseg": 5, "pannuke": 20, "tcga": 10}
+EACH = {"puma": 50, "nucls": 3, "ocelot": 3, "nuinsseg": 5, "pannuke": 20, "tcga": 10}
 # Studies whose slides are not one kind of solid tumour, or that repeat others.
 NOT_TCGA = {"tcga-rad-path"}
+# Patients of OCELOT whose slides are also in MoNuSeg (the first) or MoNuSAC, which
+# Cellpose-SAM was trained on, and StarDist on part of MoNuSeg.
+SEEN = {"TCGA-G2-A2EK", "TCGA-X4-A8KQ", "TCGA-X4-A8KS"}
 CLOSE_TO = 0.25  # µm per pixel, give or take 0.01
 
 
@@ -75,6 +78,19 @@ def nucls():
                    "image_id": images[n + ".png"], "label_id": labels[n + ".csv"]}
 
 
+def ocelot():
+    import json
+
+    files = zipfile.ZipFile(archive("ocelot")[0])
+    people = defaultdict(list)
+    for n, r in json.loads(files.read("ocelot2023_v1.0.1/metadata.json"))["sample_pairs"].items():
+        if (person := r["slide_name"][:12]) not in SEEN:
+            people[r["organ"], person].append((n, f"{r['subset']}/cell/{n}"))
+    for (organ, person), there in sorted(people.items()):
+        for n, file in first(there, EACH["ocelot"], "ocelot", person):
+            yield {"id": n, "group": person, "part": organ, "setting": organ, "file": file}
+
+
 def field(slide, series):
     """The first of 200 places, in a fixed order, that is mostly stained tissue in one piece."""
     w, h = slide.size.width, slide.size.height
@@ -121,7 +137,7 @@ def tcga():
 
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or ["puma", "nucls", "nuinsseg", "pannuke", "cellbindb", "tcga"]:
+    for name in sys.argv[1:] or ["puma", "nucls", "ocelot", "nuinsseg", "pannuke", "cellbindb", "tcga"]:
         rows = list(globals()[name]())
         with open(HERE / "lists" / f"{name}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, rows[0], lineterminator="\n")
