@@ -1,0 +1,89 @@
+# Nuclei on H&E: Patina against the original programs, and both against people
+
+How well do Patina's four ways to outline nuclei on H&E work, and do they give what
+the authors' own programs give? [The design](../../planning/designs/method-evidence.md)
+has the reasons. This folder has the image lists, the settings and the scorer. The images
+are downloaded, not kept here, because most of their licences don't let us pass them on.
+
+## The images
+
+1,347 small images, chosen by a fixed rule that looks at no score (`choose.py`,
+`lists/*.csv`). `pixels.json` holds a checksum of each, so everyone scores the same ones.
+
+| Set | Images | Labelled nuclei | Pixel size | A nucleus is found when |
+| --- | --- | --- | --- | --- |
+| [PUMA](https://zenodo.org/records/15050523): melanoma, 50 primary and 50 metastatic | 100 | 48,383 | 0.2263 µm | the outlines overlap by at least half |
+| [NuCLS](https://sites.google.com/view/nucls/single-rater), corrected single-rater set: breast cancer, 3 per patient at most | 362, from 124 patients | 13,142 | 0.2 µm, worked out from the file names | the centres are within 3 µm, as many labels are boxes |
+| [NuInsSeg](https://zenodo.org/records/10518968), human part: 5 per organ | 115 | 5,732 | not stated, 0.25 µm assumed | outlines |
+| [PanNuke](https://arxiv.org/abs/2003.10778) fold 3: 20 per tissue | 380 | 10,399 | 0.25 µm | outlines |
+| [CellBinDB](https://zenodo.org/records/14312044), human H&E part | 100 | 12,543 | not stated, 0.25 µm assumed | outlines |
+| TCGA, 10 patients from each of 29 studies, one field each | 290 | none | about 0.25 µm | only the original and Patina are compared |
+
+These are samples, because Cellpose-SAM takes up to a few minutes per image without a
+graphics card. The 95% ranges show what that costs in certainty.
+
+### Which method has seen which images
+
+| | PUMA | NuCLS | NuInsSeg | PanNuke fold 3 | CellBinDB |
+| --- | --- | --- | --- | --- | --- |
+| StarDist | Patina's threshold was chosen on 10 of its images, nobody noted which | no | no | no | no |
+| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | no | same patients possible, other images | no |
+| Cellpose-SAM | no | no | **trained on it** | **trained on it** | no |
+
+"No" means: not in the list of training sets its authors give.
+
+## The runs
+
+[runs.toml](runs.toml) has them with every setting. It was written before the first full
+run. Writing it took trials on about 45 of the images, to get the programs and the scorer
+going and to see why outlines differed. No setting was chosen by its score.
+
+- `original`: the authors' program at the authors' settings, at a fixed version.
+- `original-6`, KongNet only: the same with the network's sixth map, "all nuclei".
+- `patina-same`: Patina at the original's settings.
+- `patina-shipped`: Patina as people get it.
+
+## The scores
+
+`results/`, made by `score.py`:
+
+- `scores.csv`: F1 against people's labels, the share of labelled nuclei found, the share
+  of outlines that were right, and the mean F1 of the worst tenth of the images. The 95%
+  range comes from drawing the patients again, or the images where patients aren't known.
+- `agreement.csv`: Patina against the original at the same settings, with and without the
+  nuclei within 8 µm of the image's edge. There, each program makes up its own
+  surroundings, which on a whole slide it doesn't have to.
+- `images.csv`: the counts of each image. `speed.csv`: seconds per image, which can only be
+  compared within one machine's share.
+
+What to know when reading them:
+
+- **People's labels are not the truth.** They miss nuclei and draw them differently.
+- **KongNet depends on how an image is cut into pieces.** Its authors' network, cut two
+  ways, agreed with itself at only F1 0.86 to 0.96 on one image. Only PanNuke's images are
+  one piece each, so only there can Patina be expected to give the same nuclei.
+- **Cellpose-SAM** now comes with a newer model file, `cpsam_v2`. This benchmark uses the
+  one Patina has in both programs.
+
+## Run it
+
+On GitHub's machines: Actions > Benchmarks > Run workflow, and pick `nuclei`. By hand,
+StarDist for example, with Python 3.12:
+
+```sh
+cd e2e/nuclei-benchmark
+export NUC_BENCH=~/nuclei-benchmark NUC_MODELS=~/patina-models
+pip install -r requirements/base.txt
+python -m venv ~/stardist && ~/stardist/bin/pip install -r requirements/stardist-he.txt
+cargo build --release -p patina-analysis --example find_nuclei --example fetch_models
+../../target/release/examples/fetch_models "$NUC_MODELS" stardist-he
+python fetch.py
+./run.sh stardist-he ~/stardist/bin/python
+python score.py
+```
+
+`python -m unittest test_score.py` checks the scorer on cases worked out by hand.
+
+## Changes
+
+None since 30 December 2026.

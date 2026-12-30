@@ -35,20 +35,24 @@ and Patina as shipped. The paper's own score stands beside them.
 | [NuInsSeg](https://zenodo.org/records/10518968), human part | 23 organs | Cellpose-SAM learned from it. No pixel size stated |
 | [PanNuke](https://arxiv.org/abs/2003.10778), fold 3 | 19 tissues | Cellpose-SAM learned from it. Split by image, not by patient |
 | [CellBinDB](https://zenodo.org/records/14312044), human H&E part | Lung and ovarian cancer, pancreas | It seems to come from three slides, so it counts as "Tried" |
-| 20 small fields from each TCGA cancer type in the catalogue | About 30 cancers | No labels: they show only whether Patina matches the original |
+| 10 small fields from each of 29 TCGA studies, one per patient | 29 cancers | No labels: they show only whether Patina matches the original |
+
+The labelled sets are sampled, [1,057 images in all](../../e2e/nuclei-benchmark/README.md#the-images), because
+Cellpose-SAM is slow without a graphics card.
 
 - **Measure:** F1, a nucleus being found when its outline overlaps the label by at least
   half (intersection over union). Where labels are boxes, its centre has to be within 3 µm.
   A 95% range comes from resampling patients, or images where patients aren't known.
 - **A rewrite is faithful** when, at the same settings, it scores within 1 percentage
-  point of the original on every set and the two agree at F1 0.99 or more. A miss is a bug.
+  point of the original on every set and the two agree at F1 0.99 or more. A miss is a bug, or
+  gets a reason: KongNet's own network changes its answer with how an image is cut up.
 - **Methods are compared with each other** only on images that are fresh for both.
 - **Settings, rules and image lists are committed before the first run.**
 
 ## Steps
 
-1. Records for every method, from what is known, and the page. *This pull request.*
-2. Download steps, fixed image lists and one scorer.
+1. Records for every method, from what is known, and the page. *Done.*
+2. Download steps, fixed image lists and one scorer: [the nuclei benchmark](../../e2e/nuclei-benchmark/README.md).
 3. The original programs at fixed versions, and all the runs.
 4. The results, and someone who didn't build it trying to choose a method with the page.
 

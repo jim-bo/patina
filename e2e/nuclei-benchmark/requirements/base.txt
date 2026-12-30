@@ -1,0 +1,9 @@
+imagecodecs==2026.11.11
+numpy==2.6.0
+pillow==13.0.0
+pyarrow==27.0.0
+pydicom==3.0.2
+s3fs==2026.9.0
+scipy==1.18.1
+tifffile==2026.12.12
+wsidicom==0.38.1
