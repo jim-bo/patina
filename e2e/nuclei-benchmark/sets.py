@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -54,14 +55,32 @@ def order(*parts):
     return hashlib.sha256("|".join((SEED, *map(str, parts))).encode()).hexdigest()
 
 
-def get(url, tries=4):
-    for left in range(tries - 1, -1, -1):
+def tried(work, waits=(5, 30, 120)):
+    """What work() gives. A busy server gets a few more tries, each after a longer wait."""
+    for wait in waits:
         try:
-            with urllib.request.urlopen(url, timeout=120) as r:
-                return r.read()
-        except OSError:
-            if not left:
-                raise
+            return work()
+        except OSError as e:
+            print(f"{e}; trying again in {wait} s", flush=True)
+            time.sleep(wait)
+    return work()
+
+
+def get(url):
+    def once():
+        with urllib.request.urlopen(url, timeout=120) as r:
+            return r.read()
+
+    return tried(once)
+
+
+def save(url, path):
+    def once():
+        with urllib.request.urlopen(url, timeout=120) as r, open(path, "wb") as f:
+            while block := r.read(1 << 20):
+                f.write(block)
+
+    tried(once)
 
 
 def archive(name):
@@ -72,9 +91,7 @@ def archive(name):
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
             part = path.with_suffix(".part")
-            with urllib.request.urlopen(url, timeout=120) as r, open(part, "wb") as f:
-                while block := r.read(1 << 20):
-                    f.write(block)
+            save(url, part)
             part.rename(path)
         with open(path, "rb") as f:
             if (have := hashlib.file_digest(f, "md5").hexdigest()) != md5:
