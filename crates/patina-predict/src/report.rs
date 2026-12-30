@@ -5,6 +5,7 @@ use std::fmt::Write;
 
 use patina_stats::{Confusion, auc, bootstrap_ci, brier, seed_of, share_interval};
 
+use crate::local::{Shares, other_draws};
 use crate::run::{Opened, Score, Trained, cut_off};
 use crate::split::FEWEST;
 use crate::study::{Patients, Recipe, many};
@@ -137,7 +138,7 @@ pub fn page(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Op
     match look {
         Some(l) => {
             out += "<h2>On the test set</h2>";
-            out += &result(&l.scores, trained);
+            out += &result(&l.scores, l.cut_off, &origin(l, trained));
         }
         None if recipe.test.is_some() => {
             out += "<p class=\"note\">The test set has not been opened for this training. What \
@@ -161,7 +162,11 @@ pub fn page(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Op
     out += "<p>Their scores were then used to bring the models to one scale and to set the \
                 cut-off, so sensitivity, specificity and percentages here are often a little better \
                 than on new patients.</p>";
-    out += &result(&trained.scores, trained);
+    let origin = format!(
+        "This cut-off finds {:.0}% of the positive training patients.",
+        trained.sensitivity * 100.0
+    );
+    out += &result(&trained.scores, trained.cut_off, &origin);
     out += &choices(trained);
     out += &notes(recipe, patients, trained, looks);
     out += "<p class=\"small\">Made with Patina. For research only: no part of this page is a \
@@ -169,8 +174,61 @@ pub fn page(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Op
     out
 }
 
+/// Where the cut-off of a look at the test set comes from, and what else it
+/// could have been.
+fn origin(look: &Opened, trained: &Trained) -> String {
+    let least = trained.sensitivity * 100.0;
+    if look.known.is_empty() {
+        return format!("This cut-off finds {least:.0}% of the positive training patients.");
+    }
+    let n = look.known.len();
+    let mut out = format!(
+        "{n} known positive patients of the test set, drawn by chance, set this cut-off, to find \
+         {least:.0}% of new ones. They are left out of all results here."
+    );
+    let share =
+        |(right, all): (usize, usize)| format!("{:.0}%", right as f64 / all.max(1) as f64 * 100.0);
+    let [found, spared] = at_cut_off(&look.scores, trained.cut_off);
+    let _ = write!(
+        out,
+        "</p><p>With the training patients' cut-off, {}, the sensitivity would have been {} and the \
+         specificity {}.",
+        digits(trained.cut_off),
+        share(found),
+        share(spared)
+    );
+    let all = [&look.known[..], &look.scores].concat();
+    if let Some([middle, low, high]) = other_draws(&all, n, trained.sensitivity) {
+        let of = |by: fn(Shares) -> f64| {
+            let [m, l, h] = [middle, low, high].map(|s| by(s) * 100.0);
+            format!("{m:.0}% ({l:.0}% to {h:.0}%)")
+        };
+        let _ = write!(
+            out,
+            "</p><p>It depends on who was drawn. Over 1,000 other draws, the sensitivity was {} and \
+             the specificity {}: the middle, and the range of 95% of them.",
+            of(|s| s.sensitivity),
+            of(|s| s.specificity)
+        );
+    }
+    out
+}
+
+/// What the cut-off did on the test set, in words.
+pub fn at_the_cut_off(look: &Opened) -> String {
+    let [(found, positive), (spared, negative)] = at_cut_off(&look.scores, look.cut_off);
+    let by = match look.known.len() {
+        0 => "the training patients' cut-off".to_owned(),
+        n => format!("the cut-off of {n} known patients, who are not tested"),
+    };
+    format!(
+        "Test set, with {by}: {found} of {positive} positive found, {spared} of {negative} negative \
+         left alone\n"
+    )
+}
+
 /// All that is said of a set of scored patients.
-fn result(scores: &[Score], trained: &Trained) -> String {
+fn result(scores: &[Score], cut_off: f64, origin: &str) -> String {
     let positive = scores.iter().filter(|s| s.positive).count();
     let negative = scores.len() - positive;
     let mut out = format!(
@@ -204,19 +262,17 @@ fn result(scores: &[Score], trained: &Trained) -> String {
             patients are compared within their fold. Where the \
             interval of the last column includes 0, the attention model may be no better.</p>";
 
-    let [found, spared] = at_cut_off(scores, trained.cut_off);
+    let [found, spared] = at_cut_off(scores, cut_off);
     let _ = write!(
         out,
-        "<h3>With a cut-off</h3><p>Scores of {} or more count as positive. This cut-off finds \
-         {:.0}% of the positive training patients.</p><div class=\"wide\"><table><tbody>{}{}\
+        "<h3>With a cut-off</h3><p>Scores of {} or more count as positive. {origin}</p><div class=\"wide\"><table><tbody>{}{}\
          </tbody></table></div>",
-        digits(trained.cut_off),
-        trained.sensitivity * 100.0,
+        digits(cut_off),
         share("Sensitivity: positive patients found", found),
         share("Specificity: negative patients left alone", spared)
     );
     out += &calibration(scores);
-    out += &hospitals(scores, trained.cut_off);
+    out += &hospitals(scores, cut_off);
     out += &worst(scores);
     out
 }
@@ -524,7 +580,7 @@ fn notes(recipe: &Recipe, patients: &Patients, trained: &Trained, looks: &[Opene
 pub fn table(trained: &Trained, look: Option<&Opened>) -> String {
     let mut out =
         "patient,set,positive,hospital,attention,average,clinical,above_cut_off\n".to_owned();
-    let mut add = |set: &str, scores: &[Score]| {
+    let mut add = |set: &str, scores: &[Score], cut_off: f64| {
         for s in scores {
             let row = [
                 cell(&s.patient),
@@ -534,14 +590,15 @@ pub fn table(trained: &Trained, look: Option<&Opened>) -> String {
                 format!("{:.6}", s.attention),
                 format!("{:.6}", s.average),
                 s.clinical.map_or(String::new(), |c| format!("{c:.6}")),
-                (s.attention >= trained.cut_off).to_string(),
+                (s.attention >= cut_off).to_string(),
             ];
             out += &(row.join(",") + "\n");
         }
     };
-    add("training", &trained.scores);
+    add("training", &trained.scores, trained.cut_off);
     if let Some(l) = look {
-        add("test", &l.scores);
+        add("test", &l.scores, l.cut_off);
+        add("known", &l.known, l.cut_off);
     }
     out
 }
