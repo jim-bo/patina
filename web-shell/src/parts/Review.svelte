@@ -11,28 +11,6 @@
   import SlideCheck from "./SlideCheck.svelte";
   import { checks, isBlind, waits } from "../lib/checks.svelte.js";
   import { route } from "../lib/router.svelte.js";
-  import { api } from "../lib/api.js";
-  import { PHI, summarizeSheet, PHI_DECIDE_WHERE } from "../lib/phi.js";
-  import PhiChip from "./PhiChip.svelte";
-
-  const currentSlide = $derived(ui.slides.find((s) => s.id === route.slide) ?? null);
-  const phiStanding = $derived(currentSlide?.phi ?? null);
-  const phiNeedsAttention = $derived(phiStanding === "flagged" || phiStanding === "contains_phi" || phiStanding === "blackouts_unchecked");
-  let phiSummary = $state("");
-  $effect(() => {
-    const project = route.project;
-    const slide = route.slide;
-    const standing = phiStanding;
-    phiSummary = "";
-    if (!project || !slide || standing !== "flagged") return;
-    let gone = false;
-    api(`/projects/${encodeURIComponent(project)}/review/sheet?slide=${encodeURIComponent(slide)}`)
-      .then((sheet) => {
-        if (!gone) phiSummary = summarizeSheet(sheet);
-      })
-      .catch(() => {});
-    return () => (gone = true);
-  });
 
   // Outlines that the checks made are left out while someone judges them.
   const blind = $derived(isBlind(checks.list));
@@ -66,22 +44,6 @@
   }
 </script>
 <div class="review">
-  {#if phiNeedsAttention}
-    <div class="phi-note" role="note" aria-label="Patient information (PHI)">
-      <div class="line">
-        <PhiChip standing={phiStanding} />
-        <strong>Patient information (PHI)</strong>
-      </div>
-      <p class="facts">
-        {#if phiStanding === "flagged"}
-          {#if phiSummary}Flagged by the PHI check: {phiSummary}.{:else}{PHI.flagged.says}.{/if}
-        {:else}
-          {PHI[phiStanding]?.says ?? ""}
-        {/if}
-      </p>
-      <p class="facts">{PHI_DECIDE_WHERE}</p>
-    </div>
-  {/if}
   {#if checks.error}<p class="error" role="alert">What workflows ask about this slide could not be read: {checks.error}</p>{/if}
   {#each asked as c (route.slide + c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
   {#if blind && asked.length < checks.list.length}<p class="facts">Another check of this slide is shown once you have judged its areas.</p>{/if}

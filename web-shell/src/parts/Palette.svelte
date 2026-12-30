@@ -16,10 +16,8 @@
   const commands = (window.patina?.tools?.() ?? [])
     .filter((t) => here.has(t.command) && !(t.inputSchema?.required ?? []).length)
     .map((t) => ({ group: t.menu || "Other", name: t.title || t.command, hint: t.description, id: t.command }));
-  const currentSlide = $derived(ui.slides.find((s) => s.id === viewer.page?.slide?.id || s.name === viewer.page?.slide?.name));
   const all = $derived([
     ...tasks().map(([id, n]) => ({ group: "Tasks", name: n, run: () => setTask(id) })),
-    ...(currentSlide?.phi ? [{ group: "Review", name: "Patient information (PHI) status", hint: "See why this slide was flagged for PHI and where to decide", id: "phi.status", run: () => setTask("review") }] : []),
     ...(flip.kinds.length > 1 ? [{ group: "This patient", name: "Next kind of image", run: next }] : []),
     ...(flip.pair ? [{ group: "This patient", name: "Scan and slide side by side", run: sideBySide }] : []),
     ...images.scans.map((s) => ({ group: "Scans", name: s.name === s.label && s.patient ? `${s.patient} ${nameOf(s)}` : nameOf(s), run: () => open(s) })),

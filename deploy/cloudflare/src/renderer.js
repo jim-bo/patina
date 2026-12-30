@@ -10,7 +10,7 @@
 export const RENDERER = {
   file: 1,
   "file-channels": 1,
-  dicom: 2,
+  dicom: 1,
   "dicom-channels": 1,
 };
 

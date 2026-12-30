@@ -2054,6 +2054,69 @@ fn outlines_in_the_projects_archive_show_on_their_scan() {
     }
 }
 
+/// #1010: the outcome of an add to a project on a server has a way straight
+/// to that project, and the next add's outcome doesn't keep it.
+#[test]
+fn a_project_the_catalog_added_to_opens_from_its_outcome() {
+    crate::behaviour::guide_slides_as_stores();
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let locks = lab.config.path().join("catalog-locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    std::fs::write(
+        locks.join("camelyon16@2016.1.lock.tsv"),
+        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/a.tif\tloc://codes/pancreas-he.ome.tif\t100\tmd5:00\tA\tA\tslide\tnormal\tH&E\tCC0-1.0\tstream\n",
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": lab.server.url, "login": "bob", "password": PASSWORD }),
+    );
+    run(&mut h, "catalog.browse", json!({ "id": "camelyon16" }));
+    h.run_steps(6);
+    let add = |h: &mut Harness<'_, ViewerApp>, to: &str| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+            .click();
+        h.run_steps(3);
+        // The box itself reads as its choice too; the list comes after it.
+        h.query_all_by_label(to).last().expect(to).click();
+        h.run_steps(3);
+        h.get_by_label("Add 1 slide").click();
+        h.run_steps(2);
+        for _ in 0..1000 {
+            if !h.state().catalog_busy() {
+                break;
+            }
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.run_steps(3);
+        h.state().catalog_message().expect("an outcome in the bar")
+    };
+    // The project is named after the dataset unless one types another name.
+    const NAME: &str = "CAMELYON16: lymph node metastases in breast cancer";
+    let open = format!("Open {NAME}");
+    let said = add(&mut h, "A project on Lab server");
+    assert!(said.contains("1 added"), "{said}");
+    look(&mut h, "catalog-open-project");
+    h.get_by_label(&open);
+    let said = add(&mut h, "Slide library on this computer");
+    assert!(said.contains("Added 1 slide"), "{said}");
+    assert!(h.query_by_label(&open).is_none(), "{said}");
+    add(&mut h, "A project on Lab server");
+    h.get_by_label(&open).click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["name"], NAME, "{st}");
+    look(&mut h, "catalog-opened");
+    assert_eq!(run(&mut h, "go.where", json!({}))["place"], "projects");
+}
+
 /// Step until `what` is on screen.
 fn wait_for(h: &mut Harness<'_, ViewerApp>, what: &str) {
     for _ in 0..500 {

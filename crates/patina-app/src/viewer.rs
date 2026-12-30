@@ -8009,6 +8009,8 @@ impl ViewerApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog_add(&mut self, req: crate::catalog::AddRequest) {
         use crate::catalog::AddTarget;
+        // What an earlier add wrote to is not what this one's outcome is about.
+        self.state.catalog.browse.opened_project = None;
         let server = match &req.target {
             AddTarget::Here => self
                 .state
