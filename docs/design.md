@@ -91,7 +91,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
-| MSG-1 | You can see it worked | No message, except for a drag that may not have been meant (VIEW-4) | |
+| MSG-1 | You can see it worked | No message, except for a drag that may not have been meant (VIEW-4), about 10 seconds | |
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |

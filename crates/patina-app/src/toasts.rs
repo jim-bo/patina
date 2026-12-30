@@ -9,7 +9,8 @@ use egui::{Align2, Stroke};
 /// errors wait until the ones over them are closed.
 const MAX: usize = 4;
 const INFO_SECS: f64 = 5.0;
-/// What an agent did stays longer: the person wasn't expecting it.
+/// What the person may not have meant or expected stays longer: what an agent
+/// did, or a drag that moved a shape.
 const AGENT_SECS: f64 = 10.0;
 
 /// What a message is. Whoever sends it says so; its words are never read to
@@ -74,7 +75,7 @@ struct By {
 
 impl Toast {
     fn over(&self, now: f64) -> bool {
-        let secs = if self.by.is_some() {
+        let secs = if self.by.is_some() || self.step.is_some() {
             AGENT_SECS
         } else {
             INFO_SECS
