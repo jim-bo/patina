@@ -529,6 +529,11 @@ pub fn csv(people: &[Patient], measures: &Measures) -> String {
             });
             said.unwrap_or_default().to_owned()
         });
+        // What was left out for that was measured all the same.
+        column(format!("{about}: measured but not checked"), &|p, _| {
+            let left = ids.iter().filter_map(|id| p.unchecked.get(*id)).max();
+            left.map(usize::to_string).unwrap_or_default()
+        });
         column(format!("{about}: measured by"), &|p, on| {
             any(p, on).map(|m| m.by).unwrap_or_default()
         });
@@ -759,6 +764,12 @@ mod tests {
             ]
         );
         assert_eq!(csv(&all, &Measures::default()).lines().count(), 4);
+        // With only what a person checked, the table says what that left out.
+        let text = csv(&people(&both(true)), &both(true));
+        let rows: Vec<Vec<&str>> = text.lines().map(|l| l.split(',').collect()).collect();
+        let at = |r: &Vec<&str>| r[r.len() - 2].to_owned();
+        assert_eq!(at(&rows[0]), "Liver on CT: measured but not checked");
+        assert_eq!([at(&rows[1]), at(&rows[2]), at(&rows[3])], ["2", "", ""]);
     }
 
     #[test]

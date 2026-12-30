@@ -20,5 +20,5 @@
 <style>
   .phiwhy { border: 1px solid #e3a008; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
   h3 { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  ul { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
+  ul { margin: 4px 0 8px; padding-left: 18px; list-style: disc; font-size: 14px; overflow-wrap: anywhere; }
 </style>

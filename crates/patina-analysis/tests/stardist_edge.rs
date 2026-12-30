@@ -44,8 +44,8 @@ impl Network for Patches {
                 todo.extend((y > 0).then(|| i - w));
                 todo.extend((y + 1 < h).then_some(i + w));
             }
-            if n > 0 {
-                prob[sy / n / 2 * gw + sx / n / 2] = 0.9;
+            if let (Some(x), Some(y)) = (sx.checked_div(n), sy.checked_div(n)) {
+                prob[y / 2 * gw + x / 2] = 0.9;
             }
         }
         Ok(vec![

@@ -129,7 +129,7 @@ impl Grid {
     /// like a whole one centred on the edge, which is then left out.
     /// `step`: the sizes the network takes are multiples of it; without one it
     /// takes only `tile`.
-    fn from_edge(
+    fn edge_origin(
         &self,
         k: usize,
         slide: [i64; 2],
@@ -714,7 +714,7 @@ impl Detector for StarDistDetector {
                         let ([ox, oy], size) = if card.kind == KONGNET {
                             grid.fitted(k, slide, kongnet::TILE)
                         } else {
-                            grid.from_edge(k, slide, card.tile_size, net.size_step())
+                            grid.edge_origin(k, slide, card.tile_size, net.size_step())
                         };
                         let ctx = TileCtx {
                             source,
@@ -921,7 +921,7 @@ impl TileCtx<'_> {
         )
         .map_err(|e| e.to_string())?;
         // Tiles end with the slide, but for the few pixels that a network
-        // needs to its next size ([`Grid::from_edge`]). StarDist mirrors the
+        // needs to its next size ([`Grid::edge_origin`]). StarDist mirrors the
         // image there.
         let img = reflect_outside(
             img,

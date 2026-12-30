@@ -197,6 +197,12 @@
   const filtering = $derived(!!filter.trim() || scope.kind !== "all" || !!fits);
   // Many patients come a page at a time.
   const MOST = 60;
+  // The last of them can be the images without a patient.
+  const moreOf = (all, most) => {
+    const next = all.slice(most, most + MOST), named = next.filter((p) => p.name).length;
+    const patients = named && `${named} more of ${all.filter((p) => p.name).length} patients`;
+    return "Show " + [patients, named < next.length && "the images without a patient"].filter(Boolean).join(", and ");
+  };
   let most = $state(MOST);
   $effect(() => {
     void [id, filter, scope, fits];
@@ -388,7 +394,7 @@
         </ul>
       </section>
     {/each}
-    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>Show {Math.min(MOST, shown.length - most)} more of {shown.length} patients</button></p>{/if}
+    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>{moreOf(shown, most)}</button></p>{/if}
   {/if}
 
   {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's case, values or pixel size, use the Mac app.</p>{/if}

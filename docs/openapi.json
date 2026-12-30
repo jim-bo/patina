@@ -22868,6 +22868,17 @@
             },
             "description": "What Patina measured on the scans and slides, as far as it was asked\nfor ([`crate::measured::attach`])."
           },
+          "unchecked": {
+            "type": "object",
+            "description": "How many measurements were left out of `measured`, by field, because\nonly those that a person checked were asked for.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "projects": {
             "type": "array",
             "items": {
@@ -23104,6 +23115,13 @@
                 "type": "null"
               }
             ]
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What kinds of thing its check found, in words and without any value,\nfor a slide that nobody has signed off. Only a server's list has it."
           }
         }
       },
@@ -23487,6 +23505,10 @@
           "measured": {
             "type": "boolean",
             "description": "Measured by Patina on the scan or slide that `values` names, not\npublished by anyone."
+          },
+          "treatments": {
+            "type": "boolean",
+            "description": "Names a treatment the patient had, or says that they had one, apart\nfrom what the shared field for treatment before surgery or sampling\nalready says."
           },
           "image": {
             "type": "string",
@@ -24653,6 +24675,13 @@
             "description": "Slides in no dataset.",
             "enum": [
               "unsorted"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "Slides that name no case, so they are of none of the project's\npatients.",
+            "enum": [
+              "no_patient"
             ]
           },
           {

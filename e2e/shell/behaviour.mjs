@@ -648,6 +648,8 @@ const BEHAVIOURS = [
         const got = await r.fetch().catch(() => null), all = await got?.json().catch(() => null);
         if (!all) return;
         for (const s of all) if (s.slide === slides.Multiplex) Object.assign(s, { standing: "flagged", found: ["a date, in the file's metadata", "ink on the slide could not be ruled out: look over all of it"] });
+          // Others here may have marked this one.
+          else if (s.slide === slides["H&E"]) s.standing = "not_checked";
         await r.fulfill({ response: got, json: all }).catch(() => {});
       });
       await page.goto(`${origin}/app/#/projects/${id}/slides/${slides.Multiplex}`);
@@ -684,14 +686,18 @@ const BEHAVIOURS = [
     size,
     async play(t) {
       const { page } = t, { id, slides } = t.project;
+      const said = page.getByRole("status").filter({ hasText: /^Still loading: / });
+      await page.goto(`${origin}/app/#/projects/${id}/slides/${slides["H&E"]}`);
+      await t.until("the H&E slide is open", () => page.evaluate((id) => String(window.patina?.page?.().place?.slide) === id, String(slides["H&E"])), 20000);
+      await t.still();
+      same(0, await said.count(), "words about loading on a slide that is all there");
+      // Closer in, the sharper tiles are slow: what is there is a blur.
       let held = [], hold = true;
       await page.route(/\/tiles?[/?]/, async (r) => {
         if (hold) await new Promise((go) => held.push(go));
         await r.continue().catch(() => {});
       });
-      await page.goto(`${origin}/app/#/projects/${id}/slides/${slides["H&E"]}`);
-      await page.reload();
-      const said = page.getByRole("status").filter({ hasText: /^Still loading: / });
+      await page.evaluate(() => window.patina.act("view.set", { center: [30200, 20200], zoom: 0.8 }));
       await said.waitFor({ timeout: 20000 });
       await page.screenshot({ path: join(out, `still-loading-${size.width}.png`) });
       check(await page.evaluate(() => !!window.patina.page().slide.still_loading), "programs are not told");

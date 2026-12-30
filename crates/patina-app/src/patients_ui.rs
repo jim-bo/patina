@@ -1862,6 +1862,28 @@ mod tests {
     }
 
     #[test]
+    fn several_numbers_are_apart_and_the_unchecked_are_said() {
+        let number = |shown: &str| -> Measurement {
+            serde_json::from_value(json!({
+                "field": "measured:t/n", "label": "N", "unit": "mm³", "value": "1", "shown": shown,
+                "image": "i", "about": "", "outlined_by": "", "outlined": "", "checked": "yes",
+                "checks": "", "by": "",
+            }))
+            .unwrap()
+        };
+        let mut p: Patient =
+            serde_json::from_value(json!({ "id": "P1", "slides": [], "values": [] })).unwrap();
+        let said = |p: &Patient| cell_text(p, "measured:t/n").map(|c| c.0);
+        assert_eq!(said(&p), None);
+        p.unchecked.insert("measured:t/n".into(), 2);
+        assert_eq!(said(&p).unwrap(), "not checked");
+        p.measured = vec![number("1144 mm³"), number("1355 mm³")];
+        assert_eq!(said(&p).unwrap(), "1144; 1355; 2 not checked");
+        p.unchecked.clear();
+        assert_eq!(said(&p).unwrap(), "1144; 1355");
+    }
+
+    #[test]
     fn a_curve_is_read_between_its_steps() {
         let c = Curve {
             label: String::new(),

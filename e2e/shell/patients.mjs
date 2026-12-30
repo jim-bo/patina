@@ -436,6 +436,9 @@ try {
     await shot(one, `no-patient-images-${who}`);
     await one.getByRole("button", { name: "Show all images" }).click();
     await one.waitForFunction(() => document.querySelectorAll(".grid .tile").length > 2);
+    // Issue 1070: they are no 61st patient.
+    await one.getByRole("button", { name: "Show the images without a patient", exact: true }).click();
+    await one.getByRole("region", { name: "Images", exact: true }).getByText("Loose 1").waitFor();
     await one.close();
   }
   step("images that name no patient are counted and shown");

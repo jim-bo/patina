@@ -252,7 +252,8 @@ app. A filter set in one stays on in the other and in the project's images
   to them.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
   column for each shared field, with how it was stated where that is known, and
-  for each measured number shown. The file has the patients' names as the
+  for each measured number shown. With **Only what a person checked** ticked,
+  another column counts the measured outlines that were left out. The file has the patients' names as the
   project has them. A server's access log notes it as an export.
 
 ### Measured numbers

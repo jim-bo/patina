@@ -1088,6 +1088,8 @@ fn a_patients_page_points_to_their_treatments() {
     settle(&mut h);
     h.get_by_label("Oxaliplatin");
     // A table that names no treatment is none.
+    h.get_by_label("Next").scroll_to_me();
+    settle(&mut h);
     h.get_by_label("Next").click();
     settle(&mut h);
     h.get_by_label_contains(patina_core::clinical_stats::PRIOR_TREATMENT_NO);
@@ -1427,15 +1429,7 @@ fn measured_numbers_are_charted_plotted_and_saved() {
     run(&mut h, "go.projects", json!({ "tab": "patients" }));
     settle(&mut h);
     h.get_by_label("Cell density, Tumour on H&E (per mm²)");
-    // Issue 1038: P0's two numbers are clearly two, and what nobody checked
-    // was measured all the same.
-    let numbers = |s: &patina_core::project::Slide| {
-        let i = slides.iter().position(|x| x.id == s.id).unwrap();
-        (i > 2).then(|| patina_core::measured::short(f64::from(900 + (i as u32 * 733) % 4000)))
-    };
-    let of_p0 = slides.iter().filter(|s| s.value("Case") == Some("P0"));
-    let both: Vec<String> = of_p0.filter_map(numbers).collect();
-    h.get_by_label(&both.join("; "));
+    // Issue 1038: what nobody checked was measured all the same.
     assert!(h.query_by_label("not checked").is_none());
     h.get_by_role_and_label(Role::CheckBox, "Only what a person checked")
         .click();

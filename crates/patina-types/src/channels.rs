@@ -293,7 +293,8 @@ const FLUOROPHORES: [(&str, f64); 22] = [
 pub fn name_color(name: &str) -> Option<[u8; 3]> {
     let n = name.to_lowercase().replace(['_', '-'], " ");
     let compact = n.replace(' ', "");
-    if NUCLEAR.iter().any(|k| n.contains(k)) || n.contains("hematoxylin") {
+    let nuclear = NUCLEAR.iter().any(|k| n.contains(k)) || n.contains("hematoxylin");
+    if nuclear || is_nuclear_stain(name) {
         return Some(BLUE);
     }
     FLUOROPHORES
@@ -731,6 +732,11 @@ mod tests {
         assert_eq!(shown(&cycles), [0, 5, 8]);
         assert_eq!(shown(&["DAPI_2", "CD3", "DAPI_1", "CD8"]), [1, 2, 3]);
         assert_eq!(shown(&["191Ir_DNA1", "193Ir_DNA2", "CD3"]), [0, 2]);
+        // It is blue, whatever it is called.
+        for name in ["DNA", "DNA (1)", "DAPI_2", "DRAQ5"] {
+            assert_eq!(name_color(name), Some(BLUE), "{name}");
+        }
+        assert_eq!(name_color("DNA-PKcs"), None);
         // Proteins of the nucleus are markers.
         assert_eq!(shown(&["DAPI", "Nucleolin", "DNA-PKcs"]), [0, 1, 2]);
         // AF488 is a dye, not autofluorescence.

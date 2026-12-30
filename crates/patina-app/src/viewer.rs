@@ -2131,12 +2131,6 @@ impl State {
         self.series.is_some() || self.series_pending.is_some()
     }
 
-    /// Put away the detection panels (table, Explore, gating) on a slide
-    /// they don't apply to, so they don't eat the canvas; bring back the
-    /// ones the person had open once the slide has detections (N14).
-    /// Only puts away when `put_away` (on opening a slide), so a panel the
-    /// person opens again stays open.
-    /// The open slide's detections are still on their way.
     /// Note whether part of the view is still to be drawn as it will be.
     fn note_unfinished(&mut self, ctx: &egui::Context, unfinished: bool) {
         let now = ctx.input(|i| i.time);
@@ -2168,6 +2162,12 @@ impl State {
         })
     }
 
+    /// Put away the detection panels (table, Explore, gating) on a slide
+    /// they don't apply to, so they don't eat the canvas; bring back the
+    /// ones the person had open once the slide has detections (N14).
+    /// Only puts away when `put_away` (on opening a slide), so a panel the
+    /// person opens again stays open.
+    /// The open slide's detections are still on their way.
     fn detections_loading(&self) -> bool {
         #[cfg(target_arch = "wasm32")]
         return self.pending_detections.is_some();
