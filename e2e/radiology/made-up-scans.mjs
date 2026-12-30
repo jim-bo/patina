@@ -136,17 +136,28 @@ async function run(size, options) {
     for (const k of all) {
       await page.keyboard.press(k);
       await page.waitForTimeout(150);
+      // Until it is drawn: a slow computer takes longer.
+      await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+    }
+  };
+  // A busy machine draws a key press late: wait for the slice it leads to.
+  const slices = async (by, ...all) => {
+    const to = (await act("series.state")).slice + by;
+    await keys(...all);
+    for (const end = Date.now() + 30000; (await act("series.state")).slice !== to; await page.waitForTimeout(50)) {
+      if (Date.now() > end) throw new Error(`${all} did not lead to slice ${to}: ${await state()}`);
     }
   };
   const fresh = await state();
   await act("series.window", { width: 1500, center: -600 });
-  await keys("ArrowDown", "ArrowDown", "ArrowDown", "+", "+");
+  await keys("+", "+");
+  await slices(3, "ArrowDown", "ArrowDown", "ArrowDown");
   const ct = await state();
   const [, , slice, zoom] = JSON.parse(ct), [, , middle] = JSON.parse(fresh);
   ok(slice !== middle && zoom > 1, `the CT is moved and zoomed (${ct}, opened as ${fresh})`);
   await flip("PET", PET);
   await act("series.window", { width: 9000, center: 3000 });
-  await keys("ArrowUp", "ArrowUp");
+  await slices(-2, "ArrowUp", "ArrowUp");
   const pet = await state();
   ok(!pet.includes("-600"), `the PET has a window of its own (${pet})`);
   await flip("CT", CT);

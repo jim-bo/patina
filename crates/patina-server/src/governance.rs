@@ -91,6 +91,7 @@ impl Class {
 
 /// What a slide's data is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[schema(as = DataTag)]
 pub struct Tag {
     pub class: Class,
     /// Needs a place that says it takes sensitive data, whatever its class.

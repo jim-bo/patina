@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use patina_core::project::{KeyValue, Slide};
 use patina_core::setup::CASE_KEY;
-use patina_core::work::Workflow;
+use patina_core::work::{self, Workflow};
 use patina_core::workflow::{self as wft, StepRecord, TaskState, Template};
 use serde_json::{Value, json};
 
@@ -200,6 +200,29 @@ pub(crate) async fn jobs_of(st: &Server, t: &Template, w: &Workflow, all: &[Slid
         }
     }
     json!({ "jobs": now, "problems": problems })
+}
+
+/// Put the `problems` of [`jobs_of`] on the scans they are about, so that a
+/// list says a step failed instead of that it is waited for.
+pub(crate) fn say_problems(t: &Template, jobs: &Value, rows: &mut [work::CaseRow]) {
+    let mut why = BTreeMap::new();
+    for p in jobs["problems"].as_array().into_iter().flatten() {
+        let step = p["step"].as_str().unwrap_or_default();
+        let name = t.step(step).map_or(step, |s| s.name.as_str());
+        let told = p["why"].as_str().filter(|w| !w.trim().is_empty());
+        let text = format!("{name}: {}", told.unwrap_or("it failed"));
+        // The first step that failed is the one the others wait for.
+        why.entry(p["slide"].as_str().unwrap_or_default())
+            .or_insert(text);
+    }
+    for c in rows {
+        for s in &mut c.slides {
+            s.problem = why.get(s.id.as_str()).cloned();
+        }
+        if let Some(n) = &mut c.next {
+            n.problem = why.get(n.id.as_str()).cloned();
+        }
+    }
 }
 
 /// Start the jobs of a run's automatic steps that are due.

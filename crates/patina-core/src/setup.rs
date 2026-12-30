@@ -158,6 +158,10 @@ pub struct PhiStatus {
     pub set_by: Option<String>,
     #[serde(default)]
     pub set_at: Option<String>,
+    /// Where the slide stands, from this status and from what its check and
+    /// its review say: what slide lists show. Only a server's list has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing: Option<crate::phi_standing::PhiStanding>,
 }
 
 /// A request to register slides.

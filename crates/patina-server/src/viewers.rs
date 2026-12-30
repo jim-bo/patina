@@ -796,6 +796,7 @@ pub(crate) async fn open(
 }
 
 #[derive(Deserialize, Default, utoipa::ToSchema)]
+#[schema(as = ViewerStart)]
 pub(crate) struct StartBody {
     /// Seconds to wait for the window to join (default 30, at most 60).
     #[serde(default)]

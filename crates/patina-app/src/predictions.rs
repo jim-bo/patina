@@ -11,6 +11,7 @@ use patina_core::prediction::{
     PredictionSummary, ScoredPoints, class_rgb, colormap_rgb, fingerprint, slugify_layer_id,
     validate_layer_id,
 };
+use patina_core::prediction_fit::{Outside, check_range};
 use patina_core::{Rect, Vec2, Viewport};
 use serde_json::Value;
 
@@ -34,6 +35,8 @@ pub struct PredictionEntry {
     pub stored: Option<String>,
     /// Worked out once, because a large layer takes a while.
     fingerprint: String,
+    /// What lies outside the slide, and how many tiles or points.
+    outside: Option<(Outside, usize)>,
     /// The lowest and highest value of each channel, or of the points' scores.
     ranges: Vec<[f32; 2]>,
     grid: Option<GridLayout>,
@@ -42,7 +45,8 @@ pub struct PredictionEntry {
 }
 
 impl PredictionEntry {
-    pub fn new(layer: PredictionLayer) -> Self {
+    /// `size` is the slide's, in level-0 pixels.
+    pub fn new(layer: PredictionLayer, size: Option<[f64; 2]>) -> Self {
         let (ranges, grid) = match &layer.data {
             PredictionData::Map(m) => (m.channel_ranges(), m.grid_layout()),
             PredictionData::Points(p) => (vec![p.score_range()], None),
@@ -51,6 +55,7 @@ impl PredictionEntry {
         };
         Self {
             fingerprint: layer.content_fingerprint(),
+            outside: size.and_then(|s| layer.outside(s)),
             ranges,
             grid,
             layer,
@@ -130,6 +135,20 @@ impl PredictionEntry {
             "fingerprint": self.fingerprint,
             "visible": self.visible,
             "top_index": self.top_index,
+            "outside": self.outside.map(|o| o.0),
+            "outside_count": self.outside.map_or(0, |o| o.1),
+        })
+    }
+
+    /// What to say about the part of it that nobody can see.
+    fn outside_words(&self) -> Option<String> {
+        let (how, n) = self.outside?;
+        let what = if self.is_map() { "tile" } else { "point" };
+        Some(match how {
+            Outside::Wholly if n == 1 => format!("Its {what} lies outside the slide"),
+            Outside::Wholly => format!("All {n} {what}s lie outside the slide"),
+            Outside::Partly if n == 1 => format!("1 {what} lies outside the slide"),
+            Outside::Partly => format!("{n} {what}s lie outside the slide"),
         })
     }
 }
@@ -143,6 +162,11 @@ pub struct PredictionState {
     /// The place whose score is shown while no pointer is on the slide: where
     /// a finger tapped, or the last "Top tile". In slide pixels.
     pub pinned: Option<[f32; 2]>,
+    /// The width and height of the slide in level-0 pixels.
+    pub size: Option<[f64; 2]>,
+    /// The layers removed here, by `id`: what each held, and which maps were
+    /// showing. One that comes back finds the view as it was.
+    pub(crate) removed: std::collections::BTreeMap<String, (String, Vec<String>)>,
 }
 
 impl PredictionState {
@@ -166,11 +190,11 @@ impl PredictionState {
             let new = PredictionEntry {
                 visible: slot.visible,
                 made_way: slot.made_way,
-                ..PredictionEntry::new(layer)
+                ..PredictionEntry::new(layer, self.size)
             };
             Some(std::mem::replace(slot, new).layer)
         } else {
-            let new = PredictionEntry::new(layer);
+            let new = PredictionEntry::new(layer, self.size);
             // Two maps on top of each other have colours that neither has.
             if new.is_map() {
                 for e in self.entries.iter_mut().filter(|e| e.is_map() && e.visible) {
@@ -188,11 +212,39 @@ impl PredictionState {
     pub fn remove(&mut self, id: &str) -> Option<PredictionLayer> {
         let idx = self.entries.iter().position(|e| e.layer.id == id)?;
         self.generation = self.generation.wrapping_add(1);
+        let showing = self.showing();
         let gone = self.entries.remove(idx);
+        self.removed
+            .insert(gone.layer.id.clone(), (gone.fingerprint.clone(), showing));
         if gone.is_map() && gone.visible {
             self.show_a_map();
         }
         Some(gone.layer)
+    }
+
+    /// The maps that are showing.
+    fn showing(&self) -> Vec<String> {
+        let maps = self.entries.iter().filter(|e| e.is_map() && e.visible);
+        maps.map(|e| e.layer.id.clone()).collect()
+    }
+
+    /// Bring back a layer that was removed here, and with it the maps that
+    /// were showing then. Any other layer is added as [`Self::upsert`] does.
+    pub fn put_back(&mut self, layer: PredictionLayer) {
+        let id = layer.id.clone();
+        let new = self.get(&id).is_none();
+        self.upsert(layer);
+        let was = self.removed.remove(&id);
+        let same = |held: &str| self.get(&id).is_some_and(|e| e.fingerprint == held);
+        let showing = match was {
+            Some((held, showing)) if new && same(&held) => showing,
+            _ => return,
+        };
+        for e in self.entries.iter_mut().filter(|e| e.is_map()) {
+            e.visible = showing.contains(&e.layer.id);
+            // Those that show again have not made way for anything.
+            e.made_way &= !e.visible;
+        }
     }
 
     /// Show a map that had made way for the one that is gone, if none is
@@ -234,13 +286,14 @@ impl PredictionState {
         let same = |e: &PredictionEntry| e.fingerprint == layer.content_fingerprint();
         let news = !self.get(&id).is_some_and(same);
         if news {
-            // One that arrives by itself doesn't replace what someone looks at.
-            let showing: Vec<String> = (self.entries.iter())
-                .filter(|e| e.is_map() && e.visible)
-                .map(|e| e.layer.id.clone())
-                .collect();
-            self.upsert(layer);
-            if !showing.is_empty() {
+            // One that arrives by itself doesn't replace what someone looks
+            // at. One removed here and back from the trash is as it was.
+            let showing = self.showing();
+            let fingerprint = layer.content_fingerprint();
+            let back = self.get(&id).is_none()
+                && self.removed.get(&id).is_some_and(|r| r.0 == fingerprint);
+            self.put_back(layer);
+            if !back && !showing.is_empty() {
                 for e in self.entries.iter_mut().filter(|e| e.is_map()) {
                     e.visible = showing.contains(&e.layer.id);
                     e.made_way = !e.visible && (e.made_way || e.layer.id == id);
@@ -378,6 +431,7 @@ pub fn paint(
             continue;
         }
         let own_range = entry.value_range();
+        let off_slide = matches!(entry.outside, Some((Outside::Wholly, _)));
         let alpha = entry.layer.display.opacity.clamp(0.0, 1.0);
         if alpha <= 0.0 {
             continue;
@@ -487,9 +541,12 @@ pub fn paint(
                     } else {
                         title
                     };
-                    legend = Some((title, entry.layer.display.colormap, range));
+                    // The colours on the slide are never this one's.
+                    if !off_slide {
+                        legend = Some((title, entry.layer.display.colormap, range));
+                    }
                 }
-                maps_shown += 1;
+                maps_shown += usize::from(!off_slide);
 
                 if let Some([hx, hy]) = hover_slide
                     && let Some(ti) = map.tile_at(hx, hy)
@@ -904,6 +961,13 @@ pub fn panel_section(
                     }
                 });
 
+                if let Some(words) = entry.outside_words() {
+                    ui.colored_label(tokens::WARNING, words).on_hover_text(
+                        "Coordinates are in pixels of the slide at its full resolution. \
+                         A layer made at another level or in µm lands elsewhere.",
+                    );
+                }
+
                 run_details(ui, id, &layer.provenance.run);
 
                 // Opacity slider.
@@ -1123,7 +1187,9 @@ pub fn apply_set(entry: &mut PredictionEntry, args: &Value) -> Result<(), String
             && arr.len() == 2
             && let (Some(a), Some(b)) = (arr[0].as_f64(), arr[1].as_f64())
         {
-            entry.layer.display.range = Some([a as f32, b as f32]);
+            let range = Some([a as f32, b as f32]);
+            check_range(range)?;
+            entry.layer.display.range = range;
         } else {
             return Err("range must be [min, max] or null".into());
         }
@@ -1239,7 +1305,7 @@ impl Extension for PredictionsCommands {
             .needs_slide()
             .hidden()
             .requires(Permission::Annotate)
-            .describe("Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Supports Undo and saves to the project."),
+            .describe("Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Refused when it can't be shown: a tile without a width or height, an opacity outside 0 to 1, a range whose min is more than its max. The answer, like predictions.list, says in outside (partly or wholly) and outside_count what lies outside the slide, which usually means coordinates at another level or in µm. Supports Undo and saves to the project."),
         );
 
         r.add(
@@ -1262,7 +1328,7 @@ impl Extension for PredictionsCommands {
             .needs_slide()
             .hidden()
             .requires(Permission::Annotate)
-            .describe("Remove a prediction layer from the open slide (with Undo)."),
+            .describe("Remove a prediction layer from the open slide. In a project it goes to the trash: Undo puts it back, and so does project.restore later, still saying who saved it."),
         );
 
         r.add(
@@ -1384,6 +1450,49 @@ mod tests {
         apply_set(s.get_mut("a").unwrap(), &json!({ "visible": false })).unwrap();
         s.remove("b");
         assert!(!s.get("a").unwrap().visible);
+    }
+
+    #[test]
+    fn a_layer_that_comes_back_finds_the_view_as_it_was() {
+        let both = |s: &PredictionState| ["a", "b"].map(|id| s.get(id).unwrap().visible);
+        let start = || {
+            let mut s = PredictionState::default();
+            s.upsert(map("a"));
+            s.upsert(map("b"));
+            apply_set(s.get_mut("a").unwrap(), &json!({ "visible": true })).unwrap();
+            assert_eq!(both(&s), [true, true]);
+            s
+        };
+        // By Undo.
+        let mut s = start();
+        let gone = s.remove("b").unwrap();
+        s.put_back(gone);
+        assert_eq!(both(&s), [true, true]);
+        // From the trash.
+        let gone = s.remove("b").unwrap();
+        s.absorb(gone, "stored".into());
+        assert_eq!(both(&s), [true, true]);
+        // Something else under its name arrives by itself.
+        s.remove("b").unwrap();
+        let mut other = map("b");
+        other.name = "Another".into();
+        other.data = map_of(0.9);
+        s.absorb(other, "other".into());
+        assert_eq!(both(&s), [true, false]);
+        // Several at once: the last to go comes back first.
+        let mut s = start();
+        let (a, b) = (s.remove("a").unwrap(), s.remove("b").unwrap());
+        s.put_back(b);
+        s.put_back(a);
+        assert_eq!(both(&s), [true, true]);
+    }
+
+    fn map_of(value: f64) -> PredictionData {
+        let v = json!({
+            "id": "x", "name": "x", "kind": "map",
+            "tiles": [[0, 0, 10, 10]], "values": [value],
+        });
+        PredictionLayer::from_json(&v, None).unwrap().data
     }
 
     /// Draws the panel twice in a card of its usual width: what it asked

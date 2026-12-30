@@ -13,6 +13,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const [bin = "target/debug/patina-server", dist = "crates/patina-app/dist", shellDist = "web-shell/dist", maker = "target/debug/examples/multiplex_qc_slide"] = process.argv.slice(2);
@@ -27,7 +28,7 @@ const data = mkdtempSync(join(tmpdir(), "patina-multiplex-qc-"));
 const files = mkdtempSync(join(tmpdir(), "patina-multiplex-slides-"));
 for (const n of [1, 2]) execFileSync(resolve(maker), [join(files, `lung-${n}.ome.tif`), String(n)]);
 execFileSync(bin, ["--data", data, "user", "add", "ann", "--admin"], { env: { ...process.env, PATINA_PASSWORD: PASSWORD } });
-const port = 9300 + Math.floor(Math.random() * 600);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--slides", files, "--name", "E2E Lab"], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((resolve, reject) => {

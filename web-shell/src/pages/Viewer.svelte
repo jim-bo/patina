@@ -53,6 +53,7 @@
   import Reading from "../parts/Reading.svelte";
   import Review from "../parts/Review.svelte";
   import Detect from "../parts/Detect.svelte";
+  import Finding from "../parts/Finding.svelte";
   import { askDetection, canDetect } from "../lib/detection.svelte.js";
   import Palette from "../parts/Palette.svelte";
   import Contrast from "../parts/Contrast.svelte";
@@ -561,6 +562,8 @@
       ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? stage.h * 0.47 : flips ? 128 : 74 }
       : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
+  // What hides the slide now, also where the canvas doesn't make room for it.
+  const cover = $derived(!ui.phone && (details || cellPicked) ? { ...pad, right: 312 } : pad);
   $effect(() => {
     const p = { ...pad };
     here.pad = p;
@@ -760,6 +763,7 @@
         <Annotations done={() => ui.phone && (ui.sheet = false)} />
         {#if qcOutlines().length && !isBlind(slideChecks.list)}<div class="sechead drawn"><h3>Slide QC</h3><Eye on={isOn("view.qc-outlines")} label="slide QC outlines" flip={() => act("view.qc-outlines")} /></div><SlideQc />{/if}
       {:else if now === "cells"}
+        <Finding />
         {#if hasCells()}
           <ColorBy done={() => ui.phone && (ui.sheet = false)} />
           <CellTypes />
@@ -774,7 +778,7 @@
           <Classify />
           {#if canDetect()}
             <h3>Find more cells</h3>
-            <Detect {stage} />
+            <Detect {stage} {cover} />
           {/if}
         {:else if s?.detections_loading}
           <p class="empty" role="status">Loading the cells on this slide…</p>
@@ -783,7 +787,7 @@
           <CellSets />
         {:else}
           <p class="empty">No cells on this slide yet.{publicSite() ? "" : " Find them with a cell detector:"}</p>
-          <Detect {stage} />
+          <Detect {stage} {cover} />
           <CellSets />
         {/if}
       {:else if now === "compare"}

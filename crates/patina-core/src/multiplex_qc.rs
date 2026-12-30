@@ -537,6 +537,7 @@ pub struct Rate {
 /// How a run's rules did against its people.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = RuleTally))]
 pub struct Tally {
     /// Slides judged, of those in the run.
     pub slides: usize,
