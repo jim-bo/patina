@@ -323,9 +323,9 @@ def stain_of(words, light):
     if "eber" in low:
         return "ISH: EBER"
     if len(words) >= 3 or "fluor" in (light or "").lower():
-        n = len([w for w in words if w not in ("Hematoxylin", "DAPI")])
-        kind = "Multiplex IHC" if "hematoxylin" in low else "Multiplex IF"
-        return f"{kind}: {n} markers" if n != 1 else f"{kind}: 1 marker"
+        # Not how many: IDC's index names fewer markers than the files hold
+        # (5 of the 12 channels of an HTAN-OHSU slide).
+        return "Multiplex IHC" if "hematoxylin" in low else "Multiplex IF"
     if "immun" in low:
         name = words[0]
         for c in CLEAR:
@@ -335,7 +335,16 @@ def stain_of(words, light):
     return words[0]
 
 
-FAMILIES = ["H&E", "IHC", "ISH", "Giemsa", "Multiplex IF", "Multiplex IHC", "Unstained"]
+# Collections whose slides with many channels are not fluorescence, though the
+# index doesn't say so. NCI's General Commons lists the same images of
+# HTAN-WUSTL as made on a Hyperion Imaging System.
+MULTIPLEX = {"htan_wustl": "Imaging mass cytometry"}
+
+# Tissue microarrays, which hold many patients: their "patient" in the index
+# is the name of the slide.
+ARRAYS = re.compile(r"[-_]TMA\d")
+
+FAMILIES = ["H&E", "IHC", "ISH", "Giemsa", "Multiplex IF", "Multiplex IHC", "Imaging mass cytometry", "Unstained"]
 
 
 def family(stain):
@@ -826,11 +835,14 @@ def write(c, name, slides, scans, sizes):
     rows, stains, anatomy = [], {}, {}
     for r in slides:
         stain = SEEN.get(r[1]) or stain_of(r[4], r[5])
+        if stain.startswith("Multiplex"):
+            stain = MULTIPLEX.get(c, stain)
         stains[stain] = stains.get(stain, 0) + 1
         where = clean(r[6]).lower()
         anatomy[where] = anatomy.get(where, 0) + 1
         slide = clean(r[3]) or r[1]
-        rows.append([r[0], r[1], r[2], slide, sizes[r[1]], "Slide", label_of(c, slide), stain, where,
+        case = "" if ARRAYS.search(r[2]) else r[2]
+        rows.append([r[0], r[1], case, slide, sizes[r[1]], "Slide", label_of(c, slide), stain, where,
                      clean(r[7]), clean(r[8]), clean(r[9]), spacing(r[10]),
                      clean(r[11]), clean(r[12]), ""])
     if len(stains) > 1 and "" in stains:
@@ -844,7 +856,7 @@ def write(c, name, slides, scans, sizes):
     cols = COLUMNS + (["bucket"] if len(buckets) > 1 else [])
     with (ROOT / "tables" / f"{eid}.tsv").open("w") as f:
         f.write(f"# IDC collection {c}, idc-index-data {VERSION}\n" + "\t".join(cols) + "\n")
-        for r in sorted(rows, key=lambda r: (r[2], r[5] != "Slide")):
+        for r in sorted(rows, key=lambda r: (not r[2], r[2], r[5] != "Slide")):
             f.write("\t".join(map(str, r[1:])) + (f"\t{r[0]}" if len(buckets) > 1 else "") + "\n")
     organs = organs or organs_of(anatomy)
     fams = {}
@@ -856,15 +868,18 @@ def write(c, name, slides, scans, sizes):
     for r in scans:
         kinds[SCANS_SQL[r[3]]] = kinds.get(SCANS_SQL[r[3]], 0) + 1
     kinds = sorted(kinds, key=lambda k: -kinds[k])
-    fluor = any(s.startswith("Multiplex") for s in stains)
-    modalities = ((["brightfield"] if any(not s.startswith("Multiplex") for s in stains) else [])
-                  + (["multiplex"] if fluor else []) + kinds)
-    patients = {r[2] for r in slides}
+    many = {s for s in stains if s.startswith("Multiplex") or s in MULTIPLEX.values()}
+    modalities = ((["brightfield"] if stains.keys() - many else [])
+                  + (["multiplex"] if many else []) + kinds)
+    patients = {r[2] for r in slides if not ARRAYS.search(r[2])}
+    arrays = sum(bool(ARRAYS.search(r[2])) for r in slides)
     scanned = {r[2] for r in scans}
     both = len(patients & scanned)
     parts = []
     if slides:
         parts.append(f"{count(len(slides), 'slide')} from {count(len(patients), 'subject' if c in ('catch', 'pdxnet', 'gtex') else 'patient')}.")
+    if arrays:
+        parts.append(f"{count(arrays, 'of them is a tissue microarray', 'of them are tissue microarrays')}, with cores of many patients.")
     if scans:
         # MR is DICOM's code; people read MRI everywhere in Patina.
         said = ["MRI" if k == "MR" else k for k in kinds]

@@ -120,6 +120,33 @@ impl CatalogPanel {
         Some(row.slide.clone())
     }
 
+    /// What the Data catalog calls a dataset.
+    pub fn title_of(&self, id: &str) -> Option<String> {
+        let mut all = self.entries.iter().flatten();
+        all.find(|e| e.id == id).map(|e| e.title.clone())
+    }
+
+    /// The dataset that has the slide at `url`, and the slide's key there:
+    /// one looked at in this session, or one whose list ships with Patina.
+    pub fn listing(
+        &mut self,
+        url: &str,
+        config: Option<&std::path::Path>,
+    ) -> Option<(String, String)> {
+        let of = |l: &Lock| {
+            let row = l.rows.iter().find(|r| r.url == url)?;
+            Some((l.catalog.clone(), row.key.clone()))
+        };
+        if !patina_slide::is_stream_url(url) {
+            return None;
+        }
+        if let Some(found) = self.locks.iter().find_map(|l| of(l)) {
+            return Some(found);
+        }
+        let mut shipped = self.entries(config).iter();
+        shipped.find_map(|e| of(&patina_catalog::builtin_lock(e)?))
+    }
+
     fn lock_arc(&self, id: &str) -> Option<&Arc<Lock>> {
         self.locks.iter().find(|l| l.catalog == id)
     }
@@ -2668,11 +2695,7 @@ fn dataset_page(
                 egui::RichText::new(format!(
                     "{}{}, {}",
                     counts(page.slides, page.scans),
-                    match page.cases {
-                        0 => String::new(),
-                        1 => ", 1 case".to_owned(),
-                        n => format!(", {} cases", fmt_count(n as u64)),
-                    },
+                    case_count(page.cases, page.no_case),
                     gb(page.bytes)
                 ))
                 .weak(),
@@ -2682,6 +2705,21 @@ fn dataset_page(
         ui.add_space(2.0);
         slide_table(ui, panel, page, config, &e);
     });
+}
+
+/// The cases of the slides listed, and how many slides are of no known one:
+/// they may share a patient, so they are never counted as cases.
+fn case_count(cases: usize, without: usize) -> String {
+    let named = match cases {
+        0 => String::new(),
+        1 => ", 1 case".to_owned(),
+        n => format!(", {} cases", fmt_count(n as u64)),
+    };
+    match (cases, without) {
+        (_, 0) => named,
+        (0, _) => ", patients not stated".to_owned(),
+        (_, n) => format!("{named}, patient not stated for {}", fmt_count(n as u64)),
+    }
 }
 
 /// One row of the slide table.
@@ -2707,6 +2745,8 @@ struct Page {
     slides: usize,
     scans: usize,
     cases: usize,
+    /// Slides and scans that the dataset names no case for.
+    no_case: usize,
     bytes: u64,
     labels: bool,
     /// Slides in the dataset, and how many each annotation layer covers.
@@ -2787,6 +2827,7 @@ impl Page {
             slides: rows.len() - scans,
             scans,
             cases: cases.len(),
+            no_case: rows.iter().filter(|r| r.lock.case.is_empty()).count(),
             bytes: rows.iter().map(|r| r.lock.size).sum(),
             labels: all.iter().any(|r| !r.lock.dataset.is_empty()),
             all_slides: lock.slide_totals().0,

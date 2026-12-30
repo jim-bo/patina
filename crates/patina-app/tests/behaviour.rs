@@ -672,6 +672,7 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    clinical_catalog_slide_offers_a_project
     file_opens_by_itself
     file_is_added_when_asked
     file_that_fails_leaves_the_slide_open

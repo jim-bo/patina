@@ -5,7 +5,7 @@
 use crate::common;
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::{By, Queryable};
+use egui_kittest::kittest::{By, NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
@@ -232,6 +232,37 @@ fn project_commands_are_listed_for_agents() {
     ] {
         assert!(ids.iter().any(|x| x == id), "{id} missing");
     }
+}
+
+/// Issue 701: the slices of a CT in the folder were added as slides.
+#[test]
+fn a_folder_with_scans_adds_only_its_slides() {
+    use patina_radiology::testing::{Phantom, write_phantom};
+    let tmp = tempfile::tempdir().unwrap();
+    let mixed = tmp.path().join("study");
+    let ct = Phantom {
+        slices: 3,
+        size: 16,
+        ..Phantom::default()
+    };
+    write_phantom(&mixed.join("ct"), &ct).unwrap();
+    tiny_zarr(&mixed);
+    let mut h = harness(StartOptions {
+        config_dir: Some(tmp.path().join("config")),
+        ..Default::default()
+    });
+    run(&mut h, "project.new", json!({ "name": "Study" }));
+    let added = run(&mut h, "project.add-folder", json!({ "path": mixed }));
+    assert_eq!(added["added"], 1, "{added}");
+    assert_eq!(added["scan_files_left_out"], 3, "{added}");
+    let notice = h.state().notice().unwrap_or_default().to_owned();
+    assert!(notice.contains("3 scan files were left out"), "{notice}");
+    // Nothing but scans: say so, not only that there are no slides.
+    let only = json!({ "path": mixed.join("ct") });
+    let state = h.state_mut();
+    let e = state.invoke("project.add-folder", &only, Source::Agent);
+    let e = e.unwrap_err();
+    assert!(e.contains("3 scan files were left out"), "{e}");
 }
 
 /// A 64 x 48 single-channel OME-Zarr folder: a slide file on disk without
@@ -1304,6 +1335,12 @@ fn measured_numbers_are_charted_plotted_and_saved() {
     settle(&mut h);
     h.get_by_label("Previous");
     h.get_by_label("Measured");
+    // Issue 965: the slide it was measured on goes by its name, and opens.
+    h.get_by_label("Tumour on H&E (4 values)").click();
+    settle(&mut h);
+    let link = h.get_by_role(Role::Link);
+    let link = NodeT::accesskit_node(&link).label().unwrap();
+    assert!(slides.iter().any(|s| s.name == link), "{link}");
     h.get_by_label("All patients").click();
     settle(&mut h);
 

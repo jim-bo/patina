@@ -900,8 +900,9 @@ collection = "cptac_ov"        # the IDC collection id
 table = "cptac-ov.tsv"         # in catalog/tables/
 ```
 
-A table has one row per slide or scan: `series` (the folder), `case` (patient),
-`slide` (the container id), `size`, and what IDC knows about the specimen:
+A table has one row per slide or scan: `series` (the folder), `case` (the
+patient, left empty where the source doesn't say who that is or the slide holds
+several), `slide` (the container id), `size`, and what IDC knows about the specimen:
 `modality` (`Slide`, `CT`, `MR`, `PET`), `dataset`, `stain`, `organ`,
 `fixative`, `embedding`, `objective`, `mpp`, `width`, `height`, `images` (for
 a scan), and `bucket` when a collection uses more than one. Each becomes a lock row whose key and URL

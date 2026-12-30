@@ -26,7 +26,6 @@ anonymous = true
 [[files]]
 match = "wsirois/wsi-level-annotations/images/{name}.tif"
 role = "slide"
-case = "{name}"
 slide = "{name}"
 dataset = "Tissue and cells"
 stain = "H&E"
@@ -34,7 +33,6 @@ stain = "H&E"
 [[files]]
 match = "wsibulk/images/{name}.tif"
 role = "slide"
-case = "{name}"
 slide = "{name}"
 dataset = "Tumour bulk"
 stain = "H&E"
@@ -42,7 +40,6 @@ stain = "H&E"
 [[files]]
 match = "wsitils/images/{name}.tif"
 role = "slide"
-case = "{name}"
 slide = "{name}"
 dataset = "Lymphocyte score"
 stain = "H&E"
@@ -50,13 +47,11 @@ stain = "H&E"
 [[files]]
 match = "wsirois/wsi-level-annotations/annotations-tissue-cells-xmls/{name}.xml"
 role = "annotation"
-case = "{name}"
 slide = "{name}"
 
 [[files]]
 match = "wsibulk/annotations-tumor-bulk/xmls/{name}.xml"
 role = "annotation"
-case = "{name}"
 slide = "{name}"
 
 [[files]]

@@ -664,6 +664,11 @@ also = ["Orion 19-channel IF", "DAPI + cell segmentation stains + 27 proteins"]
 [[stains]]
 term = "Multiplex IHC"
 
+# Antibodies tagged with metals and read by their mass.
+[[stains]]
+term = "Multiplex mass imaging"
+also = ["Imaging mass cytometry", "MIBI"]
+
 [[stains]]
 term = "Multiplex, method not stated"
 also = ["Multiplex (markers not stated)"]

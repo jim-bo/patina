@@ -260,6 +260,11 @@ try {
   await page.getByRole("columnheader", { name: /Volume/ }).waitFor({ state: "detached" });
   await page.goto(`${origin}/app/${project}/patients/DEMO-000?study=demo-ct`);
   await page.getByRole("heading", { name: "Measured", exact: true }).waitFor();
+  // Issue 965: the scan goes by its name, not its key, and opens.
+  await page.getByText("Liver on CT: features").first().click();
+  const measuredOn = page.locator("details[open] td a").first();
+  assert.doesNotMatch(await measuredOn.innerText(), /idc:/);
+  assert.match(await measuredOn.getAttribute("href"), /\/app\//);
   step("measured numbers are charted, plotted, listed for each scan and saved");
 
   // ---- several rows for one patient ----
