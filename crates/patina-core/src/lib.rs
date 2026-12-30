@@ -49,6 +49,7 @@ pub mod phi_standing;
 pub mod phi_triage;
 pub mod pixel_classifier;
 pub mod prediction;
+pub mod prediction_fit;
 pub mod project;
 pub mod review;
 pub mod review_sheet;

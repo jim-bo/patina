@@ -446,7 +446,8 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
         "catalog.add-to-project",
         json!({ "id": "camelyon16", "filter": "tumor" }),
     );
-    assert_eq!(again["added"], 1, "{again}");
+    assert_eq!(again["added"], 0, "{again}");
+    assert_eq!(again["existing"], 1, "{again}");
     let slides = run(&mut h, "project.list-slides", json!({}));
     assert_eq!(slides["slides"].as_array().unwrap().len(), 3, "{slides}");
 
@@ -1370,7 +1371,9 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
     let st = h.state().state_json();
     assert_eq!(st["width"], 512, "{st}");
     let added = run(&mut h, "catalog.add-to-project", json!({"id": "ours"}));
-    assert_eq!(added["added"], 2, "{added}");
+    // One of the two was there.
+    assert_eq!(added["added"], 1, "{added}");
+    assert_eq!(added["existing"], 1, "{added}");
     assert_eq!(added["ids"][0], id, "still the same slide");
     run(&mut h, "catalog.open", json!({"id": "ours", "slide": "b"}));
 
@@ -1549,7 +1552,7 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
     h.get_by_label("Stop").click();
     let msg = wait(&mut h);
     assert!(
-        msg.contains("Added 1 slides to") && msg.contains("Stopped. Nothing was added."),
+        msg.contains("Added 1 slide to") && msg.contains("Stopped. Nothing was added."),
         "{msg}"
     );
     let have = std::fs::metadata(&part).expect("kept to carry on").len() as usize;

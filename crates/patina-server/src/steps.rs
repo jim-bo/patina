@@ -1140,6 +1140,7 @@ pub(crate) async fn slide_cells(
 
 /// A step over many slides.
 #[derive(Deserialize, utoipa::ToSchema)]
+#[schema(as = StepRun)]
 pub(crate) struct RunBody {
     /// `detect`, `measure`, `slide_qc` or `phi_check`.
     step: String,

@@ -17,6 +17,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import worker from "../../deploy/cloudflare/src/worker.js";
+import { freePort } from "../port.mjs";
 
 const bin = process.argv[2] || "target/debug/patina-server";
 const failures = [];
@@ -36,7 +37,7 @@ writeFileSync(
   `[server]\ntrusted_proxy = "worker"\nproxy_secret_file = ${JSON.stringify(join(dir, "proxy.secret"))}\n[limits]\npersonal_groups = true\nmax_projects_per_user = 5\n[limits.rate]\napi_per_sec = 10000\napi_burst = 10000\n`,
 );
 for (const who of ["ada", "bo"]) execFileSync(bin, ["--data", dir, "user", "add", who], { env: { ...process.env, PATINA_PASSWORD: PASSWORD }, stdio: "inherit" });
-const port = 8700 + Math.floor(Math.random() * 400);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", dir, "--addr", `127.0.0.1:${port}`, "--https-proxy"], { stdio: ["ignore", "pipe", "inherit"] });
 process.on("exit", () => {

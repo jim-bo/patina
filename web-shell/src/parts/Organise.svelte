@@ -50,6 +50,7 @@
     if (await o.putBack(e)) ondone();
     await read();
   }
+  const kindOf = (e) => (e.kind === "prediction" ? "prediction layer" : e.kind);
   const when = (at) => {
     const d = new Date(at);
     return Number.isNaN(+d) ? at : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -96,12 +97,12 @@
   <Dialog title="Trash" cancel="Close" {onclose}>
     {#if failed}<p class="error" role="alert">{failed}</p>
     {:else if !trash}<p class="muted" role="status">Reading the trash…</p>
-    {:else if !trash.length}<p class="muted">The trash is empty. Slides, datasets and tags you remove from this project come here.</p>
+    {:else if !trash.length}<p class="muted">The trash is empty. Slides, datasets, tags and prediction layers you remove from this project come here.</p>
     {:else}
       <ul class="rows">
         {#each trash as e (e.id)}
-          <li><span class="grow">{e.name}<small class="muted">{e.kind} · {when(e.deleted_at)}</small></span>
-            <button type="button" aria-label="Put back {e.kind} {e.name}" disabled={org.busy} onclick={() => putBack(e)}>Put back</button></li>
+          <li><span class="grow">{e.name}<small class="muted">{kindOf(e)} · {when(e.deleted_at)}</small></span>
+            <button type="button" aria-label="Put back {kindOf(e)} {e.name}" disabled={org.busy} onclick={() => putBack(e)}>Put back</button></li>
         {/each}
       </ul>
     {/if}

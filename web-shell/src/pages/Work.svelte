@@ -21,7 +21,18 @@
   const tasks = $derived((mine?.tasks ?? []).filter((t) => !listed(t)));
   const phi = $derived((mine?.items ?? []).some((i) => !i.template));
 
+  // An automatic step that failed waits for a person: nothing is running.
+  // The project's page has the run, with every scan it failed on.
+  const failed = (i) => i.slides.filter((s) => s.problem);
+  const stuck = (i) => i.stage === "check" && failed(i).length > 0;
+  const problem = (i) => {
+    const f = failed(i);
+    if (!f.length) return "";
+    const one = i.slides.length > 1 ? `${f[0].name}: ${f[0].problem}` : f[0].problem;
+    return f.length > 1 ? `${one} (and ${f.length - 1} more)` : one;
+  };
   const caseLink = (i) => {
+    if (stuck(i)) return href.project(i.project);
     const s = i.next ?? i.slides[0];
     return s ? (i.template ? href.check : href.unit)(i.project, s.id) : href.project(i.project);
   };
@@ -34,11 +45,11 @@
     [t.proposed && `${t.proposed} finding${t.proposed === 1 ? "" : "s"} to review`, t.questions && `${t.questions} question${t.questions === 1 ? "" : "s"} to answer`].filter(Boolean).join(", ");
 </script>
 
-{#snippet row(to, name, about, state)}
+{#snippet row(to, name, about, state, problem = "")}
   <li>
     <a href={to}>
-      <span class="grow"><strong>{name}</strong><small class="muted">{about}</small></span>
-      <span class="state">{state}</span>
+      <span class="grow"><strong>{name}</strong><small class="muted">{about}</small>{#if problem}<small class="error">{problem}</small>{/if}</span>
+      <span class="state" class:error={!!problem}>{state}</span>
     </a>
   </li>
 {/snippet}
@@ -69,7 +80,7 @@
         {#if !shown.length}<p class="muted">Every case handed to you is done.</p>{/if}
         <ul class="work">
           {#each shown as i (`${i.project} ${i.workflow} ${i.case} ${i.role}`)}
-            {@render row(caseLink(i), i.case, [i.project_name, i.workflow_name, `${i.done} of ${i.total} ${i.slides[0]?.id.startsWith("study:") ? "scans" : "slides"} done`, i.due && `due ${due(i.due)}`].filter(Boolean).join(" · "), stage(i))}
+            {@render row(caseLink(i), i.case, [i.project_name, i.workflow_name, `${i.done} of ${i.total} ${i.slides[0]?.id.startsWith("study:") ? "scans" : "slides"} done`, i.due && `due ${due(i.due)}`].filter(Boolean).join(" · "), stuck(i) ? "Automatic step failed" : stage(i), problem(i))}
           {/each}
         </ul>
         {#if finished.length}<button class="ghost" onclick={() => (all = !all)}>{all ? "Hide finished cases" : `Show ${finished.length} finished`}</button>{/if}
@@ -105,5 +116,6 @@
   .work a:hover { border-color: var(--accent); }
   .grow { flex: 1 1 260px; overflow: visible; overflow-wrap: anywhere; }
   small { display: block; }
-  .state { font-size: 14px; color: #f0d68a; }
+  .state { font-size: 14px; }
+  .state:not(.error) { color: #f0d68a; }
 </style>

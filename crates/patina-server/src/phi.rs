@@ -316,6 +316,7 @@ impl Server {
 }
 
 #[derive(Deserialize, Default, utoipa::ToSchema)]
+#[schema(as = PhiCheckBody)]
 pub(crate) struct CheckBody {
     #[serde(default)]
     slides: Vec<String>,
