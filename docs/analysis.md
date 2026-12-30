@@ -55,6 +55,16 @@ keeps it (`cautions`):
   how that changes a percentage of positive cells. Nuclei by threshold misses
   many strongly brown nuclei. KongNet doesn't run on immunostains.
 
+One more is said after a run, beside the count:
+
+- **Clumps.** Nuclei by threshold leaves out a stained area larger than the
+  largest nucleus allowed. When that is over a third of the stained area,
+  nuclei are probably missing from the count. On 38 small public images with marked
+  nuclei ([PanNuke and NuCLS](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/README.md)),
+  19 were over a third: it counted 205 nuclei there and people had marked 796. On
+  the other 19 it counted 417 and people had marked 471. Nuclei missed for
+  another reason, such as pale stain.
+
 Nothing is said for Cellpose-SAM, which was not measured on coarse pixels or immunostains, or when the slide's
 pixel size or stain isn't known.
 

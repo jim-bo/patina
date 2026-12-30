@@ -108,6 +108,10 @@ wholly in egui, is `/app/classic.html`, linked from the account menu, and
 signs in, and only Look, Cells and Compare are offered (see [A view-only
 site](view-only.md)).
 
+The bars at the top of Review count the annotations you have looked at since
+you opened the page; that an annotation has a class says nothing about it. A
+published outline is locked, so Review asks for a note if it is wrong.
+
 The Review task also holds the slide's notes. You can write one about the
 selected annotations, or about the part of the slide in view, reply to one,
 mention someone and resolve it ([how](notes.md#talking-about-a-slide)). An agent's are

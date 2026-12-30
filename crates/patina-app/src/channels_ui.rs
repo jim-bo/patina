@@ -114,7 +114,7 @@ pub fn show(ui: &mut egui::Ui, p: Panel<'_>) -> Option<RangePreset> {
         for pr in RangePreset::ALL {
             let tip = match pr {
                 RangePreset::Auto => {
-                    "Every channel: black at its background, brightest 0.1% of pixels saturated"
+                    "Every channel: black at its background, brightest 0.1% of pixels saturated, fewer where there is little tissue"
                 }
                 RangePreset::MinMax => "Every channel: its smallest to largest value",
                 RangePreset::Full => "Every channel: the whole pixel range",

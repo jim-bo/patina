@@ -264,7 +264,9 @@ software is based in part on the work of the Independent JPEG Group.
 1. Put the slides in a project and tag the ones to check `needs-review`
    (File > Add slides… with that tag, a CSV import, or `project.tag`).
    Patina's own PHI check ([phi.md](phi.md)) does this for you: every new
-   slide file it flags is tagged `needs-review`.
+   slide file it flags is tagged `needs-review`. Patina shows that tag as
+   **needs-review (patient information)**, since it says nothing about the
+   quality of the scan.
 2. Review > Start review. The queue order is fixed, the review panel opens
    on the right and the first slide without a decision opens.
 3. The panel shows progress, the slide's position in the queue, its label

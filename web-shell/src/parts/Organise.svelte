@@ -1,6 +1,7 @@
 <script>
   // The questions a project's page asks before it changes something: a name,
   // which dataset, which tags, and what to put back from the trash.
+  import { tagWords } from "../lib/phi.js";
   import * as o from "../lib/organise.svelte.js";
   import Dialog from "./Dialog.svelte";
   /// `ask`: { what: "name", title, action, label, was, save } to name
@@ -88,7 +89,7 @@
 {:else if what === "tags"}
   <Dialog title="Tags on {slides.length === 1 ? slides[0].name : o.slidesOf(slides.length)}" action="Save tags" ready={changed} onsubmit={saveTags} {onclose}>
     {#each org.tags as t (t.id)}
-      <label class="pick"><input type="checkbox" checked={on(t.name)} indeterminate={some(t.name)} onchange={(e) => (picked[t.name] = e.currentTarget.checked)} /><span>{t.name}{#if some(t.name)}<small class="muted"> on {were[t.name]} of {slides.length}</small>{/if}</span></label>
+      <label class="pick"><input type="checkbox" checked={on(t.name)} indeterminate={some(t.name)} onchange={(e) => (picked[t.name] = e.currentTarget.checked)} /><span>{tagWords(t.name)}{#if some(t.name)}<small class="muted"> on {were[t.name]} of {slides.length}</small>{/if}</span></label>
     {/each}
     <label>New tag<input bind:value={name} maxlength="100" /></label>
     {@render wrong()}

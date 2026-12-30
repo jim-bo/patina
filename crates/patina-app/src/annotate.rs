@@ -1680,10 +1680,10 @@ fn detection_card(
             }
         }
         let classified = d.classes.iter().any(|c| !c.0.is_empty());
-        let what = if classified {
-            "cells, classified"
-        } else {
-            "cells"
+        let what = match (d.tiles, classified) {
+            (true, _) => "tiles",
+            (false, true) => "cells, classified",
+            (false, false) => "cells",
         };
         let line = if d.maker.is_empty() {
             format!("{} {what}", thousands(d.count))
@@ -1711,6 +1711,7 @@ fn detection_card(
         }
         let untyped = d.classes.iter().any(|c| c.0.is_empty());
         let offer = untyped
+            && !d.tiles
             && layers.has_measurements
             && layers.multiplex
             && layers.hidden.contains(&Layer::GatingPanel);
@@ -2367,8 +2368,13 @@ pub fn selected(
         });
     });
     // The one number people look for: the size.
+    let place = is_place_to_check(a);
     if n == 1
-        && let Some(big) = size_text(&m, microns_per_pixel.is_some())
+        && let Some(big) = (if place {
+            Some("Place to check".to_owned())
+        } else {
+            size_text(&m, microns_per_pixel.is_some())
+        })
     {
         ui.label(egui::RichText::new(big).size(20.0).strong());
     }
@@ -2469,6 +2475,12 @@ fn shape_name(a: &Annotation) -> String {
     c.next()
         .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
         .unwrap_or_default()
+}
+
+/// A box of the PHI check that nobody has judged: it says where to look, and
+/// its area is not the ink's.
+fn is_place_to_check(a: &Annotation) -> bool {
+    a.extra.contains_key("phi") && a.class.as_deref() == Some(patina_core::review::CANDIDATE_CLASS)
 }
 
 /// A shape's size in the unit that reads best: 0.42 mm², 310 µm.

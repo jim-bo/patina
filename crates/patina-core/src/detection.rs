@@ -295,6 +295,20 @@ impl Detections {
         self.items.is_empty()
     }
 
+    /// Whether these are tiles, such as a model's scores, and not cells.
+    pub fn are_tiles(&self) -> bool {
+        self.explore.tiles && !self.is_empty()
+    }
+
+    /// Add what another set holds. Only tiles added to tiles, or to an empty
+    /// slide, stay tiles.
+    pub fn append_set(&mut self, set: &Detections) {
+        let tiles = set.are_tiles() && (self.is_empty() || self.are_tiles());
+        let rows = (0..set.len()).map(|i| (set.items[i].clone(), set.row(i).to_vec()));
+        self.append(set.columns(), rows.collect());
+        self.explore.tiles |= tiles;
+    }
+
     pub fn items(&self) -> &[Detection] {
         &self.items
     }
@@ -423,6 +437,7 @@ impl Detections {
         let before = self.seen_classes.len();
         let rows = rows.into_iter();
         self.reserve(rows.size_hint().0);
+        self.explore.tiles = false;
         for (mut d, vals) in rows {
             d.id = self.next_id;
             self.next_id += 1;
@@ -983,7 +998,12 @@ impl Detections {
     fn feature(&self, i: usize, classes: &[PathClass]) -> Value {
         let d = &self.items[i];
         let mut props = Map::new();
-        props.insert("objectType".into(), d.object_type().into());
+        let kind = if self.are_tiles() {
+            "tile"
+        } else {
+            d.object_type()
+        };
+        props.insert("objectType".into(), kind.into());
         if let Some(c) = &d.class {
             let color = classes
                 .iter()
@@ -1029,6 +1049,7 @@ impl Detections {
         let mut columns: Vec<String> = Vec::new();
         let mut rows = Vec::new();
         let mut classes: Vec<PathClass> = Vec::new();
+        let mut tiles = true;
         for f in features {
             let props = &f["properties"];
             let kind = props["objectType"].as_str().unwrap_or("");
@@ -1038,6 +1059,7 @@ impl Detections {
             let Some(outer) = ring_from_geometry(&f["geometry"]) else {
                 continue;
             };
+            tiles &= kind == "tile";
             let mut d = Detection::default();
             match ring_from_geometry(&f["nucleusGeometry"]) {
                 Some(n) => {
@@ -1098,6 +1120,7 @@ impl Detections {
         }
         let mut out = Detections::new();
         out.append(&columns, rows);
+        out.explore.tiles = tiles && !out.is_empty();
         (out, classes)
     }
 
@@ -2017,6 +2040,38 @@ mod tests {
         assert_eq!(classes[0].color, [200, 0, 0]);
         let c = back.column_index("DAPI mean").unwrap();
         assert_eq!(back.value(0, c), 100.0);
+    }
+
+    /// Issue 674: a model's tiles were called cells everywhere.
+    #[test]
+    fn tiles_stay_tiles() {
+        let square = |kind: &str| {
+            json!({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0,0],[4,0],[4,4],[0,4],[0,0]]]},
+                   "properties": {"objectType": kind, "measurements": {"Score": 0.5}}})
+        };
+        let read = |kinds: &[&str]| {
+            let features: Vec<Value> = kinds.iter().map(|k| square(k)).collect();
+            Detections::from_geojson(&json!({"type": "FeatureCollection", "features": features})).0
+        };
+        let mut d = read(&["tile", "tile"]);
+        assert!(d.are_tiles());
+        // Through either form it is kept or sent in, and out as GeoJSON.
+        assert!(Detections::decode(&d.encode()).unwrap().are_tiles());
+        assert!(Detections::decode(&d.encode_compact()).unwrap().are_tiles());
+        let out = d.to_geojson(&[]);
+        assert_eq!(out["features"][0]["properties"]["objectType"], "tile");
+        // With cells among them they are not tiles.
+        assert!(!read(&["tile", "cell"]).are_tiles());
+        assert!(!read(&["detection"]).are_tiles());
+        assert!(!read(&[]).are_tiles());
+        let mut on = Detections::new();
+        on.append_set(&d);
+        on.append_set(&d);
+        assert!(on.are_tiles() && on.len() == 4);
+        on.append_set(&read(&["cell"]));
+        assert!(!on.are_tiles() && on.len() == 5);
+        d.append(&[], vec![(Detection::default(), vec![])]);
+        assert!(!d.are_tiles());
     }
 
     #[test]

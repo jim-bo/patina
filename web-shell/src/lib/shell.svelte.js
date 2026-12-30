@@ -88,6 +88,8 @@ export const ui = $state({
   /// Verdicts given in Review this session, by annotation id, until saved
   /// on the annotation.
   verdicts: {},
+  /// The annotations that Review brought up on this visit, by id.
+  looked: {},
 });
 phoneQuery.addEventListener("change", (e) => {
   ui.phone = e.matches;
@@ -183,6 +185,10 @@ export const selectedFeature = () => {
   return ids.length === 1 ? ui.features.find((f) => f.id === ids[0]) : null;
 };
 export const hasCells = () => (viewer.page?.slide?.detections ?? 0) > 0;
+/// What the detections on the slide are: a model's tiles are not cells.
+export const areTiles = () => hasCells() && !!viewer.page?.slide?.tiles;
+/// What to call `n` of them.
+export const cellsWord = (n = 2) => (areTiles() ? "tile" : "cell") + (n === 1 ? "" : "s");
 export const multichannel = () => (viewer.page?.slide?.display?.channels?.length ?? 0) > 0;
 
 let noAnnotateMode = false;
@@ -268,9 +274,13 @@ export const areaText = (um) => (!um ? "" : um >= 1e6 ? `${(um / 1e6).toFixed(2)
 export function columnName(c) {
   return formatColumnName(c, ui.summary?.measurements);
 }
+/// A box of the PHI check that nobody has judged: it says where to look, and
+/// its area is not the ink's.
+const isPlaceToCheck = (f) => !!f.properties?.phi && featureClass(f) === "Candidate";
 /// A shape's size, as the Mac app gives it: the area of an outline, the
 /// length of a line, or how many points.
 export function size(f) {
+  if (isPlaceToCheck(f)) return "place to check";
   const um = areaUm2(f), m = sizes(f);
   if (m.num_points) return `${m.num_points.toLocaleString()} point${m.num_points === 1 ? "" : "s"}`;
   if (m.length_um) return m.length_um >= 1000 ? `${(m.length_um / 1000).toFixed(2)} mm` : `${m.length_um.toFixed(1)} µm`;
@@ -321,31 +331,45 @@ function closeUp(f) {
   return Math.min(1, 0.5 * Math.min(w / Math.max(1, b[2] - b[0]), h / Math.max(1, b[3] - b[1])));
 }
 
-/// Select an annotation and bring it into view.
 /// Bring slide position `center` to the middle of the part of the canvas that
 /// no card or sheet covers, at `zoom` (points per slide pixel; as it is, when
 /// not given).
 export function bring(center, zoom = viewer.page?.place?.view?.[2]) {
   // With a scan beside the slide the cards lie over the scan too.
-  const p = viewer.page?.parts?.series || !zoom ? {} : here.pad;
+  const p = viewer.page?.parts?.series || !zoom ? {} : here.cover;
   const [x, y] = center, { left = 0, right = 0, top = 0, bottom = 0 } = p;
   return act("view.set", { center: [x + (right - left) / 2 / (zoom || 1), y + (bottom - top) / 2 / (zoom || 1)], ...(zoom && { zoom }) });
 }
 /// How wide and high that part is, in points.
 export function clearSize() {
-  const [x0, y0, x1, y1] = viewer.page?.parts?.slide ?? [0, 0, 390, 400], { left, right, top, bottom } = here.pad;
+  const [x0, y0, x1, y1] = viewer.page?.parts?.slide ?? [0, 0, 390, 400], { left, right, top, bottom } = here.cover;
   return [Math.max(100, x1 - x0 - left - right), Math.max(100, y1 - y0 - top - bottom)];
 }
+/// A mark that takes up less of the view than this is too small to judge.
+const SMALL = 0.2;
+/// Whether all of a feature is on screen, clear of the cards.
+function inSight(f, zoom) {
+  const b = bounds(f), [w, h] = clearSize(), view = viewer.page?.place?.view;
+  if (!view) return false;
+  const { left = 0, right = 0, top = 0, bottom = 0 } = here.cover;
+  return [[view[0] - (right - left) / 2 / zoom, w / zoom, b[0], b[2]], [view[1] - (bottom - top) / 2 / zoom, h / zoom, b[1], b[3]]].every(([mid, size, from, to]) => from >= mid - size / 2 && to <= mid + size / 2);
+}
+/// Select an annotation and show it: closer when it is too small to judge,
+/// from further away when it doesn't fit, or always as near as that with `close`. One that can be seen well is left where it is.
 export async function pick(f, { add = false, go = true, close = false } = {}) {
   await act("objects.select", { ids: [f.id], toggle: add });
   const c = centre(f);
   if (!c || !go || add) return;
-  if (close) {
-    // Its card opens once the page hears of it, and covers more of the slide.
-    for (let k = 0; k < 40 && !selectedIds().has(f.id); k++) await new Promise((r) => setTimeout(r, 25));
-    await tick();
+  // Its card opens once the page hears of it, and covers more of the slide.
+  for (let k = 0; k < 40 && !selectedIds().has(f.id); k++) await new Promise((r) => setTimeout(r, 25));
+  await tick();
+  const zoom = viewer.page?.place?.view?.[2], near = closeUp(f);
+  if (!close && zoom) {
+    const b = bounds(f), [w, h] = clearSize();
+    const share = Math.max((b[2] - b[0]) / w, (b[3] - b[1]) / h) * zoom;
+    if (!(share < SMALL && near > zoom) && share <= 1) return inSight(f, zoom) ? undefined : void (await bring(c));
   }
-  await bring(c, close ? closeUp(f) : undefined);
+  await bring(c, near);
 }
 
 // For tests and the console: the shell's state, read-only by convention.

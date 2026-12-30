@@ -525,6 +525,10 @@ pub struct ExploreData {
     /// The cells in groups by who their neighbours are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups: Option<crate::spatial::groups::Groups>,
+    /// Every detection is a tile, such as a model's scores, not a cell.
+    /// Read it through [`Detections::are_tiles`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) tiles: bool,
 }
 
 impl ExploreData {
@@ -536,6 +540,7 @@ impl ExploreData {
             && self.classified.is_empty()
             && self.spatial.is_none()
             && self.groups.is_none()
+            && !self.tiles
     }
 
     pub fn population(&self, name: &str) -> Option<&Population> {

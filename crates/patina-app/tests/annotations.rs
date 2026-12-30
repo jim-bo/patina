@@ -1153,3 +1153,58 @@ fn counted_points_are_counted_one_by_one() {
     }
     panic!("{list}");
 }
+
+/// Issues 674 and 848: a model's tiles are not cells, and a box of the PHI
+/// check says where to look, not how much ink there is.
+#[test]
+fn tiles_and_places_to_check_are_named_for_what_they_are() {
+    let mut h = harness();
+    let square = |x: f64, side: f64, props: serde_json::Value| {
+        json!({
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[[x, 20000.0], [x + side, 20000.0], [x + side, 20000.0 + side], [x, 20000.0 + side], [x, 20000.0]]]},
+            "properties": props
+        })
+    };
+    let file = std::env::temp_dir().join(format!("patina-tiles-{}.geojson", std::process::id()));
+    let tile = |x| {
+        square(
+            x,
+            512.0,
+            json!({ "objectType": "tile", "measurements": { "Score": 0.5 } }),
+        )
+    };
+    let tiles = json!({ "type": "FeatureCollection", "features": [tile(20000.0), tile(20512.0)] });
+    std::fs::write(&file, tiles.to_string()).unwrap();
+    let mut run = |command: &str, args| {
+        h.state_mut().automate(Cmd::Run(command.into(), args));
+        settle(&mut h);
+        (
+            h.query_by_label_contains("tiles").is_some(),
+            h.query_by_label("Place to check").is_some(),
+            h.query_by_label_contains("mm²").is_some(),
+        )
+    };
+    let shown = run("detections.import-geojson", json!({ "path": file }));
+    std::fs::remove_file(&file).unwrap();
+    assert!(
+        shown.0,
+        "the card of a model's tiles doesn't call them tiles"
+    );
+    let boxes = |phi: bool| {
+        let mut p =
+            json!({ "objectType": "annotation", "classification": { "name": "Candidate" } });
+        if phi {
+            p["phi"] = json!("pen-mark");
+        }
+        json!({ "geojson": { "type": "FeatureCollection", "features": [square(30000.0, 8000.0, p)] } })
+    };
+    // A person's own shape of that class has its area.
+    run("objects.import", boxes(false));
+    let shown = run("edit.select-all", json!({}));
+    assert_eq!((shown.1, shown.2), (false, true), "a drawn shape's size");
+    run("edit.delete", json!({}));
+    run("objects.import", boxes(true));
+    let shown = run("edit.select-all", json!({}));
+    assert_eq!((shown.1, shown.2), (true, false), "a box of the PHI check");
+}

@@ -4,7 +4,7 @@
   // the cell selection, which lights up on the slide.
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, classColor, keys } from "../lib/shell.svelte.js";
+  import { ui, act, cellsWord, classColor, keys } from "../lib/shell.svelte.js";
   import { plotColumnName } from "../lib/columns.js";
 
   const measurements = $derived(ui.summary?.measurements ?? []);
@@ -124,6 +124,7 @@
   const selectedCells = $derived(viewer.page?.slide?.cells_selected ?? 0);
   const short = (n) => plotColumnName(n, measurements);
 </script>
+{#if measurements.length < 2 && !selectedCells}<p class="facts">A plot needs two measurements, and these {cellsWord()} have {measurements.length ? "one" : "none"}.</p>{:else}
 <div class="explore">
   <div class="axes">
     {#each [0, 1] as k}
@@ -143,7 +144,8 @@
     {#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}
   </div>
   {#if selectedCells}
-    <p class="big">{selectedCells.toLocaleString()} <small>of {(pts?.cells ?? 0).toLocaleString()} cells picked</small> <button class="quiet" onclick={clear}>Clear</button></p>
+    <p class="big">{selectedCells.toLocaleString()} <small>of {(viewer.page?.slide?.detections ?? 0).toLocaleString()} {cellsWord()} picked</small> <button class="quiet" onclick={clear}>Clear</button></p>
     {#if top.length}<ul class="bars">{#each top as t}<li><span>{t.name || "Unclassified"}</span><i><b style:width="{t.f * 100}%" style:background={classColor(t.name)}></b></i><small>{Math.round(t.f * 100)}%</small></li>{/each}</ul>{/if}
-  {:else}<p class="facts">Drag a box on the plot to pick cells. They light up on the slide.{pts && pts.step > 1 ? ` Showing 1 in ${pts.step} cells.` : ""}</p>{/if}
+  {:else}<p class="facts">Drag a box on the plot to pick {cellsWord()}. They light up on the slide.{pts && pts.step > 1 ? ` Showing 1 in ${pts.step} ${cellsWord()}.` : ""}</p>{/if}
 </div>
+{/if}

@@ -19819,6 +19819,11 @@
               "minimum": 0
             },
             "description": "[`BINS`] counts spread evenly over `hist_lo..hist_hi`."
+          },
+          "tissue": {
+            "type": "number",
+            "format": "float",
+            "description": "Share of the slide that is tissue, by its nuclear stain; 1 when it\nisn't known."
           }
         }
       },

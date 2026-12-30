@@ -1193,7 +1193,11 @@ fn decode_jp2k(img: &Image, raw: &[u8]) -> Result<Vec<u8>> {
         }
     };
     let (mut px, w, h) = crate::jpeg2000::decode(raw, format)?;
-    if img.compression != 34712 && format == PixelFormat::Rgb8 && !codestream_mct(raw) {
+    if img.compression != 34712
+        && format == PixelFormat::Rgb8
+        && !crate::jpeg2000::glass_where_empty(&mut px)
+        && !codestream_mct(raw)
+    {
         ycbcr_to_rgb(&mut px);
     }
     let row = img.chunk_row_bytes();

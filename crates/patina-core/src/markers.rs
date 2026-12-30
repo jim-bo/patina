@@ -317,13 +317,18 @@ pub fn measurements_of<'a>(columns: &'a [String], name: &str) -> Vec<&'a String>
 /// The nuclear channel to segment on: the earliest cycle's DAPI, Hoechst or
 /// DNA channel (the first cycle has the least tissue loss), else 0.
 pub fn nuclear_channel(names: &[String]) -> usize {
+    named_nuclear_channel(names).unwrap_or(0)
+}
+
+/// The same, `None` when no name says it is a nuclear stain.
+pub fn named_nuclear_channel(names: &[String]) -> Option<usize> {
     names
         .iter()
         .enumerate()
         .map(|(i, n)| (i, parse_name(n)))
         .filter(|(_, l)| l.nuclear && !l.background)
         .min_by_key(|(i, l)| (l.cycle.unwrap_or(0), *i))
-        .map_or(0, |(i, _)| i)
+        .map(|(i, _)| i)
 }
 
 #[cfg(test)]

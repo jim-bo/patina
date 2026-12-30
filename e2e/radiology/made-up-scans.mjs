@@ -170,8 +170,11 @@ async function run(size, options) {
   // A freehand line that goes nowhere, then one around something.
   if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
   const before = (await api("/findings")).findings.length;
-  await page.getByRole("group", { name: "Shape to draw" }).getByRole("button", { name: "Freehand" }).click();
-  await page.getByRole("button", { name: "New finding on the CT" }).click();
+  // Picking a shape is enough: it looks picked, so a drag must draw (issue 939).
+  const shapes = page.getByRole("group", { name: "Shape to draw" });
+  ok(!(await shapes.locator("[aria-pressed=true]").count()), "no shape looks picked before one is");
+  const plain = await state();
+  await shapes.getByRole("button", { name: "Freehand" }).click();
   await page.locator(".stage-tip, button.wide", { hasText: "Freehand" }).waitFor({ timeout: 5000 });
   await page.waitForTimeout(300);
   await drag([[0.35, 0.5], [0.5, 0.52], [0.65, 0.55]]);
@@ -186,6 +189,22 @@ async function run(size, options) {
     now = (await api("/findings")).findings.length;
   }
   ok(now === before + 1, "one drawn around something is, with the same tool");
+  ok((await state()) === plain, `and none of it changed the scan's window (${await state()} for ${plain})`);
+
+  // A finding's name leads to its slice, not only the button with its size
+  // (issue 940).
+  const at0 = (await act("series.state")).slice;
+  await keys("Escape");
+  await slices(3, "ArrowDown", "ArrowDown", "ArrowDown");
+  if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
+  // What was just drawn may still be the one picked: a press lets it go.
+  const named = page.locator(".pickf").last();
+  if ((await named.getAttribute("aria-pressed")) === "true") await named.click();
+  await named.click();
+  const back = await until(page, (n) => { const s = window.patina.page().series; return s.slice === n && [s.slice]; }, at0, 8000).catch(() => null);
+  ok(back, `its name goes to its slice, ${at0} (${await state()})`);
+  ok(await page.getByLabel("Finding's name").isVisible(), "and its entry stays open");
+  if (phone) await page.evaluate(() => document.querySelector(".sheet [aria-label^=Close]")?.click());
 
   // A slide's tool, with a scan beside the slide.
   if (!phone) {

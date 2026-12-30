@@ -2,6 +2,10 @@
 // list says it. The server works it out (PhiStanding in patina-core; phi.test.mjs
 // compares these words with the Mac app's). A slide that nobody checked,
 // and one from a public dataset, have no chip.
+/// A tag as people read it. The PHI check puts `needs-review` on a slide, and
+/// the review it queues for is of patient information, not of the scan's
+/// quality (tag_words in patina-core's review.rs has the same words).
+export const tagWords = (tag) => (tag.toLowerCase() === "needs-review" ? `${tag} (patient information)` : tag);
 export const PHI = {
   contains_phi: { chip: "PHI", tone: "bad", says: "Someone found patient information in it" },
   original: { chip: "original", tone: "warn", says: "A de-identified copy was made from it: share the copy" },

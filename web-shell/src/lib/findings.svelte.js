@@ -141,6 +141,21 @@ export function pick(id) {
   if (m && !now.includes(m.annotation) && !gone(m)) act("objects.select", { ids: [m.annotation] });
 }
 
+/// Open a finding from the list, and go to its outline on each image that is
+/// on screen, so that the finding open is the one shown.
+export async function openFinding(f) {
+  pick(f.id);
+  const series = viewer.page?.series;
+  const here = (m) => !gone(m) && (m.on === "scan" ? m.scan === route.scan : m.slide === route.slide);
+  for (const on of ["scan", "slide"]) {
+    const marks = f.marks.filter((m) => m.on === on && here(m));
+    const m = marks.find((x) => on === "slide" || x.series === series?.uids?.[series.current]) ?? marks[0];
+    if (!m) continue;
+    heading = { id: f.id, i: f.marks.indexOf(m) };
+    await arrive();
+  }
+}
+
 /// Go to one of a finding's marks, opening its image if need be.
 let heading = null;
 export function goTo(f, i) {

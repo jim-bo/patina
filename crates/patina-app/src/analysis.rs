@@ -767,11 +767,7 @@ fn register(r: &mut Registry) {
                     let gj: Value = serde_json::from_str(&text).map_err(|e| format!("{p}: {e}"))?;
                     let (incoming, _) = Detections::from_geojson(&gj);
                     let n = incoming.len();
-                    let cols = incoming.columns().to_vec();
-                    let rows = (0..n)
-                        .map(|i| (incoming.items()[i].clone(), incoming.row(i).to_vec()))
-                        .collect();
-                    need_detections(v)?.append(&cols, rows);
+                    need_detections(v)?.append_set(&incoming);
                     Ok(json!({ "path": p, "count": n }))
                 }
             },
@@ -1076,6 +1072,8 @@ pub struct DetLayer {
     /// Its classes, most common first, unclassified ("") last:
     /// (class, colour, count).
     pub classes: Vec<(String, [u8; 3], usize)>,
+    /// They are tiles, not cells.
+    pub tiles: bool,
 }
 
 /// The runs behind the cells that belong to no catalog layer
@@ -1135,6 +1133,7 @@ pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLaye
                 maker: text("maker"),
                 count: counts[k].values().sum(),
                 classes: legend(&counts[k]),
+                tiles: dets.are_tiles(),
             }
         })
         .collect();
@@ -1159,13 +1158,14 @@ pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLaye
         out.push(DetLayer {
             tag: String::new(),
             title,
-            maker: if found {
+            maker: if found && !dets.are_tiles() {
                 "Cell detection".into()
             } else {
                 String::new()
             },
             count: n,
             classes: legend(rest),
+            tiles: dets.are_tiles(),
         });
     }
     out

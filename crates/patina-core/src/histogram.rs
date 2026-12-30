@@ -42,7 +42,23 @@ pub struct ChannelStats {
     /// part of the picture, as in electron microscopy.
     #[serde(skip)]
     pub no_background: bool,
+    /// Share of the slide that is tissue, by its nuclear stain; 1 when it
+    /// isn't known.
+    #[serde(default = "whole")]
+    pub tissue: f32,
 }
+
+fn whole() -> f32 {
+    1.0
+}
+
+/// A slide with at least this share of tissue counts as full of it.
+const FULL_OF_TISSUE: f64 = 0.5;
+/// The most that Auto widens a channel's range where there is little tissue.
+const DIMMEST: f32 = 2.0;
+/// A pixel is tissue when its nuclear stain is this far from the background
+/// to the channel's bright end.
+const TISSUE_LEVEL: f32 = 0.05;
 
 impl ChannelStats {
     /// Statistics of `samples`, which may be read in any order.
@@ -87,7 +103,34 @@ impl ChannelStats {
             hist_hi,
             bins,
             no_background: false,
+            tissue: 1.0,
         }
+    }
+
+    /// The share of pixels that [`RangePreset::Auto`] saturates at the
+    /// bright end: [`AUTO_SATURATION`], less where tissue is a small part of
+    /// the slide. Of all the pixels it would be most of the cells that a
+    /// marker stains there, as solid blocks. Falling a little faster than the
+    /// tissue does makes up for the coarse level that the statistics come
+    /// from, where a cell is dimmer than close up (chosen by eye on two
+    /// IMMUcan slides with 6% tissue).
+    fn saturated(&self) -> f64 {
+        let full = (f64::from(self.tissue) / FULL_OF_TISSUE).clamp(0.0, 1.0);
+        AUTO_SATURATION * full.powf(1.5).max(0.02)
+    }
+
+    /// The share of `samples`, a nuclear stain with these statistics, that is
+    /// tissue; 1 when the channel has no dark background to tell it from.
+    fn tissue_share(&self, samples: &[f32]) -> f32 {
+        let Some(dark) = self.background() else {
+            return 1.0;
+        };
+        let bright = self.percentile(1.0 - AUTO_SATURATION);
+        // The background fills its bin of the histogram, not only the edge.
+        let bin = (self.hist_hi - self.hist_lo) / BINS as f32;
+        let level = dark + (TISSUE_LEVEL * (bright - dark)).max(bin);
+        let n = samples.iter().filter(|v| **v > level).count();
+        n as f32 / samples.len().max(1) as f32
     }
 
     /// The intensity below which fraction `q` (0..=1) of samples fall,
@@ -146,7 +189,7 @@ impl ChannelStats {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RangePreset {
     /// Black at the channel's background level, and the brightest 0.1% of
-    /// pixels saturated.
+    /// pixels saturated; fewer where tissue is a small part of the slide.
     Auto,
     /// The channel's smallest to largest value.
     MinMax,
@@ -172,11 +215,16 @@ impl RangePreset {
         let (lo, hi) = match (self, stats) {
             (RangePreset::Full, _) | (_, None) => full,
             (RangePreset::MinMax, Some(s)) => (s.min, s.max),
-            (RangePreset::Auto, Some(s)) => (
-                s.background()
-                    .unwrap_or_else(|| s.percentile(AUTO_SATURATION)),
-                s.percentile(1.0 - AUTO_SATURATION),
-            ),
+            (RangePreset::Auto, Some(s)) => {
+                let lo = s
+                    .background()
+                    .unwrap_or_else(|| s.percentile(AUTO_SATURATION));
+                let usual = s.percentile(1.0 - AUTO_SATURATION);
+                let hi = s.percentile(1.0 - s.saturated());
+                // A few specks of debris are far brighter than any cell, and
+                // would leave the cells black.
+                (lo, hi.min(lo + DIMMEST * (usual - lo)))
+            }
         };
         // An empty window would divide by zero and hide the channel.
         if hi > lo { (lo, hi) } else { (lo, lo + 1.0) }
@@ -214,7 +262,11 @@ const STATS_BATCH: usize = 8;
 /// [`stats_level`]. Errors for RGB slides.
 pub async fn channel_stats(source: &dyn TileSource) -> Result<Vec<ChannelStats>> {
     let info = source.info();
-    let Channels::Multi { pixel_type, .. } = &info.channels else {
+    let Channels::Multi {
+        pixel_type,
+        channels,
+    } = &info.channels
+    else {
         return Err(PatinaError::Unsupported(
             "RGB slides have no channel statistics".into(),
         ));
@@ -232,7 +284,10 @@ pub async fn channel_stats(source: &dyn TileSource) -> Result<Vec<ChannelStats>>
     let (cols, rows) = info
         .tile_grid(level)
         .ok_or_else(|| PatinaError::NotFound(format!("level {level}")))?;
-    let mut out = Vec::with_capacity(n as usize);
+    let names: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
+    let nuclear = crate::markers::named_nuclear_channel(&names);
+    let mut tissue = 1.0;
+    let mut out: Vec<ChannelStats> = Vec::with_capacity(n as usize);
     let all: Vec<u32> = (0..n).collect();
     for batch in all.chunks(STATS_BATCH) {
         let mut samples = vec![Vec::<f32>::new(); batch.len()];
@@ -258,7 +313,11 @@ pub async fn channel_stats(source: &dyn TileSource) -> Result<Vec<ChannelStats>>
                 .iter()
                 .map(|s| ChannelStats::from_samples(pixel_type, s)),
         );
+        if let Some(k) = batch.iter().position(|&c| Some(c as usize) == nuclear) {
+            tissue = out[batch[k] as usize].tissue_share(&samples[k]);
+        }
     }
+    out.iter_mut().for_each(|s| s.tissue = tissue);
     Ok(out)
 }
 
@@ -343,6 +402,61 @@ mod tests {
         let s = ChannelStats::from_samples(t, &px);
         assert_eq!(s.background(), None);
         assert!(RangePreset::Auto.range(t, Some(&s)).0 < 10.0);
+    }
+
+    #[test]
+    fn auto_goes_by_the_tissue_and_not_the_glass() {
+        let t = PixelType::U16;
+        // A slide of 200,000 pixels, `tissue` of them stained: cells of a
+        // marker from 500 to 1500 on a tenth of the tissue.
+        let slide = |tissue: usize| {
+            let on = |v: f32, n: usize| (0..200_000).map(move |i| if i < n { v } else { 20.0 });
+            let dapi: Vec<f32> = on(300.0, tissue).collect();
+            let marker: Vec<f32> = on(0.0, tissue / 10)
+                .enumerate()
+                .map(|(i, v)| {
+                    if v > 0.0 {
+                        v
+                    } else {
+                        500.0 + (i % 1000) as f32
+                    }
+                })
+                .collect();
+            let share = ChannelStats::from_samples(t, &dapi).tissue_share(&dapi);
+            let mut s = ChannelStats::from_samples(t, &marker);
+            let before = RangePreset::Auto.range(t, Some(&s));
+            s.tissue = share;
+            (share, before, RangePreset::Auto.range(t, Some(&s)))
+        };
+        // Tissue on 2% of the slide: half of the cells were white.
+        let (share, before, now) = slide(4_000);
+        assert!((share - 0.02).abs() < 0.001, "{share}");
+        assert!(before.1 < 1_300.0, "{before:?}");
+        assert!(now.1 > before.1 && now.0 == before.0, "{before:?} {now:?}");
+        // Debris that is brighter than any cell doesn't leave them black.
+        let mut px = vec![20.0; 100_000];
+        px.extend((0..1_000).map(|i| 30.0 + (i % 40) as f32));
+        px.extend([5_000.0; 60]);
+        let mut s = ChannelStats::from_samples(t, &px);
+        let before = RangePreset::Auto.range(t, Some(&s));
+        s.tissue = 0.01;
+        let now = RangePreset::Auto.range(t, Some(&s));
+        assert!(
+            now.1 <= before.0 + 2.01 * (before.1 - before.0),
+            "{before:?} {now:?}"
+        );
+        // Full of tissue, it is as it was.
+        let (share, before, now) = slide(120_000);
+        assert_eq!((share, before), (1.0, now));
+        let (share, before, now) = slide(99_000);
+        assert!(share < 0.5 && (now.1 - before.1).abs() < 10.0, "{share}");
+        // Statistics of an older server say nothing about tissue.
+        let mut old = serde_json::to_value(ChannelStats::from_samples(t, &[1.0, 2.0])).unwrap();
+        old.as_object_mut().unwrap().remove("tissue");
+        assert_eq!(
+            serde_json::from_value::<ChannelStats>(old).unwrap().tissue,
+            1.0
+        );
     }
 
     #[test]

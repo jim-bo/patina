@@ -1,7 +1,7 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, selectedFeature, featureName, featureClass, isLocked, size, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
+  import { ui, act, cellsWord, selectedFeature, featureName, featureClass, isLocked, size, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { canDetect, finding as cells } from "../lib/detection.svelte.js";
@@ -80,7 +80,7 @@
       <div class="tofinding">{#if other}<button class="add" onclick={() => toFinding(other.id)}><Icon name="link" size={15} />Add to {other.name}</button>{/if}<button class="add" onclick={() => toFinding(null)}><Icon name="plus" size={15} />Make it a finding</button></div>
     {/if}
     {#if inside && (total || short)}
-      {#if inside.looked_in !== "nowhere"}<p class="big">{total.toLocaleString()} <small>cells inside</small>{#if short || inside.cautions?.length} <small class="warn">Caution, see below</small>{/if}</p>{/if}
+      {#if inside.looked_in !== "nowhere"}<p class="big">{total.toLocaleString()} <small>{cellsWord(total)} inside</small>{#if short || inside.cautions?.length} <small class="warn">Caution, see below</small>{/if}</p>{/if}
       {#if short}
         <p class="facts caution" role="note">{short}</p>
         {#if canDetect() && !viewOnly()}<div class="line"><button class="quiet" onclick={findRest}>{inside.looked_in === "nowhere" ? "Find cells in it…" : "Find cells in all of it…"}</button></div>{/if}

@@ -30,7 +30,16 @@ pub fn name_of(cells: &Detections) -> String {
     }
     let runs = runs_behind(cells, |_| true);
     let model = runs.into_iter().find_map(|(run, _)| run_name(run?));
-    model.unwrap_or("Imported cells").to_owned()
+    model.unwrap_or(imported(cells)).to_owned()
+}
+
+/// What came from a file is called.
+fn imported(cells: &Detections) -> &'static str {
+    if cells.are_tiles() {
+        "Imported tiles"
+    } else {
+        "Imported cells"
+    }
 }
 
 /// Which models found these cells and how many each, most first. Those that
@@ -38,7 +47,7 @@ pub fn name_of(cells: &Detections) -> String {
 pub fn found_by(cells: &Detections) -> Vec<(String, usize)> {
     let mut by: Vec<(String, usize)> = Vec::new();
     for (run, n) in runs_behind(cells, |_| true) {
-        let name = run.and_then(run_name).unwrap_or("Imported cells");
+        let name = run.and_then(run_name).unwrap_or(imported(cells));
         match by.iter_mut().find(|b| b.0 == name) {
             Some(b) => b.1 += n,
             None => by.push((name.to_owned(), n)),
