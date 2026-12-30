@@ -59,6 +59,39 @@ designed on 21 of the 52 pairs that match. On the other 31 it behaves alike
   step brings most of the other half in: 90% of points within 5 to 74 µm on
   four of the five torn slides, 225 µm on the fifth.
 
+## Comparison with VALIS (2026-12-30)
+
+Full tables: [`results/valis.md`](results/valis.md), every pair:
+[`results/valis.csv`](results/valis.csv). `valis-wsi 1.2.0` ran at default
+settings on the same 80 public IDC pairs (Parts A and B; Part A2 was skipped
+here because Zenodo rate-limited downloads and ORION requires local files).
+
+| | Patina | VALIS 1.2.0 |
+| --- | --- | --- |
+| Pairs that do not match, refused (Part B, of 40) | **40 of 40** | 0 of 40 (5 errored/OOMed, 35 returned a warp) |
+| True error, rigid, 40 known-answer pairs (median) | **2.8 µm** | 27.1 µm |
+| True error, non-rigid, same pairs (median) | 1.3 µm | **1.0 µm** |
+| Usable (≤ 25 µm non-rigid), of 40 | **40 of 40** | 38 of 40 |
+| Stated error at or above true error, of 40 | 38 of 40 | 38 of 40 |
+| Non-rigid warp fold % (max, Part A / Part B) | — | 0.16% / 4.21% |
+| Median runtime per pair (Part A, non-rigid) | **63.2 s** | 76.6 s |
+
+- **Refusal:** VALIS has no built-in pass/fail gate. On 35 of 40 mismatched
+  Part B pairs it returned a rigid and non-rigid transform (median stated `D`
+  569.6 µm, max tissue folding 4.21%, p95 local area change up to 155.8%). On
+  `B25` (unrelated round cores) VALIS stated 21.96 µm. On 5 pairs VALIS failed
+  instead of returning a warp: 3 internal preprocessing/matching errors (`B02`,
+  `B03`, `B08`) and 2 OOM crashes (`B06`, `B34`, killed at exit 137 on 15 GB
+  RAM + 8 GB swap after a bogus initial scale sent a `9130×8901` or `3534×4118`
+  image into DiskFD re-matching).
+- **Accuracy:** Patina's rigid fit is an order of magnitude tighter (2.8 vs
+  27.1 µm median) because VALIS runs rigid at 512 px without Patina's fine
+  rigid pass. After non-rigid warping, VALIS is slightly tighter on the pairs
+  it succeeds on (1.0 vs 1.3 µm median, with ≤ 0.16% folding and 0.6% median
+  p95 area change), but fails on `A29` (turned, internal `threshold_multiotsu`
+  error) and misses `A19` (torn: locked onto one half with 500.2 µm true error
+  while stating 24.7 µm).
+
 ## The pairs
 
 | Part | Pairs | What they are | Where the answer comes from |
@@ -87,7 +120,8 @@ rigid fit cannot follow it.
 - Four of the 12 A2 pairs come from one small region of pancreas and eight from
   one ORION slide. The check was tuned on that ORION slide, so those eight
   prove nothing about it.
-- No other tool was run on the same pairs yet.
+- The VALIS 1.2.0 comparison covers the 80 public IDC pairs (Parts A and B),
+  not Part A2.
 
 ## Run it
 
@@ -105,12 +139,14 @@ for f in he-cutout.ome.tif if-cutout.ome.tif he-matrix.csv if-matrix.csv; do
   curl -L -o $f https://zenodo.org/api/records/15757766/files/$f/content; done; cd -
 python make.py       # or: python make.py A B, or some pair ids
 python score.py      # PATINA_NO_REFINE=1 scores without the second fit
+python valis_bench.py A B  # compare against valis-wsi (needs pyvips + libvips)
 ```
 
 On GitHub, Actions > Benchmarks does all this on six machines, without the
 ORION pairs. `SHARD=2/6` is how one of them makes and scores its share.
 
 `score.py` reuses finished runs: empty `$REG_BENCH/runs` after a rebuild.
+`valis_bench.py` caches runs under `$REG_BENCH/valis-runs`.
 
 The ORION pairs need the local copy that `scripts/make-registration-pairs.py`
 makes, named by `PATINA_REGISTRATION_DATA`. Without it, run

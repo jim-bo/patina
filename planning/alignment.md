@@ -47,12 +47,18 @@ No agreed step is left. The SARDANA nuclear channel now reads without
 converting it ([#295](https://github.com/jim-bo/patina/issues/295)), and that
 pair of slides aligns as "verified", with a stated error of 28 µm.
 
+A [comparison with VALIS 1.2.0](../e2e/registration-benchmark/results/valis.md)
+on the 80 public IDC pairs (Parts A and B) is done: Patina is tighter on rigid
+fit (2.8 vs 27.1 µm median), faster (63.2 vs 76.6 s median), and refuses all 40
+mismatched pairs (VALIS returned a warp on 35 of 40 and errored/OOMed on 5),
+while VALIS's non-rigid optical-flow warp is slightly tighter on the 38 of 40
+Part A pairs where it succeeds (1.0 vs 1.3 µm median).
+
 ## Not agreed
 
 - Blinking between two aligned images, and a one-click nuclei-only view.
 - Harder pairs in the benchmark, and public pairs with landmarks placed by
   people. HyReCo and ANHIR have them, but need a sign-in and accepted terms.
-- A comparison with VALIS on the same pairs.
 
 ## What would change this plan
 

@@ -36,6 +36,18 @@ why = "The same session wrote the check and the pairs, and there is no hidden se
 date = "2026-12"
 source = "e2e/registration-benchmark/README.md#scores-2026-12-24"
 
+[[test]]
+set = "Same 80 IDC pairs against VALIS 1.2.0"
+setting = "mixed"
+group = "slides-he"
+answer = "made"
+short = "2.8 vs 27.1 µm rigid; 40/40 vs 0/40 refused"
+score = "Rigid 2.8 vs 27.1 µm, non-rigid 1.3 vs 1.0 µm (38/40 usable for VALIS vs 40/40 for Patina); mismatches refused 40/40 vs 0/40 (35 warped, 5 errored/OOMed); median 63.2 vs 76.6 s"
+fresh = "no"
+why = "Same 80 IDC pairs as above; Part A2 not included"
+date = "2026-12"
+source = "e2e/registration-benchmark/README.md#comparison-with-valis-2026-12-30"
+
 [[fails]]
 what = "Torn slides: one half can be up to 800 µm off after the rigid step"
 source = "e2e/registration-benchmark/README.md#scores-2026-12-24"
