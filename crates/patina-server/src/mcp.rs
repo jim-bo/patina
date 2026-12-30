@@ -1893,7 +1893,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "workflow_status",
         title: "Workflow progress",
-        description: "A project's review workflows with their totals; with workflow, that one in full: every case with its assignee, each slide's stage (check: waiting for the PHI check; review: a person must answer its decision sheet; second_look: someone was unsure; signed_off), each reviewer's share, and grid: the template's steps with each slide's state in each (waiting, ready, running, unsure, sent_back, checking, done, skipped, failed, stale) and counts per step.",
+        description: "A project's review workflows with their totals; with workflow, that one in full: every case with its assignee, each slide's stage (check: waiting for automatic steps, which is the PHI check in a PHI review and the template's own steps in any other run, or with problem, why such a step failed; review: a person must answer its decision sheet or step; sent_back; second_look: someone was unsure; second_check; signed_off), each reviewer's share, and grid: the template's steps with each slide's state in each (waiting, ready, running, unsure, sent_back, checking, done, skipped, failed, stale) and counts per step.",
         schema: || {
             props(
                 json!({
@@ -2094,7 +2094,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "my_work",
         title: "My work",
-        description: "The signed-in user's review work across projects: each case assigned to them, with its slides' stages, the next slide to review, and counts (to review, second looks, waiting for the PHI check, signed off).",
+        description: "The signed-in user's review work across projects: each case assigned to them, with its slides' stages, the next slide to review, and counts (to review, second looks, waiting for automatic steps such as the PHI check, signed off). A slide with problem waits for a person: an automatic step on it failed, and problem says why.",
         schema: || props(json!({}), &[]),
         read_only: true,
         to_request: |_| Ok(ApiCall::get("/api/v1/my-work".to_owned())),

@@ -1,0 +1,20 @@
+name = "Features of an outline on CT"
+task = "Size, shape and texture of an outline"
+groups = ["ct"]
+origin = "standard"
+licence = "Patina's own code"
+paper = "Zwanenburg et al. 2020"
+paper_url = "https://doi.org/10.1148/radiol.2020191145"
+note = "Written from the published definitions of the Image Biomarker Standardisation Initiative (IBSI)"
+manual = "docs/features.md"
+
+[intended]
+text = "Features that any program calculates in the same way. The standard says nothing about what they mean for a disease"
+url = "https://doi.org/10.1148/radiol.2020191145"
+
+[[port]]
+against = "IBSI's reference values"
+on = "The values Patina's tests check"
+score = "360 values match"
+date = "2026-12"
+source = "docs/features.md#how-it-is-checked"

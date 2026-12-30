@@ -827,3 +827,62 @@ fn an_agent_asks_before_it_writes_a_file() {
     assert!(told.contains("\"ok\":true"), "{told}");
     assert_ne!(std::fs::read_to_string(&path).unwrap(), "mine");
 }
+
+/// #809: a note or reply that is not sent yet is still there when the slide
+/// is opened again, and only there.
+#[test]
+fn an_unsent_note_waits_on_its_slide() {
+    let mut h = harness(StartOptions {
+        config_dir: Some(tempfile::tempdir().unwrap().keep()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    person(&mut h, "project.new", json!({ "name": "Notes" }));
+    person(
+        &mut h,
+        "project.add-slides",
+        json!({ "paths": ["patina:demo", "patina:demo-multiplex"] }),
+    );
+    let open = |h: &mut Harness<'_, ViewerApp>, slide: &str| {
+        person(h, "project.open-slide", json!({ "slide": slide }));
+        settle(h);
+        person(h, "notes.panel", json!({ "open": true }));
+        h.run_steps(3);
+    };
+    let text = |h: &Harness<'_, ViewerApp>, label: &str| {
+        h.query_by_label(label)
+            .map(|n| n.value().unwrap_or_default())
+    };
+    let write = |h: &mut Harness<'_, ViewerApp>, label: &str, words: &str| {
+        h.get_by_label(label).focus();
+        h.run_steps(2);
+        h.get_by_label(label).type_text(words);
+        h.run_steps(2);
+    };
+    open(&mut h, "Demo slide");
+    write(&mut h, "Write a note", "First");
+    h.get_by_label("Add note").click();
+    h.run_steps(4);
+    assert_eq!(text(&h, "Write a note").as_deref(), Some(""));
+    h.get_by_label("Reply").click();
+    h.run_steps(2);
+    write(&mut h, "Write a reply", "Half a reply");
+
+    open(&mut h, "Demo multiplex");
+    assert_eq!(text(&h, "Write a reply"), None);
+    write(&mut h, "Write a note", "Half a note");
+
+    open(&mut h, "Demo slide");
+    assert_eq!(text(&h, "Write a reply").as_deref(), Some("Half a reply"));
+    let listed = person(&mut h, "notes.list", json!({}));
+    assert_eq!(listed["notes"].as_array().unwrap().len(), 1, "{listed}");
+
+    open(&mut h, "Demo multiplex");
+    assert_eq!(text(&h, "Write a note").as_deref(), Some("Half a note"));
+    // Sent, it is gone from the box for good.
+    h.get_by_label("Add note").click();
+    h.run_steps(4);
+    open(&mut h, "Demo slide");
+    open(&mut h, "Demo multiplex");
+    assert_eq!(text(&h, "Write a note").as_deref(), Some(""));
+}

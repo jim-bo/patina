@@ -52,7 +52,7 @@ Some of each is built. The page says what is left.
 | [Radiology and the DICOM archive](radiology.md) | 2026-12-19 | PACS, other planes, PET over CT, structured reports | [design](https://claude.ai/artifact/ViXTtZeeB9Vyu3kijcjiiL) |
 | [Institutional storage and compute](storage-and-studies.md) | 2026-12-19 | Studies with approvals, more storage kinds, outside pipelines | [design](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj) |
 | [One compute layer](compute.md) | 2026-12-22 | Launchers for more clouds and batch systems, more training recipes | [interface](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE), [layer](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV) |
-| [Outside methods](outside-methods.md) | 2026-12-28 | Many slides at once, cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
+| [Outside methods](outside-methods.md) | 2026-12-28 | Cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
 | [Several sets of cells on one slide](cell-sets.md) | 2026-12-28 | Cells from an outside method | |
 | [Registration you can trust](registration.md) | 2026-12-22 | An error map, runs on the server, harder pairs | [plan](https://claude.ai/artifact/AnK8jDvhZ96gntXEhvxp5J) |
 | [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Letting others than the owner in | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
@@ -60,6 +60,7 @@ Some of each is built. The page says what is left.
 | [All of HTAN's images and clinical data](htan-images.md) | 2026-12-27 | The General Commons, two formats | [plan](https://claude.ai/artifact/WuzdLBetbNBwe8S7iBqNbS) |
 | [A simulated clinician review](clinician-review.md) | 2026-12-28 | 22 bugs, the seven worst fixed, and 16 missing features in the backlog | [report](https://claude.ai/artifact/Q7nuL85nRq9Q61MPYzDgHq) |
 | [Slide-level prediction](slide-level-prediction.md) | 2026-12-29 | A cut-off that holds on new patients, the app | [plan](https://claude.ai/artifact/943Uz1x2aSiyrp8hvP4CgC) |
+| [A record of how well each method works](method-evidence.md) | 2026-12-29 | The pilot on nuclei in H&E: scorer, original programs, runs, results | [assessment](https://claude.ai/artifact/Dou27Gn53Pvg9xRoE1RysN), [plan](https://claude.ai/artifact/8VEmF4bPEi3bzfVRDt7jtH) |
 | [Spatial statistics](spatial-statistics.md) | 2026-12-29 | Naming groups, reviewing gates across a project | |
 | [Quality checks for whole multiplex slides](mxif-slide-qc.md) | 2026-12-29 | A detector for folds and single markers (not agreed) | [plan](https://claude.ai/artifact/RJsjnHpuFd8F6yKFELcQSd) |
 | [Cell types on H&E](cell-types-on-he.md) | 2026-12-28 | Correcting a cell's type, more of the authors' models, evening out stains, a pathologist's check, demos | |

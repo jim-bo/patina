@@ -1,0 +1,26 @@
+name = "Tissue classes with DINOv2"
+task = "Tumour, stroma, immune cells and necrosis on H&E"
+groups = ["slides-he"]
+origin = "own"
+model = "dinov2-small"
+note = "Patina's own classifier on a published image model that never saw pathology"
+manual = "docs/pixel-classifier.md"
+
+[intended]
+text = "Any classes you draw. The starter was taught on breast cancer H&E"
+
+[[test]]
+set = "BCSS, 45 slides from six hospitals"
+url = "https://doi.org/10.1093/bioinformatics/btz083"
+setting = "breast"
+answer = "people"
+short = "Tumour Dice 0.78"
+score = "Dice 0.78 (0.74 to 0.81) for tumour, 0.76 for stroma, 0.57 for immune cells, 0.47 for necrosis"
+fresh = "yes"
+why = "None of the six hospitals gave a teaching slide"
+date = "2026-12"
+source = "docs/pixel-classifier.md#scores"
+
+[[fails]]
+what = "Over half of what it calls necrosis is something else"
+source = "docs/pixel-classifier.md#scores"

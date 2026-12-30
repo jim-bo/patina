@@ -50,8 +50,9 @@ impl State {
     }
 
     /// Open a slide of the mode's store without leaving the mode: in the
-    /// open project when it is that one, else after opening the other.
-    fn open_in_place(&mut self, project: &str, slide: &str) -> Result<(), String> {
+    /// open project when it is that one, else after opening the other. It
+    /// `stays` when it is open already.
+    fn open_in_place(&mut self, project: &str, slide: &str, stays: bool) -> Result<(), String> {
         let server = self.review_mode.as_ref().and_then(|m| m.server.clone());
         let same = self.project.as_ref().is_some_and(|p| {
             p.id == project && p.server_url.as_deref() == server.as_deref() && !p.library_view
@@ -79,7 +80,10 @@ impl State {
                 None => self.open_project(project, None)?,
             };
         }
-        self.open_project_slide(slide)?;
+        // Already open, it stays as it is, with the part that is in view.
+        if !stays {
+            self.open_project_slide(slide)?;
+        }
         if let Some(p) = &mut self.project {
             p.browser = false;
         }
@@ -248,12 +252,18 @@ impl State {
             self.notify(none.to_owned());
             return Ok(json!({ "active": false, "message": none }));
         }
+        let here = self.open_pair().filter(|_| {
+            let project = self.project.as_ref();
+            self.compare.pane_count() == 1
+                && project.is_some_and(|p| p.server_url == server && !p.library_view)
+        });
         // A tag queue and review mode would both move on after a decision.
         self.review = None;
         self.review_mode = Some(m);
         let target = self.target_of(args)?;
         if let Some((p, s)) = target {
-            self.open_in_place(&p, &s)?;
+            let stays = here == Some((p.clone(), s.clone()));
+            self.open_in_place(&p, &s, stays)?;
         }
         if let Some(m) = &mut self.review_mode {
             m.message = Some(format!(
@@ -338,7 +348,7 @@ impl State {
     /// Open a slide from the bar: what moving on did is forgotten, and the
     /// cases are read again so the bar shows where they stand now.
     fn go_to(&mut self, project: &str, slide: &str) -> Result<Value, String> {
-        self.open_in_place(project, slide)?;
+        self.open_in_place(project, slide, false)?;
         if let Err(e) = self.refresh_mode() {
             log::debug!("review mode: could not read the cases again: {e}");
         }
@@ -397,7 +407,7 @@ impl State {
                     .iter()
                     .find(|s| s.id == next)
                     .map_or_else(|| next.clone(), |s| s.name.clone());
-                self.open_in_place(&to_project, &next)?;
+                self.open_in_place(&to_project, &next, false)?;
                 let text = if Some(&to_case) == case.as_ref() {
                     format!("{done} · opened {to_name}")
                 } else {
@@ -429,6 +439,27 @@ impl State {
         self.close_project_quietly();
         self.start_source = server;
         self.my_work(true)
+    }
+
+    /// Go from the review to another task on the same slide, which stays
+    /// open. What was answered is kept with the slide.
+    pub(super) fn put_review_away(&mut self) {
+        self.case_view = None;
+        self.review_mode = None;
+    }
+
+    /// What Review starts with from the slide that is open: that slide, if
+    /// it is in one of the person's cases, else the first that needs them.
+    pub(super) fn review_from_here(&self) -> Value {
+        let server = self.project.as_ref().and_then(|p| p.server_url.clone());
+        let mut args = json!({ "server": server.as_deref().unwrap_or("local") });
+        if self.open_work_item().is_some()
+            && let Some((project, slide)) = self.open_pair()
+        {
+            args["project"] = project.into();
+            args["slide"] = slide.into();
+        }
+        args
     }
 
     /// The guidance of the workflow the open slide is reviewed in, as
@@ -466,7 +497,6 @@ impl State {
     }
 
     /// The My work item (review mode's first) holding the open slide.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     fn open_work_item(&self) -> Option<patina_core::work::WorkItem> {
         let (project, slide) = self.open_pair()?;
         let server = self.project.as_ref()?.server_url.clone();

@@ -944,3 +944,61 @@ fn registered_panes_move_the_same_way() {
     let p = panes(&mut h);
     assert!((p[0].0[0] - p[1].0[0]).abs() < 1.0 && (p[0].1 - p[1].1).abs() < 1e-9);
 }
+
+/// #953 and #955: with a finger held still, either slide let go of it.
+#[test]
+fn both_panes_follow_fingers_after_one_was_held_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let dir = temp_dir("held-finger");
+    let mut h = harness(StartOptions::default());
+    two_panes(&mut h, &dir);
+    let touch = |h: &mut Harness<'_, ViewerApp>, id: u64, phase, pos: egui::Pos2| {
+        if id == 0 {
+            h.event(egui::Event::PointerMoved(pos));
+            if phase != Move {
+                h.event(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: phase == Start,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
+        h.event(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(id),
+            phase,
+            pos,
+            force: None,
+        });
+        h.step();
+    };
+    let x = |v: f32| egui::vec2(v, 0.0);
+    for k in 0..2 {
+        let view = |h: &mut Harness<'_, ViewerApp>| {
+            let p = run(h, "compare.state", json!({}))["panes"][k].clone();
+            [
+                p["center"][0].as_f64().unwrap(),
+                p["zoom"].as_f64().unwrap(),
+            ]
+        };
+        let c = middle(&mut h, k);
+        let before = view(&mut h);
+        touch(&mut h, 0, Start, c);
+        touch(&mut h, 1, Start, c + x(40.0));
+        h.run_steps(60);
+        for i in 1..=10 {
+            touch(&mut h, 1, Move, c + x(40.0 + 8.0 * i as f32));
+        }
+        let wide = view(&mut h);
+        assert!(wide[1] > before[1] * 2.5, "pane {k}: {before:?}, {wide:?}");
+        touch(&mut h, 1, End, c + x(120.0));
+        for i in 1..=5 {
+            touch(&mut h, 0, Move, c - x(8.0 * i as f32));
+        }
+        touch(&mut h, 0, End, c - x(40.0));
+        let after = view(&mut h);
+        assert!(after[0] > wide[0], "pane {k}: {wide:?}, {after:?}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

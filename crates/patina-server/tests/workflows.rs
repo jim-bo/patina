@@ -561,6 +561,12 @@ fn slide_qc_runs_gates_and_a_reviewer_decides() {
     .clone();
     let wid = w["id"].as_str().unwrap().to_owned();
     assert_eq!(w["grid"]["template"], "slide-qc@1", "{w}");
+    // Nothing calls it a PHI review.
+    let listed = call(&t, at, "workflow_status", json!({ "project": p }));
+    let mine = call(&t, at, "my_work", json!({}));
+    for said in [&w, ok(&listed), ok(&mine)] {
+        assert!(!said.to_string().contains("phi_review"), "{said}");
+    }
 
     // An agent runs the automatic steps; one job measures both slides.
     let r = ok(&call(

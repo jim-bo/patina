@@ -9,7 +9,8 @@ and per-channel intensity, with the same measurement names QuPath uses. It
 works on brightfield H&E and on fluorescence or multiplex images, runs in
 the background with progress and cancel, and keeps the results with the
 project. Everything is a registry command, so scripts and AI agents (MCP) can
-do all of it.
+do all of it. [How well each method works](evidence.md) sets these methods
+side by side, with the cancers and tissues each was tested on.
 
 ## Models
 
@@ -250,7 +251,9 @@ Running the same model again over the same region replaces the detections inside
 replaces them, the cells from before are [kept as a set](#several-sets-of-cells-on-a-slide).
 **Clear cells** above the measurement table takes every cell off the slide.
 Undo takes back finding, measuring and clearing cells, with their classes and
-measurements, until the slide closes; it keeps the last three times.
+measurements, until the slide closes; it keeps the last three times. Cells
+that someone else saved while a run went on a server stay when you undo it. If
+they changed the cells after the run, Patina says that it can't be undone.
 Detections are kept apart from annotations, as QuPath does, so drawing a
 million of them stays fast: outlines when
 fewer than 10,000 are on screen, otherwise a smooth density map (shaded by
@@ -380,7 +383,9 @@ card says so. So a set that covers the whole slide has many cells that one of a 
 
 - **Classify by one measurement** (`detections.classify`): at or above a
   threshold is one class (default Positive), below is another (Negative),
-  as QuPath's single measurement classifier. The layer's details, and **How the
+  as QuPath's single measurement classifier. In the browser the threshold is
+  empty until you set it, and the mean is given only as a guide to the range:
+  it is no cut-off. The layer's details, and **How the
   cells were found** in the browser, name each measurement and cut-off that
   still decides some cells' classes, with how many cells it put in each class,
   who ran it and when. A cell with no value for a measurement keeps the class it

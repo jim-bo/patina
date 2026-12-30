@@ -1,0 +1,17 @@
+name = "Neighbourhoods of cells"
+task = "Grouping cells by what lies around them"
+groups = []
+origin = "own"
+licence = "Patina's own code"
+note = "A common method, checked against other programs"
+manual = "docs/neighbourhoods.md"
+
+[intended]
+text = "Comparing how cells are arranged across slides. No pathologist has checked what a group means"
+
+[[port]]
+against = "scikit-learn and SciPy"
+on = "1,260 made-up cells and a public slide of 150,174"
+score = "The same groups, shares within 0.1 percentage points on the made-up cells"
+date = "2026-12"
+source = "docs/neighbourhoods.md#checked-against-other-programs"

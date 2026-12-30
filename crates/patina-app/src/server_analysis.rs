@@ -118,6 +118,10 @@ pub struct ServerJob {
     /// Errors fetching the status in a row; the job is given up on after a
     /// few (the server may be gone).
     pub errors: u32,
+    /// Sets of cells the window showed before those that were saved
+    /// elsewhere while the job ran, oldest first, with their fingerprints:
+    /// Undo goes back to the one the job started from.
+    pub held: Vec<(Option<String>, patina_core::Detections)>,
 }
 
 impl ServerJob {
@@ -139,6 +143,7 @@ impl ServerJob {
             status,
             polled: now,
             errors: 0,
+            held: Vec::new(),
         })
     }
 
@@ -191,6 +196,7 @@ impl ServerJob {
             "fraction": s.fraction,
             "message": s.message,
             "seconds": s.seconds,
+            "ahead": s.ahead,
         });
         if !s.result.is_null() {
             v["result"] = s.result.clone();
@@ -225,7 +231,10 @@ impl ServerJob {
                 "{what} on the server failed: {}",
                 s.error.as_deref().unwrap_or("unknown error")
             ),
-            "queued" => format!("{what}: waiting for the server"),
+            "queued" if s.ahead > Some(0) => {
+                format!("{what}: waiting for another run on the server to end")
+            }
+            "queued" => format!("{what}: starting on the server"),
             _ => format!("{what}: running on the server"),
         };
         let kind = match s.state.as_str() {

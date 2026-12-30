@@ -1,0 +1,38 @@
+name = "Slide quality, H&E"
+task = "Blur, folds, pen and tissue against glass"
+groups = ["slides-he"]
+origin = "own"
+licence = "Patina's own model; the tissue outline is CxTissueSeg (Apache-2.0)"
+manual = "docs/slide-qc-evidence.md"
+
+[intended]
+text = "Directing a person's eye to problem areas of brightfield H&E slides. A slide with nothing outlined is not a clean slide"
+
+[[test]]
+set = "GrandQC's test set, 281 cases"
+setting = "mixed"
+answer = "people"
+short = "53% of blur, 16% of folds"
+score = "53% of the out-of-focus area and 16% of the fold area found; 84% and 99% of what was outlined was right"
+fresh = "yes"
+why = "From other laboratories; nothing was trained on it, and neither blur nor folds were tuned on it"
+date = "2026-12"
+source = "docs/slide-qc-evidence.md#real-problems-outlined-by-people"
+
+[[test]]
+set = "20 good public slides with damage drawn on them"
+setting = "mixed"
+answer = "made"
+short = "63 of 64 drawn blurs"
+score = "63 of 64 drawn blurs, all 24 folds and all 32 pen marks outlined"
+fresh = "yes"
+why = "The slides were not used before, but the same author drew the damage for training"
+date = "2026-12"
+source = "docs/slide-qc-evidence.md#damage-drawn-on-good-slides"
+
+[[fails]]
+what = "Air bubbles, dust, tears and stain that is too pale or too dark are not looked for"
+source = "docs/slide-qc-evidence.md#what-is-not-looked-for"
+[[fails]]
+what = "Small patches of blur are mostly missed"
+source = "docs/slide-qc-evidence.md#real-problems-outlined-by-people"

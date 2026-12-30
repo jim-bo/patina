@@ -412,6 +412,59 @@ fn fingers_move_the_slide_not_the_outline_under_them() {
     assert_eq!(h.state().viewport().unwrap(), view);
 }
 
+/// #953: with one finger held still, a pinch stopped after 0.8 seconds.
+#[test]
+fn a_pinch_goes_on_while_one_finger_stays_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    let x = |v: f32| egui::vec2(v, 0.0);
+    let zoom = |h: &Harness<'_, ViewerApp>| h.state().viewport().unwrap().zoom;
+    let before = zoom(&h);
+    touch(&mut h, 0, Start, c);
+    touch(&mut h, 1, Start, c + x(40.0));
+    // Longer than a long press takes, with nothing moving at first.
+    h.run_steps(60);
+    for k in 1..=10 {
+        touch(&mut h, 1, Move, c + x(40.0 + 8.0 * k as f32));
+    }
+    let wide = zoom(&h);
+    assert!((wide / before - 3.0).abs() < 0.1, "{before}, then {wide}");
+    // The finger that was still takes the slide along when it moves.
+    let view = h.state().viewport().unwrap().center;
+    touch(&mut h, 0, Move, c + x(4.0));
+    touch(&mut h, 1, Move, c + x(124.0));
+    assert!(h.state().viewport().unwrap().center.x < view.x);
+    touch(&mut h, 1, End, c + x(124.0));
+    touch(&mut h, 0, End, c + x(4.0));
+}
+
+/// #955: after a finger was held still for a second, the slide stayed where it
+/// was.
+#[test]
+fn the_slide_follows_a_finger_that_was_held_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    let zoom = h.state().viewport().unwrap().zoom * 3.0;
+    h.state_mut()
+        .automate(Cmd::Run("view.set".into(), json!({ "zoom": zoom })));
+    settle(&mut h);
+    let mut moved = |hold: usize| {
+        let before = h.state().viewport().unwrap().center.x;
+        touch(&mut h, 0, Start, c);
+        h.run_steps(hold);
+        for k in 1..=10 {
+            touch(&mut h, 0, Move, c - egui::vec2(8.0 * k as f32, 0.0));
+        }
+        touch(&mut h, 0, End, c - egui::vec2(80.0, 0.0));
+        (h.state().viewport().unwrap().center.x - before) * zoom
+    };
+    let (at_once, held) = (moved(0), moved(60));
+    assert!(at_once > 40.0, "{at_once}");
+    assert!((held - 80.0).abs() < 1.0, "{held}");
+}
+
 /// #886: zoomed in inside a selected outline, a mouse moves the slide as a
 /// finger does. Nothing would show the outline moving.
 #[test]
@@ -1047,4 +1100,56 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     h.key_press_modifiers(Modifiers::SHIFT, Key::Num0);
     h.run_steps(2);
     assert!(picked(&h, "No class"));
+}
+
+/// #740: a set of counted points is as many as it has points, in the class
+/// list beside the slide and on the project's page alike.
+#[test]
+fn counted_points_are_counted_one_by_one() {
+    use egui_kittest::kittest::NodeT;
+    fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: serde_json::Value) -> serde_json::Value {
+        let r = h.state_mut().invoke(id, &args, patina_app::Source::User);
+        let r = r.unwrap_or_else(|e| panic!("{id}: {e}"));
+        settle(h);
+        r
+    }
+    let mut h = harness();
+    let h = &mut h;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("counts.patina");
+    run(h, "project.new", json!({ "path": path, "name": "Counts" }));
+    run(h, "project.add-slides", json!({ "paths": ["patina:demo"] }));
+    run(h, "project.open-slide", json!({ "slide": "Demo slide" }));
+    for (class, n) in [("Tumor", 7), ("Stroma", 4)] {
+        let points: Vec<_> = (0..n).map(|i| [1000 + 100 * i, 1000]).collect();
+        let geometry = json!({ "type": "MultiPoint", "coordinates": points });
+        let args = json!({ "geometry": geometry, "class": class });
+        run(h, "objects.add", args);
+    }
+    if h.query_by_label("Show the card").is_some() {
+        run(h, "view.annotation-panel", json!({}));
+    }
+    for x in h.root().children_recursive() {
+        let a = x.accesskit_node();
+        if a.value().is_some() || a.label().is_some() {
+            eprintln!("DBG {:?} {:?} {:?}", a.role(), a.label(), a.value());
+        }
+    }
+    for n in ["7", "4", "11"] {
+        let mut all = h.root().children_recursive();
+        let there = all.any(|x| x.accesskit_node().value().as_deref() == Some(n));
+        assert!(there, "{n} is in the list of layers");
+    }
+    let want = json!({ "Tumor": 7, "Stroma": 4 });
+    let mut list = json!(null);
+    // Saved a second after the last change.
+    for _ in 0..300 {
+        h.step();
+        list = run(h, "project.list-slides", json!({}));
+        if list["slides"][0]["annotation_counts"] == want {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{list}");
 }

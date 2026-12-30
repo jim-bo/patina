@@ -1014,16 +1014,6 @@ fn view(s: SlideDoc, around: &mut Around) -> Slide {
     }
 }
 
-/// Annotations by class (`""` for none) in a GeoJSON `FeatureCollection`.
-fn count_classes(features: &Value) -> BTreeMap<&str, usize> {
-    let mut out = BTreeMap::new();
-    for f in features["features"].as_array().into_iter().flatten() {
-        let class = f["properties"]["classification"]["name"].as_str();
-        *out.entry(class.unwrap_or("")).or_insert(0) += 1;
-    }
-    out
-}
-
 #[async_trait]
 impl ProjectStore for Project {
     fn display_name(&self) -> &str {
@@ -1307,7 +1297,7 @@ impl ProjectStore for Project {
         base_revision: u64,
     ) -> Result<u64> {
         self.is_mine(project)?;
-        let counts = json_of(&count_classes(&features))?;
+        let counts = json_of(&patina_core::geojson::class_counts(&features))?;
         let text = features.to_string();
         whole!(self.docs, |t| {
             let mut s = self.slide_to_change(&mut t, slide).await?;
@@ -1417,7 +1407,12 @@ impl ProjectStore for Project {
                 Some(p) => s.predictions.insert(layer_id.to_owned(), p),
                 None => s.predictions.remove(layer_id),
             };
-            old.into_iter().for_each(|p| t.drop_file(p.file));
+            match old {
+                Some(p) if data.is_none() && p.summary.kind != "cells" => {
+                    self.trash_prediction(&mut t, &s, p).await?;
+                }
+                old => old.into_iter().for_each(|p| t.drop_file(p.file)),
+            }
             t.put(&s)
         })
     }

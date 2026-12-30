@@ -19,7 +19,7 @@ use patina_core::explore::{
     class_means, histogram, robust_range,
 };
 
-use crate::analysis::{SELECTED, det_color, shown_name};
+use crate::analysis::{SELECTED, shown_name};
 use crate::annotate::Edit;
 use crate::theme::tokens;
 
@@ -637,12 +637,13 @@ fn scatter_plot(
         let dot = |m: &mut egui::Mesh, c: Pos2, rad: f32, col: Color32| {
             m.add_colored_rect(Rect::from_center_size(c, Vec2::splat(rad)), col);
         };
+        let palette = crate::analysis::ClassColors::of(d, classes);
         for &(x, y, i) in pts {
             let c = to_screen(x, y);
             if sel.contains(i as usize) {
                 dot(&mut top, c, 3.0, SELECTED);
             } else {
-                let k = det_color(d, classes, d.items()[i as usize].class.as_deref());
+                let k = palette.color(d.items()[i as usize].class.as_deref());
                 let a = if any { 70 } else { 170 };
                 dot(
                     &mut mesh,

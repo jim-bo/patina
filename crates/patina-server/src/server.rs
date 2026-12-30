@@ -908,6 +908,9 @@ impl Server {
         if let Some(others) = &self.viewers.others {
             others.changed(p, s, &note);
         }
+        if note["what"] == "detections" {
+            self.here.cells_saved(p, s, &note).await;
+        }
         self.notify_here(p, s, note).await;
     }
 
@@ -2908,6 +2911,7 @@ pub(crate) async fn unlink_slides(
 
 // ---- registering a set of slides (a study's cases) ----
 
+use patina_core::phi_standing::PhiStanding;
 pub use patina_core::setup::{
     CASE_KEY, PHI_STATES, PhiStatus, REGISTER_MAX, RegisterRequest, RegisterResult, Registered,
 };
@@ -3061,7 +3065,8 @@ pub(crate) async fn list_phi(
 ) -> ApiResult<Json<Vec<PhiStatus>>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
     let mut flags = st.db.phi_states(&p).await?;
-    let slides = h.store.list_slides(&p_id(&h)).await?;
+    let all = patina_core::project::SlideQuery::default();
+    let slides = h.store.query_slides(&p_id(&h), &all).await?;
     Ok(Json(
         slides
             .into_iter()
@@ -3069,7 +3074,9 @@ pub(crate) async fn list_phi(
                 let (phi, set_by, set_at) = flags
                     .remove(&s.id)
                     .unwrap_or_else(|| ("unknown".to_owned(), None, None));
+                let standing = PhiStanding::of(&s, Some(&phi));
                 PhiStatus {
+                    standing: Some(standing),
                     slide: s.id,
                     name: s.name,
                     phi,
@@ -4151,7 +4158,9 @@ pub(crate) async fn list_predictions(
     UrlPath((p, s)): UrlPath<(String, String)>,
 ) -> ApiResult<Json<Vec<patina_core::PredictionSummary>>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    Ok(Json(h.store.list_predictions(&p_id(&h), &s).await?))
+    let mut list = h.store.list_predictions(&p_id(&h), &s).await?;
+    say_outside(&st, &h, &s, &mut list).await;
+    Ok(Json(list))
 }
 
 #[utoipa::path(
@@ -4206,6 +4215,53 @@ pub(crate) async fn get_prediction(
     }
 }
 
+/// Say which layers lie outside the slide. One that can't be opened now has
+/// no size to compare with.
+async fn say_outside(
+    st: &Server,
+    h: &Handle,
+    slide: &str,
+    layers: &mut [patina_core::PredictionSummary],
+) {
+    if layers.iter().all(|l| l.reach.is_none()) {
+        return;
+    }
+    let Ok(slide) = h.store.get_slide(&p_id(h), &slide.to_owned()).await else {
+        return;
+    };
+    let Ok(info) = st.known_info(&slide.uri).await else {
+        return;
+    };
+    let size = [info.width() as f64, info.height() as f64];
+    for l in layers {
+        l.outside = l.reach.and_then(|r| r.outside(size));
+    }
+}
+
+/// Put back the layer the trash has under `entry`, if the slide has none in
+/// its place and the trash has that one.
+async fn undone(
+    h: &Handle,
+    slide: &str,
+    layer: &str,
+    there: &[patina_core::PredictionSummary],
+    entry: &str,
+) -> ApiResult<Option<patina_core::PredictionSummary>> {
+    if there.iter().any(|l| l.id == layer) {
+        return Ok(None);
+    }
+    match h.store.restore(&p_id(h), entry).await {
+        Ok(_) => {}
+        Err(patina_core::PatinaError::NotFound(_)) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    }
+    let now = h
+        .store
+        .list_predictions(&p_id(h), &slide.to_owned())
+        .await?;
+    Ok(now.into_iter().find(|l| l.id == layer))
+}
+
 #[utoipa::path(
     put,
     path = "/api/v1/projects/{p}/slides/{s}/predictions/{layer}",
@@ -4234,6 +4290,14 @@ pub(crate) async fn set_prediction(
         patina_core::PredictionLayer::decode(&body).map_err(ApiError::bad)?
     };
     parsed.id = layer.clone();
+    // Undo saves a removed layer again as it was: put back the one in the
+    // trash, which still says who saved it. Anyone else's would only be
+    // believed because the trash has it.
+    let was = patina_core::project::TrashedPrediction::of(
+        &s,
+        &parsed.summary_with_fingerprint(String::new()),
+    );
+    let in_trash = was.entry_id();
     // Who saved it is the server's to say, and so is a review, which there is
     // no way to do yet.
     parsed.provenance.created_by.clone_from(&c.user.login);
@@ -4246,8 +4310,9 @@ pub(crate) async fn set_prediction(
         parsed.provenance.created_at = patina_core::time::rfc3339(secs);
     }
     parsed.validate().map_err(ApiError::bad)?;
+    parsed.check_new().map_err(ApiError::bad)?;
     let there = h.store.list_predictions(&p_id(&h), &s).await?;
-    if let Some(there) = there.into_iter().find(|l| l.id == layer)
+    if let Some(there) = there.iter().find(|l| l.id == layer)
         && there.name != parsed.name
     {
         return Err(ApiError::new(
@@ -4258,12 +4323,19 @@ pub(crate) async fn set_prediction(
             ),
         ));
     }
-    let encoded = parsed.encode();
-    let fp = patina_core::prediction::fingerprint(&encoded);
-    let summary = parsed.summary_with_fingerprint(fp.clone());
-    h.store
-        .save_prediction(&p_id(&h), &s, &layer, Some(encoded))
-        .await?;
+    let mut summary = match undone(&h, &s, &layer, &there, &in_trash).await? {
+        Some(back) => back,
+        None => {
+            let encoded = parsed.encode();
+            let fp = patina_core::prediction::fingerprint(&encoded);
+            h.store
+                .save_prediction(&p_id(&h), &s, &layer, Some(encoded))
+                .await?;
+            parsed.summary_with_fingerprint(fp)
+        }
+    };
+    let fp = summary.fingerprint.clone();
+    say_outside(&st, &h, &s, std::slice::from_mut(&mut summary)).await;
     st.audit(
         &c.user,
         "prediction_save",
@@ -4285,7 +4357,7 @@ pub(crate) async fn set_prediction(
     delete,
     path = "/api/v1/projects/{p}/slides/{s}/predictions/{layer}",
     tag = "annotations",
-    summary = "Remove a prediction layer from a slide",
+    summary = "Move a slide's prediction layer to the project's trash",
     params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id"), ("layer" = String, Path, description = "Prediction layer id")),
     responses((status = 204, description = "Done"), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
 )]
@@ -4383,6 +4455,9 @@ pub(crate) async fn restore(
             json!({ "what": "annotations", "revision": rev }),
         )
         .await;
+    } else if back.kind == patina_core::project::TrashedPrediction::KIND {
+        st.notify_changed(&p, &back.id, json!({ "what": "predictions" }))
+            .await;
     }
     Ok(Json(back))
 }

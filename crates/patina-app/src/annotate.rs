@@ -1767,7 +1767,8 @@ fn transcript_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
 }
 
 /// Classes of `shapes` with their colours and counts, most common first,
-/// unclassified last.
+/// unclassified last. Points that were counted are counted here too, not
+/// the sets they are in.
 pub(crate) fn annotation_legend<'a>(
     set: &Annotations,
     shapes: impl Iterator<Item = &'a Annotation>,
@@ -1777,7 +1778,10 @@ pub(crate) fn annotation_legend<'a>(
         let e = m
             .entry(a.class.clone().unwrap_or_default())
             .or_insert((a.display_color(set.classes()), 0));
-        e.1 += 1;
+        e.1 += match &a.shape {
+            Shape::Points(p) => p.len(),
+            _ => 1,
+        };
     }
     let mut v: Vec<_> = m.into_iter().map(|(c, (col, n))| (c, col, n)).collect();
     v.sort_by_key(|(c, _, n)| (c.is_empty(), std::cmp::Reverse(*n)));
@@ -2226,11 +2230,12 @@ fn my_annotations_card(
     let colors = people_colors(set, layers.people.by_person || compared.is_some());
     let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
     let on = all_on && !layers.filter.hidden_sources.contains(MY_ANNOTATIONS);
+    let legend = annotation_legend(set, mine.iter().copied());
     card(ui, |ui| {
         let count = if mine.is_empty() {
             "none yet".to_owned()
         } else {
-            thousands(mine.len())
+            thousands(legend.iter().map(|(_, _, n)| n).sum())
         };
         let title = if several {
             "Annotations"
@@ -2258,7 +2263,7 @@ fn my_annotations_card(
             );
             return;
         }
-        for (class, color, n) in annotation_legend(set, mine.iter().copied()) {
+        for (class, color, n) in legend {
             let shown = !layers.filter.hidden_classes.contains(&class);
             if legend_row(ui, shown, color, class_label(&class, false), n, "") {
                 flip(&mut layers.filter.hidden_classes, &class);

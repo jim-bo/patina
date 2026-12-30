@@ -672,6 +672,9 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    file_opens_by_itself
+    file_is_added_when_asked
+    file_that_fails_leaves_the_slide_open
     compare_click_fills_an_empty_pane
     compare_ends_with_another_patients_slide
     count_goes_by_the_class_picked
@@ -687,6 +690,7 @@ behaviours! {
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
     nav_home_title_switches_place
+    nav_home_counts_slides_just_added
     view_stays_where_it_was_put
     view_task_changes_only_the_card
     view_leaving_a_task_puts_its_tool_down

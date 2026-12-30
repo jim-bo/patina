@@ -20,4 +20,4 @@ mod run;
 pub use consent::{Consent, cleared};
 pub use manifest::{Method, Modality, Scope, load_dir};
 pub use results::{Layer, Results, Summary};
-pub use run::{Failure, Progress, Request, Run, SlideInput};
+pub use run::{Failure, Planned, Progress, Request, Run, SlideInput, outlines_digest};

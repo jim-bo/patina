@@ -1,0 +1,28 @@
+name = "Slide quality, multiplex"
+task = "Areas to leave out, marker by marker"
+groups = ["fluorescence"]
+origin = "own"
+licence = "Patina's own code, no model"
+manual = "docs/multiplex-qc.md"
+
+[intended]
+text = "A starting point for multiplex immunofluorescence slides, which each laboratory tests on its own slides"
+
+[[test]]
+set = "Five public whole slides with faults drawn on them"
+url = "https://zenodo.org/records/12699335"
+setting = "mixed"
+answer = "made"
+short = "31 of 40 areas of lost tissue, 3 of 40 folds"
+score = "Of 40 areas with each fault: 40 with a fibre, 31 with lost tissue, 22 partly out of focus and 3 with a fold were flagged; so were 11 of 200 ordinary areas"
+fresh = "yes"
+why = "The settings were chosen on five other slides of the same project"
+date = "2026-12"
+source = "docs/multiplex-qc.md#how-well-it-works"
+
+[[fails]]
+what = "Folds, dim patches, antibody specks and a failed stain are mostly missed"
+source = "docs/multiplex-qc.md#how-well-it-works"
+[[fails]]
+what = "A fault over the whole slide is never found"
+source = "docs/multiplex-qc.md#how-well-it-works"

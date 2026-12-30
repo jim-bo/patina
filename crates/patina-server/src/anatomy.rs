@@ -226,6 +226,7 @@ fn work(st: Arc<Server>, user: User, p: String, study: String, series: String, f
 /// Which series to outline, and how.
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = OutlineAsk)]
 pub(crate) struct Ask {
     /// Study Instance UID. Without it, every study of the project.
     study: Option<String>,

@@ -850,6 +850,9 @@ impl State {
             .as_ref()
             .zip(id)
             .and_then(|(p, id)| p.slide(&id));
+        // Open by itself, behind the project that Home and Projects show.
+        let behind = self.aside.as_ref().filter(|_| w == OnCanvas::Pane(0));
+        let listed = listed.or_else(|| behind.and_then(|p| p.slide(&p.open.as_ref()?.slide)));
         Some(listed.map_or(own, |s| &s.name).clone())
     }
 
@@ -2950,7 +2953,11 @@ impl ViewerApp {
             if response.dragged() {
                 vp.pan_by_screen(moved(response.drag_delta()));
             }
-            if response.hovered() {
+            let held = still_held(&ctx, &response);
+            if let Some(d) = held {
+                vp.pan_by_screen(moved(d));
+            }
+            if response.hovered() || held.is_some() {
                 driver = Some(k);
                 let (scroll, pinch) = ctx.input(|i| (i.smooth_scroll_delta(), i.zoom_delta()));
                 let scroll = if st.slide_scroll == Some(patina_api::SlideScroll::Move) {

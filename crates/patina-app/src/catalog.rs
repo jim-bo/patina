@@ -112,6 +112,14 @@ impl CatalogPanel {
         self.lock_arc(id).map(Arc::as_ref)
     }
 
+    /// What its study calls the slide at `url`, if a dataset that was looked
+    /// at has it.
+    pub fn name_of(&self, url: &str) -> Option<String> {
+        let mut rows = self.locks.iter().flat_map(|l| &l.rows);
+        let row = rows.find(|r| r.url == url && !r.slide.is_empty())?;
+        Some(row.slide.clone())
+    }
+
     fn lock_arc(&self, id: &str) -> Option<&Arc<Lock>> {
         self.locks.iter().find(|l| l.catalog == id)
     }
@@ -693,6 +701,9 @@ fn add_to_project<H: CatalogHost>(
         Vec::new()
     };
     let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+    let there = block_on(store.list_slides(&p)).map_err(e)?;
+    let mut there: std::collections::HashSet<_> = there.into_iter().map(|s| s.id).collect();
+    let mut added = 0;
     let mut ids = Vec::new();
     for r in &rows {
         let slide = block_on(store.add_slide(
@@ -733,6 +744,8 @@ fn add_to_project<H: CatalogHost>(
             block_on(store.link_slides(&p, &ds, std::slice::from_ref(&slide))).map_err(e)?;
             *counts.entry(name).or_default() += 1;
         }
+        // The same file is the same slide, so this may be one that was there.
+        added += usize::from(there.insert(slide.clone()));
         ids.push(slide);
     }
     let entry = h
@@ -786,7 +799,8 @@ fn add_to_project<H: CatalogHost>(
     };
     Ok(json!({
         "patient_data_missing": missing.iter().filter(|m| m["study"] == *id).collect::<Vec<_>>(),
-        "added": ids.len(),
+        "added": added,
+        "existing": ids.len() - added,
         "ids": ids,
         "phi": phi,
         "layers": layers,
@@ -795,6 +809,19 @@ fn add_to_project<H: CatalogHost>(
         "skipped": skipped.iter().map(|r| r.slide.as_str()).collect::<Vec<_>>(),
         "metadata_source": source,
     }))
+}
+
+/// What to say about slides that were added to `place`, some or all of which
+/// it may have had.
+pub(crate) fn added_words(added: u64, existing: u64, place: &str) -> String {
+    let n = |n: u64| format!("{n} slide{}", if n == 1 { "" } else { "s" });
+    match (added, existing) {
+        (0, 1) => format!("That slide is in {place} already"),
+        (0, k) if k > 0 => format!("Those {} are in {place} already", n(k)),
+        (a, 0) => format!("Added {} to {place}", n(a)),
+        (a, 1) => format!("Added {} to {place}; 1 was there already", n(a)),
+        (a, k) => format!("Added {} to {place}; {k} were there already", n(a)),
+    }
 }
 
 /// Where layer files are kept once fetched: `<config>/catalog-files/<id>`.
@@ -1137,11 +1164,11 @@ impl Extension for CatalogCommands {
         );
         add(
             "catalog.add-open",
-            "Add the open catalog slide to the project",
+            "Add the open slide to the project",
             json!({}),
             &[],
             false,
-            "Add the slide that catalog.open opened by itself to the project that was open before it, and show it there. Refused when no project is open behind it.",
+            "Add the slide that was opened by itself (catalog.open, or a slide file from disk) to the project that was open before it, and show it there. Refused when no project is open behind it.",
         );
         for (id, title, step, key, describe) in [
             (

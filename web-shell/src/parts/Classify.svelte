@@ -1,26 +1,35 @@
 <script>
   // Classify every cell by one measurement against a threshold, as
   // QuPath's single-measurement classifier.
-  import { ui, act } from "../lib/shell.svelte.js";
+  import { ui, act, keys } from "../lib/shell.svelte.js";
   const measurements = $derived(ui.summary?.measurements ?? []);
   let by = $state("");
-  let threshold = $state(0);
+  // Empty until the person sets it: any number put here, such as the mean,
+  // would split every slide near the middle and read as a finding.
+  let threshold = $state(null);
   let above = $state("Positive");
   let below = $state("Negative");
   let result = $state(null);
   const stats = $derived(measurements.find((m) => m.name === by));
   $effect(() => {
-    if (by && !measurements.some((m) => m.name === by)) {
-      by = "";
-      result = null;
-    }
+    if (ui.summary && by && !measurements.some((m) => m.name === by)) by = "";
   });
-  $effect(() => { if (stats) threshold = Number(stats.mean.toFixed(2)); });
+  // Another measurement or slide needs a threshold of its own. New classes
+  // on the same cells don't.
+  $effect(() => {
+    by;
+    keys.slide;
+    threshold = null;
+    result = null;
+  });
+  const set = $derived(threshold != null && threshold !== "" && Number.isFinite(Number(threshold)));
+  const first = $derived(!by ? "Choose a measurement first" : !set ? "Set a threshold first" : undefined);
   const num = (x) => (x == null ? "" : Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
   async function classify() {
-    if (!by) return;
-    const r = await act("detections.classify", { measurement: by, threshold: Number(threshold), above, below });
-    if (r) result = r;
+    if (first) return;
+    const at = Number(threshold);
+    const r = await act("detections.classify", { measurement: by, threshold: at, above, below });
+    if (r) result = { by, at, counts: Object.entries(r) };
   }
 </script>
 {#if measurements.length}
@@ -35,16 +44,17 @@
       </label>
       {#if stats}
         <label>Threshold <small>{num(stats.min)} to {num(stats.max)}, mean {num(stats.mean)}</small>
-          <input type="range" min={stats.min} max={stats.max} step="any" bind:value={threshold} aria-label="Threshold slider" />
-          <input type="number" step="any" bind:value={threshold} aria-label="Threshold value" />
+          <input type="range" min={stats.min} max={stats.max} step="any" value={set ? threshold : stats.min} oninput={(e) => (threshold = Number(Number(e.currentTarget.value).toPrecision(3)))} aria-label="Threshold slider" />
+          <input type="number" step="any" bind:value={threshold} placeholder="Not set" aria-label="Threshold value" />
         </label>
+        {#if !set}<p class="facts">Find cells you are sure of on both sides, and set it between them. The mean is not a cut-off.</p>{/if}
       {/if}
       <div class="axes">
         <label>At or above <input bind:value={above} /></label>
         <label>Below <input bind:value={below} /></label>
       </div>
-      <button class="solid" disabled={!by} title={!by ? "Choose a measurement first" : undefined} onclick={classify}>Classify cells</button>
-      {#if result}<p class="facts">{Object.entries(result).map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}
+      <button class="solid" disabled={!!first} title={first} onclick={classify}>Classify cells</button>
+      {#if result}<p class="facts">{result.by.replace("^2", "²")}, split at {result.at.toLocaleString(undefined, { maximumSignificantDigits: 6 })}: {result.counts.map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}
     </div>
   </details>
 {/if}

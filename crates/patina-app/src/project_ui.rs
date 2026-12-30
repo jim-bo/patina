@@ -833,16 +833,15 @@ pub(crate) fn paint_card(
     let painter = ui.painter();
     let text_rect =
         egui::Rect::from_min_max(egui::pos2(rect.min.x, img_rect.max.y + 3.0), rect.max);
-    // One line, shortened in the middle so the extension and the end of
-    // the name (often a cycle or region number) stay visible; the full
-    // name is on hover.
+    // One line, cut so that it still tells the slide from the others; the
+    // full name is on hover.
     let font = egui::FontId::proportional(12.0);
     let colour = if selected {
         visuals.strong_text_color()
     } else {
         visuals.text_color()
     };
-    let name = elide_middle(&slide.name, text_rect.width(), |t| {
+    let name = p.short_name(&slide.name, text_rect.width(), |t| {
         ui.fonts_mut(|f| {
             f.layout_no_wrap(t.to_owned(), font.clone(), colour)
                 .size()
@@ -857,31 +856,6 @@ pub(crate) fn paint_card(
     painter
         .with_clip_rect(text_rect)
         .galley(pos, galley, Color32::WHITE);
-}
-
-/// `text` shortened with an ellipsis in the middle until `width(text)`
-/// fits in `max`.
-fn elide_middle(text: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
-    if width(text) <= max {
-        return text.to_owned();
-    }
-    let chars: Vec<char> = text.chars().collect();
-    let mut keep = chars.len();
-    while keep > 2 {
-        keep -= 1;
-        // The end gets the extra character: it holds the extension.
-        let head = keep / 2;
-        let tail = keep - head;
-        let t: String = chars[..head]
-            .iter()
-            .chain(['…'].iter())
-            .chain(chars[chars.len() - tail..].iter())
-            .collect();
-        if width(&t) <= max {
-            return t;
-        }
-    }
-    "…".to_owned()
 }
 
 fn card_interact(
@@ -921,15 +895,7 @@ const READER_KEYS: [&str; 6] = [
 /// The chip that says where a slide stands with PHI: text, fill and text
 /// colour. None while it has not been checked.
 fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
-    let text = match PhiStanding::of(slide, None) {
-        PhiStanding::ContainsPhi => "PHI",
-        PhiStanding::Original => "original",
-        PhiStanding::Flagged => "PHI?",
-        PhiStanding::BlackoutsUnchecked => "check blackouts",
-        PhiStanding::Deidentified => "de-identified",
-        PhiStanding::NothingFound => "checked",
-        PhiStanding::NotChecked | PhiStanding::PublicSource => return None,
-    };
+    let text = PhiStanding::of(slide, None).chip()?;
     let quiet = matches!(text, "de-identified" | "checked");
     Some(if text == "PHI" {
         // Not the colour of the copy beside it, which waits for a check.
@@ -1566,7 +1532,7 @@ fn kv_section(
         if s.metadata.is_empty() {
             ui.weak("None yet");
         }
-        let column = ((ui.available_width() - 72.0) / 2.0).max(60.0);
+        let column = ((ui.available_width() - 100.0) / 2.0).max(60.0);
         egui::Grid::new("kv")
             .num_columns(3)
             .max_col_width(column)
@@ -1590,7 +1556,12 @@ fn kv_section(
                     };
                     ui.add(egui::Label::new(value).truncate());
                     ui.horizontal(|ui| {
-                        ui.weak(RichText::new(&kv.source).small());
+                        // A method's name can be long, and the whole panel
+                        // would grow with it.
+                        ui.set_max_width(68.0);
+                        let from = RichText::new(&kv.source).small().weak();
+                        let button = egui::vec2(44.0, ui.spacing().interact_size.y);
+                        ui.add_sized(button, egui::Label::new(from).truncate());
                         // What the slide reader found (width, levels...)
                         // is a fact about the file: it comes back on the
                         // next read, so it has no remove button.
@@ -2017,15 +1988,6 @@ mod tests {
             "Deleted if unused after 30 Dec"
         );
         assert_eq!(super::expires_note("soon"), "Deleted if unused after soon");
-    }
-
-    #[test]
-    fn long_names_keep_both_ends() {
-        let w = |t: &str| t.chars().count() as f32;
-        assert_eq!(super::elide_middle("short.tif", 20.0, w), "short.tif");
-        let e = super::elide_middle("exemplar-001-cycle-08.ome.tiff", 16.0, w);
-        assert_eq!(e.chars().count(), 16);
-        assert!(e.starts_with("exempl") && e.ends_with("ome.tiff"), "{e}");
     }
 }
 
