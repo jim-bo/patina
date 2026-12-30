@@ -2,8 +2,9 @@
   // Prediction layers (PredictionMap and ScoredPoints) on the open slide:
   // visibility, opacity, channel, colourmap, cut-off threshold, "Top tiles" /
   // "Top points" jumping, A - B comparison, and removal (with Undo).
+  import { tick } from "svelte";
   import { viewer } from "../lib/viewer.svelte.js";
-  import { act } from "../lib/shell.svelte.js";
+  import { act, ui } from "../lib/shell.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
   import Eye from "./Eye.svelte";
 
@@ -49,13 +50,18 @@
     act("predictions.set", { id, ...args });
   }
 
-  function jumpTop(p, delta) {
+  async function jumpTop(p, delta) {
     const total = p.shown ?? p.count ?? 0;
     if (!total) return;
     // The first press goes to the best one.
     const next = p.top_index == null ? 0 : Math.max(0, Math.min(total - 1, p.top_index + delta));
-    act("predictions.top", { id: p.id, index: next });
+    const to = { id: p.id, index: next };
+    // A phone's tray goes, and the steps after this one are over the slide.
+    // Before the slide moves, so that the tile lands in the part left clear.
+    if (ui.phone) ui.stepping = { slide: viewer.page.place.slide, layer: to.id };
     done();
+    await tick();
+    act("predictions.top", to);
   }
 
   function provenanceLine(prov) {

@@ -31,7 +31,7 @@ static OPENED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 static CONTEXT: OnceLock<egui::Context> = OnceLock::new();
 
 /// Take files opened from Finder (double-click, Open With) or dropped on
-/// the Dock icon. Call after the event loop is built and before it runs, so
+/// the Dock icon, and `patina://` links. Call after the event loop is built and before it runs, so
 /// the files that launched the app are caught too.
 pub fn install_open_files_handler() -> bool {
     patina_macos::install_open_files_handler(Box::new(|paths| {

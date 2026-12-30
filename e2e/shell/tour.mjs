@@ -132,6 +132,55 @@ async function movesTogether(page, where, phone) {
   }
 }
 
+/// The ring stays round what can be seen of the control in the card or tray
+/// that scrolls. With the control out of sight a button says which way it is,
+/// and brings it back (#929). And the phone's tray can be made taller (#928).
+async function outOfSight(page, where, phone) {
+  const look = () => page.evaluate(() => {
+    const box = (s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+    const scroll = document.querySelector(".sheet > .scroll, .card.left > .scroll");
+    return { ring: box(".tour-ring"), way: box(".tour-way"), says: document.querySelector(".tour-way")?.textContent.trim(), card: box(".sheet > .scroll, .card.left > .scroll"), at: scroll.scrollTop, most: scroll.scrollHeight - scroll.clientHeight };
+  });
+  const start = await look();
+  check(start.ring && !start.way, `${where}: the ring is there to begin with`);
+  let hidden = 0;
+  for (let i = 0; i <= 12; i++) {
+    await page.evaluate((to) => (document.querySelector(".sheet > .scroll, .card.left > .scroll").scrollTop = to), (start.most * i) / 12);
+    await page.waitForTimeout(120);
+    const { ring, way, card } = await look();
+    check(!!ring !== !!way, `${where}: either the ring or the way to it (at ${i} of 12)`);
+    for (const [what, r] of [["ring", ring], ["way", way]]) if (r) check(r.top >= card.top - 1 && r.bottom <= card.bottom + 1, `${where}: the ${what} is from ${r.top} to ${r.bottom}, the card from ${card.top} to ${card.bottom} (at ${i} of 12)`);
+    if (way) hidden++;
+  }
+  if (phone) check(hidden > 0, `${where}: the control is never out of sight, so nothing was tried`);
+  if (hidden) {
+    const back = page.locator(".tour-way");
+    if (!(await back.count())) await page.evaluate(() => (document.querySelector(".sheet > .scroll, .card.left > .scroll").scrollTop = 0)), await page.waitForTimeout(150);
+    await page.screenshot({ path: join(out, `tour-${phone ? "phone" : "laptop"}-way.png`) });
+    await back.click();
+    await page.waitForTimeout(900);
+    check((await look()).ring, `${where}: the button brings the control back`);
+  }
+  if (!phone) return;
+  const bar = await page.getByRole("button", { name: "Close panel" }).boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === null ? [] : [{ x: bar.x + bar.width / 2, y }] });
+  const y = bar.y + bar.height / 2, before = await look();
+  await touch("touchStart", y);
+  for (let k = 1; k <= 8; k++) await touch("touchMove", y - 10 * k);
+  await page.waitForTimeout(200);
+  await touch("touchEnd", null);
+  await page.waitForTimeout(200);
+  const after = await look(), card = await page.locator(".tour").boundingBox();
+  check(after.card.top < before.card.top - 40, `${where}: the tray gets taller (${before.card.top}, then ${after.card.top})`);
+  check(after.card.top - 28 >= card.y + card.height, `${where}: the tray keeps off the tour's card`);
+  // Folded away, the tour is one line.
+  await page.getByRole("button", { name: "Fold the tour away" }).tap();
+  const shut = page.locator(".tour.shut");
+  check((await shut.boundingBox()).height < 60, `${where}: the folded tour is ${(await shut.boundingBox()).height} high`);
+  await shut.tap();
+}
+
 async function walk(name, viewport, helped) {
   const phone = viewport.width < 600;
   const context = await browser.newContext({ viewport, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
@@ -156,6 +205,7 @@ async function walk(name, viewport, helped) {
       if (!helped) {
         await shot(i + 1);
         await layout(page, where);
+        if (s.click?.at(-1) === "Opacity") await outOfSight(page, where, phone);
       }
       if (i === steps.length - 1) break;
       if (s.done) {
