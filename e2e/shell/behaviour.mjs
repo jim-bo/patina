@@ -2663,14 +2663,19 @@ async function tools(page, slide, also) {
     /// keeps it still at the end, for so long, before it is lifted.
     async finger([x0, y0], [x1, y1], { ms = 160, hold = 0 } = {}) {
       const cdp = await page.context().newCDPSession(page);
-      const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
-      const steps = 8;
+      // Each touch carries the time it was meant for: on a busy machine they
+      // arrive late, and a swipe would count as a slow drag.
+      const steps = 8, began = Date.now() / 1000;
+      let at = 0;
+      const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: began + at / 1000 });
       await touch("touchStart", { x: x0, y: y0 });
       for (let k = 1; k <= steps; k++) {
         await page.waitForTimeout(ms / steps);
+        at += ms / steps;
         await touch("touchMove", { x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps });
       }
       if (hold) await page.waitForTimeout(hold);
+      at += hold;
       await touch("touchEnd");
       await cdp.detach();
       await page.waitForTimeout(80);
