@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut data = format!("P6\n{} {}\n255\n", p.width, p.height).into_bytes();
     data.extend(&p.rgb);
     std::fs::write(out, data)?;
-    println!("{} of {} places matched", p.matched, p.sampled);
+    println!("{:?}", p.counts);
     for q in &p.places {
         println!("{:?} {:?}", q.at, q.check.map(|c| c.error));
     }

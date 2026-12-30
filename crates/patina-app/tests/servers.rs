@@ -1841,6 +1841,64 @@ fn home_lays_projects_out_as_cards_that_fit() {
     }
 }
 
+/// An owner's cards have buttons, and still lie beside each other (#991).
+#[test]
+fn an_owners_cards_on_home_do_not_overlap() {
+    use egui::accesskit::Role;
+    let lab = lab(PermissionLevel::ReadOnly);
+    let long = "Sections of breast and colorectal tumours, scanned at one site. ".repeat(8);
+    for name in ["Long", "Empty"] {
+        let about = if name == "Long" { long.as_str() } else { "" };
+        lab.alice.create_project(name, about, Some("lab")).unwrap();
+    }
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let who = json!({ "url": lab.server.url, "login": "alice", "password": PASSWORD });
+    run(&mut h, "server.sign-in", who);
+    settle(&mut h);
+    h.run_steps(8);
+    look(&mut h, "home-owner");
+    let mut cards =
+        ["Biopsies", "Long", "Empty"].map(|n| h.get_by_role_and_label(Role::Button, n).rect());
+    cards.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    assert_eq!(cards[0].top(), cards[2].top(), "one row: {cards:?}");
+    for two in cards.windows(2) {
+        let gap = two[1].left() - two[0].right();
+        assert!((8.0..40.0).contains(&gap), "{gap} between {two:?}");
+    }
+}
+
+/// Open from server starts with a server that is there, or with nothing
+/// (#992).
+#[test]
+fn open_from_server_suggests_the_server_in_use() {
+    use egui::accesskit::Role;
+    let lab = lab(PermissionLevel::ReadOnly);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let address = |h: &mut Harness<'_, ViewerApp>| {
+        run(h, "file.open-url", json!({}));
+        h.run_steps(3);
+        let name = "Server or slide URL, from patina-server:";
+        let field = h.get_by_role_and_label(Role::TextInput, name);
+        let is = field.value().unwrap_or_default();
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        is
+    };
+    assert_eq!(address(&mut h), "");
+    let who = json!({ "url": lab.server.url, "login": "alice", "password": PASSWORD });
+    run(&mut h, "server.sign-in", who);
+    settle(&mut h);
+    assert_eq!(address(&mut h), lab.server.url);
+}
+
 /// UNDO-1 on a server, whichever way it keeps its records.
 #[test]
 fn project_changes_on_a_server_can_be_undone() {

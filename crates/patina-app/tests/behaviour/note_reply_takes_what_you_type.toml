@@ -1,0 +1,18 @@
+rule = "PAR-1"
+title = "Reply puts the cursor in the box: typing goes there and runs no shortcut"
+issue = 945
+start = "multiplex"
+
+[[steps]]
+run = { command = "notes.post", args = { kind = "observation", text = "Is this necrosis?", anchor = { point = [20000, 15000] } } }
+
+[[steps]]
+run = { command = "notes.panel", args = { open = true } }
+
+[[steps]]
+click = "Reply"
+
+[[steps]]
+type = "probably not"
+see = ["probably not"]
+only = []

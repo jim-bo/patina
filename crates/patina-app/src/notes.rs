@@ -2034,7 +2034,7 @@ fn note_card(
                         ui.label(egui::RichText::new(by).small().weak());
                     }
                     if ui.small_button("Reply").clicked() {
-                        st.replying = Some((note.id.clone(), Draft::default()));
+                        st.replying = Some((note.id.clone(), Draft::asked_for()));
                     }
                     let mut resolve = |ui: &mut egui::Ui, label: &str, tip: &str, on: bool| {
                         if ui.small_button(label).on_hover_text(tip).clicked() {
@@ -2090,7 +2090,11 @@ impl Notes {
                 Some((pin_at(a, r).distance(at), note))
             })
             .filter(|(d, _)| *d <= reach)
-            .min_by(|a, b| a.0.total_cmp(&b.0))
+            // An open note's pin is drawn over a resolved one's.
+            .min_by(|(a, x), (b, y)| {
+                let closed = |n: &notes::Note| n.resolved.is_some();
+                closed(x).cmp(&closed(y)).then(a.total_cmp(b))
+            })
             .map(|(_, note)| note.id.clone())
     }
 
@@ -2102,6 +2106,17 @@ impl Notes {
         self.ui.scroll_to = Some(id.clone());
         self.picked = Some((id, n));
     }
+}
+
+/// How strongly a resolved note is drawn beside an open one.
+const RESOLVED: f32 = 0.45;
+
+/// The pins in the order to draw them: resolved notes first, so that they
+/// never cover one that still waits for an answer.
+fn drawn(set: &notes::NoteSet) -> Vec<(&notes::Note, usize)> {
+    let mut pins: Vec<_> = set.pins().into_iter().collect();
+    pins.sort_by_key(|(note, _)| note.resolved.is_none());
+    pins
 }
 
 /// Draw pins, outlines and the focus box. `to_screen` maps level-0 slide
@@ -2148,9 +2163,15 @@ pub fn paint(
         }
     }
     let mut hovered: Option<(&notes::Note, egui::Pos2)> = None;
-    for (note, pin) in n.set.pins() {
+    for (note, pin) in drawn(&n.set) {
         let Some(a) = &note.anchor else { continue };
-        let c = colour(note);
+        let strength = if note.resolved.is_some() {
+            RESOLVED
+        } else {
+            1.0
+        };
+        let c = colour(note).gamma_multiply(strength);
+        let white = egui::Color32::WHITE.gamma_multiply(strength);
         let r = rect_of(a.rect());
         if !clip.expand(40.0).intersects(r.expand(1.0)) {
             continue;
@@ -2186,13 +2207,13 @@ pub fn paint(
             _ => {}
         }
         let at = pin_at(a, r);
-        painter.circle(at, PIN, c, egui::Stroke::new(1.5, egui::Color32::WHITE));
+        painter.circle(at, PIN, c, egui::Stroke::new(1.5, white));
         painter.text(
             at,
             egui::Align2::CENTER_CENTER,
             pin.to_string(),
             egui::FontId::proportional(12.0),
-            egui::Color32::WHITE,
+            white,
         );
         if hover.is_some_and(|h| h.distance(at) < 12.0) {
             hovered = Some((note, at));
@@ -2247,6 +2268,33 @@ pub fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #791: two notes at one place, the second resolved.
+    #[test]
+    fn a_resolved_notes_pin_is_behind_the_open_ones() {
+        let note = |id: &str, resolved: bool| {
+            json!({
+                "id": id, "session": "s1", "kind": "observation", "text": "Fold", "by_person": true,
+                "author": "A", "anchor": { "type": "point", "at": [100.0, 100.0] },
+                "resolved": resolved.then(|| json!({ "by": "someone" })),
+            })
+        };
+        let set = json!({ "notes": [note("open", false), note("closed", true)] });
+        let set: notes::NoteSet = serde_json::from_value(set).expect("notes");
+        let ids: Vec<_> = drawn(&set)
+            .iter()
+            .map(|(n, k)| (n.id.clone(), *k))
+            .collect();
+        assert_eq!(ids, [("closed".to_owned(), 2), ("open".to_owned(), 1)]);
+        let n = Notes {
+            set,
+            ..Default::default()
+        };
+        // Nearer the resolved one's pin, but both are under the finger.
+        let at = egui::pos2(100.0, 86.0);
+        let on = |p: [f64; 2]| egui::pos2(p[0] as f32, p[1] as f32);
+        assert_eq!(n.pin_under(&on, at, 20.0).as_deref(), Some("open"));
+    }
 
     #[test]
     fn what_an_agent_says_is_purple_until_a_person_decides() {

@@ -39,6 +39,7 @@ pub fn of(id: &str) -> InPage {
         | "registration.landmark-mode"
         | "registration.review"
         | "spatial.export"
+        | "view.action-log"
         | "spatial.export-groups"
         | "registration.run-non-rigid"
         | "registration.run-similarity"
