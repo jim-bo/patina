@@ -14,9 +14,28 @@ What it found appears under **Predictions**, on the left, marked **Unreviewed mo
 
 Numbers from a method that makes no layer are only shown in the window.
 
-**AI agents** can list the methods, run one that a person has allowed, and read the results (`method.list`, `method.run`, `method.status`, `method.cancel`). No command switches outside methods on, adds a folder or allows a method. This binds what agents do through Patina: an agent that you let run commands on your computer can run the method by itself.
+## Run one on many slides
 
-Two to try:
+In a project with several slides, the form asks what to run on: the open slide, the slides you selected in the project, or all of them. No slide has to be open. A method that works on an outlined area runs on one slide at a time.
+
+- **Slides that can't be used are listed before you start**, with the reason: [the same rules](#what-may-run-and-on-which-slides) hold for each slide as for one, and are checked again just before the slide's turn.
+- **One slide runs after another.** What a slide got is saved as soon as it is there. You can go on working, open other slides and close the window. If you close Patina, the run ends.
+- **One slide that fails doesn't stop the others.** Its error is listed at the end. If the first three all fail with the same error, the run ends, because then the method is broken and not the slides.
+- **Stop** keeps the slides that are done. Run it again to go on: a slide that has results from the same method, files, settings, pixel size and outlines is not run again, but its numbers count.
+- One Undo takes the whole run back. A layer that someone changed since then stays.
+
+**The numbers** of all slides are in the window at the end, a row for each slide, and stay in two places:
+
+- **Project > Results**, a column for each number. **Copy table** copies it for a spreadsheet.
+- [Beside the patient data](reference/clinical.md), for slides with a case, in a table of their own for each version of the method and its settings. There you can chart them, compare groups and save them as a CSV file. They are marked as not checked by a person.
+
+What a number is out of ("3690 patches of tissue") and the area that was looked at have columns of their own. **A list of numbers makes it easy to forget what they can't tell**, so read what the method says of its limits before you compare slides.
+
+## With an AI agent
+
+**AI agents** can list the methods, run one that a person has allowed, on one slide or many, and read the results (`method.list`, `method.run`, `method.status`, `method.cancel`). No command switches outside methods on, adds a folder or allows a method. This binds what agents do through Patina: an agent that you let run commands on your computer can run the method by itself.
+
+## Two to try
 
 | Method | What it does |
 | --- | --- |
@@ -120,7 +139,7 @@ Positions are in **full-size pixels**. One outside the slide is refused.
 
 Write a missing value as `null`. Python's `NaN` is not JSON.
 
-Patina marks every result as unreviewed model output, with the method, its version, the parameters and a fingerprint of the files. A method can't change that. Running it again with the same files, parameters and area replaces its layer; anything else gives a new one beside it.
+Patina marks every result as unreviewed model output, with the method, its version, the parameters and a fingerprint of the files. A method can't change that. Running it again on a slide with the same files, parameters and area replaces its layer; anything else gives a new one beside it.
 
 At most 1,000 numbers, and 64 kB in `provenance.json`.
 
@@ -135,6 +154,7 @@ It uses [TIAToolbox's ResNet-18 trained on PatchCamelyon](https://huggingface.co
 
 - **It can't tell whether a slide has a metastasis.** The slide without one has 39 high scores, all of them wrong.
 - **It can say where to look first.** On `test_065`, a patch inside an outline scored higher than one outside it in 98.6% of pairs. Still, only one of its 19 points was in an outline: the second.
+- **Its counts move with very little.** The Data catalog's streamed `test_065` states a pixel size 0.002% smaller than the file does. That moves the patches by a pixel or two, and gives 44 high scores in place of 48. Don't read anything into a difference of a few patches.
 - It took 15 to 18 seconds a slide on four processor cores, with the packages already installed.
 
 ## Checking it

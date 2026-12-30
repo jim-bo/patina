@@ -311,7 +311,13 @@ struct Card<'a> {
 impl Card<'_> {
     fn show(&self, ui: &mut Ui, size: egui::Vec2) -> egui::Response {
         let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), self.name));
+        r.widget_info(|| {
+            let mut info =
+                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), self.name);
+            // The line under the name is painted, so a screen reader needs it.
+            info.current_text_value = Some(self.facts.to_owned());
+            info
+        });
         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
         if !ui.is_rect_visible(rect) {
             return r;

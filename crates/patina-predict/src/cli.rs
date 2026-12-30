@@ -8,7 +8,7 @@ use patina_analysis::embed::{About, about};
 use crate::lock::Locked;
 use crate::split::FEWEST;
 use crate::study::{Patient, Patients, Recipe, many, read};
-use crate::{report, run};
+use crate::{local, report, run};
 
 const USAGE: &str = "Usage: patina predict check STUDY.toml
        patina predict split STUDY.toml --out DIR
@@ -120,8 +120,8 @@ fn test(at: &Path, to: &Path) -> Result<String, String> {
         return Err("this study has not been trained yet".into());
     }
     Locked::new(&recipe, &patients)?.keep(to)?;
-    let look = run::test(&patients, recipe.split.folds, made, to)?;
-    let mut out = report::summary("Test set", &look.scores);
+    let look = run::test(&recipe, &patients, made, to)?;
+    let mut out = report::summary("Test set", &look.scores) + &report::at_the_cut_off(&look);
     let times = run::opened(to)?.len();
     if times > 1 {
         out += &format!("Note: the test set has now been opened {times} times.\n");
@@ -166,6 +166,18 @@ fn described(recipe: &Recipe, patients: &Patients) -> String {
     if recipe.test.is_some() {
         out += &count("Test", true);
         let (positive, negative) = Patients::count(side(true));
+        if let Some(l) = &recipe.local {
+            let names: Vec<&str> = (side(true).filter(|p| p.positive))
+                .map(|p| p.name.as_str())
+                .collect();
+            out += &match local::draw(&names, l.positive, recipe.split.seed) {
+                Ok(known) => format!(
+                    "Of these, {} positive, drawn by chance, set the cut-off and are not tested\n",
+                    known.len()
+                ),
+                Err(e) => format!("Can't be tested: {e}\n"),
+            };
+        }
         if positive.min(negative) < FEWEST {
             out += &format!(
                 "Note: fewer than {FEWEST} patients on one side of the test set. \

@@ -499,6 +499,19 @@ impl State {
         }
     }
 
+    /// The same for a project that may not be the open one any more.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn remember_edits_of(
+        &mut self,
+        project: (String, String),
+        label: String,
+        edits: Vec<ProjectEdit>,
+    ) {
+        if !edits.is_empty() {
+            self.add_step(label, What::Project { project, edits });
+        }
+    }
+
     /// A prediction layer was added, replaced or removed on the open slide.
     pub(super) fn remember_prediction(
         &mut self,
@@ -878,7 +891,15 @@ impl State {
                     {
                         self.reload_display();
                     }
-                    back.insert(0, made.back);
+                    if let ProjectEdit::Predictions(l) = &e
+                        && l.iter().any(|l| Some(&l.slide) == open.as_ref())
+                    {
+                        self.sync_predictions();
+                    }
+                    let nothing = matches!(&made.back, ProjectEdit::Predictions(l) if l.is_empty());
+                    if !nothing {
+                        back.insert(0, made.back);
+                    }
                     said.extend(made.left_out);
                 }
                 Err(e2) => {

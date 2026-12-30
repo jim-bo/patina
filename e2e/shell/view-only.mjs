@@ -135,7 +135,10 @@ const list = (path, value) => {
   mkdirSync(join(site, "catalog-data", path, ".."), { recursive: true });
   writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
 };
-list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC: CD20"], methods: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
+list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC: CD20"], methods: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }], elsewhere: [
+  { id: "zipped", title: "Zipped tissue", description: "Slides in zip files.", homepage: "https://example.org", citation: "doi:10.0/zip", licence: "CC-BY-4.0", organs: ["breast"], stains: ["H&E", "IHC"], methods: ["H&E", "IHC"], modalities: ["brightfield"], contents: ["slides"], slides: 4212, bytes: 517445102994, needs: "download", why: ["zip"] },
+  { id: "unlicensed", title: "Unlicensed tissue", description: "", homepage: "", citation: "", licence: "NOASSERTION", organs: ["eye"], stains: ["H&E"], methods: ["H&E"], modalities: ["brightfield"], contents: ["slides"], slides: 10, bytes: 1e10, needs: "app", why: ["no-licence"] },
+] });
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
 list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
 // Its patient's scans; the lists say so only where they are tried.
@@ -709,7 +712,29 @@ try {
     await page.getByRole("link", { name: "Browse the catalog" }).click();
     await page.getByRole("heading", { name: "Data catalog" }).waitFor({ timeout: 10000 });
     await page.getByPlaceholder("Filter datasets").fill("liver");
-    check(await page.getByText("0 of 1 datasets").isVisible(), "the dataset filter does not filter");
+    check(await page.getByText("0 of 3 datasets").isVisible(), "the dataset filter does not filter");
+    // One that opens only in the desktop app is listed apart, and says how.
+    await page.getByPlaceholder("Filter datasets").fill("");
+    const apart = page.getByRole("list", { name: "For the desktop app" }).getByRole("link");
+    check((await apart.count()) === 2, "the datasets for the desktop app are not on their own list");
+    await shot(page, phone ? "catalog-elsewhere-phone" : "catalog-elsewhere");
+    await apart.filter({ hasText: "Download required" }).click();
+    await page.getByRole("heading", { name: "Zipped tissue" }).waitFor({ timeout: 10000 });
+    check(await page.getByText(/inside large zip files/).isVisible(), "a dataset to download does not say why");
+    check(await page.getByText(/about 123 MB each. All 4,212 take 517 GB/).isVisible(), "a dataset to download does not say how large it is");
+    check((await page.getByRole("button", { name: "Send this page" }).isVisible()) === phone, "sending the page is not for phones alone");
+    check((await page.getByText(/could not be read/).count()) === 0, "a dataset to download asks for a slide list");
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "a dataset to download scrolls sideways");
+    await shot(page, phone ? "catalog-download-phone" : "catalog-download");
+    await page.goto(`${siteOrigin}/app/#/catalog/unlicensed`);
+    await page.getByRole("heading", { name: "Desktop app only" }).waitFor({ timeout: 10000 });
+    check(await page.getByText("No licence stated").isVisible(), "a dataset without a licence does not say so");
+    await page.goto(`${siteOrigin}/app/#/catalog`);
+    const box = () => page.getByPlaceholder("Filter datasets").boundingBox();
+    const before = await box();
+    await page.getByPlaceholder("Filter datasets").fill("no such thing");
+    await page.getByText("No dataset fits").waitFor({ timeout: 10000 });
+    if (phone) check((await box()).y === before.y, "the search box moves when nothing is found");
     await page.getByPlaceholder("Filter datasets").fill("skin");
     // The filters: a sheet on a phone, a column beside the list else.
     const pick = async (name) => {
@@ -721,7 +746,7 @@ try {
     check(page.url().includes("scans=CT"), "a picked filter is not in the address");
     await page.reload();
     await page.getByRole("button", { name: "Remove CT" }).waitFor({ timeout: 10000 });
-    check(await page.getByText("1 of 1 datasets").isVisible(), "a dataset with CT is not found by it");
+    check(await page.getByText("1 of 3 datasets").isVisible(), "a dataset with CT is not found by it");
     await shot(page, phone ? "catalog-filters-phone" : "catalog-filters");
     await page.getByRole("button", { name: "Remove CT" }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
@@ -1363,6 +1388,9 @@ try {
     // The data catalog: a dataset, its slide, and opening it.
     const { datasets } = await ok("find_slides", { query: "made-up skin" });
     check(datasets?.length === 1 && datasets[0].dataset === "made-up", `the catalog gives ${JSON.stringify(datasets)}`);
+    const zipped = (await ok("find_slides", { query: "zipped breast" })).desktop_app_only;
+    check(zipped?.length === 1 && /after a download/.test(zipped[0].opens) && zipped[0].link.endsWith("#/catalog/zipped"), `an agent is told ${JSON.stringify(zipped)}`);
+    check(/only in the Patina desktop app/.test((await ok("find_slides", { dataset: "zipped" })).opens ?? ""), "an agent asking for its slides is not told where it opens");
     const { slides: [found] } = await ok("find_slides", { dataset: "made-up", query: "CASE-1" });
     check(found?.project === "catalog.made-up.0" && found.slide === packed.image, `the dataset lists ${JSON.stringify(found)}`);
     const cat = await ok("open_slide", { project: found.project, slide: found.slide });

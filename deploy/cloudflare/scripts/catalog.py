@@ -7,7 +7,9 @@ Reads the data catalog (catalog/*.toml with its tables and locks) and writes
 static files the Worker (src/catalog.js), the web shell and the warm-up
 (scripts/warm-catalog.mjs) read:
 
-    OUT/datasets.json          the datasets that may be shown, with credits
+    OUT/datasets.json          the datasets that may be shown, with credits,
+                               and in `elsewhere` those that open only in the
+                               desktop app, with the reasons
     OUT/<dataset>/<page>.json  the slides of one page, with what is known
     OUT/<dataset>/all.tsv      every slide in short, for the page's filters:
                                stain and organ as published, stains and
@@ -19,7 +21,7 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
     OUT/images/<xx>.json       image id -> [dataset, page, address], by the
                                id's first two digits
 
-Only slides under CC0 or CC BY that are kept in a public bucket are listed
+Only slides under CC0 or CC BY that are kept in a public bucket open here
 (docs/view-only.md, "The catalog"), and the Xenium runs in ../xenium.tsv, which
 scripts/prepare-xenium.mjs prepares. A head scan can show a face, so only the
 scans in ../scans.tsv are offered (scripts/make-scan-list.py at the top of the
@@ -48,6 +50,8 @@ RUNS = Path(__file__).resolve().parents[1] / "xenium.tsv"
 PAGE = 60
 # Licences that let anyone show the slides with credit.
 OPEN = re.compile(r"CC0-1\.0|CC-BY-\d\.\d")
+# Files the apps read in parts (crates/patina-catalog/src/lib.rs, `streams`).
+STREAMS = (".tif", ".tiff", ".svs", ".btf", ".tf8", ".ndpi")
 # Table columns that say something about a slide, with their labels.
 FIELDS = {
     "stain": "Stain",
@@ -156,6 +160,49 @@ def outline_layer(entry):
     }
 
 
+def away(entry):
+    """What the catalog says of a dataset whose slides don't open on the site.
+    `needs` is "download" when a slide has to be copied to a disk first, else
+    "app": the desktop app streams it (crates/patina-catalog/src/search.rs,
+    `loads`). `why` says what keeps it off the site."""
+    adapter = entry["source"]["adapter"]
+    slide_rules = [f for f in entry.get("files", []) if f["role"] == "slide"]
+    streams = any(f["action"] == "stream" if f.get("action") else f["match"].lower().endswith(STREAMS) for f in slide_rules)
+    why = []
+    if adapter in ("zip", "aspera", "xenium"):
+        why.append(adapter)
+    elif adapter not in ("s3", "idc"):
+        why.append("archive")
+    if "-NC-" in entry["licence"]:
+        why.append("non-commercial")
+    elif entry["licence"] == "NOASSERTION":
+        why.append("no-licence")
+    elif not OPEN.fullmatch(entry["licence"]):
+        why.append("licence")
+    if entry.get("terms") == "login":
+        why.append("account")
+    return about(entry) | {"slides": entry["slides"], "bytes": entry.get("size_bytes", 0), "needs": "app" if streams else "download", "why": why}
+
+
+def about(entry):
+    """What a dataset is, for its card and its page."""
+    return {
+        "id": entry["id"],
+        "title": entry["title"],
+        "description": entry.get("description", ""),
+        "homepage": entry.get("homepage", ""),
+        "citation": entry.get("citation", ""),
+        "licence": entry["licence"],
+        "organs": entry.get("organs", []),
+        "stains": entry.get("stains", []),
+        # The same in the filter's words: methods, not each antibody.
+        "methods": list(dict.fromkeys(t for s in entry.get("stains", []) for t in terms("stains", s) if ": " not in t)),
+        # What the slides are, and the scans the same patients have.
+        "modalities": entry.get("modalities", []),
+        "contents": entry.get("contents", []),
+    }
+
+
 def https(uri):
     """A public bucket's object by its web address. The bucket's own name is
     enough: S3 answers for any region, some with a redirect."""
@@ -179,7 +226,7 @@ def main():
     ap.add_argument("--uris", type=Path, help="also write every slide's address here, one per line, but no Xenium runs")
     args = ap.parse_args()
 
-    datasets, images, uris = [], {}, []
+    datasets, elsewhere, images, uris = [], [], {}, []
     offered = collections.defaultdict(set)
     for r in read_tsv(SCANS):
         offered[r["dataset"]].add(r["series"])
@@ -188,13 +235,17 @@ def main():
         prepared[r["dataset"]].add(r["series"])
     for path in sorted(ROOT.glob("*.toml")):
         entry = tomllib.loads(path.read_text())
-        if not entry.get("slides") or not OPEN.fullmatch(entry["licence"]):
+        if not entry.get("slides"):
+            continue
+        if not OPEN.fullmatch(entry["licence"]):
+            elsewhere.append(away(entry))
             continue
         # Zenodo and other archives limit how often a file may be read, which
         # a public site would use up; and the server reads only buckets.
         # A Xenium run is prepared beforehand, all of it.
         ready = prepared[entry["id"]] if entry["source"]["adapter"] == "xenium" else None
         if entry["source"]["adapter"] not in ("s3", "idc") and not ready:
+            elsewhere.append(away(entry))
             continue
         stain = (entry.get("stains") or [""])[0]
         rows, seen = [], set()
@@ -247,22 +298,10 @@ def main():
             write(base / f"{at // PAGE}.json", page)
         write(base / "facets.json", {f: c.most_common() for f, c in (counts | {"scans": with_scans}).items()})
         (base / "all.tsv").write_text("\n".join(short) + "\n")
-        datasets.append({
-            "id": entry["id"],
-            "title": entry["title"],
+        datasets.append(about(entry) | {
             "description": (f"{len(rows)} of these {entry['slides']} runs open here. " if ready else "") + entry.get("description", ""),
-            "homepage": entry.get("homepage", ""),
-            "citation": entry.get("citation", ""),
-            "licence": entry["licence"],
-            "organs": entry.get("organs", []),
-            "stains": entry.get("stains", []),
-            # The same in the filter's words: methods, not each antibody.
-            "methods": list(dict.fromkeys(t for s in entry.get("stains", []) for t in terms("stains", s) if ": " not in t)),
-            # What the slides are, and the scans the same patients have.
-            "modalities": entry.get("modalities", []),
             # Each antibody and probe on the slides, for the search box.
             "targets": sorted({t for _, r in rows for t in terms("stains", r["stain"]) if ": " in t}),
-            "contents": entry.get("contents", []),
             # Of those scans, the kinds this site offers, and who for.
             "scans": sorted(with_scans),
             "scanned": len(scanned),
@@ -274,10 +313,10 @@ def main():
         shards[image[:2]][image] = where
     for name, shard in shards.items():
         write(args.out / "images" / f"{name}.json", shard)
-    write(args.out / "datasets.json", {"page": PAGE, "slides": len(images), "datasets": datasets})
+    write(args.out / "datasets.json", {"page": PAGE, "slides": len(images), "datasets": datasets, "elsewhere": elsewhere})
     if args.uris:
         args.uris.write_text("\n".join(dict.fromkeys(uris)) + "\n")
-    print(f"{len(images)} slides in {len(datasets)} datasets")
+    print(f"{len(images)} slides in {len(datasets)} datasets, and {len(elsewhere)} datasets to open in the desktop app")
 
 
 if __name__ == "__main__":

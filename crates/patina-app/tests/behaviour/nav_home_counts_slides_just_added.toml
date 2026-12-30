@@ -1,0 +1,19 @@
+rule = "NAV-1"
+title = "Home counts the slides that were just added to a project"
+issue = 964
+start = "multiplex"
+
+[[steps]]
+click = "Home"
+see = ["2 slides"]
+
+[[steps]]
+click = "Projects"
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["loc://demo/demo-slide-1.svs"] } }
+
+[[steps]]
+click = "Home"
+see = ["3 slides"]
+not_see = ["2 slides"]
