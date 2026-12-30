@@ -380,11 +380,22 @@ jobs:
       - run: npm test
         working-directory: deploy/cloudflare
 
+  # docs/evidence.md is made from evidence/ and the model catalogue, and its
+  # numbers have to be in the pages they come from. Any page can change that,
+  # so it runs for every change. It takes seconds and installs nothing.
+  evidence:
+    name: records of the methods
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest evidence/test_build.py
+      - run: python3 evidence/build.py --check
+
   # The one check to require on main and for auto-merge: passes when every
   # job above passed or was not needed for this change.
   ok:
     name: checks passed
-    needs: [keys, changes, lint, licences, wasm, web-shell, test, register, app, worker]
+    needs: [keys, changes, lint, licences, wasm, web-shell, test, register, app, worker, evidence]
     if: always()
     runs-on: ubuntu-latest
     steps:

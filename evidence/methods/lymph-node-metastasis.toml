@@ -1,0 +1,28 @@
+name = "Metastasis in lymph nodes"
+task = "Scoring patches of a lymph node section"
+groups = ["slides-he"]
+origin = "as is"
+licence = "CC0-1.0"
+source = "https://huggingface.co/1aurent/resnet18.tiatoolbox-pcam"
+note = "TIAToolbox's own model and code, run beside Patina as an outside method"
+manual = "docs/outside-methods.md#how-well-the-lymph-node-method-does"
+
+[intended]
+text = "Patches of the PatchCamelyon set: lymph node sections from breast cancer patients, H&E"
+url = "https://huggingface.co/1aurent/resnet18.tiatoolbox-pcam"
+
+[[test]]
+set = "Two slides of CAMELYON16"
+setting = "breast"
+answer = "people"
+few = true
+short = "7 of 11 tumour patches"
+score = "7 of the 11 patches in a metastasis scored high, with 41 others; the slide without one had 39 high scores"
+fresh = "unknown"
+why = "PatchCamelyon was cut from CAMELYON16. We have not checked these two slides against its training part"
+date = "2026-12"
+source = "docs/outside-methods.md#how-well-the-lymph-node-method-does"
+
+[[fails]]
+what = "It can't tell whether a slide has a metastasis"
+source = "docs/outside-methods.md#how-well-the-lymph-node-method-does"

@@ -35,6 +35,7 @@
 - [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)
 - [Predicting an outcome from slides](slide-prediction.md)
+- [How well each method works](evidence.md)
 - [Which processors and graphics cards each method runs on](where-methods-run.md)
 - [Adding a method](new-methods.md)
     - [Outside methods: method.toml](outside-methods.md)

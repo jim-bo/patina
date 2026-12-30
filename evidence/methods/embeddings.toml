@@ -1,0 +1,22 @@
+name = "Slide embeddings"
+task = "Describing tiles in numbers, for other models"
+groups = []
+origin = "port"
+licence = "DINOv2 small: Apache-2.0. UNI2-h and CONCH v1.5: CC BY-NC-ND 4.0"
+source = "https://huggingface.co/MahmoodLab/UNI2-h"
+manual = "docs/compute.md#embedding-slides"
+
+[intended]
+text = "UNI2-h: many kinds of evaluation on histopathology images, for non-commercial academic research"
+url = "https://huggingface.co/MahmoodLab/UNI2-h"
+
+[[port]]
+against = "PyTorch"
+on = "The same tiles, UNI2-h and CONCH v1.5"
+score = "Numbers within 0.00005"
+date = "2026-12"
+source = "docs/compute.md#pathology-encoders"
+
+[[fails]]
+what = "Another program's way of shrinking the image changes the numbers by 0.1 to 3%, so use one reader for a whole study"
+source = "docs/compute.md#pathology-encoders"

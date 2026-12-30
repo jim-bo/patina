@@ -1,0 +1,61 @@
+name = "Anatomy on CT"
+task = "Outlining 117 structures"
+groups = ["ct"]
+origin = "port"
+licence = "CC BY 4.0 for the default network, Apache-2.0 for the coarse one"
+paper = "Wasserthal et al. 2023"
+paper_url = "https://doi.org/10.1148/ryai.230024"
+source = "https://github.com/wasserth/TotalSegmentator"
+manual = "docs/anatomy.md"
+
+[intended]
+text = "Most major structures in any CT image. The authors say it is not a medical device and not intended for clinical use"
+url = "https://github.com/wasserth/TotalSegmentator"
+
+[[port]]
+against = "nnU-Net"
+on = "Ten public CT series"
+score = "At most 0.004% of voxels differ"
+date = "2026-12-27"
+source = "docs/anatomy.md#how-close-it-is-to-the-original"
+
+[[test]]
+set = "TotalSegmentator's test scans, 109"
+url = "https://doi.org/10.5281/zenodo.22688904"
+setting = "mixed"
+answer = "people"
+short = "Dice 0.903"
+score = "Mean Dice 0.903 over 117 structures; the authors report 0.9035"
+fresh = "yes"
+why = "The authors keep these scans apart from training"
+date = "2026-12-27"
+source = "docs/anatomy.md#how-close-it-is-to-outlines-people-checked"
+
+[[test]]
+set = "The 89 of them who are adults"
+setting = "adults"
+answer = "people"
+short = "Dice 0.93"
+score = "Mean Dice 0.93"
+fresh = "yes"
+why = "As above"
+date = "2026-12-27"
+source = "docs/anatomy.md#how-close-it-is-to-outlines-people-checked"
+
+[[test]]
+set = "The 20 of them who are under 18"
+setting = "children"
+answer = "people"
+short = "Dice 0.82"
+score = "Mean Dice 0.82"
+fresh = "yes"
+why = "As above"
+date = "2026-12-27"
+source = "docs/anatomy.md#how-close-it-is-to-outlines-people-checked"
+
+[[fails]]
+what = "Kidney cysts are missed, or drawn where there are none"
+source = "docs/anatomy.md#how-close-it-is-to-outlines-people-checked"
+[[fails]]
+what = "Structures cut off by the edge of the scan"
+source = "docs/anatomy.md#how-close-it-is-to-outlines-people-checked"

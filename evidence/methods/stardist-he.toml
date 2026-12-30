@@ -1,0 +1,48 @@
+name = "StarDist for H&E"
+task = "Nuclei on H&E"
+groups = ["cells-he"]
+origin = "port"
+model = "stardist-he"
+manual = "docs/analysis.md#models"
+
+[intended]
+text = "Nuclei in brightfield H&E images. The authors name no cancer or tissue"
+url = "https://github.com/stardist/stardist#pretrained-models-for-2d"
+
+[[port]]
+against = "StarDist in Python"
+on = "The model's own test image, away from its edges"
+score = "Every nucleus matches (F1 1.000)"
+date = "2026-12"
+source = "docs/analysis.md#does-it-match-stardist-in-python"
+
+[[test]]
+set = "PUMA, 20 images"
+url = "https://zenodo.org/records/15050523"
+setting = "melanoma"
+answer = "people"
+short = "89% found"
+score = "89% of the marked nuclei found; 91% of the outlines were a marked nucleus"
+fresh = "no"
+why = "The probability threshold was chosen on 10 of the 20 images"
+date = "2026-12"
+source = "docs/analysis.md#how-many-nuclei-stardist-finds-on-he"
+
+[[test]]
+set = "NuInsSeg, 48 images from 23 human organs"
+url = "https://zenodo.org/records/10518968"
+setting = "organs"
+answer = "people"
+short = "49% found"
+score = "49% of the marked nuclei found; 67% of the outlines were a marked nucleus"
+fresh = "yes"
+why = "Not among the model's training images, and no setting was chosen on it"
+date = "2026-12"
+source = "docs/analysis.md#how-many-nuclei-stardist-finds-on-he"
+
+[[fails]]
+what = "Slides coarser than 1 µm per pixel"
+source = "docs/analysis.md#slides-these-methods-do-badly-on"
+[[fails]]
+what = "Immunostains: most nuclei are outlined on Ki-67, but not all, and nobody has measured what that does to a percentage"
+source = "docs/analysis.md#slides-these-methods-do-badly-on"

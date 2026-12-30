@@ -1,0 +1,19 @@
+name = "Nuclei by threshold"
+task = "Nuclei on H&E, immunostains and fluorescence"
+groups = ["cells-he", "fluorescence"]
+origin = "own"
+licence = "Patina's own code, no model"
+manual = "docs/analysis.md#models"
+
+[intended]
+text = "A simple count where no model is installed. Touching nuclei are not split"
+
+[[fails]]
+what = "Slides coarser than 0.6 µm per pixel"
+source = "docs/analysis.md#slides-these-methods-do-badly-on"
+[[fails]]
+what = "Many strongly brown nuclei on immunostains are missed"
+source = "docs/analysis.md#slides-these-methods-do-badly-on"
+[[fails]]
+what = "Dense clumps count as one nucleus"
+source = "docs/analysis.md#models"
