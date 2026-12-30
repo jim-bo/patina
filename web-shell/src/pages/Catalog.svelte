@@ -9,7 +9,9 @@
   import { hasOwn } from "../lib/session.svelte.js";
   import { AT_ONCE } from "../lib/projects.svelte.js";
   import { add, fill, filling } from "../lib/adding.svelte.js";
+  import { HERE, NEEDS, size } from "../lib/elsewhere.js";
   import AddTo from "../parts/AddTo.svelte";
+  import Elsewhere from "../parts/Elsewhere.svelte";
   import Filters from "../parts/Filters.svelte";
 
   const SHOWN = 60;
@@ -19,12 +21,15 @@
   $effect(() => { loadCatalog(); });
   const data = $derived(catalog.data);
   const dataset = $derived(data?.datasets.find((d) => d.id === route.dataset));
+  // One whose slides open only in the desktop app.
+  const away = $derived(data?.elsewhere?.find((d) => d.id === route.dataset));
 
   // ---- the filters, kept in the address ----
   const TYPES = { brightfield: "Brightfield", multiplex: "Multiplex", "spatial transcriptomics": "Spatial transcriptomics", "electron microscopy": "Electron microscopy" };
   const MARKS = { "region-annotations": "Outlined regions", masks: "Masks", "slide-labels": "Slide-level labels", "gene-counts": "Cells and genes" };
   const DRAWN = "Outlines are drawn on the slides that have them. Masks and slide-level labels are only in the published dataset.";
   const DATASET_GROUPS = $derived([
+    { key: "where", label: "Where its slides open" },
     { key: "type", label: "Slide type" },
     { key: "scans", label: "Scans of the same patients", note: hasOwn() ? "Most CT, MRI and PET scans can go in a project of yours with the slides." : "In the dataset, but not shown in this catalog." },
     { key: "marks", label: "Annotations", note: DRAWN },
@@ -65,10 +70,11 @@
 
   // ---- the datasets ----
   let sort = $state("name");
-  const items = $derived((data?.datasets ?? []).map((d) => ({
+  const items = $derived([...(data?.datasets ?? []), ...(data?.elsewhere ?? [])].map((d) => ({
     d,
     text: [d.id, d.title, d.description, ...d.organs, ...d.stains, ...(d.targets ?? [])].join(" "),
     has: {
+      where: [NEEDS[d.needs] ?? HERE],
       type: d.modalities.map((m) => TYPES[m]).filter(Boolean),
       scans: d.modalities.map((m) => SCANS[m]).filter(Boolean),
       marks: d.contents.map((c) => MARKS[c]).filter(Boolean),
@@ -79,6 +85,9 @@
   const datasets = $derived(
     (route.dataset ? [] : filtered(items, words, picked)).sort((a, b) => (sort === "slides" && b.d.slides - a.d.slides) || a.d.title.localeCompare(b.d.title)),
   );
+
+  // Those that open here come first, on their own.
+  const lists = $derived([datasets.filter(({ d }) => !d.needs), datasets.filter(({ d }) => d.needs)]);
 
   // ---- a dataset's slides ----
   let slides = $state(null);
@@ -92,7 +101,7 @@
     const [d, page] = [route.dataset, route.page];
     slides = null;
     error = null;
-    if (!d) return;
+    if (!d || !dataset) return;
     list(`${d}/${page - 1}.json`)
       .then((s) => { if (route.dataset === d && route.page === page) slides = s; })
       .catch(() => (error = "This page of the catalog could not be read."));
@@ -101,12 +110,12 @@
     const d = route.dataset;
     everything = null;
     values = {};
-    if (d) list(`${d}/facets.json`).then((f) => { if (route.dataset === d) values = { ...f, scans: (f.scans ?? []).map(([k, count]) => [said([k])[0], count]) }; }).catch(() => {});
+    if (d && dataset) list(`${d}/facets.json`).then((f) => { if (route.dataset === d) values = { ...f, scans: (f.scans ?? []).map(([k, count]) => [said([k])[0], count]) }; }).catch(() => {});
   });
   // The whole list is read only once something filters it.
   $effect(() => {
     const d = route.dataset;
-    if (!d || !filtering || everything || !data) return;
+    if (!dataset || !filtering || everything) return;
     allSlides(d)
       .then((all) => {
         if (route.dataset !== d) return;
@@ -161,12 +170,31 @@
   const offered = $derived(groups.map((g) => ({ ...g, options: options[g.key] ?? [], alone: g.key !== "stain" && g.key !== "organ" })));
 </script>
 
+{#snippet credit(d)}
+  <p class="credit muted">{d.licence === "NOASSERTION" ? "No licence stated" : d.licence}{#if d.citation}{" · "}{d.citation}{/if}{#if d.homepage}{" · "}<a href={d.homepage} target="_blank" rel="noopener">Dataset page</a>{/if}</p>
+{/snippet}
+
+{#snippet card({ d, has })}
+  <li><a class="tile set" href={href.catalog(d.id)}>
+    <strong>{d.title}</strong>
+    <span class="muted">{count(d.slides, "slide")}{#if d.needs === "download" && d.bytes}, {size(d.bytes)}{/if} · {d.licence === "NOASSERTION" ? "no licence stated" : d.licence}</span>
+    <span class="muted">{[d.organs.slice(0, 4).join(", ") + (d.organs.length > 4 ? ` and ${d.organs.length - 4} more` : ""), d.stains.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</span>
+    {#if d.needs || has.marks.length || has.scans.length}
+      <span class="tags">
+        {#if d.needs}<span class="needs">{NEEDS[d.needs]}</span>{/if}
+        {#each has.marks as m (m)}<span>{m}</span>{/each}
+        {#if has.scans.length}<span>Also has {has.scans.join(", ")}</span>{/if}
+      </span>
+    {/if}
+  </a></li>
+{/snippet}
+
 <main class="page">
   {#if !data}
     <p class="muted" role="status">{catalog.asked ? "This site shows no catalog." : "Loading the catalog…"}</p>
   {:else if !route.dataset}
     <h1>Data catalog</h1>
-    <p class="muted">{n(data.slides)} slides from {data.datasets.length} public datasets, free to show with credit (CC0 and CC BY).</p>
+    <p class="muted">{n(data.slides)} slides from {data.datasets.length} public datasets open here, free to show with credit (CC0 and CC BY).{#if data.elsewhere?.length}{" "}{data.elsewhere.length} more datasets need the desktop app, and most of those a download.{/if}</p>
     {#if into}
       <p class="into">Adding slides to <strong>{into.name}</strong>. Open a dataset and tick the slides you want. <button class="ghost" type="button" onclick={() => fill(null)}>Stop</button></p>
     {/if}
@@ -176,32 +204,30 @@
         <label class="find"><span class="sr-only">Filter datasets</span><input type="search" placeholder="Filter datasets" bind:value={words} oninput={typed} /></label>
         <label><span class="sr-only">Order</span>
           <select bind:value={sort}><option value="name">By name</option><option value="slides">Most slides first</option></select></label>
-        <span class="muted" role="status">{datasets.length} of {data.datasets.length} datasets</span>
+        <span class="muted" role="status">{datasets.length} of {items.length} datasets</span>
       </div>
-      <ul class="sets">
-        {#each datasets as { d, has } (d.id)}
-          <li><a class="tile set" href={href.catalog(d.id)}>
-            <strong>{d.title}</strong>
-            <span class="muted">{count(d.slides, "slide")} · {d.licence}</span>
-            <span class="muted">{[d.organs.slice(0, 4).join(", ") + (d.organs.length > 4 ? ` and ${d.organs.length - 4} more` : ""), d.stains.slice(0, 3).join(", ")].filter(Boolean).join(" · ")}</span>
-            {#if has.marks.length || has.scans.length}
-              <span class="tags">
-                {#each has.marks as m (m)}<span>{m}</span>{/each}
-                {#if has.scans.length}<span>Also has {has.scans.join(", ")}</span>{/if}
-              </span>
-            {/if}
-          </a></li>
-        {:else}
-          <li class="muted">No dataset fits. Remove a filter or change the words.</li>
+      <div>
+        {#each lists as some, i (i)}
+          {#if i && some.length}
+            <h2 id="elsewhere">For the desktop app</h2>
+            <p class="muted">These slides don't open on this site. Each dataset says why, and how to get it.</p>
+          {/if}
+          {#if some.length}<ul class="sets" aria-labelledby={i ? "elsewhere" : undefined}>{#each some as item (item.d.id)}{@render card(item)}{/each}</ul>{/if}
         {/each}
-      </ul>
+        {#if !datasets.length}<p class="muted">No dataset fits. Remove a filter or change the words.</p>{/if}
+      </div>
     </div>
+  {:else if away}
+    <h1>{away.title}</h1>
+    <p class="muted">{away.description}</p>
+    {@render credit(away)}
+    <Elsewhere dataset={away} />
   {:else if !dataset}
     <p class="error" role="alert">This site has no dataset called {route.dataset}. <a href={href.catalog()}>All datasets</a></p>
   {:else}
     <h1>{dataset.title}</h1>
     <p class="muted">{dataset.description}</p>
-    <p class="credit muted">{dataset.licence} · {dataset.citation}{#if dataset.homepage}{" · "}<a href={dataset.homepage} target="_blank" rel="noopener">Dataset page</a>{/if}</p>
+    {@render credit(dataset)}
     {#if withScans}<p>{dataset.scanned === 1 ? "1 patient has" : `${n(dataset.scanned)} patients have`} {all(said(dataset.scans), "disjunction")} that can go in your project with their slides.</p>{/if}
     <div class="with-filters">
       <Filters groups={offered} {picked} {result} onpick={pick} onclear={clear} />
@@ -259,6 +285,7 @@
   .set { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; height: 100%; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 13px; }
   .tags span { background: var(--raised); border-radius: 4px; padding: 1px 7px; }
+  .tags .needs { background: none; outline: 1px solid var(--accent); }
   .credit { overflow-wrap: anywhere; }
   .pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 20px 0; }
   .pages a, .pages button { padding: 10px 14px; }

@@ -16,7 +16,7 @@ import { sign } from "../scripts/r2.mjs";
 import { isRun } from "../src/catalog.js";
 import { features } from "../src/outlines.js";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -360,5 +360,24 @@ test("a slide's outlines are read from its dataset when it is opened", async (t)
     answer = bad;
     const r = await ask(IMG);
     assert.deepEqual([r.status, r.headers.get("cache-control")], [503, "no-store"]);
+  }
+});
+
+test("datasets that don't open on the site are listed apart, with why, and none of their slides", (t) => {
+  const out = mkdtempSync(join(tmpdir(), "patina-catalog-"));
+  t.after(() => rmSync(out, { recursive: true }));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const { datasets, elsewhere } = JSON.parse(readFileSync(join(out, "datasets.json"), "utf8"));
+  const of = (id) => elsewhere.find((d) => d.id === id);
+  assert.deepEqual([of("acrobat").needs, of("acrobat").why], ["download", ["zip"]]);
+  assert.deepEqual([of("nadt-prostate").needs, of("nadt-prostate").why], ["download", ["aspera"]]);
+  // CZI files can't be read in parts, though its rule names no action.
+  assert.equal(of("surgen").needs, "download");
+  assert.deepEqual([of("tiger").needs, of("tiger").why], ["app", ["non-commercial"]]);
+  assert.deepEqual(of("hest-1k").why, ["archive", "non-commercial", "account"]);
+  for (const d of elsewhere) {
+    assert.ok(d.why.length && ["download", "app"].includes(d.needs), d.id);
+    assert.ok(!datasets.some((x) => x.id === d.id), d.id);
+    assert.ok(!existsSync(join(out, d.id)), d.id);
   }
 });

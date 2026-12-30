@@ -305,7 +305,7 @@ server image as the site's tile server.
 Besides its own examples, the site shows the slides of every dataset in the
 [data catalog](datasets.md) under CC0 or CC BY: 78,976 slides in 74 datasets
 (December 2026). Datasets for non-commercial use only and those that state no
-licence are left out. Scans are not listed; someone signed in can add
+licence [do not open here](#datasets-that-dont-open-on-the-site). Scans are not listed; someone signed in can add
 [those of a slide's patient](#scans-of-the-catalogs-patients) to a project of their own.
 `/app/#/catalog` lists the datasets, and a
 dataset's page its slides, with its licence and citation. Both have filters
@@ -318,7 +318,7 @@ stored for them: when such a slide is opened, the Worker (`src/outlines.js`)
 reads the published file from the dataset's bucket and answers with the same
 features the apps make. Masks and slide labels are only listed.
 
-Nothing about them is in the snapshot. `scripts/catalog.py` writes the lists
+Nothing about the slides is in the snapshot. `scripts/catalog.py` writes the lists
 from `catalog/` into `public/catalog-data/` when the site is deployed (33 MB
 of static files, a second's work), and the Worker (`src/catalog.js`) answers
 the viewer from those: a page of 60 slides is a read-only project with the id
@@ -330,6 +330,27 @@ next deploy. An `s3` dataset needs its lock in `catalog/locks/`.
 A catalog slide's tiles come from its tile pack, else from single tiles kept
 in R2, else from the tile server, within the limits below. A slide that has
 no pack yet still opens, but its first view waits for the tile server.
+
+### Datasets that don't open on the site
+
+The catalog also lists the other slide datasets that the desktop app opens: 114 in
+December 2026. They come after the ones that open here, under **For the desktop
+app**, and a filter tells them apart:
+
+- **Download required**: the slides are inside zip files, are sent only by IBM Aspera,
+  are of a kind that can't be read in parts, or are Xenium runs that were not
+  prepared for the site. ACROBAT is one.
+- **Desktop app only**: the app reads them from the publisher, but this site does not.
+  Their licence is for non-commercial use only or not stated, or the archive that
+  keeps them limits how often it may be read.
+
+Such a dataset's page has its description, licence and citation, says why it doesn't
+open and how large it is, and gives the steps to get it with Patina on a computer. On
+a phone, **Send this page** passes the link on. Nothing of these datasets is stored
+or shown: `scripts/catalog.py` writes only what the catalog says about them, under
+`elsewhere` in `datasets.json`. An agent's `find_slides` gives them as
+`desktop_app_only`. Datasets that hold only scans are not listed yet
+([#951](https://github.com/jim-bo/patina/issues/951)).
 
 ### Scans of the catalog's patients
 
