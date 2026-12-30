@@ -16,6 +16,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -617,6 +618,72 @@ const BEHAVIOURS = [
       await t.until("its slide is open", () => t.page.evaluate((id) => String(window.patina.page().place?.slide) === id, String(slides["H&E"])), 20000);
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `a project's slides say where they stand with patient information, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t, { id, slides } = t.project;
+      await api("PUT", `/projects/${id}/phi`, { slides: [slides["H&E"]], state: "contains_phi", reason: "a name on the label" });
+      await page.goto(`${origin}/app/#/projects/${id}`);
+      const tile = (name) => page.locator(".grid .tile").filter({ hasText: name });
+      await tile("H&E").locator(".phi").filter({ hasText: /^PHI: Someone found patient information/ }).waitFor();
+      same(0, await tile("Multiplex").locator(".phi").count(), "chips on a slide nobody checked");
+      // No chip is not a clean bill. (The damaged file may have been checked by now.)
+      await page.getByText(/^(1 slide has|2 slides have) not been checked for patient information \(PHI\)$/).waitFor();
+      await page.getByPlaceholder("Filter slides").fill("phi");
+      await t.until("the filter finds the chip", async () => (await tile("H&E").count()) === 1 && (await tile("Multiplex").count()) === 0);
+      await tile("H&E").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(out, `phi-${size.width}.png`) });
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-5",
+    title: `Work says when an automatic step failed, not that it runs, on ${on}`,
+    size,
+    async play(t) {
+      const { id, slides } = t.project;
+      const of = `FAILED-${size.width}`;
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides["H&E"]], source: "user", pairs: [["Case", of]] });
+      const { user } = await api("GET", "/me");
+      await api("POST", `/projects/${id}/workflows`, { name: "Failed reads", reviewers: [user.login], cases: [of], distribute: true });
+      // The server's own tests fail a step for real; here its answer is given.
+      await t.page.route(/\/api\/v1\/my-work/, async (r) => {
+        const got = await r.fetch().catch(() => null), mine = await got?.json().catch(() => null);
+        if (!mine) return; // asked again as the page closed
+        for (const c of mine.items.filter((c) => c.case === of)) {
+          c.stage = "check";
+          c.next = null;
+          for (const s of c.slides) Object.assign(s, { stage: "check", problem: "Outline the kidneys: the scan has no slices" });
+        }
+        await r.fulfill({ response: got, json: mine }).catch(() => {});
+      });
+      await t.page.goto(`${origin}/app/#/work`);
+      const row = t.page.getByRole("region", { name: "Cases" }).getByRole("link", { name: new RegExp(`^${of}`) });
+      await row.waitFor();
+      const said = await row.innerText();
+      check(/Automatic step failed/.test(said) && /Outline the kidneys: the scan has no slices/.test(said), `the case says ${said}`);
+      await t.page.screenshot({ path: join(out, `work-failed-${size.width}.png`) });
+      await row.click();
+      await t.page.getByRole("heading", { name: "My study" }).waitFor();
+    },
+  })),
+  {
+    rule: "MSG-5",
+    title: "a prediction layer that lies outside the slide says so",
+    async play(t) {
+      const place = await t.page.evaluate(() => window.patina.page().place);
+      const at = `/projects/${place.project}/slides/${place.slide}/predictions/`;
+      const far = [0, 1, 2].map((i) => [9000000 + i * 1024, 8000, 1024, 1024]);
+      await api("PUT", `${at}far`, { name: "Far off", tiles: far, values: [0.1, 0.5, 0.9] });
+      await api("PUT", `${at}near`, { name: "Near", tiles: far.map(([, ...r], i) => [8000 + i * 1024, ...r]), values: [0.1, 0.5, 0.9] });
+      const layer = (name) => t.page.getByRole("list", { name: "Prediction layers" }).getByRole("listitem").filter({ hasText: name });
+      await layer("Far off").getByText("All 3 tiles lie outside the slide").waitFor({ timeout: 20000 });
+      await layer("Near").waitFor();
+      same(0, await layer("Near").getByText("outside the slide").count(), "warnings on a layer that fits");
+      await t.page.screenshot({ path: join(out, "prediction-outside.png") });
+    },
+  },
   {
     rule: "UNDO-1",
     title: "Cmd+Z undoes after a button, a tab or a slider too, and leaves a text field its own",
@@ -2015,7 +2082,7 @@ const web = mkdtempSync(join(tmpdir(), "patina-behaviour-web-"));
 cpSync(dist, web, { recursive: true });
 cpSync(shellDist, join(web, "shell"), { recursive: true });
 const data = mkdtempSync(join(tmpdir(), "patina-behaviour-data-"));
-const port = 7300 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const models = resolve("crates/patina-analysis/tests/fixtures");
 const server = spawn(bin, ["serve", "--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--models", models], {

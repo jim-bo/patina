@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "./port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -25,7 +26,7 @@ cpSync(built, dist, { recursive: true, filter: (src) => resolve(src) !== join(bu
 const out = "e2e-out";
 mkdirSync(out, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), "patina-web-"));
-const port = 7300 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 
 let step = "start";
@@ -378,7 +379,7 @@ try {
       });
       p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error(`user add exited ${c}`))));
     });
-    const sharedPort = port + 1;
+    const sharedPort = await freePort();
     const sharedOrigin = `http://127.0.0.1:${sharedPort}`;
     // A deployer's settings: the pages and the viewer should both show them.
     writeFileSync(join(shared, "server.toml"), '[site]\naccent = "#8a4b2a"\nnotice = "Research use only."\n');

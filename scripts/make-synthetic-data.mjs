@@ -32,6 +32,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { freePort } from "../e2e/port.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -134,7 +135,7 @@ run(serverBin, ["--data", data, "group", "member", "Synthetic lab", "reader"]);
 run(serverBin, ["--data", data, "group", "add", "Other lab", "--level", "read-only"]);
 run(serverBin, ["--data", data, "group", "member", "Other lab", "tester", "--owner"]);
 
-const port = 7600 + Math.floor(Math.random() * 300);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(serverBin, ["--data", data, "--addr", `127.0.0.1:${port}`, "--no-docs", "--name", "Synthetic Lab"], {
   stdio: ["ignore", "pipe", "inherit"],

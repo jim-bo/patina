@@ -4,10 +4,11 @@
 use patina_core::clinical::Table;
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, Details, DisplaySettings, ProjectId, ProjectInfo,
-    RegistrationRecord, Restored, Slide, SlideFiles, Tag, TrashedPhi, TrashedSlide,
+    RegistrationRecord, Restored, Slide, SlideFiles, Tag, TrashedPhi, TrashedPrediction,
+    TrashedSlide,
 };
 use patina_core::scans::ScanSet;
-use patina_core::{PatinaError, Result};
+use patina_core::{PatinaError, PredictionSummary, Result};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -228,13 +229,100 @@ impl LocalStore {
         Ok(())
     }
 
+    /// Take a prediction layer off a slide and keep it in the trash. Sets of
+    /// cells don't go there: they are saved and dropped as they change places
+    /// with the slide's own.
+    pub(crate) fn drop_prediction(&self, w: Within, slide: i64, layer: &str) -> Result<()> {
+        let (actor, t) = (self.actor(), now());
+        self.with(|c| {
+            let tx = c.unchecked_transaction()?;
+            let found = tx
+                .query_row(
+                    "SELECT p.summary, s.name FROM prediction_layer p JOIN slide s ON s.id = p.slide_id
+                     WHERE p.slide_id = ?1 AND p.layer_id = ?2",
+                    params![slide, layer],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?;
+            let summary = found.and_then(|(json, on)| {
+                let s: PredictionSummary = serde_json::from_str(&json).ok()?;
+                (s.kind != "cells").then_some((s, on))
+            });
+            if let Some((s, on)) = summary {
+                let slide_id = slide.to_string();
+                let kept = TrashedPrediction {
+                    files: self.files_of(&tx, std::slice::from_ref(&slide_id))?,
+                    ..TrashedPrediction::of(&slide_id, &s)
+                };
+                tx.execute(
+                    "INSERT INTO trash (kind, name, payload, deleted_by, deleted_at, project_id)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        TrashedPrediction::KIND,
+                        format!("{} on {on}", s.name),
+                        json!(kept).to_string(),
+                        actor,
+                        t,
+                        w.project()
+                    ],
+                )?;
+                let entry = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO trash_part (trash_id, what, data)
+                     SELECT ?1, 'prediction ' || layer_id, data FROM prediction_layer
+                     WHERE slide_id = ?2 AND layer_id = ?3
+                     UNION ALL
+                     SELECT ?1, 'summary ' || layer_id, summary FROM prediction_layer
+                     WHERE slide_id = ?2 AND layer_id = ?3",
+                    params![entry, slide, layer],
+                )?;
+            }
+            tx.execute(
+                "DELETE FROM prediction_layer WHERE slide_id = ?1 AND layer_id = ?2",
+                params![slide, layer],
+            )?;
+            tx.commit()
+        })
+    }
+
+    /// Undo saved a removed layer again as it was, so the trash doesn't need
+    /// to keep it.
+    pub(crate) fn prediction_is_back(
+        c: &Connection,
+        slide: i64,
+        summary: &str,
+    ) -> rusqlite::Result<()> {
+        let Ok(s) = serde_json::from_str::<PredictionSummary>(summary) else {
+            return Ok(());
+        };
+        let k = TrashedPrediction::of(&slide.to_string(), &s);
+        c.execute(
+            "DELETE FROM trash WHERE kind = ?1 AND json_extract(payload, '$.slide') = ?2
+             AND json_extract(payload, '$.layer') = ?3 AND json_extract(payload, '$.content') = ?4
+             AND json_extract(payload, '$.created_by') = ?5
+             AND json_extract(payload, '$.created_at') = ?6",
+            params![
+                TrashedPrediction::KIND,
+                k.slide,
+                k.layer,
+                k.content,
+                k.created_by,
+                k.created_at
+            ],
+        )
+        .map(|_| ())
+    }
+
     // ---- putting back ----
 
     pub(crate) fn put_back(&self, project: &ProjectId, entry: &str) -> Result<Restored> {
         let w = self.within(project)?;
-        let id = parse_id(entry, "trash entry")?;
         let mut c = self.conn.lock().expect("project lock");
         let tx = c.transaction().map_err(db)?;
+        let id = match layer_entry(&tx, entry)? {
+            Some(id) => id,
+            None => parse_id(entry, "trash entry")?,
+        };
         let e = tx
             .query_row(
                 "SELECT kind, name, payload, deleted_at, project_id FROM trash WHERE id = ?1",
@@ -268,6 +356,7 @@ impl LocalStore {
             "tag" => self.tag_back(&tx, w, &e, &mut out)?,
             "project" => self.project_back(&tx, &e, &mut out)?,
             "annotations" => self.annotations_back(&tx, &e, &mut out)?,
+            TrashedPrediction::KIND => self.prediction_back(&tx, &e, &mut out)?,
             other => {
                 return Err(PatinaError::Unsupported(format!(
                     "putting back a {other:?}"
@@ -414,6 +503,44 @@ impl LocalStore {
             put_scans(c, p, &s).map_err(db)?;
         }
         out.id = info.id;
+        Ok(())
+    }
+
+    fn prediction_back(&self, c: &Connection, e: &Entry, out: &mut Restored) -> Result<()> {
+        let kept: TrashedPrediction =
+            serde_json::from_value(e.payload.clone()).map_err(unreadable)?;
+        let slide = self
+            .still_here(c, Within::Library, e, &kept.files, &kept.slide)?
+            .ok_or_else(|| {
+                PatinaError::Backend(format!(
+                    "the slide of \"{}\" is not here any more: put the slide back first",
+                    e.name
+                ))
+            })?;
+        let taken = c
+            .query_row(
+                "SELECT json_extract(summary, '$.name') FROM prediction_layer
+                 WHERE slide_id = ?1 AND layer_id = ?2",
+                params![slide, kept.layer],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(db)?;
+        if let Some(name) = taken {
+            return Err(PatinaError::Backend(format!(
+                "the slide has a prediction layer \"{name}\" in its place now: remove that one first"
+            )));
+        }
+        c.execute(
+            "INSERT INTO prediction_layer
+                 (slide_id, layer_id, summary, data, created_by, created_at, updated_at)
+             SELECT ?1, ?3, s.data, p.data, ?4, ?5, ?5 FROM trash_part p JOIN trash_part s
+                 ON s.trash_id = p.trash_id AND s.what = 'summary ' || ?3
+             WHERE p.trash_id = ?2 AND p.what = 'prediction ' || ?3",
+            params![slide, e.id, kept.layer, kept.created_by, now()],
+        )
+        .map_err(db)?;
+        out.id = slide.to_string();
         Ok(())
     }
 
@@ -848,6 +975,30 @@ impl LocalStore {
         .map_err(db)?;
         Ok(true)
     }
+}
+
+/// The entry of the prediction layer that [`TrashedPrediction::entry_id`]
+/// calls `name`, the latest if it was removed twice.
+fn layer_entry(c: &Connection, name: &str) -> Result<Option<i64>> {
+    if !name.starts_with("prediction-") {
+        return Ok(None);
+    }
+    let mut st = c
+        .prepare("SELECT id, payload FROM trash WHERE kind = ?1 ORDER BY id DESC")
+        .map_err(db)?;
+    let all = st
+        .query_map([TrashedPrediction::KIND], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(db)?;
+    for row in all {
+        let (id, payload) = row.map_err(db)?;
+        let kept = serde_json::from_str::<TrashedPrediction>(&payload);
+        if kept.is_ok_and(|k| k.entry_id() == name) {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 fn annotations_on(c: &Connection, slide: i64) -> Result<Option<AnnotationSet>> {

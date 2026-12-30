@@ -92,6 +92,18 @@ fn ct_series_scrolls_and_windows() {
     h.key_press(egui::Key::ArrowDown);
     h.run_steps(2);
     assert_eq!(series(&h)["slice"], 13);
+    // Keys that come faster than the frames all count.
+    let down = |pressed| egui::Event::Key {
+        key: egui::Key::ArrowDown,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let twice = [down(true), down(false), down(true), down(false)];
+    h.input_mut().events.extend(twice);
+    h.run_steps(2);
+    assert_eq!(series(&h)["slice"], 15);
     h.key_press(egui::Key::End);
     h.run_steps(2);
     assert_eq!(series(&h)["slice"], 23);

@@ -79,6 +79,7 @@ pub struct Body {
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[schema(as = FindingChange)]
 pub(crate) struct Change {
     /// The revision this change was made from; a newer one is a conflict.
     base_revision: u64,

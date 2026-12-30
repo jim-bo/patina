@@ -179,9 +179,11 @@ export async function loadImages(project) {
   images.loading = true;
   if (images.project !== project) Object.assign(images, { project: null, scans: [], patients: [], error: null, missing: null });
   try {
-    const [found, scans] = await Promise.all([
+    const [found, standings, scans] = await Promise.all([
       // The full records: the plain list has only ids and names.
       api(`/projects/${encodeURIComponent(project)}/slides/query`),
+      // A list without its PHI chips is still a list.
+      publicSite() ? [] : api(`/projects/${encodeURIComponent(project)}/phi`).catch(() => []),
       publicSite() && session.own.includes(project)
         ? publicScansOf(project)
         : publicSite()
@@ -191,8 +193,10 @@ export async function loadImages(project) {
     if (mine !== asked) return;
     // The site's own list is of patients with an H&E slide.
     const known = new Set(scans.filter((x) => x.slide != null).map((x) => String(x.slide)));
+    const phi = new Map(standings.map((s) => [s.slide, s.standing]));
     const slides = found.map((s) => ({
       ...s,
+      phi: phi.get(s.id) ?? null,
       kind: "slide",
       key: String(s.id),
       label: stainOf(s, known.has(String(s.id)) ? "H&E" : null),

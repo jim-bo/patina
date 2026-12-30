@@ -283,6 +283,7 @@ pub(crate) async fn channels(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
+#[schema(as = MappingCheck)]
 pub(crate) struct CheckBody {
     /// The mapping file (TOML).
     text: String,
