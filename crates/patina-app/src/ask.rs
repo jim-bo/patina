@@ -387,6 +387,7 @@ mod tests {
             "features.remove",
             "multiplex.remove-gate",
             "multiplex.remove-phenotype",
+            "objects.remove-point",
             "population.delete",
             "population.save",
             "predictions.remove",

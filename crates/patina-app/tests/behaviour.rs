@@ -733,13 +733,16 @@ behaviours! {
     pane_controls_change_their_own_slide
     pane_names_are_the_projects
     undo_brings_back_a_shape
+    undo_takes_back_a_corner
     undo_takes_back_a_tag
     undo_takes_back_found_cells
     undo_takes_back_the_last_change
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells
     view_escape_clears_picked_cells
+    view_escape_keeps_an_outline_with_an_area
     view_moved_outline_offers_undo
+    view_one_point_of_a_set_moves_and_goes
     nav_opening_the_open_project_closes_nothing
     project_delete_key_asks_to_remove
     undo_takes_back_a_decision_on_a_finding

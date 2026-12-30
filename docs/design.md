@@ -67,10 +67,10 @@ ones.
 | --- | --- | --- |
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
 | VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. On a phone the card is a tray over the lower part of the slide: drag the bar at its top to make it taller or shorter in every task, and tap the bar or swipe it down to put the tray away. | |
-| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. | |
-| VIEW-4 | Two fingers only move and zoom the slide, whatever tool is in hand. One finger moves the slide too, also from inside a selected outline: it moves an outline by its line. A mouse also moves an outline from inside, but only while all of it is in view. When you move a shape by dragging, a message names it and has **Undo**. | |
+| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. An outline made corner by corner is work: however you stop, one with three corners or more is kept, a message says so and has **Undo**, and while you draw the hint says how to finish. | |
+| VIEW-4 | Two fingers only move and zoom the slide, whatever tool is in hand. One finger moves the slide too, also from inside a selected outline: it moves an outline by its line. A mouse also moves an outline from inside, but only while all of it is in view. When you move a shape by dragging, a message names it and has **Undo**. In a set of points, a click picks one point, and dragging or deleting acts on that point; the message says how many of the set changed. | |
 | PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin |
-| PANE-2 | An empty pane comes with the list of slides to put in it, or a button that opens the list. Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. A click never replaces a slide. | |
+| PANE-2 | An empty pane comes with the list of slides to put in it, or a button that opens the list. Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. The other pane stays as it was, whichever one you drop on. A click never replaces a slide. | |
 | PANE-3 | A control for one pane changes that pane only, and says which. | |
 | PANE-4 | Panes move together only in the way the card names. Not linked, each moves alone. | |
 | PANE-5 | Panes side by side are one patient's, unless you put another's there yourself, and then each pane names its patient. Opening another patient's slide takes the earlier patient's slides away. | |
@@ -91,7 +91,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
-| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
+| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, removing points, finding cells again when that replaces cells that had a class, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
 | MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
@@ -103,7 +103,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. When Undo or Redo takes the lock off an annotation, a message names it. | |
+| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. While you draw corner by corner, it takes back the last corner. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. When Undo or Redo takes the lock off an annotation, a message names it. | |
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, only settings that change what that does, and Esc cancels it. | |

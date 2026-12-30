@@ -1454,6 +1454,276 @@ const BEHAVIOURS = [
       await said.waitFor({ state: "detached" });
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "VIEW-4",
+    title: `one point of a set is moved and removed by itself, on ${on}`,
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const { page } = t;
+      const points = [0, 1, 2, 3].map((k) => [20000 + 1500 * k, 14000]);
+      const { id } = await t.run("objects.add", { geometry: { type: "MultiPoint", coordinates: points }, class: "Tumor" });
+      await t.run("objects.select", { ids: [] });
+      await page.evaluate(() => window.patina.act("view.set", { center: [22000, 16000], zoom: 0.04 }));
+      await t.still();
+      const now = async () => (await t.run("objects.get", { ids: [id] })).features[0]?.geometry.coordinates ?? [];
+      const at = async ([x, y]) => {
+        const box = await page.locator("#patina").boundingBox();
+        const [cx, cy, z] = await page.evaluate(() => window.patina.page().place.view);
+        return [box.x + box.width / 2 + (x - cx) * z, box.y + box.height / 2 + (y - cy) * z];
+      };
+      const press = async (p) => (size === PHONE ? page.touchscreen.tap(...(await at(p))) : page.mouse.click(...(await at(p))));
+      await press(points[1]);
+      await page.locator(".details").getByText("One of these points is picked.").waitFor();
+      // Its card is there now: where the point is must be asked again.
+      await t.still();
+      const from = await at(points[1]), to = [from[0], from[1] - 60];
+      if (size === PHONE) await t.finger(from, to, { ms: 500, hold: 100 });
+      else {
+        await page.mouse.move(...from);
+        await page.mouse.down();
+        await page.mouse.move(...to, { steps: 8 });
+        await page.mouse.up();
+      }
+      await page.getByRole("status").filter({ hasText: "Moved 1 of 4 points" }).waitFor();
+      const moved = await now();
+      same([points[0], points[2], points[3]], [moved[0], moved[2], moved[3]], "the points that were not dragged");
+      check(moved[1][1] < points[1][1] - 1000, `the point that was dragged is at ${moved[1]}`);
+      // It is still the one picked, so it can be removed.
+      if (size === PHONE) await t.button("Remove this point").click();
+      else await page.keyboard.press("Delete");
+      const said = page.getByRole("status").filter({ hasText: "Removed 1 of 4 points" });
+      await said.waitFor();
+      same([points[0], points[2], points[3]], await now(), "what is left");
+      if (size !== PHONE) {
+        // Pressed twice, it doesn't take the rest.
+        await page.keyboard.press("Delete");
+        await page.getByRole("status").filter({ hasText: "One point was removed" }).waitFor();
+        same(3, (await now()).length, "points after a second Delete");
+      }
+      await page.screenshot({ path: join(out, `one-point-${size.width}.png`) });
+      await said.getByRole("button", { name: "Undo" }).click();
+      await t.until("the point is back", async () => (await now()).length === 4);
+      // With no point picked it is the whole set, and that is said.
+      await page.locator(".details").getByRole("button", { name: "Delete Tumor" }).click();
+      await page.getByRole("status").filter({ hasText: "Deleted 4 points" }).getByRole("button", { name: "Undo" }).click();
+      await t.until("the set is back", async () => (await now()).length === 4);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "VIEW-3",
+    title: `an outline that is stopped before it is closed is kept, and the hint says how to finish it, on ${on}`,
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const { page } = t;
+      const box = await page.locator("#patina").boundingBox();
+      const corner = async (x, y) => {
+        await (size === PHONE ? page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y) : page.mouse.click(box.x + box.width * x, box.y + box.height * y));
+        await page.waitForTimeout(350);
+      };
+      // A phone hides the tasks while something is drawn, which `t.look` reads.
+      const shapes = () => page.evaluate(() => window.patina.page().slide.annotations);
+      const hint = size === PHONE ? page.locator(".dock") : page.locator(".stage-tip");
+      const outline = async () => {
+        await t.task("Annotate");
+        await t.button("Polygon").click();
+        for (const [x, y] of [[0.42, 0.3], [0.56, 0.3], [0.56, 0.42]]) await corner(x, y);
+        await t.until("the hint says how to finish", async () => (size === PHONE ? /^Finish: Polygon/ : /click the first corner, double-click or press Enter/).test(await hint.innerText()));
+      };
+      const stops = size === PHONE ? [["Finish", () => hint.getByRole("button").click()]] : [["Esc", () => page.keyboard.press("Escape")], ["Move", () => t.button("Move").click()]];
+      let n = 0;
+      for (const [by, stop] of stops) {
+        await outline();
+        if (!n) await page.screenshot({ path: join(out, `outline-hint-${size.width}.png`) });
+        await stop();
+        n++;
+        await t.until(`the outline is kept after ${by}`, async () => (await shapes()) === n);
+        await page.getByRole("status").filter({ hasText: "Kept the polygon" }).getByRole("button", { name: "Undo" }).waitFor();
+        await page.evaluate(() => window.patina.act("tools.move"));
+        await t.run("objects.select", { ids: [] });
+      }
+      await page.getByRole("status").filter({ hasText: "Kept the polygon" }).getByRole("button", { name: "Undo" }).click();
+      await t.until("and Undo drops it", async () => (await shapes()) === n - 1);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "UNDO-1",
+    title: `Undo while a polygon is drawn takes back its last corner and no finished shape, on ${on}`,
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const { page } = t;
+      const shapes = () => page.evaluate(() => window.patina.page().slide.annotations);
+      await page.evaluate(() => window.patina.act("objects.add", { rectangle: [26000, 20000, 3000, 3000], class: "Tumor" }));
+      await t.until("there is a finished shape", async () => (await shapes()) === 1);
+      await page.evaluate(() => window.patina.act("objects.select", { ids: [] }));
+      const box = await page.locator("#patina").boundingBox();
+      await t.task("Annotate");
+      await t.button("Polygon").click();
+      for (const [x, y] of [[0.42, 0.24], [0.56, 0.24], [0.56, 0.36], [0.44, 0.36]]) {
+        await (size === PHONE ? page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y) : page.mouse.click(box.x + box.width * x, box.y + box.height * y));
+        await page.waitForTimeout(350);
+      }
+      const undo = t.button("Undo"), corners = () => page.evaluate(() => window.patina.page().slide.corners);
+      await t.until("Undo names the corner", async () => (await undo.getAttribute("title")) === "Undo last corner");
+      await undo.click();
+      await t.until("three corners are left", async () => (await corners()) === 3);
+      same(1, (await shapes()), "finished shapes after Undo");
+      await t.button("Redo").click();
+      await t.until("the corner is back", async () => (await corners()) === 4);
+      await page.locator("#patina").focus();
+      await page.keyboard.press("Control+z");
+      await t.until("the keys do the same", async () => (await corners()) === 3);
+      for (let k = 0; k < 3; k++) await undo.click();
+      await t.until("the outline is gone", async () => (await corners()) === null);
+      same(1, (await shapes()), "finished shapes after the last corner");
+      await t.until("then Undo is about the shape again", async () => /^Undo Add/.test(await undo.getAttribute("title")));
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-1",
+    title: `finding cells again says how many cells with a class it replaced, with Undo, on ${on}`,
+    size,
+    wholeSlide: true,
+    async play(t) {
+      const { page } = t;
+      const find = async () => {
+        const { cells_rev } = await page.evaluate(() => window.patina.page().slide);
+        await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+        await t.until("the cells are there", () => page.evaluate((rev) => { const s = window.patina.page().slide; return s.detections > 0 && s.cells_rev !== rev; }, cells_rev), 60000);
+      };
+      const said = page.getByRole("status").filter({ hasText: /^Finding cells replaced/ });
+      const classed = async () => Object.entries((await t.run("detections.summary")).classes).filter(([name]) => name && name !== "Unclassified").reduce((n, [, c]) => n + (c.count ?? c), 0);
+      await find();
+      // Nothing was lost: nothing to say.
+      await find();
+      check(!(await said.count()), "it says that classes went where there were none");
+      await t.run("detections.classify", { measurement: "Nucleus: Area µm^2", threshold: 40, above: "Large", below: "Small" });
+      await t.until("the cells have classes", async () => (await classed()) > 0);
+      const had = await classed();
+      await find();
+      await t.until(`it says ${had} cells`, async () => (await said.innerText()).includes(`replaced ${had} cells that had classes`), 5000);
+      await page.screenshot({ path: join(out, `classes-replaced-${size.width}.png`) });
+      await said.getByRole("button", { name: "Undo" }).click();
+      await t.until("the classes are back", async () => (await classed()) === had);
+    },
+  })),
+  {
+    rule: "VIEW-1",
+    title: "two clicks at one place on a slide just opened land on one place of the slide",
+    async play(t) {
+      const { page } = t;
+      await t.task("Annotate");
+      await t.button("Points").click();
+      const box = await page.locator("#patina").boundingBox();
+      const view = () => page.evaluate(() => window.patina.page().place.view);
+      const before = await view();
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.45);
+      await page.locator(".card.right").waitFor();
+      await page.waitForTimeout(500);
+      await t.still();
+      same(before, await view(), "the view");
+      // And it is fitted again when that is asked for.
+      await page.locator("#patina").focus();
+      await page.keyboard.press("0");
+      await t.until("Fit still fits it beside the cards", async () => (await view())[0] !== before[0]);
+    },
+  },
+  {
+    rule: "WORD-3",
+    title: "In view says whether it looks under the overview map",
+    slide: "Multiplex",
+    async play(t) {
+      const { page } = t;
+      let region = null;
+      await page.route(/\/analysis$/, (r) => {
+        if (r.request().method() !== "POST") return r.continue();
+        region = r.request().postDataJSON().region.bounds;
+        return r.fulfill({ contentType: "application/json", body: JSON.stringify({ id: "j1", kind: "detect", state: "cancelled", user: "me", label: "Cell detection", created: "2026-01-01T00:00:00Z" }) });
+      });
+      await t.task("Cells");
+      await page.evaluate(() => window.patina.act("view.set", { center: [20000, 15000], zoom: 0.4 }));
+      await t.still();
+      const says = async () => /overview map/.test(await page.getByText(/^In view leaves out what the panels cover/).innerText());
+      const under = async () => {
+        region = null;
+        await t.button("In view").click();
+        await t.until("a run is asked for", async () => region);
+        return page.evaluate(([, , right, bottom]) => {
+          const [cx, cy, z] = window.patina.page().place.view, c = document.querySelector("#patina").getBoundingClientRect(), m = document.querySelector(".overview")?.getBoundingClientRect();
+          return !!m && c.left + c.width / 2 + (right - cx) * z > m.left && c.top + c.height / 2 + (bottom - cy) * z > m.top;
+        }, region);
+      };
+      await page.locator(".overview").waitFor();
+      same(await under(), await says(), "it looks under the map, and says so");
+      await t.button("Overview map").click();
+      await page.locator(".overview").waitFor({ state: "detached" });
+      same(await under(), await says(), "without the map, it looks under it, and says so");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-1",
+    title: `an outline without a class has one colour in the list and on the slide, and no class has it, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      // Cells without a class have a colour of their own.
+      await t.detections([square(20000, 20000, 400, "cell")]);
+      const { id } = await t.run("objects.add", { ellipse: [28000, 18000, 4000, 4000] });
+      await t.run("objects.select", { ids: [] });
+      await page.evaluate(() => window.patina.act("view.set", { center: [30000, 22000], zoom: 0.05 }));
+      await t.task("Annotate");
+      const dot = await page.getByRole("list", { name: "Annotations" }).locator(".dot").first().evaluate((e) => getComputedStyle(e).backgroundColor.match(/\d+/g).map(Number));
+      const classes = await t.run("objects.classes");
+      check(!(classes.classes ?? classes).some((c) => String(c.color) === String(dot)), `a class has the colour ${dot} too`);
+      if (size === PHONE) await page.getByRole("button", { name: "Close panel" }).click();
+      await t.still();
+      const near = () => page.screenshot().then((png) => page.evaluate(async ([png, dot]) => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+        c.drawImage(bitmap, 0, 0);
+        const p = window.patina.page(), [cx, cy, zoom] = p.place.view, [x0, y0, x1, y1] = p.parts.slide, canvas = document.querySelector("#patina").getBoundingClientRect();
+        const x = canvas.x + (x0 + x1) / 2 + (30000 - cx) * zoom, y = canvas.y + (y0 + y1) / 2 + (18000 - cy) * zoom;
+        const { data } = c.getImageData(Math.round(x), Math.round(y) - 5, 1, 11);
+        return Math.min(...Array.from({ length: 11 }, (_, i) => Math.max(...dot.map((v, k) => Math.abs(v - data[4 * i + k])))));
+      }, [png.toString("base64"), dot]));
+      await t.until("the outline has the list's colour", async () => (await near()) < 40);
+      await page.screenshot({ path: join(out, `no-class-${size.width}.png`) });
+      await t.run("edit.delete", { ids: [id] });
+      await t.still();
+      check((await near()) >= 40, "that colour is there without the outline too, so this shows nothing");
+    },
+  })),
+  {
+    rule: "VIEW-2",
+    title: "a note written straight after bringing something to the middle has it inside its box, on a phone",
+    size: PHONE,
+    async play(t) {
+      const { page } = t;
+      const duct = [22000, 16000];
+      await page.evaluate((center) => window.patina.act("view.set", { center, zoom: 0.1 }), duct);
+      await t.still();
+      const write = async (text) => {
+        await page.getByRole("textbox", { name: "Write a note", exact: true }).fill(text);
+        await t.button("Add note").click();
+        let note;
+        await t.until("the note is kept", async () => (note = (await t.run("notes.list", {})).notes.find((n) => n.text === text)));
+        return note.anchor.rect;
+      };
+      await t.task("Review");
+      await t.still();
+      const [x0, y0, x1, y1] = await write("Look at this duct");
+      const room = 800;
+      check(x0 < duct[0] - room && x1 > duct[0] + room && y0 < duct[1] - room && y1 > duct[1] + room, `the box is ${[x0, y0, x1, y1].map(Math.round)}, and the duct was at ${duct}`);
+      // Once the slide is moved under the open tray, it is about what is in view there.
+      await page.evaluate(() => window.patina.act("view.set", { center: [30000, 22000], zoom: 0.1 }));
+      await t.still();
+      const seen = await page.evaluate(() => window.patina.page().slide.in_view);
+      const box = await write("And this one");
+      check(box.every((v, i) => Math.abs(v - seen[i]) < 2), `after moving it is about ${box}, with ${seen} in view`);
+    },
+  },
   {
     rule: "CTRL-1",
     title: "a shape whose drag ends over the overview map ends there, and the view stays",
@@ -2113,6 +2383,33 @@ const BEHAVIOURS = [
       await t.until("the right side is replaced", async () => (await t.look()).panes.join() === "Multiplex,Damaged");
       const box = t.page.getByLabel("Compare with").locator("option:checked");
       await t.until("the card names the slide that is there", async () => (await box.textContent()) === "Damaged");
+    },
+  },
+  {
+    rule: "PANE-2",
+    title: "a slide dropped on either side of Compare replaces that side only, also one of another patient",
+    async play(t) {
+      const { page } = t, { slides } = t.project;
+      await t.run("project.set-metadata", { slides: [slides.Multiplex, slides["H&E"]].map(String), pairs: { Case: "A" } });
+      await t.run("project.set-metadata", { slides: [String(slides.Damaged)], pairs: { Case: "B" } });
+      await t.reload();
+      await t.compare();
+      const drop = async (name, pane) => {
+        const [l, top, w, h] = (await t.run("compare.state")).panes[pane].rect;
+        await t.strip(name).dragTo(page.locator("#patina"), { targetPosition: { x: l + w * 0.7, y: top + h / 2 } });
+      };
+      const shows = (...want) => t.until(`the sides are ${want}`, async () => (await t.look()).panes.join() === want.join());
+      await drop("Damaged", 0);
+      await shows("Damaged", "H&E");
+      // It stays so, also once the address has followed.
+      await t.until("the address is the left slide's", () => page.evaluate((id) => location.hash.includes(`/slides/${id}`), String(slides.Damaged)));
+      await page.waitForTimeout(1000);
+      await shows("Damaged", "H&E");
+      await page.screenshot({ path: join(out, "dropped-left.png") });
+      await drop("Multiplex", 0);
+      await shows("Multiplex", "H&E");
+      await drop("Damaged", 1);
+      await shows("Multiplex", "Damaged");
     },
   },
   {
