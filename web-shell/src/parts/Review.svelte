@@ -20,7 +20,9 @@
   const sel = $derived(selectedIds());
   const i = $derived(list.findIndex((f) => sel.has(f.id)));
   const f = $derived(i >= 0 ? list[i] : null);
-  const step = (d) => list.length && pick(list[(i + d + list.length) % list.length]);
+  // To the next or the one before, near enough to judge it. With none
+  // selected, that is the first or the last.
+  const step = (d) => list.length && pick(list[i < 0 ? (d < 0 ? list.length - 1 : 0) : (i + d + list.length) % list.length], { close: true });
 
   let status = $state(null);
   const refresh = () => run("review.status").then((s) => (status = s)).catch(() => (status = null));
@@ -56,7 +58,7 @@
       <p class="facts">Is it right? Change its class on the right, or redraw it, then go on.</p>
     {/if}
   {:else if list.length}
-    <button class="primary" onclick={() => step(0)}>Start with the first</button>
+    <button class="primary" onclick={() => step(1)}>Start with the first</button>
   {:else}
     <p class="facts">Draw annotations in Annotate, then step through them here.</p>
   {/if}

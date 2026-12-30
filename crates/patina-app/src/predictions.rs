@@ -369,6 +369,8 @@ pub fn paint(
 
     let mut legend: Option<(String, ColorMap, [f32; 2])> = None;
     let mut maps_shown = 0;
+    // Something drawn that nobody has checked.
+    let mut unreviewed = false;
     let mut tooltip_lines: Vec<String> = Vec::new();
 
     for entry in &mut state.entries {
@@ -386,6 +388,7 @@ pub fn paint(
                 if map.tiles.is_empty() || map.channels.is_empty() {
                     continue;
                 }
+                unreviewed |= !entry.layer.provenance.reviewed;
                 let ch = entry
                     .layer
                     .display
@@ -521,6 +524,7 @@ pub fn paint(
                 }
             }
             PredictionData::Points(pts) => {
+                unreviewed |= !pts.points.is_empty() && !entry.layer.provenance.reviewed;
                 paint_points(
                     painter,
                     &entry.layer,
@@ -536,14 +540,21 @@ pub fn paint(
         }
     }
 
+    let at = clear.left_top() + EVec2::new(12.0, 12.0);
+    let most = (clear.width() - 40.0).clamp(148.0, 320.0);
     if let Some((mut title, cmap, range)) = legend {
         if maps_shown > 1 {
             title += &format!(" (top one of {maps_shown} maps)");
         }
         // At the top, because the cells' colour bar is at the bottom.
-        let o = clear.left_top() + EVec2::new(12.0, 12.0);
-        let most = (clear.width() - 40.0).clamp(148.0, 320.0);
-        paint_color_bar(painter, o, most, &title, cmap, range);
+        paint_color_bar(painter, at, most, &title, cmap, range, unreviewed);
+    } else if unreviewed {
+        // Points and classes have no scale to say it on.
+        let font = egui::FontId::proportional(11.0);
+        let text = painter.layout(UNREVIEWED.to_owned(), font, UNREVIEWED_INK, most);
+        let bg = ERect::from_min_size(at, text.size() + EVec2::new(16.0, 12.0));
+        painter.rect_filled(bg, 4.0, tokens::BG_RAISED.gamma_multiply(0.92));
+        painter.galley(at + EVec2::new(8.0, 6.0), text, UNREVIEWED_INK);
     }
 
     if !tooltip_lines.is_empty()
@@ -664,6 +675,10 @@ fn paint_points(
     }
 }
 
+/// Said wherever a model's scores show that nobody has checked.
+const UNREVIEWED: &str = "Unreviewed model output";
+const UNREVIEWED_INK: Color32 = Color32::from_rgb(230, 170, 70);
+
 /// `most` is the widest the title may be; a longer one takes more lines.
 fn paint_color_bar(
     painter: &egui::Painter,
@@ -672,10 +687,17 @@ fn paint_color_bar(
     title: &str,
     cmap: ColorMap,
     range: [f32; 2],
+    unreviewed: bool,
 ) {
     let w: f32 = 148.0;
     let font = egui::FontId::proportional(11.0);
-    let title_g = painter.layout(title.to_owned(), font.clone(), tokens::TEXT, most);
+    let mut words =
+        egui::text::LayoutJob::simple(title.to_owned(), font.clone(), tokens::TEXT, most);
+    if unreviewed {
+        let format = egui::TextFormat::simple(font.clone(), UNREVIEWED_INK);
+        words.append(&format!("\n{UNREVIEWED}"), 0.0, format);
+    }
+    let title_g = painter.layout_job(words);
     let below = 9.0 + title_g.size().y;
     let width = w.max(title_g.size().x) + 16.0;
     let bg = ERect::from_min_size(o, EVec2::new(width, below + 24.0));
@@ -859,10 +881,7 @@ pub fn panel_section(
                 // Provenance & unreviewed badge.
                 ui.horizontal_wrapped(|ui| {
                     if !layer.provenance.reviewed {
-                        ui.colored_label(
-                            Color32::from_rgb(230, 170, 70),
-                            "Unreviewed model output",
-                        );
+                        ui.colored_label(UNREVIEWED_INK, UNREVIEWED);
                     }
                     let mut parts = Vec::new();
                     if !layer.provenance.method.is_empty() {
