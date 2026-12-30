@@ -1,172 +1,36 @@
-# Results: nuclei on H&E
+# Finding nuclei on H&E: Patina against the original programs
 
 <!-- Made by report.py from the tables in this folder. Change that, not this page. -->
 
-Run on 30 December 2026 by an AI agent working on Patina, on GitHub's machines without a graphics card.
-No pathologist has checked it. [The benchmark](../README.md) says what the images, runs and rules are.
+**On melanoma and breast cancer, Patina finds nuclei about as well as the programs its methods come from.**
 
-**F1** joins two shares in one number: how many labelled nuclei were found, and how many outlines were a
-labelled nucleus. 1 is perfect. The brackets hold the
-95% range: how far the score would move with other patients, or other images, of the same kind.
+![Two cancers, three methods each. Patina's score is within 0.02 of the original program's, or higher.](figure.svg)
 
-**\*** The method had seen these images or may have: it was trained on them, a setting was
-chosen on some, or the same patients may be in its training images. **Don't use a starred score to say that one method is better than another.**
+*462 H&E images, scored against nuclei that people marked. Dots are Patina as you get it, rings are the
+authors' own programs. StarDist scores higher in Patina because Patina starts with other settings.*
 
-## Outlines that overlap by at least half
-
-| Method | Run | PUMA (melanoma) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
-| --- | --- | --- | --- | --- | --- |
-| Cellpose-SAM | Original program | 0.90 (0.89 to 0.91) | 0.78 (0.76 to 0.80)\* | 0.80 (0.78 to 0.82)\* | 0.84 (0.83 to 0.86) |
-| Cellpose-SAM | Patina, same settings | 0.90 (0.89 to 0.91) | 0.78 (0.76 to 0.80)\* | 0.80 (0.78 to 0.82)\* | 0.84 (0.83 to 0.86) |
-| Cellpose-SAM | Patina as shipped | 0.88 (0.87 to 0.89) | 0.77 (0.74 to 0.78)\* | 0.79 (0.76 to 0.81)\* | 0.81 (0.80 to 0.83) |
-| StarDist | Original program | 0.86 (0.85 to 0.87)\* | 0.71 (0.69 to 0.72) | 0.51 (0.48 to 0.54) | 0.73 (0.72 to 0.74) |
-| StarDist | Patina, same settings | 0.85 (0.84 to 0.86)\* | 0.68 (0.66 to 0.69) | 0.49 (0.45 to 0.52) | 0.70 (0.69 to 0.71) |
-| StarDist | Patina as shipped | 0.88 (0.87 to 0.88)\* | 0.74 (0.72 to 0.75) | 0.55 (0.51 to 0.58) | 0.77 (0.76 to 0.78) |
-| KongNet | Original program | 0.80 (0.78 to 0.81) | 0.73 (0.71 to 0.74)\* | 0.42 (0.38 to 0.45) | 0.58 (0.53 to 0.62) |
-| KongNet | Original, with "all nuclei" | 0.85 (0.85 to 0.86) | 0.73 (0.71 to 0.74)\* | 0.60 (0.57 to 0.62) | 0.73 (0.72 to 0.75) |
-| KongNet | Patina as shipped | 0.81 (0.79 to 0.82) | 0.73 (0.71 to 0.75)\* | 0.47 (0.42 to 0.50) | 0.58 (0.54 to 0.62) |
-| Nuclei by threshold | Patina as shipped | 0.16 (0.13 to 0.20) | 0.30 (0.27 to 0.33) | 0.00 (0.00 to 0.00) | 0.19 (0.16 to 0.21) |
-
-CellBinDB's 99 images seem to come from three slides, one for each tissue, so its narrow ranges say little about other slides.
-NuInsSeg states no pixel size, and its nuclei look larger than 0.25 µm per pixel would make them, so all methods may do
-better there than this says.
-
-The authors of KongNet report F1 0.84 for finding nuclei by their centres, over all folds of PanNuke. The fold here gives 0.83,
-below. What the authors of the other two report on H&E is not in this comparison yet.
-
-## Centres within 3 µm
-
-NuCLS has boxes for many nuclei, so only this can be asked there.
-
-| Method | Run | PUMA (melanoma) | NuCLS (breast cancer) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Cellpose-SAM | Original program | 0.93 (0.92 to 0.93) | 0.79 (0.78 to 0.80) | 0.83 (0.81 to 0.84)\* | 0.85 (0.84 to 0.86)\* | 0.91 (0.90 to 0.91) |
-| Cellpose-SAM | Patina, same settings | 0.93 (0.92 to 0.93) | 0.79 (0.78 to 0.80) | 0.83 (0.81 to 0.84)\* | 0.85 (0.84 to 0.87)\* | 0.91 (0.90 to 0.91) |
-| Cellpose-SAM | Patina as shipped | 0.91 (0.91 to 0.92) | 0.80 (0.79 to 0.81) | 0.82 (0.80 to 0.84)\* | 0.84 (0.82 to 0.85)\* | 0.89 (0.88 to 0.90) |
-| StarDist | Original program | 0.88 (0.87 to 0.89)\* | 0.78 (0.77 to 0.80) | 0.73 (0.71 to 0.74) | 0.57 (0.54 to 0.61) | 0.76 (0.75 to 0.77) |
-| StarDist | Patina, same settings | 0.87 (0.86 to 0.87)\* | 0.81 (0.79 to 0.82) | 0.69 (0.68 to 0.71) | 0.55 (0.52 to 0.59) | 0.73 (0.72 to 0.74) |
-| StarDist | Patina as shipped | 0.91 (0.90 to 0.91)\* | 0.83 (0.82 to 0.84) | 0.78 (0.76 to 0.79) | 0.64 (0.61 to 0.67) | 0.81 (0.81 to 0.82) |
-| KongNet | Original program | 0.87 (0.86 to 0.88) | 0.76 (0.75 to 0.77)\* | 0.83 (0.82 to 0.84)\* | 0.60 (0.57 to 0.63) | 0.73 (0.70 to 0.77) |
-| KongNet | Original, with "all nuclei" | 0.89 (0.89 to 0.90) | 0.73 (0.72 to 0.74)\* | 0.82 (0.81 to 0.83)\* | 0.73 (0.71 to 0.75) | 0.87 (0.86 to 0.88) |
-| KongNet | Patina as shipped | 0.87 (0.86 to 0.88) | 0.76 (0.75 to 0.77)\* | 0.83 (0.82 to 0.84)\* | 0.60 (0.57 to 0.64) | 0.73 (0.69 to 0.77) |
-| Nuclei by threshold | Patina as shipped | 0.27 (0.22 to 0.32) | 0.38 (0.33 to 0.42) | 0.41 (0.38 to 0.44) | 0.00 (0.00 to 0.01) | 0.31 (0.28 to 0.35) |
-
-## Found and right, for Patina as shipped
-
-"Found" is the share of labelled nuclei that got an outline, and "right" the share of outlines that were a
-labelled nucleus. By outline, except NuCLS by centre.
-
-| Method | PUMA (melanoma) | NuCLS (breast cancer) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
-| --- | --- | --- | --- | --- | --- |
-| Cellpose-SAM | 83% found, 94% right | 85% found, 76% right | 73% found, 81% right | 71% found, 88% right | 74% found, 90% right |
-| StarDist | 86% found, 90% right | 88% found, 79% right | 67% found, 82% right | 46% found, 67% right | 66% found, 93% right |
-| KongNet | 74% found, 89% right | 80% found, 72% right | 69% found, 78% right | 34% found, 72% right | 46% found, 77% right |
-| Nuclei by threshold | 10% found, 42% right | 28% found, 58% right | 21% found, 55% right | under 1% found, 8% right | 11% found, 54% right |
-
-## How far a count is off, for Patina as shipped
-
-Outlines for every 100 labelled nuclei. 100 is the right number, though some of the outlines may be wrong ones. F1 doesn't show
-this. A method can count too many in one tissue and too few in another, so **don't compare counts
-between tissues, or use them as true numbers, without counting some fields of your own slides by hand.**
-
-| Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- |
-| PUMA (melanoma) | 89 | 96 | 83 | 23 |
-| NuCLS (breast cancer) | 112 | 112 | 111 | 49 |
-| PanNuke fold 3 (19 tissues) | 90 | 81 | 88 | 38 |
-| NuInsSeg (23 organs) | 81 | 69 | 48 | 2 |
-| CellBinDB, lung | 85 | 72 | 76 | 11 |
-| CellBinDB, ovary | 87 | 72 | 60 | 26 |
-| CellBinDB, pancreas | 76 | 68 | 42 | 26 |
-
-We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels.
-
-## Does Patina give what the original gives?
-
-F1 of Patina against the original at the same settings: over all nuclei, then without those within 8 µm of the
-image's edge.
-
-| Images | Cellpose-SAM | StarDist | KongNet |
+| Method | Melanoma | Breast cancer | Time for one image |
 | --- | --- | --- | --- |
-| PUMA (melanoma) | 1.000, 1.000 | 0.981, 0.996 | 0.861, 0.867 |
-| NuCLS (breast cancer) | 1.000, 1.000 | 0.941, 0.987 | 0.851, 0.905 |
-| PanNuke fold 3 (19 tissues) | 0.999, 0.999 | 0.940, 0.993 | 0.992, 0.996 |
-| NuInsSeg (23 organs) | 0.999, 0.999 | 0.948, 0.990 | 0.783, 0.835 |
-| CellBinDB (lung, ovary, pancreas) | 1.000, 1.000 | 0.959, 0.997 | 0.993, 0.998 |
-| TCGA fields (29 cancers, no labels) | 0.999, 0.999 | 0.969, 0.997 | 0.890, 0.930 |
+| Cellpose-SAM | 0.91 (0.93) | 0.80 (0.79) | 55 s |
+| StarDist | 0.91 (0.88) | 0.83 (0.78) | 7 s |
+| KongNet | 0.87 (0.87) | 0.76 (0.76) | 13 s |
 
-- **Cellpose-SAM: yes.** Scores against people's labels are the same.
-- **StarDist: yes, except at the edge of an image.** Patina mirrors the image there and then drops the nuclei whose
-  centre falls on the edge, and StarDist doesn't mirror. Such nuclei are few on a slide and many on a small image,
-  where Patina's F1 at the original's settings is up to 3 percentage points lower.
-- **KongNet: yes where an image is one piece for the network** (PanNuke, CellBinDB). Larger images are cut into pieces, and the
-  network's answer depends on where the cuts are, in the authors' program too. Scores against people's labels
-  are close all the same, except on NuInsSeg, where Patina's outlines score higher.
+F1 for Patina, with the original program in brackets. The time is for Patina, for 0.05 mm² on four processor cores.
 
-The edge of the image is [issue 996](https://github.com/jim-bo/patina/issues/996).
+**What we can't say yet**
 
-## Seconds for one PUMA image, about 0.05 mm²
+- **Which method is best.** Two cancers are too few. StarDist's settings were chosen on 10 of the melanoma images, and
+  KongNet may have learned from some of the breast cancer patients.
+- **How they do on other cancers.** We ran three more image sets, but one has a single slide for each tissue, and
+  Cellpose-SAM was trained on the other two. StarDist and KongNet scored lower on one of these. [All the scores](details.md).
+- **How far to trust a count.** For every 100 marked nuclei StarDist found 96 in melanoma and 112 in breast cancer.
+  Check some fields of your own slides by hand.
 
-| Method | Original program | Patina, same settings | Patina as shipped |
-| --- | --- | --- | --- |
-| Cellpose-SAM | 159.2 | 155.4 | 55.1 |
-| StarDist | 1.1 | 6.9 | 7.0 |
-| KongNet | 9.6 | 12.7 | 12.7 |
-| Nuclei by threshold |  |  | 0.1 |
+No pathologist has checked these results.
 
-The middle value, on four processor cores. Machines differ, so read it as "about".
+**Don't use Nuclei by threshold on H&E.** It scored 0.27 and 0.38.
 
-## PUMA by part, Patina as shipped
-
-| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| metastatic | 50 | 25078 | 0.87 (0.86 to 0.89) | 0.87 (0.86 to 0.88) | 0.81 (0.79 to 0.83) | 0.15 (0.11 to 0.20) |
-| primary | 50 | 23305 | 0.89 (0.88 to 0.90) | 0.89 (0.87 to 0.90) | 0.80 (0.78 to 0.82) | 0.17 (0.11 to 0.23) |
-
-## CellBinDB by tissue, Patina as shipped
-
-| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| Lung | 34 | 2377 | 0.82 (0.79 to 0.84) | 0.77 (0.75 to 0.78) | 0.71 (0.66 to 0.75) | 0.11 (0.09 to 0.15) |
-| Ovarian | 33 | 2545 | 0.83 (0.80 to 0.85) | 0.77 (0.76 to 0.79) | 0.56 (0.48 to 0.62) | 0.21 (0.18 to 0.24) |
-| Pancreas | 32 | 2121 | 0.80 (0.76 to 0.82) | 0.77 (0.73 to 0.79) | 0.43 (0.35 to 0.51) | 0.23 (0.19 to 0.28) |
-
-The original programs on the same images:
-
-| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| Lung | 34 | 2377 | 0.85 (0.83 to 0.87) | 0.74 (0.72 to 0.75) | 0.70 (0.66 to 0.75) |  |
-| Ovarian | 33 | 2545 | 0.86 (0.83 to 0.88) | 0.72 (0.71 to 0.74) | 0.56 (0.48 to 0.62) |  |
-| Pancreas | 32 | 2121 | 0.82 (0.79 to 0.85) | 0.73 (0.70 to 0.75) | 0.43 (0.35 to 0.51) |  |
-
-## PanNuke by tissue, Patina as shipped
-
-20 images each, so the ranges are wide. Cellpose-SAM learned from these images, and KongNet perhaps from the same patients.
-
-| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| Adrenal Gland | 20 | 260 | 0.79 (0.74 to 0.84) | 0.69 (0.62 to 0.74) | 0.76 (0.70 to 0.82) | 0.46 (0.27 to 0.60) |
-| Bile Duct | 20 | 433 | 0.80 (0.74 to 0.86) | 0.77 (0.72 to 0.81) | 0.78 (0.73 to 0.82) | 0.33 (0.24 to 0.42) |
-| Bladder | 20 | 406 | 0.65 (0.39 to 0.84) | 0.75 (0.66 to 0.80) | 0.76 (0.70 to 0.82) | 0.42 (0.30 to 0.54) |
-| Breast | 20 | 578 | 0.78 (0.75 to 0.81) | 0.76 (0.72 to 0.79) | 0.75 (0.72 to 0.79) | 0.34 (0.26 to 0.45) |
-| Cervix | 20 | 482 | 0.79 (0.76 to 0.82) | 0.78 (0.74 to 0.81) | 0.75 (0.69 to 0.82) | 0.25 (0.13 to 0.39) |
-| Colon | 20 | 442 | 0.76 (0.68 to 0.81) | 0.67 (0.52 to 0.74) | 0.75 (0.65 to 0.81) | 0.31 (0.16 to 0.44) |
-| Esophagus | 20 | 564 | 0.73 (0.70 to 0.77) | 0.72 (0.68 to 0.75) | 0.74 (0.71 to 0.78) | 0.20 (0.12 to 0.28) |
-| Head & Neck | 20 | 391 | 0.75 (0.69 to 0.80) | 0.73 (0.66 to 0.78) | 0.67 (0.57 to 0.76) | 0.17 (0.07 to 0.28) |
-| Kidney | 20 | 480 | 0.78 (0.74 to 0.81) | 0.75 (0.64 to 0.79) | 0.68 (0.59 to 0.80) | 0.28 (0.15 to 0.52) |
-| Liver | 20 | 576 | 0.81 (0.78 to 0.83) | 0.78 (0.74 to 0.81) | 0.78 (0.75 to 0.81) | 0.51 (0.43 to 0.57) |
-| Lung | 20 | 920 | 0.71 (0.67 to 0.75) | 0.71 (0.68 to 0.74) | 0.63 (0.57 to 0.71) | 0.28 (0.24 to 0.32) |
-| Ovarian | 20 | 510 | 0.74 (0.70 to 0.78) | 0.68 (0.62 to 0.73) | 0.72 (0.67 to 0.76) | 0.24 (0.14 to 0.35) |
-| Pancreatic | 20 | 550 | 0.78 (0.76 to 0.80) | 0.74 (0.70 to 0.78) | 0.72 (0.67 to 0.75) | 0.30 (0.20 to 0.41) |
-| Prostate | 20 | 419 | 0.80 (0.75 to 0.84) | 0.75 (0.68 to 0.80) | 0.81 (0.77 to 0.85) | 0.31 (0.20 to 0.43) |
-| Skin | 20 | 734 | 0.75 (0.65 to 0.82) | 0.71 (0.63 to 0.78) | 0.73 (0.65 to 0.80) | 0.11 (0.06 to 0.18) |
-| Stomach | 20 | 698 | 0.77 (0.72 to 0.82) | 0.75 (0.69 to 0.80) | 0.74 (0.69 to 0.79) | 0.39 (0.29 to 0.49) |
-| Testis | 20 | 437 | 0.82 (0.78 to 0.85) | 0.74 (0.68 to 0.77) | 0.75 (0.71 to 0.78) | 0.30 (0.22 to 0.40) |
-| Thyroid | 20 | 445 | 0.83 (0.78 to 0.87) | 0.79 (0.74 to 0.83) | 0.79 (0.74 to 0.84) | 0.36 (0.23 to 0.48) |
-| Uterus | 20 | 1074 | 0.77 (0.71 to 0.82) | 0.75 (0.71 to 0.78) | 0.69 (0.62 to 0.74) | 0.18 (0.08 to 0.32) |
-
-## The tables
-
-`scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, and
-`images.csv` the counts of each image. [The scorer](../score.py) made them in
-[this run](https://github.com/jim-bo/patina/actions/runs/52699947949).
+**How it was done.** A nucleus counts as found when its centre is within 3 µm of a marked one. F1 joins the share
+of marked nuclei that were found and the share of found nuclei that were marked. The images are
+[PUMA](https://zenodo.org/records/15050523) and [NuCLS](https://sites.google.com/view/nucls/single-rater), drawn by a fixed rule.
+[Settings, image lists and how to run it again](../README.md).

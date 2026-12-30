@@ -45,7 +45,7 @@ going and to see why outlines differed. No setting was chosen by its score.
 
 ## The scores
 
-[The results](results/README.md), made by `score.py` and `report.py`:
+[The results on one page](results/README.md) and [all the scores](results/details.md), made by `score.py` and `report.py`:
 
 - `scores.csv`: F1 against people's labels, the share of labelled nuclei found, the share
   of outlines that were right, and the mean F1 of the worst tenth of the images. The 95%

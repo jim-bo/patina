@@ -90,35 +90,17 @@ percentage of positive cells from it is not reliable.
 
 ### How the methods compare on H&E
 
-In December 2026 the four methods ran as shipped on 1,057 small images on which
-people had marked the nuclei. The score is F1, which joins the share of marked
-nuclei that were found and the share of outlines that were right. 1 is perfect.
+On melanoma and breast cancer, Patina finds nuclei about as well as the original
+programs: [the benchmark in one page](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md).
+We can't say yet which method is best, or how they do on other cancers.
 
-| Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- |
-| Melanoma (PUMA) | 0.88 | 0.88\* | 0.81 | 0.16 |
-| Breast cancer (NuCLS), by centre | 0.80 | 0.83 | 0.76\* | 0.38 |
-| 19 tissues (PanNuke) | 0.77\* | 0.74 | 0.73\* | 0.30 |
-| 23 organs (NuInsSeg) | 0.79\* | 0.55 | 0.47 | 0.00 |
-
-\* The method had seen these images, or may have. Don't use that score to call one
-method better than another.
-
-- **Nuclei by threshold misses most nuclei on H&E.** Where the background is
-  stained too, as in NuInsSeg, it finds almost none
-  ([issue 924](https://github.com/jim-bo/patina/issues/924)). Don't use its counts.
-- **Counts are off in both directions.** For every 100 marked nuclei StarDist
-  outlined about 112 in breast cancer and 72 in lung cancer. Don't compare counts
-  between tissues, and check some fields by hand. A density needs an
+- **Don't use Nuclei by threshold on H&E.** It misses most nuclei, and nearly all
+  where the background is stained too ([issue 924](https://github.com/jim-bo/patina/issues/924)).
+- **KongNet only outlines nuclei that it puts in one of its five types**, so it misses others.
+- **StarDist is the fastest of the three networks:** about 7 seconds for 0.05 mm² on four
+  processor cores, against 13 for KongNet and 55 for Cellpose-SAM.
+- **Check counts by hand** on some fields of your own slides. A density needs an
   [area too](reference/clinical.md#cells-on-slides).
-- **StarDist is much faster than Cellpose-SAM:** about 7 seconds against 55
-  for 0.05 mm² on four processor cores.
-- **KongNet misses more than StarDist and Cellpose-SAM**, partly because it
-  only outlines nuclei that it puts in one of its five types.
-- **Results differ a lot between tissues.** Look at the outlines on your own slides.
-
-[The results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md) have the original
-programs beside Patina, the ranges and each tissue.
 
 ### How many nuclei StarDist finds on H&E
 
@@ -631,7 +613,7 @@ as TIAToolbox 2, with the same pixels and types. On PanNuke's fold 3 it scores
 0.83 (F1) for finding nuclei; the authors report 0.84 over all folds.
 Larger images are cut into tiles, and the network's answer depends on where the cuts
 are, in the authors' program too. There the two agree less, at F1 0.78 to 0.89
-([results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md#does-patina-give-what-the-original-gives)).
+([results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/details.md#does-patina-give-what-the-original-gives)).
 
 `scripts/score-cell-types.py` makes the scores in
 [the types KongNet gives](#the-types-kongnet-gives):

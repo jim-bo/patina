@@ -1,9 +1,9 @@
-"""Writes results/README.md from the tables score.py made.
+"""Writes the results from the tables score.py made: README.md (one page), figure.svg and details.md.
 
     python3 report.py            write it
-    python3 report.py --check    fail if it is out of date
+    python3 report.py --check    fail if one is out of date
 
-No packages. docs/evidence.md takes its numbers from this page.
+No packages. docs/evidence.md takes its numbers from details.md.
 """
 import csv
 import sys
@@ -55,7 +55,7 @@ def share(value):
     return "under 1%" if 0 < float(value) < 0.01 else f"{float(value):.0%}"
 
 
-def page():
+def load():
     scores = {(r["method"], r["run"], r["set"], r["part"], r["rule"]): r for r in read("scores")}
     agree = {(r["method"], r["set"], r["edge"]): r for r in read("agreement") if not r["part"]}
     speed = {(r["method"], r["run"], r["set"]): float(r["median_seconds"]) for r in read("speed")}
@@ -63,6 +63,118 @@ def page():
     for table_ in (scores, speed):
         for k in [k for k in table_ if k[:2] == ("kongnet-he", "patina-same")]:
             table_[(k[0], "patina-shipped", *k[2:])] = table_[k]
+    return scores, agree, speed
+
+
+# The sets that can carry a claim: many patients or images of one cancer, a
+# stated pixel size, and not what the methods were trained on.
+MAIN = [
+    ("puma", "Melanoma", "100 images"),
+    ("nucls", "Breast cancer", "362 images, 124 patients"),
+]
+COLOURS = {"cellpose-sam": "#257de0", "stardist-he": "#f47230", "kongnet-he": "#00b894"}
+
+
+def figure():
+    """Patina and the original on each cancer in MAIN, one line for each method."""
+    scores, _, _ = load()
+    out, bottom = [], 118 + 104 * len(MAIN)
+
+    def x(v):
+        return round(225 + (float(v) - 0.5) * 1000, 1)
+
+    def text(at, y, words, size=16, ink="#666666", weight=400, anchor="start"):
+        out.append(f'<text x="{at}" y="{y}" font-size="{size}" fill="{ink}" font-weight="{weight}" '
+                   f'text-anchor="{anchor}">{words}</text>')
+
+    def dot(at, y, colour):
+        out.append(f'<circle cx="{at}" cy="{y}" r="6" fill="{colour}"/>')
+
+    def ring(at, y, colour):
+        out.append(f'<circle cx="{at}" cy="{y}" r="10" fill="#ffffff" stroke="{colour}" stroke-width="2"/>')
+
+    at = 34
+    for m, colour in COLOURS.items():
+        dot(at, 34, colour)
+        text(at + 14, 40, METHODS[m], ink="#191919")
+        at += len(METHODS[m]) * 9 + 42
+    dot(at, 34, "#666666")
+    text(at + 14, 40, "Patina")
+    ring(at + 96, 34, "#666666")
+    text(at + 114, 40, "Original program")
+    for v in range(5, 11):
+        out.append(f'<line x1="{x(v / 10)}" x2="{x(v / 10)}" y1="72" y2="{bottom - 28}" stroke="#e6e6e6"/>')
+        text(x(v / 10), bottom - 4, f"{v / 10:.1f}", 15, anchor="middle")
+    text(x(0.75), bottom + 24, "Nuclei found correctly (F1, 1 = perfect)", anchor="middle")
+    for i, (name, title, size) in enumerate(MAIN):
+        y = 90 + 104 * i
+        if i:
+            out.append(f'<line x1="24" x2="725" y1="{y - 20}" y2="{y - 20}" stroke="#e6e6e6"/>')
+        text(24, y + 24, title, 19, "#191919", 650)
+        text(24, y + 46, size, 14)
+        for j, (m, colour) in enumerate(COLOURS.items()):
+            ours, theirs = (x(scores[(m, run, name, "", "centre")]["f1"]) for run in ("patina-shipped", "original"))
+            line = y + 4 + 26 * j
+            out.append(f'<line x1="{ours}" x2="{theirs}" y1="{line}" y2="{line}" stroke="{colour}" stroke-width="3"/>')
+            ring(theirs, line, colour)
+            dot(ours, line, colour)
+    height = bottom + 40
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="750" height="{height}" viewBox="0 0 750 {height}" '
+            'font-family="Inter, Helvetica, Arial, sans-serif">\n'
+            f'<rect width="750" height="{height}" fill="#ffffff"/>\n' + "\n".join(out) + "\n</svg>\n")
+
+
+def front():
+    """The one page to read."""
+    scores, _, speed = load()
+
+    def f1(m, run, name):
+        r = scores.get((m, run, name, "", "centre"))
+        return f"{float(r['f1']):.2f}" if r else "none"
+
+    rows = [[METHODS[m], *(f"{f1(m, 'patina-shipped', s)} ({f1(m, 'original', s)})" for s, _, _ in MAIN),
+             f"{speed[(m, 'patina-shipped', 'puma')]:.0f} s"] for m in COLOURS]
+    low = [f1("nuclei-threshold", "patina-shipped", s) for s, _, _ in MAIN]
+    many = [f"{float(scores[('stardist-he', 'patina-shipped', s, '', 'centre')]['count_ratio']) * 100:.0f}" for s, _, _ in MAIN]
+    return f"""# Finding nuclei on H&E: Patina against the original programs
+
+<!-- Made by report.py from the tables in this folder. Change that, not this page. -->
+
+**On melanoma and breast cancer, Patina finds nuclei about as well as the programs its methods come from.**
+
+![Two cancers, three methods each. Patina's score is within 0.02 of the original program's, or higher.](figure.svg)
+
+*462 H&E images, scored against nuclei that people marked. Dots are Patina as you get it, rings are the
+authors' own programs. StarDist scores higher in Patina because Patina starts with other settings.*
+
+| Method | Melanoma | Breast cancer | Time for one image |
+| --- | --- | --- | --- |
+{chr(10).join("| " + " | ".join(r) + " |" for r in rows)}
+
+F1 for Patina, with the original program in brackets. The time is for Patina, for 0.05 mm² on four processor cores.
+
+**What we can't say yet**
+
+- **Which method is best.** Two cancers are too few. StarDist's settings were chosen on 10 of the melanoma images, and
+  KongNet may have learned from some of the breast cancer patients.
+- **How they do on other cancers.** We ran three more image sets, but one has a single slide for each tissue, and
+  Cellpose-SAM was trained on the other two. StarDist and KongNet scored lower on one of these. [All the scores](details.md).
+- **How far to trust a count.** For every 100 marked nuclei StarDist found {many[0]} in melanoma and {many[1]} in breast cancer.
+  Check some fields of your own slides by hand.
+
+No pathologist has checked these results.
+
+**Don't use Nuclei by threshold on H&E.** It scored {low[0]} and {low[1]}.
+
+**How it was done.** A nucleus counts as found when its centre is within 3 µm of a marked one. F1 joins the share
+of marked nuclei that were found and the share of found nuclei that were marked. The images are
+[PUMA](https://zenodo.org/records/15050523) and [NuCLS](https://sites.google.com/view/nucls/single-rater), drawn by a fixed rule.
+[Settings, image lists and how to run it again](../README.md).
+"""
+
+
+def details():
+    scores, agree, speed = load()
 
     def scored(rule, sets):
         rows = []
@@ -81,7 +193,7 @@ def page():
                 rows.append([name] + [
                     f"{share(r['share_found'])} found, {share(r['share_right'])} right"
                     for s in list(SETS)[:-1]
-                    for r in [scores[(m, run, s, "", "centre" if s == "nucls" else "outline")]]])
+                    for r in [scores[(m, run, s, "", "centre")]]])
         return table(["Method", *(SETS[s] for s in list(SETS)[:-1])], rows)
 
     def parts(run, name, rule):
@@ -97,8 +209,7 @@ def page():
         rows = []
         for s, part, title in [(s, "", SETS[s]) for s in list(SETS)[:4]] + [
                 ("cellbindb", p, f"CellBinDB, {n}") for p, n in (("Lung", "lung"), ("Ovarian", "ovary"), ("Pancreas", "pancreas"))]:
-            rule = "centre" if s == "nucls" else "outline"
-            rows.append([title, *(f"{float(scores[(m, run, s, part, rule)]['count_ratio']) * 100:.0f}" for m in METHODS)])
+            rows.append([title, *(f"{float(scores[(m, run, s, part, "centre")]['count_ratio']) * 100:.0f}" for m in METHODS)])
         return table(["Images", *METHODS.values()], rows)
 
     names = [m for m in METHODS if any(k[0] == m for k in agree)]
@@ -106,9 +217,11 @@ def page():
                          for m in names)] for s in SETS]
     times = [[METHODS[m], *(f"{speed[(m, r, 'puma')]:.1f}" if (m, r, "puma") in speed else ""
                             for r in ("original", "patina-same", "patina-shipped"))] for m in METHODS]
-    return f"""# Results: nuclei on H&E
+    return f"""# All the scores: nuclei on H&E
 
 <!-- Made by report.py from the tables in this folder. Change that, not this page. -->
+
+[The results in short](README.md) are what we stand behind. This page has everything we measured.
 
 Run on 30 December 2026 by an AI agent working on Patina, on GitHub's machines without a graphics card.
 No pathologist has checked it. [The benchmark](../README.md) says what the images, runs and rules are.
@@ -120,27 +233,26 @@ labelled nucleus. 1 is perfect. The brackets hold the
 **\\*** The method had seen these images or may have: it was trained on them, a setting was
 chosen on some, or the same patients may be in its training images. **Don't use a starred score to say that one method is better than another.**
 
-## Outlines that overlap by at least half
+## Centres within 3 µm
 
-{scored("outline", ["puma", "pannuke", "nuinsseg", "cellbindb"])}
+{scored("centre", ["puma", "nucls", "pannuke", "nuinsseg", "cellbindb"])}
 
 CellBinDB's 99 images seem to come from three slides, one for each tissue, so its narrow ranges say little about other slides.
 NuInsSeg states no pixel size, and its nuclei look larger than 0.25 µm per pixel would make them, so all methods may do
 better there than this says.
 
-The authors of KongNet report F1 0.84 for finding nuclei by their centres, over all folds of PanNuke. The fold here gives 0.83,
-below. What the authors of the other two report on H&E is not in this comparison yet.
+The authors of KongNet report F1 0.84 for finding nuclei by their centres, over all folds of PanNuke. The fold here gives 0.83. What the authors of the other two report on H&E is not in this comparison yet.
 
-## Centres within 3 µm
+## Outlines that overlap by at least half
 
-NuCLS has boxes for many nuclei, so only this can be asked there.
+A stricter rule. NuCLS has boxes for many nuclei, so it can't be used there.
 
-{scored("centre", ["puma", "nucls", "pannuke", "nuinsseg", "cellbindb"])}
+{scored("outline", ["puma", "pannuke", "nuinsseg", "cellbindb"])}
 
 ## Found and right, for Patina as shipped
 
 "Found" is the share of labelled nuclei that got an outline, and "right" the share of outlines that were a
-labelled nucleus. By outline, except NuCLS by centre.
+labelled nucleus, by centre.
 
 {shares("patina-shipped")}
 
@@ -179,21 +291,21 @@ The middle value, on four processor cores. Machines differ, so read it as "about
 
 ## PUMA by part, Patina as shipped
 
-{parts("patina-shipped", "puma", "outline")}
+{parts("patina-shipped", "puma", "centre")}
 
 ## CellBinDB by tissue, Patina as shipped
 
-{parts("patina-shipped", "cellbindb", "outline")}
+{parts("patina-shipped", "cellbindb", "centre")}
 
 The original programs on the same images:
 
-{parts("original", "cellbindb", "outline")}
+{parts("original", "cellbindb", "centre")}
 
 ## PanNuke by tissue, Patina as shipped
 
 20 images each, so the ranges are wide. Cellpose-SAM learned from these images, and KongNet perhaps from the same patients.
 
-{parts("patina-shipped", "pannuke", "outline")}
+{parts("patina-shipped", "pannuke", "centre")}
 
 ## The tables
 
@@ -204,10 +316,11 @@ The original programs on the same images:
 
 
 if __name__ == "__main__":
-    file = HERE / "README.md"
-    if sys.argv[1:] == ["--check"]:
-        if not file.is_file() or file.read_text(encoding="utf-8") != page():
-            sys.exit("results/README.md is out of date. Run: python3 report.py")
-        print("results/README.md matches the tables")
-    else:
-        file.write_text(page(), encoding="utf-8")
+    for name, made in (("README.md", front()), ("figure.svg", figure()), ("details.md", details())):
+        file = HERE / name
+        if sys.argv[1:] == ["--check"]:
+            if not file.is_file() or file.read_text(encoding="utf-8") != made:
+                sys.exit(f"results/{name} is out of date. Run: python3 report.py")
+        else:
+            file.write_text(made, encoding="utf-8")
+    print("the results match the tables")

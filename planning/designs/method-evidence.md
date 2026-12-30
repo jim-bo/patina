@@ -54,11 +54,14 @@ Cellpose-SAM is slow without a graphics card.
 - **Cellpose-SAM is the same program in Patina.** StarDist is too, except where an image ends
   ([issue 996](https://github.com/jim-bo/patina/issues/996)). It misses the 1 point rule there. KongNet is the same on images
   that its network sees in one piece.
-- **Patina's own settings do better than the authors' for StarDist** on all five sets, and a little worse for
-  Cellpose-SAM on four of five, for a third of the time on larger images.
 - **Nuclei by threshold isn't fit for H&E** ([issue 924](https://github.com/jim-bo/patina/issues/924)).
 - **Comparing with the originals found faults in our own scoring**, three of them, all in
   [the list of changes](../../e2e/nuclei-benchmark/README.md#changes).
+
+**Rolled back on 30 December 2026.** The owner found the write-up confusing and the benchmark not defensible yet. The
+claims now rest on melanoma and breast cancer only, on one page with one figure. The other three sets stay in
+[the full tables](../../e2e/nuclei-benchmark/results/details.md): one has a single slide for each tissue, and Cellpose-SAM learned from the
+other two. More cancers with marked nuclei from many patients come next, before any other benchmark.
 
 ## Steps
 
