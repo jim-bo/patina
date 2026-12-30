@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["Multiplex IF"]
 slides = 14
 size_bytes = 353126826989
-description = "14 images from 9 patients. Whole sections of childhood tumours in 42 or 57 channels. The source names the site for 4 of the images only. Slides are read from NCI's servers as you view them; no account is needed."
+description = "14 images from 9 patients of the Human Tumor Atlas Network (HTAN). Whole sections of childhood tumours in 42 or 57 channels. The source names the site for 4 of the images only. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["abdomen"]
 contents = ["slides"]
 

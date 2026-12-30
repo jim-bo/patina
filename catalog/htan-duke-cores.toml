@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 662
 size_bytes = 146252578672
-description = "662 images from 510 patients. Single cores from the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. Some cores show seams where the camera fields were joined. The files give no pixel size. Patina downloads each file before it opens it; no account is needed."
+description = "662 images from 510 patients of the Human Tumor Atlas Network (HTAN). Single cores from the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. Some cores show seams where the camera fields were joined. The files give no pixel size. Patina downloads each file before it opens it; no account is needed."
 organs = ["breast"]
 contents = ["slides"]
 

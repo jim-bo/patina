@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 282
 size_bytes = 129999050120
-description = "282 images from 248 patients. From the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. Slides are read from NCI's servers as you view them; no account is needed."
+description = "282 images from 248 patients of the Human Tumor Atlas Network (HTAN). From the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["breast"]
 contents = ["slides"]
 

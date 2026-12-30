@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["MIBI"]
 slides = 117
 size_bytes = 12076542283
-description = "117 images from 29 patients. Regions of 1,024 x 1,024 pixels in 49 channels. Slides are read from NCI's servers as you view them; no account is needed."
+description = "117 images from 29 patients of the Human Tumor Atlas Network (HTAN). Regions of 1,024 x 1,024 pixels in 49 channels. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["breast", "adrenal gland", "soft tissue", "mediastinum", "bone marrow", "head and neck"]
 contents = ["slides"]
 

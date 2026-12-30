@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 22
 size_bytes = 253436746924
-description = "22 images from 1 patient. Serial sections of the same tumour. Slides are read from NCI's servers as you view them; no account is needed."
+description = "22 images from 1 patient of the Human Tumor Atlas Network (HTAN). Serial sections of the same tumour. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["colon"]
 contents = ["slides"]
 

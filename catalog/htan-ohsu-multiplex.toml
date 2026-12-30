@@ -13,7 +13,7 @@ modalities = ["brightfield", "multiplex"]
 stains = ["Multiplex IHC", "Multiplex IF", "IHC"]
 slides = 555
 size_bytes = 1895748430134
-description = "555 images from 33 patients. Regions and biopsies in 3 to 60 channels, and 71 whole sections with one brown immunohistochemical stain, whose marker the source doesn't name. Some are also at the Imaging Data Commons, listed here as HTAN-OHSU. 1 of the files does not name the markers. 11 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+description = "555 images from 33 patients of the Human Tumor Atlas Network (HTAN). Regions and biopsies in 3 to 60 channels, and 71 whole sections with one brown immunohistochemical stain, whose marker the source doesn't name. Some are also at the Imaging Data Commons, listed here as HTAN-OHSU. 1 of the files does not name the markers. 11 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["breast"]
 contents = ["slides"]
 

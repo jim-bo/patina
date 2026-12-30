@@ -174,14 +174,37 @@ pub fn palette_color(index: usize) -> [u8; 3] {
     hsv_to_rgb(hue, sv, sv)
 }
 
-/// Two colours that read as the same on screen.
-fn near(a: [u8; 3], b: [u8; 3]) -> bool {
-    let d: i32 = a
-        .iter()
+/// How far apart two colours are, squared.
+fn apart(a: [u8; 3], b: [u8; 3]) -> i32 {
+    a.iter()
         .zip(b)
         .map(|(&x, y)| (i32::from(x) - i32::from(y)).pow(2))
-        .sum();
-    d < 60 * 60
+        .sum()
+}
+
+/// A palette colour that is not near one in `used`. A panel of 30 markers
+/// has them all in use; it then gets the one least like the others. The
+/// palette is read only as far as its colours are bright enough to see.
+fn free_color(used: &[[u8; 3]]) -> [u8; 3] {
+    let nearest = |c: [u8; 3]| used.iter().map(|u| apart(*u, c)).min();
+    let mut best = (palette_color(0), -1);
+    for c in (0..100).map(palette_color) {
+        let d = nearest(c).unwrap_or(i32::MAX);
+        if d >= NEAR {
+            return c;
+        }
+        if d > best.1 {
+            best = (c, d);
+        }
+    }
+    best.0
+}
+
+const NEAR: i32 = 60 * 60;
+
+/// Two colours that read as the same on screen.
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    apart(a, b) < NEAR
 }
 
 /// Channels that hold a mask, label or segmentation output rather than a
@@ -279,13 +302,14 @@ pub fn name_color(name: &str) -> Option<[u8; 3]> {
         .map(|(_, nm)| wavelength_color(*nm))
 }
 
-/// A channel with no marker in it, by its name: blank or empty, or tissue
-/// autofluorescence (`AF1`, but not the dye `AF488`).
+/// A channel with no marker in it, by its name: blank, empty or a control
+/// (`Control-488nm`), or
+/// tissue autofluorescence (`AF1`, but not the dye `AF488`).
 pub fn is_control(name: &str) -> bool {
     name.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .any(|w| {
-            matches!(w, "blank" | "empty" | "autofluorescence" | "af")
+            matches!(w, "blank" | "empty" | "control" | "autofluorescence" | "af")
                 || w.strip_prefix("af")
                     .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
         })
@@ -377,7 +401,8 @@ impl ChannelDisplay {
     /// No two channels get the same colour unless the file stores it: a
     /// colour taken from the name, the wavelength or the palette that an
     /// earlier channel already has moves to the next palette colour that is
-    /// not near one in use (so Hoechst and a 450 nm marker are not both blue).
+    /// not near one in use (so Hoechst and a 450 nm marker are not both blue),
+    /// or, in a panel too large for that, to the one least like the others.
     pub fn defaults(channels: &Channels) -> Vec<Self> {
         let Channels::Multi {
             pixel_type,
@@ -398,17 +423,12 @@ impl ChannelDisplay {
             .filter(|(c, _)| c.color.is_some())
             .map(|(_, d)| d.color)
             .collect();
-        let mut next = 0usize;
         for (c, d) in channels.iter().zip(out.iter_mut()) {
             if c.color.is_some() {
                 continue;
             }
             if used.iter().any(|u| near(*u, d.color)) {
-                // The palette never runs out: from index 6 every hue is new.
-                while used.iter().any(|u| near(*u, palette_color(next))) && next < 360 {
-                    next += 1;
-                }
-                d.color = palette_color(next);
+                d.color = free_color(&used);
             }
             used.push(d.color);
         }
@@ -527,6 +547,11 @@ mod tests {
                 .filter_map(|(i, c)| c.visible.then_some(i))
                 .collect()
         };
+        // Issue 987: a slide of cyclic immunofluorescence.
+        assert_eq!(
+            shown(&["DNA", "Control-488nm", "Control-647nm", "CD3"]),
+            [0, 3]
+        );
         // The channels of an ORION slide.
         let orion = [
             "01_Hoechst",
@@ -652,6 +677,22 @@ mod tests {
         };
         let d = ChannelDisplay::defaults(&layout);
         assert_eq!(d[0].color, d[1].color);
+    }
+
+    /// Issue 986: the 28th was nearly black and the ones after it all red.
+    #[test]
+    fn a_large_panel_has_colours_to_see_and_tell_apart() {
+        let layout = Channels::Multi {
+            pixel_type: PixelType::U16,
+            channels: vec![ChannelInfo::default(); 60],
+        };
+        let colors: Vec<_> = (ChannelDisplay::defaults(&layout).iter())
+            .map(|d| d.color)
+            .collect();
+        for (i, c) in colors.iter().enumerate() {
+            assert!(*c.iter().max().unwrap() >= 128, "{i} is dark: {c:?}");
+            assert!(!colors[..i].contains(c), "{i} repeats {c:?}");
+        }
     }
 
     #[test]

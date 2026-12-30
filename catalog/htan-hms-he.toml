@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 129
 size_bytes = 494718096986
-description = "129 images from 97 patients. Slides are read from NCI's servers as you view them; no account is needed."
+description = "129 images from 97 patients of the Human Tumor Atlas Network (HTAN). Some files have a blurred or blank block in a corner: it is in the file. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["colon", "fallopian tube", "skin", "rectum", "limbs", "head and neck"]
 contents = ["slides"]
 

@@ -67,7 +67,8 @@ ENTRIES = {
                             "Regions of about 0.5 mm in 43 or 45 channels, from the atlas of ductal carcinoma in situ "
                             "(DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no "
                             "diagnosis is given here."),
-    "htan-hms-he": ("HTAN Harvard: colorectal, fallopian tube and skin, H&E", [], ""),
+    "htan-hms-he": ("HTAN Harvard: colorectal, fallopian tube and skin, H&E", [],
+        "Some files have a blurred or blank block in a corner: it is in the file."),
     "htan-hms-multiplex": ("HTAN Harvard: colorectal, fallopian tube and skin, multiplex", [],
                            "Whole sections and tissue microarray cores in 16 to 61 channels. "
                            + "16 of them are also at the Imaging Data Commons, listed here as HTAN-HMS."),
@@ -259,7 +260,7 @@ def write(eid, rows):
     patients = len({r["case"] for r in rows})
     opens = ("Patina downloads each file before it opens it" if whole
              else "Slides are read from NCI's servers as you view them")
-    parts = [f"{number(len(rows), 'image')} from {number(patients, 'patient')}."]
+    parts = [f"{number(len(rows), 'image')} from {number(patients, 'patient')} of the Human Tumor Atlas Network (HTAN)."]
     parts += [note] if note else []
     if unnamed := sum(r["unnamed"] for r in rows):
         parts.append(f"{unnamed} of the files {'does' if unnamed == 1 else 'do'} not name the markers.")

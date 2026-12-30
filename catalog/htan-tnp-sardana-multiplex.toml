@@ -13,7 +13,7 @@ modalities = ["brightfield", "multiplex"]
 stains = ["Multiplex IF", "Multiplex IHC", "IHC"]
 slides = 229
 size_bytes = 6106494026627
-description = "229 images from 2 patients. Sections and regions of the same tumour, imaged by several centres in 10 to 65 channels, with 19 images of tonsil for comparison. One is also at the Imaging Data Commons, listed here as HTAN SARDANA. 21 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+description = "229 images from 2 patients of the Human Tumor Atlas Network (HTAN). Sections and regions of the same tumour, imaged by several centres in 10 to 65 channels, with 19 images of tonsil for comparison. One is also at the Imaging Data Commons, listed here as HTAN SARDANA. 21 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["colon", "head and neck"]
 contents = ["slides"]
 

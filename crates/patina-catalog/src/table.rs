@@ -120,6 +120,16 @@ pub fn table(entry: &Entry) -> Result<Option<SlideTable>, String> {
         .map_err(|e| format!("{}: {name}: {e}", entry.id))
 }
 
+/// The key a table's row has in the lock ([`LockRow::key`]).
+pub(crate) fn row_key(entry: &Entry, t: &SlideTable, r: &[String]) -> String {
+    let series = t.get(r, "series");
+    match entry.source.adapter.as_str() {
+        "aspera" => series.to_owned(),
+        "synapse" | "general-commons" => format!("{series}/{}", t.get(r, "file")),
+        _ => format!("{series}/"),
+    }
+}
+
 /// An `idc`, `aspera`, `xenium` or `synapse` entry's lock, from its table.
 ///
 /// For `idc` there is one folder row per series. Slides stream; scans (rows
@@ -158,13 +168,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             s => s.to_owned(),
         };
         rows.push(LockRow {
-            key: if aspera {
-                series.to_owned()
-            } else if synapse || commons {
-                format!("{series}/{}", t.get(r, "file"))
-            } else {
-                format!("{series}/")
-            },
+            key: row_key(entry, &t, r),
             url: match t.get(r, "bucket") {
                 _ if xenium => t.get(r, "url").to_owned(),
                 _ if synapse => format!("synapse://{series}/{}", t.get(r, "file")),

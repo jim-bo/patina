@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["Imaging mass cytometry", "Multiplex IF"]
 slides = 139
 size_bytes = 112199952196
-description = "139 images from 32 patients. Regions under 2 mm wide from imaging mass cytometry, and larger areas in 18 to 27 channels. The 78 from imaging mass cytometry are also at the Imaging Data Commons, listed here as HTAN-WUSTL. Slides are read from NCI's servers as you view them; no account is needed."
+description = "139 images from 32 patients of the Human Tumor Atlas Network (HTAN). Regions under 2 mm wide from imaging mass cytometry, and larger areas in 18 to 27 channels. The 78 from imaging mass cytometry are also at the Imaging Data Commons, listed here as HTAN-WUSTL. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["pancreas", "breast", "colon", "kidney"]
 contents = ["slides"]
 

@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 72
 size_bytes = 7598550358
-description = "72 images from 21 patients. The same 72 images are at the Imaging Data Commons, listed here as HTAN-WUSTL. Slides are read from NCI's servers as you view them; no account is needed."
+description = "72 images from 21 patients of the Human Tumor Atlas Network (HTAN). The same 72 images are at the Imaging Data Commons, listed here as HTAN-WUSTL. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["pancreas"]
 contents = ["slides"]
 

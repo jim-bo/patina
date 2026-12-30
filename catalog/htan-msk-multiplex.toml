@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["Multiplex IF", "MIBI"]
 slides = 1408
 size_bytes = 1242622827894
-description = "1,408 images from 63 patients. Nearly all are single fields 0.7 to 2 mm wide in 8 channels; 18 are large areas in 14 channels and 58 are lung fields from multiplexed ion beam imaging. Slides are read from NCI's servers as you view them; no account is needed."
+description = "1,408 images from 63 patients of the Human Tumor Atlas Network (HTAN). Nearly all are single fields 0.7 to 2 mm wide in 8 channels; 18 are large areas in 14 channels and 58 are lung fields from multiplexed ion beam imaging. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["colon", "rectum", "lung", "small intestine"]
 contents = ["slides"]
 

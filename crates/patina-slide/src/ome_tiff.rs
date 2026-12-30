@@ -349,7 +349,7 @@ impl OmeTiffSlide {
             && kind == SampleKind::U8
             && ome.channels.len() == RGB_PLANES.len()
             && (ome.channels.iter().zip(RGB_PLANES))
-                .all(|(c, (name, color))| c.name == name && c.color == Some(color));
+                .all(|(c, (name, color))| c.name == name && c.color.is_none_or(|x| x == color));
 
         // Output channels: one per OME channel, or one per sample when a
         // channel stores several samples and is not plain 8-bit RGB.
@@ -2416,14 +2416,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.ome.tif");
         let images = [("", 4, 200), ("", 4, 150), ("", 4, 180)];
-        std::fs::write(&path, pages_of("-", &images, 8)).unwrap();
-        let slide = crate::open(&path).unwrap();
-        assert_eq!(slide.info().channels, Channels::Rgb);
-        let tile = pollster::block_on(slide.tile(TileKey::new(0, 0, 0))).unwrap();
-        let TileData::Rgba8(data) = &tile.data else {
-            panic!("a colour tile")
-        };
-        assert_eq!(data[..4], [200, 150, 180, 255]);
+        // Issue 960: names without colours, as Ashlar writes them.
+        let named = r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0"><Pixels DimensionOrder="XYZCT" SizeC="3" SizeZ="1" SizeT="1" SizeX="4" SizeY="1" Type="uint8"><Channel Name="Red"/><Channel Name="Green"/><Channel Name="Blue"/><TiffData IFD="0" PlaneCount="3"/></Pixels></Image></OME>"#;
+        for about in ["-", named] {
+            std::fs::write(&path, pages_of(about, &images, 8)).unwrap();
+            let slide = crate::open(&path).unwrap();
+            assert_eq!(slide.info().channels, Channels::Rgb, "{about}");
+            let tile = pollster::block_on(slide.tile(TileKey::new(0, 0, 0))).unwrap();
+            let TileData::Rgba8(data) = &tile.data else {
+                panic!("a colour tile")
+            };
+            assert_eq!(data[..4], [200, 150, 180, 255]);
+        }
     }
 
     /// Issue 958: only the first was shown.

@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 10
 size_bytes = 2254263028
-description = "10 images from 5 patients. The files give no pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+description = "10 images from 5 patients of the Human Tumor Atlas Network (HTAN). The files give no pixel size. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["breast"]
 contents = ["slides"]
 

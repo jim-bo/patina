@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E"]
 slides = 1025
 size_bytes = 563058017984
-description = "1,025 images from 200 patients. From the Lung Pre-Cancer Atlas: lesions before cancer, and early cancers. Slides are read from NCI's servers as you view them; no account is needed."
+description = "1,025 images from 200 patients of the Human Tumor Atlas Network (HTAN). From the Lung Pre-Cancer Atlas: lesions before cancer, and early cancers. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["lung"]
 contents = ["slides"]
 

@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["Multiplex IF"]
 slides = 29
 size_bytes = 25126558323
-description = "29 images from 19 patients. From the atlas of familial adenomatous polyposis. Another 42 images of this atlas are left out: their staining rounds can't be told apart in the file. 4 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+description = "29 images from 19 patients of the Human Tumor Atlas Network (HTAN). From the atlas of familial adenomatous polyposis. Another 42 images of this atlas are left out: their staining rounds can't be told apart in the file. 4 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["colon"]
 contents = ["slides"]
 

@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["Multiplex IF"]
 slides = 517
 size_bytes = 20039510362592
-description = "517 images from 160 patients. Whole sections and tissue microarray cores in 16 to 61 channels. 16 of them are also at the Imaging Data Commons, listed here as HTAN-HMS. 66 of the files do not name the markers. Slides are read from NCI's servers as you view them; no account is needed."
+description = "517 images from 160 patients of the Human Tumor Atlas Network (HTAN). Whole sections and tissue microarray cores in 16 to 61 channels. 16 of them are also at the Imaging Data Commons, listed here as HTAN-HMS. 66 of the files do not name the markers. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["colon", "rectum", "fallopian tube", "skin", "limbs", "head and neck"]
 contents = ["slides"]
 

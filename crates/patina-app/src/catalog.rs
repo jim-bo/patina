@@ -1359,6 +1359,9 @@ pub struct CatalogJob {
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// What was done before the job began, said again with its outcome.
     pub before: String,
+    /// The server the job adds slides to: its projects are listed again
+    /// when it ends.
+    server: Option<String>,
 }
 
 /// What a finished layer job did to the open project.
@@ -1401,6 +1404,7 @@ impl CatalogJob {
             })),
             cancel: Default::default(),
             before: String::new(),
+            server: None,
         }
     }
 
@@ -1476,6 +1480,8 @@ pub struct Browse {
     pub message: Option<Result<String, String>>,
     /// A project to reload after a server add.
     pub want_reload: bool,
+    /// A server whose list of projects is out of date after an add.
+    pub want_projects: Option<String>,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
     /// Annotation layers (`<dataset>/<layer>`) ticked or unticked by hand;
@@ -1543,11 +1549,12 @@ impl CatalogPanel {
         (layers, files): (Vec<patina_catalog::Layer>, PathBuf),
         phi_check: bool,
     ) {
-        let job = CatalogJob::new(
+        let mut job = CatalogJob::new(
             format!("Adding {} slides to {project}", rows.len()),
             false,
             rows.len() as u64,
         );
+        job.server = Some(store.url().to_owned());
         let progress = job.progress.clone();
         let cancel = job.cancel.clone();
         std::thread::spawn(move || {
@@ -1787,6 +1794,10 @@ impl CatalogPanel {
                 self.want_open = Some(folder.to_string_lossy().into_owned());
             }
             self.browse.want_reload |= p.reload;
+            // Also after a failure: the project may have been made by then.
+            if job.server.is_some() {
+                self.browse.want_projects.clone_from(&job.server);
+            }
             let before = &job.before;
             self.browse.message = Some(match done {
                 Ok(m) => Ok(format!("{before}{m}")),
@@ -1877,6 +1888,7 @@ pub fn screen(
 /// Make `e` the chosen dataset, clearing the last one's table state.
 fn choose(panel: &mut CatalogPanel, e: &Entry) {
     if panel.selected.as_deref() != Some(e.id.as_str()) {
+        panel.browse.message = None;
         panel.selected = Some(e.id.clone());
         panel.filter.clear();
         panel.browse.ticked.clear();
@@ -3646,6 +3658,24 @@ mod tests {
         assert_eq!(fetch_name("TCGA-AB-1234", ""), "TCGA-AB-1234");
         assert_eq!(fetch_name("", "DX1"), "DX1");
         assert_eq!(fetch_name("SJST3", "SJST36813"), "SJST3 SJST36813");
+    }
+
+    /// Issue 988: a new project was missing from Home until another was made.
+    #[test]
+    fn an_add_to_a_server_has_its_projects_listed_again() {
+        let mut panel = crate::catalog::CatalogPanel::default();
+        for end in [Ok("Created Lab: 1 added".to_owned()), Err("cut off".into())] {
+            let mut job =
+                crate::catalog::CatalogJob::new("Adding 1 slides to Lab".into(), false, 1);
+            job.server = Some("http://127.0.0.1:7275".into());
+            job.progress.lock().unwrap().finished = Some(end);
+            panel.browse.job = Some(job);
+            panel.poll_job();
+            assert_eq!(
+                panel.browse.want_projects.take().as_deref(),
+                Some("http://127.0.0.1:7275")
+            );
+        }
     }
 
     #[test]

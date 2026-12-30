@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["Multiplex IF", "Imaging mass cytometry"]
 slides = 46
 size_bytes = 227864923513
-description = "46 images from 6 patients. Whole sections in 8 channels, and two regions from imaging mass cytometry. Slides are read from NCI's servers as you view them; no account is needed."
+description = "46 images from 6 patients of the Human Tumor Atlas Network (HTAN). Whole sections in 8 channels, and two regions from imaging mass cytometry. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["lung"]
 contents = ["slides"]
 

@@ -13,7 +13,7 @@ modalities = ["multiplex"]
 stains = ["MIBI"]
 slides = 125
 size_bytes = 831659198
-description = "125 images from 102 patients. Regions of about 0.5 mm in 43 or 45 channels, from the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. 2 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+description = "125 images from 102 patients of the Human Tumor Atlas Network (HTAN). Regions of about 0.5 mm in 43 or 45 channels, from the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. 2 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["breast"]
 contents = ["slides"]
 
