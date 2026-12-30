@@ -3,7 +3,7 @@
 //! patches, corrected outlines are saved back for it, and an agent asks
 //! before it does that. See `docs/trident.md`.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;

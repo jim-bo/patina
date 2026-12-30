@@ -2,7 +2,7 @@
 //! headless viewer: `predictions.*` commands, "Top tiles" viewport jump,
 //! `A - B` comparison, GeoJSON/CSV export, Undo/Redo, and project persistence.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};

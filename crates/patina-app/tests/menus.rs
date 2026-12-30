@@ -5,7 +5,7 @@
 //! switcher in the Mac title bar. See `tests/ui.rs` for how the harness
 //! and snapshots work.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::{By, NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};

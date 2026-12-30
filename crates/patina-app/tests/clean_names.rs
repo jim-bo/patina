@@ -3,7 +3,7 @@
 //! for `06_CD68_Argo535`, finds its cell table's measurements, and can go
 //! back.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};

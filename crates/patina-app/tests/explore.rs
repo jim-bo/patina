@@ -6,7 +6,7 @@
 //! fixed-weight model from `crates/patina-analysis/tests/fixtures` and
 //! measured per compartment, as in `tests/multiplex.rs`.
 
-mod common;
+use crate::common;
 
 use egui::Pos2;
 use egui_kittest::kittest::Queryable;

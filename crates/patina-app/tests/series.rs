@@ -3,7 +3,7 @@
 //! preset, and close it. See `tests/ui.rs` for how the harness and
 //! snapshots work.
 
-mod common;
+use crate::common;
 
 use egui::{Modifiers, Pos2, Vec2};
 use egui_kittest::kittest::Queryable;

@@ -2,7 +2,7 @@
 //! opens the image with the cells on it, a gene colours them, undo takes
 //! both back, and all of it is there when the slide is opened again.
 
-mod common;
+use crate::common;
 
 use std::path::{Path, PathBuf};
 

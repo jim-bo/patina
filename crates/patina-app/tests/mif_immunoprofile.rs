@@ -9,7 +9,7 @@
 //! PD-L1 TPS and CPS); the pathologist signs out and the case report is
 //! written. No server. See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

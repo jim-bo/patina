@@ -362,7 +362,18 @@ jobs:
       - if: needs.changes.outputs.cloud == 'namespace'
         run: scripts/source-times.sh save
       - name: Test the app
-        run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-fail-fast
+        run: |
+          status=0
+          if [ -n "${{ matrix.filter }}" ]; then
+            cargo test --profile ci -p patina-app --test app --no-fail-fast -- ${{ matrix.filter }} || status=1
+          fi
+          if [ -n "${{ matrix.bins }}" ]; then
+            cargo test --profile ci -p patina-app ${{ matrix.bins }} --no-fail-fast || status=1
+          fi
+          if [ "${{ matrix.unit }}" = "true" ]; then
+            cargo test --profile ci -p patina-app --lib --bins --no-fail-fast || status=1
+          fi
+          exit $status
       - name: Documentation examples
         if: matrix.unit && !cancelled()
         run: cargo test --profile ci -p patina-app --doc

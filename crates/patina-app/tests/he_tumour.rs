@@ -7,7 +7,7 @@
 //! by haematoxylin, no model) and the person checks the counts. No server.
 //! See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

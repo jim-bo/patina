@@ -4,7 +4,7 @@
 //! survive a restart, Send for a second look shows that it happened, and
 //! Sign off sets the PHI status. See `docs/review.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};

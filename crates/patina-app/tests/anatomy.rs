@@ -2,7 +2,7 @@
 //! progress and Cancel, the list with volumes, undo, and the files saved.
 //! A stand-in draws the outlines; `patina-anatomy` tests the networks.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::sync::Arc;
