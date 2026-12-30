@@ -30,7 +30,10 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
 }
 
 fn settle(h: &mut Harness<'_, ViewerApp>) {
-    for _ in 0..4000 {
+    // Counted in time, not steps: an automatic registration on a slow CI
+    // machine takes minutes, as in compare.rs.
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(300) {
         h.step();
         if h.state().is_settled() && !h.state().automation_busy() {
             h.run_steps(4);
