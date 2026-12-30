@@ -18,6 +18,9 @@ Outlines made by a model came later:
   Of the catalog's 143 datasets from the Imaging Data Commons, 67 had some.
 - **Who made an outline always shows.** Most of the volume is model output that
   nobody corrected, and a file's own label is not always right.
+- **Everything published is offered, and what nobody checked waits.** Asked for on
+  2026-12-30: outlines only software made are listed apart and read when turned
+  on, in the browser as on the desktop. They used to be left out.
 - **A mask belongs to its exact scan.** Shown over a sister scan, it says so.
 - **Imported masks are never changed.** Editing one makes a copy.
 

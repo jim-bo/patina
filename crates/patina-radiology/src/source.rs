@@ -187,6 +187,7 @@ pub fn header_from_json(v: &Value, key: impl Into<String>) -> SliceHeader {
         bits_stored: int("00280101").or_else(|| int("00280100")).unwrap_or(16) as u16,
         signed: int("00280103") == Some(1),
         units: text(v, "00541001"),
+        frame_of_reference: text(v, "00200052"),
         photometric: text(v, "00280004"),
         position: arr("00200032", 3).map(|x| [x[0], x[1], x[2]]),
         orientation: arr("00200037", 6).map(|x| [x[0], x[1], x[2], x[3], x[4], x[5]]),

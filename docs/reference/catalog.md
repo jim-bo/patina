@@ -409,6 +409,32 @@ polygons, rectangles and ellipses, single or double precision coordinates,
 and per-annotation measurements. 3D (slide coordinate) annotations are
 refused.
 
+#### Tumour areas and lymphoid structures on TCGA slides (annotation layers)
+
+Two groups outlined tissue on TCGA's diagnostic slides by hand and put the files
+on Zenodo. Both are small, so they come with the slides:
+
+| Layer | Slides | What it holds |
+| --- | --- | --- |
+| `tumour-outlines` | 10,096 in 24 studies | Areas of invasive tumour, outlined roughly by trained observers to pick tissue for models (Loeffler and Kather 2021, CC BY 4.0) |
+| `lymphoid-structures` | 923 in TCGA-BLCA, KIRC and LUSC | Tertiary lymphoid structures, germinal centres and lymph nodes, looked for on the whole slide, with examples of other tissue (van Rijthoven et al. 2024, CC BY-NC 4.0) |
+
+- **Where they come from:** the layer's `from` is what comes before each
+  `series` in its table, here the record's address, and `series` names a zip
+  archive and the file in it (`BLCA.zip#BLCA/<slide>.csv`). An archive up to 32 MB is
+  downloaded once and kept while files are taken from it, so that adding hundreds of slides
+  doesn't ask Zenodo for each.
+- **The tumour files** (`format = "outline-csv"`) hold only points. Some also hold
+  the square tiles QuPath cut from an outline, and join its rings without saying
+  where one ends. Patina leaves out the tiles, specks of a few cells and slivers under 1% of the
+  outline they were cut from, and splits the rings where the next point is far off. On files that have both, the
+  rings cover what the tiles do within 5% for 98 in 100; the other 67 slides are
+  not listed. Neither are 373 empty files.
+- **A slide with no outline** was not necessarily free of tumour.
+
+`scripts/make-slide-outline-tables.py <folder>` writes the tables, and
+`scripts/make-idc-entries.py slide-outlines` the layers.
+
 #### Cell types on bone marrow smears (annotation layers)
 
 ![A bone marrow smear with a box on each cell of a marked region, coloured by the cell type the experts agreed on](../screenshots/bone-marrow-cells.png)
@@ -884,8 +910,11 @@ end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 MD5 and the folder's total size.
 
 `scan-outlines.tsv` is a table of its own: which published masks and
-radiotherapy contours belong to which scan, written by `scripts/make-idc-entries.py outlines` after the others.
-[`outlines.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-catalog/src/outlines.rs) holds what is said about each set.
+radiotherapy contours belong to which scan, and how each was made (`automatic`:
+only software did), written by `scripts/make-idc-entries.py outlines` after the
+others. `catalog/lists/outline-sets.toml` says who published each set and what to
+know before trusting it. To check that a sample of them goes on its scans, run the
+`outlines_check` example of `patina-radiology`.
 
 The entries hold about 77,600 slides and 177,000 scans (one per DICOM series) from IDC release 26
 (December 2026). Left out:

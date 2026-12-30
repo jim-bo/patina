@@ -16,7 +16,7 @@ scans = 2213
 size_bytes = 921582920914
 description = "2,173 slides from 537 patients. 2,213 CT and MRI series from 267 patients. 267 patients have both slides and scans. Kidney cancer. IDC collection TCGA-KIRC."
 organs = ["kidney"]
-contents = ["slides", "scans"]
+contents = ["slides", "scans", "region-annotations"]
 kb = ""
 state = "verified"
 
@@ -26,3 +26,30 @@ bucket = "idc-open-data"
 region = "us-east-1"
 collection = "tcga_kirc"
 table = "tcga-kirc.tsv"
+
+# Listed by scripts/make-slide-outline-tables.py.
+[[layers]]
+id = "tumour-outlines"
+title = "Tumour areas"
+maker = "Loeffler and Kather 2021"
+role = "annotation"
+table = "tcga-kirc-tumour-outlines.tsv"
+from = "https://zenodo.org/records/5320076/files/"
+format = "outline-csv"
+licence = "CC-BY-4.0"
+description = "Areas of invasive tumour on 510 diagnostic slides, outlined to choose tissue for training models. They leave out most blank glass, artefacts and tissue without tumour, but they are rough: the makers did not aim to follow the edge of the tumour, so don't measure it from them. A slide with no outline was not necessarily free of tumour."
+method = "Drawn roughly by hand by trained observers, to show where the tumour is, not to measure it"
+citation = "Loeffler and Kather 2021, Manual tumor annotations in TCGA, doi:10.5281/zenodo.5320076"
+
+[[layers]]
+id = "lymphoid-structures"
+title = "Tertiary lymphoid structures"
+maker = "van Rijthoven et al. 2024 (Radboud UMC and University of Zurich)"
+role = "annotation"
+table = "tcga-kirc-lymphoid-structures.tsv"
+from = "https://zenodo.org/records/10614928/files/"
+format = "asap-xml"
+licence = "CC-BY-NC-4.0"
+description = "Tertiary lymphoid structures, their germinal centres and lymph nodes on 287 diagnostic slides. The makers looked for these across the whole of each slide, by eye on H&E, and say they missed some. They also outlined some areas of inflammation, tumour and other tissue as examples: those are not all there is on a slide. Slides on which they outlined nothing are not listed."
+method = "Drawn by hand by three trained researchers, by eye on H&E without immunostains"
+citation = "van Rijthoven et al., Communications Medicine 2024, doi:10.1038/s43856-023-00421-7; data doi:10.5281/zenodo.10614928"
