@@ -65,7 +65,10 @@ pub(crate) struct Context<'a> {
     pub params: &'a Value,
     /// The outlined area it ran on, null for the whole slide.
     pub area: &'a Value,
+    /// [`crate::outlines_digest`] of the outlines it was given.
+    pub outlines: Option<&'a str>,
     pub size: [u64; 2],
+    pub um_per_px: Option<f64>,
 }
 
 const POINTS: &str = "scored_points.json";
@@ -104,8 +107,10 @@ pub(crate) fn read(out: &Path, cx: &Context) -> Result<Results, String> {
         l.json["provenance"]["run"] = json!({
             "params": cx.params,
             "area": cx.area,
+            "outlines": cx.outlines,
+            "um_per_px": cx.um_per_px,
             "numbers": r.summary,
-            "settings": settings(cx, |_, _| true),
+            "settings": settings(cx.method, cx.params, |_, _| true),
             "limits": cx.method.limits,
             "says": r.claims,
         });
@@ -218,9 +223,9 @@ fn check_points(v: &Value, size: [u64; 2]) -> Result<(), String> {
 
 /// The parameters in the words of the form, those that `want` picks by their
 /// part of the schema and their value.
-fn settings(cx: &Context, want: impl Fn(&Value, &Value) -> bool) -> Vec<String> {
-    let props = &cx.method.params_schema()["properties"];
-    let all = cx.params.as_object().into_iter().flatten();
+fn settings(m: &Method, params: &Value, want: impl Fn(&Value, &Value) -> bool) -> Vec<String> {
+    let props = &m.params_schema()["properties"];
+    let all = params.as_object().into_iter().flatten();
     all.filter(|(key, v)| want(&props[key.as_str()], v))
         .map(|(key, v)| {
             let title = props[key.as_str()]["title"].as_str().unwrap_or(key);
@@ -230,22 +235,32 @@ fn settings(cx: &Context, want: impl Fn(&Value, &Value) -> bool) -> Vec<String> 
         .collect()
 }
 
+/// The settings that are not the method's own, in words, to tell two of its
+/// runs apart.
+pub(crate) fn changed(m: &Method, params: &Value) -> String {
+    let changed = settings(m, params, |p, v| p.get("default") != Some(v)).join(", ");
+    let short: String = changed.chars().take(MAX_CHANGED).collect();
+    let dots = if short.len() < changed.len() {
+        "…"
+    } else {
+        ""
+    };
+    short + dots
+}
+
+pub(crate) fn layer_id(m: &Method, key: &str, kind: &str) -> String {
+    // Only letters a prediction layer's id may have.
+    format!("method:{}:{key}.{kind}", m.id)
+}
+
 fn layer(mut v: Value, kind: &str, cx: &Context) -> Layer {
     let m = cx.method;
-    // Only letters a prediction layer's id may have.
-    let id = format!("method:{}:{}.{kind}", m.id, cx.key);
+    let id = layer_id(m, cx.key, kind);
     let given = v["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
     let mut name = format!("{}: {}", m.name, given.unwrap_or(kind));
-    // Two runs of one method are told apart by what was changed.
-    let changed = settings(cx, |p, v| p.get("default") != Some(v)).join(", ");
+    let changed = changed(m, cx.params);
     if !changed.is_empty() {
-        let short: String = changed.chars().take(MAX_CHANGED).collect();
-        let dots = if short.len() < changed.len() {
-            "…"
-        } else {
-            ""
-        };
-        name += &format!(" ({short}{dots})");
+        name += &format!(" ({changed})");
     }
     v["id"] = json!(id);
     v["name"] = json!(name);

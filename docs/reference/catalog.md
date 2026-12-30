@@ -215,6 +215,9 @@ study downloads in the background, and each one is read from your disk as
 soon as its file is there. When it finishes, the whole study is on your disk
 and its slides open without a network.
 
+Some datasets can't stream, such as ACROBAT, whose slides are inside zip files.
+Theirs open once they are downloaded, one by one as they arrive.
+
 1. **File > Data catalog…**, then **Open dataset**.
 2. In the **Local copy** row at the bottom, choose a **Folder…**: any folder
    on this computer or an attached drive. The row shows the size against the
@@ -794,6 +797,8 @@ A slide in a zip archive is downloaded by itself: Patina reads the archive's
 table of contents, then only that slide. Two ACROBAT slides came out of a
 23 GB archive in 38 seconds. The host has to answer range requests.
 
+#### Datasets sent by Aspera
+
 An `aspera` entry is one of the slide sets that the
 [Cancer Imaging Archive](https://www.cancerimagingarchive.net) sends only by
 IBM Aspera, a protocol of IBM's own that is not HTTP. Patina ships no IBM
@@ -802,9 +807,12 @@ software. It runs IBM's open-source
 has to be installed on the computer that keeps the copy:
 
 ```sh
-gem install aspera-cli          # needs Ruby 3.2 or newer; on Windows: choco install aspera-cli
+gem install aspera-cli          # needs Ruby 3.3 or newer; on Windows: choco install aspera-cli
 ascli config transferd install  # the part that does the transfers, from IBM
 ```
+
+The Ruby that comes with macOS is too old: install a newer one first, for example
+with [Homebrew](https://brew.sh) (`brew install ruby`).
 
 Patina looks for `ascli` on the `PATH` and where Ruby puts it on a Mac or
 Linux; set `PATINA_ASCLI` to the program itself if it is somewhere else. No
@@ -819,7 +827,8 @@ lists the files with their sizes and MD5s, and
 [`scripts/make-tcia-tables.py`](https://github.com/jim-bo/patina/blob/main/scripts/make-tcia-tables.py)
 adds the patients from the archive's spreadsheets.
 
-patina.bio lists slides from `s3` and `idc` only.
+patina.bio opens slides from `s3` and `idc` only. It lists the others under
+[For the desktop app](../view-only.md#datasets-that-dont-open-on-the-site).
 
 **States.** `loadable` resolves; `verified` means sample slides were opened
 and the lock is committed under `catalog/locks/`; `retired` keeps an entry

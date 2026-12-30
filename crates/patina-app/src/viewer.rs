@@ -50,6 +50,8 @@ mod features;
 mod guide;
 mod history;
 #[cfg(not(target_arch = "wasm32"))]
+mod method_batch;
+#[cfg(not(target_arch = "wasm32"))]
 mod methods;
 pub use history::cells as count_cells;
 #[cfg(not(target_arch = "wasm32"))]
@@ -14921,6 +14923,8 @@ impl State {
                 self.close_catalog();
                 self.nav.work = false;
                 self.nav.home = true;
+                // The cards count what was added to a project since.
+                self.refresh_library();
             }
             Place::Work => {
                 self.close_catalog();

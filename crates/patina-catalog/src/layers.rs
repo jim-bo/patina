@@ -658,7 +658,7 @@ fn nested(rings: Vec<Vec<[f64; 2]>>) -> Vec<Vec<Vec<[f64; 2]>>> {
                 .collect()
         })
         .collect();
-    let outer = |i: usize| around[i].len() % 2 == 0;
+    let outer = |i: usize| around[i].len().is_multiple_of(2);
     (0..rings.len())
         .filter(|&i| outer(i))
         .map(|i| {
