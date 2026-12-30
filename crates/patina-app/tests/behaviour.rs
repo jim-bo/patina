@@ -223,9 +223,24 @@ fn damaged_slide(path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
+/// The bundled slides at the address of a store: `loc://demo/...` for the
+/// catalog's behaviours, `loc://codes/...` for names. The stores are the whole
+/// program's, so tests that run together share one set of them.
+pub(crate) fn guide_slides_as_stores() {
+    static STORES: std::sync::Once = std::sync::Once::new();
+    STORES.call_once(|| {
+        let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
+        let slides = std::fs::canonicalize(slides).unwrap();
+        let store =
+            |name| format!("[[storage]]\nname = \"{name}\"\nkind = \"posix\"\nroot = {slides:?}\n");
+        let text = store("demo") + &store("codes");
+        patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    });
+}
+
 fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
     // Slides at the address of a store, but on this disk: `loc://demo/...`.
-    common::guide_slides_as_stores();
+    guide_slides_as_stores();
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
         // A tiny cell detector, so that no real model is needed.

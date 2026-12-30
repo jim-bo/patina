@@ -226,7 +226,7 @@ fn an_unapproved_agent_gets_only_cleared_slides() {
 /// agent that may see the slide still learns nothing about that project.
 #[test]
 fn a_project_behind_a_catalog_slide_stays_hidden() {
-    common::guide_slides_as_stores();
+    crate::behaviour::guide_slides_as_stores();
     let dir = strict("checked_is_enough = true\n");
     let mut a = app(dir.path());
     open_unchecked(&mut a);

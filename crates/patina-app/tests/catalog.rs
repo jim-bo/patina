@@ -1578,7 +1578,7 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
 fn a_catalog_slide_goes_by_the_catalogs_name() {
     use egui_kittest::kittest::Queryable;
     const NAME: &str = "CASE-0042-DX1";
-    common::guide_slides_as_stores();
+    crate::behaviour::guide_slides_as_stores();
     let url = "loc://codes/pancreas-he.ome.tif";
     let config = temp_dir("names");
     std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
