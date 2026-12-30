@@ -16,7 +16,7 @@ scans = 0
 size_bytes = 738775655166
 description = "950 slides from 470 patients. IDC collection TCGA-SKCM."
 organs = ["skin"]
-contents = ["slides", "cell-outlines"]
+contents = ["slides", "cell-outlines", "region-annotations"]
 kb = ""
 state = "verified"
 
@@ -44,3 +44,17 @@ licence = "CC-BY-4.0"
 description = "Nuclei across the whole slide, each outlined by a deep-learning segmentation model, with its area; half the slides have more than 1,108,352. The makers sampled every slide and marked 60 of these 447 as not acceptable; the layer's details say which each slide is. 26 slides have more nuclei than a server can give out, so only a project on your own computer can have theirs. They become detections, which the slide's measurements, classifiers and Explore plots use like Patina's own. Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004."
 method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"
 citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"
+
+# Listed by scripts/make-slide-outline-tables.py.
+[[layers]]
+id = "tumour-outlines"
+title = "Tumour areas"
+maker = "Loeffler and Kather 2021"
+role = "annotation"
+table = "tcga-skcm-tumour-outlines.tsv"
+from = "https://zenodo.org/records/5320076/files/"
+format = "outline-csv"
+licence = "CC-BY-4.0"
+description = "Areas of invasive tumour on 462 diagnostic slides, outlined to choose tissue for training models. They leave out most blank glass, artefacts and tissue without tumour, but they are rough: the makers did not aim to follow the edge of the tumour, so don't measure it from them. A slide with no outline was not necessarily free of tumour."
+method = "Drawn by hand in QuPath by trained observers"
+citation = "Loeffler and Kather 2021, Manual tumor annotations in TCGA, doi:10.5281/zenodo.5320076"

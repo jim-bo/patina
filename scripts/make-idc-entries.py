@@ -535,6 +535,8 @@ def outlines():
 def main():
     if sys.argv[1:] == ["outlines"]:
         return outlines()
+    if sys.argv[1:] == ["slide-outlines"]:
+        return slide_outlines()
     want = sys.argv[1:] or [*SLIDES, *SCANS]
     con = duckdb.connect()
     idx = idc_index_data.IDC_INDEX_PARQUET_FILEPATH
@@ -592,29 +594,6 @@ def nuclei_layer(eid):
             f"half the slides have more than {found[len(found) // 2]:,}. {check} They become detections, which "
             "the slide's measurements, classifiers and Explore plots use like Patina's own. "
             "Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004.")
-    (ROOT / "mappings" / f"{eid}.toml").write_text(f"""# Written by scripts/make-idc-entries.py: change the script, not this file.
-# The nuclei layer has no classes: every shape is a nucleus, which the DICOM
-# files say with a SNOMED CT code. The format is described in
-# docs/reference/mappings.md.
-schema = 1
-dataset = "{eid}@{RELEASE}"
-
-[evidence.dicom]
-text = "The annotation files' own property code (Imaging Data Commons)"
-url = "https://doi.org/10.5281/zenodo.11099004"
-
-[evidence.paper]
-text = "Hou et al., Scientific Data 2020"
-url = "https://doi.org/10.1038/s41597-020-0528-1"
-
-[[labels]]
-layer = "nuclei"
-source = "*"
-label = "nucleus"
-fit = "exact"
-meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
-evidence = ["dicom", "paper"]
-""")
     return f"""
 # The files are large, so they come only when asked for.
 [[layers]]
@@ -634,6 +613,167 @@ description = {json.dumps(text)}
 method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"
 citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"
 """
+
+
+def outline_layers(eid):
+    """The [[layers]] blocks of what people outlined on the collection's slides
+    and published elsewhere, or ""."""
+    blocks = tumour_layer(eid) + lymphoid_layer(eid)
+    return f"\n# {LISTED}{blocks}" if blocks else ""
+
+
+def lymphoid_layer(eid):
+    path = ROOT / "tables" / f"{eid}-lymphoid-structures.tsv"
+    if not path.exists():
+        return ""
+    with path.open() as f:
+        n = sum(1 for line in f if line[0] != "#") - 1
+    text = (f"Tertiary lymphoid structures, their germinal centres and lymph nodes on {count(n, 'diagnostic slide')}. The "
+            "makers looked for these across the whole of each slide, by eye on H&E, and say they missed some. They also "
+            "outlined some areas of inflammation, tumour and other tissue as examples: those are not all there is on a slide. "
+            "Slides on which they outlined nothing are not listed.")
+    return f"""
+[[layers]]
+id = "lymphoid-structures"
+title = "Tertiary lymphoid structures"
+maker = "van Rijthoven et al. 2024 (Radboud UMC and University of Zurich)"
+role = "annotation"
+table = "{eid}-lymphoid-structures.tsv"
+from = "https://zenodo.org/records/10614928/files/"
+format = "asap-xml"
+licence = "CC-BY-NC-4.0"
+description = {json.dumps(text)}
+method = "Drawn by hand in QuPath by three trained researchers"
+citation = "van Rijthoven et al., Communications Medicine 2024, doi:10.1038/s43856-023-00421-7; data doi:10.5281/zenodo.10614928"
+"""
+
+
+def tumour_layer(eid):
+    path = ROOT / "tables" / f"{eid}-tumour-outlines.tsv"
+    if not path.exists():
+        return ""
+    with path.open() as f:
+        n = sum(1 for line in f if line[0] != "#") - 1
+    text = (f"Areas of invasive tumour on {count(n, 'diagnostic slide')}, outlined to choose tissue for training models. "
+            "They leave out most blank glass, artefacts and tissue without tumour, but they are rough: the makers did "
+            "not aim to follow the edge of the tumour, so don't measure it from them. A slide with no outline was not "
+            "necessarily free of tumour.")
+    return f"""
+[[layers]]
+id = "tumour-outlines"
+title = "Tumour areas"
+maker = "Loeffler and Kather 2021"
+role = "annotation"
+table = "{eid}-tumour-outlines.tsv"
+from = "https://zenodo.org/records/5320076/files/"
+format = "outline-csv"
+licence = "CC-BY-4.0"
+description = {json.dumps(text)}
+method = "Drawn by hand in QuPath by trained observers"
+citation = "Loeffler and Kather 2021, Manual tumor annotations in TCGA, doi:10.5281/zenodo.5320076"
+"""
+
+
+# What those blocks start with, for `slide_outlines` to find.
+LISTED = "Listed by scripts/make-slide-outline-tables.py."
+
+
+def slide_outlines():
+    """Put those layers in the entries that have a table of them, and leave the rest of each entry as it is."""
+    found = [t.stem for n in ("tumour-outlines", "lymphoid-structures") for t in (ROOT / "tables").glob(f"*-{n}.tsv")]
+    for eid in sorted({re.sub("-(tumour-outlines|lymphoid-structures)$", "", t) for t in found}):
+        path = ROOT / f"{eid}.toml"
+        text = path.read_text().split(f"\n# {LISTED}\n")[0]
+        if '"region-annotations"' not in text:
+            text = re.sub(r"^(contents = \[.*)\]$", r'\1, "region-annotations"]', text, count=1, flags=re.M)
+        path.write_text(text + outline_layers(eid))
+        mapping(eid)
+
+
+LYMPHOID = [
+    ("tls", "tertiary-lymphoid-structure", "exact", "A dense group of lymphocytes with a clear edge, seen on H&E; the makers looked for all of them"),
+    ("gc", "germinal-centre", "exact", "A germinal centre inside a lymphoid structure; the makers looked for all of them"),
+    ("lymph node", "lymph-node", "exact", "A lymph node on the slide; the makers looked for all of them"),
+    ("inflammation", "inflammation", "close", "Immune cells spread without a clear edge; examples only"),
+    ("tumor", "tumor", "exact", "Tumour; examples only"),
+    ("other", "other-tissue", "", "Any other tissue; examples only"),
+]
+
+
+def mapping(eid):
+    """Write what the labels of the collection's layers mean."""
+    tables = ROOT / "tables"
+    nuclei = (tables / f"{eid}-nuclei.tsv").exists()
+    tumour = (tables / f"{eid}-tumour-outlines.tsv").exists()
+    lymphoid = (tables / f"{eid}-lymphoid-structures.tsv").exists()
+    if not nuclei and not tumour and not lymphoid:
+        return
+    text = """# Written by scripts/make-idc-entries.py: change the script, not this file.
+"""
+    if nuclei:
+        text += """# The nuclei layer has no classes: every shape is a nucleus, which the DICOM
+# files say with a SNOMED CT code.
+"""
+    if tumour:
+        text += """# The tumour outlines' files have no labels: the record says what they mark.
+"""
+    text += f"""# The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "{eid}@{RELEASE}"
+"""
+    if nuclei:
+        text += """
+[evidence.dicom]
+text = "The annotation files' own property code (Imaging Data Commons)"
+url = "https://doi.org/10.5281/zenodo.11099004"
+
+[evidence.paper]
+text = "Hou et al., Scientific Data 2020"
+url = "https://doi.org/10.1038/s41597-020-0528-1"
+"""
+    if tumour:
+        text += """
+[evidence.record]
+text = "Loeffler and Kather 2021, the record's description"
+url = "https://doi.org/10.5281/zenodo.5320076"
+"""
+    if lymphoid:
+        text += """
+[evidence.tls-paper]
+text = "van Rijthoven et al., Communications Medicine 2024"
+url = "https://doi.org/10.1038/s43856-023-00421-7"
+"""
+    if nuclei:
+        text += """
+[[labels]]
+layer = "nuclei"
+source = "*"
+label = "nucleus"
+fit = "exact"
+meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
+evidence = ["dicom", "paper"]
+"""
+    if tumour:
+        text += """
+[[labels]]
+layer = "tumour-outlines"
+source = "Tumor"
+label = "tumor"
+fit = "close"
+meaning = "An area rich in invasive tumour, outlined roughly by hand: other tissue can be inside it"
+evidence = ["record"]
+"""
+    if lymphoid:
+        for source, label, fit, meaning in LYMPHOID:
+            text += f"""
+[[labels]]
+layer = "lymphoid-structures"
+source = "{source}"
+label = "{label}"
+{f'fit = "{fit}"' + chr(10) if fit else ""}meaning = "{meaning}"
+evidence = ["tls-paper"]
+"""
+    (ROOT / "mappings" / f"{eid}.toml").write_text(text)
 
 
 def bone_marrow_layer(id, title, description, method):
@@ -739,6 +879,8 @@ def write(c, name, slides, scans, sizes):
     q = json.dumps
     nuclei = nuclei_layer(eid)
     own, layers = LAYERS.get(c, ([], ""))
+    outlined = outline_layers(eid)
+    mapping(eid)
     toml = f"""# Written by scripts/make-idc-entries.py from idc-index-data {VERSION}: change
 # the script, not this file.
 schema = 1
@@ -757,7 +899,7 @@ scans = {len(scans)}
 size_bytes = {sum(r[4] for r in rows)}
 description = {q(' '.join(parts), ensure_ascii=False)}
 organs = {q(organs)}
-contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []) + own)}
+contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []) + own + (['region-annotations'] if outlined else []))}
 kb = {q('cptac' if c.startswith('cptac_') else '')}
 state = "verified"
 
@@ -767,7 +909,7 @@ bucket = {q(bucket)}
 region = "us-east-1"
 collection = {q(c)}
 table = {q(eid + '.tsv')}
-{nuclei}{layers}"""
+{nuclei}{layers}{outlined}"""
     (ROOT / f"{eid}.toml").write_text(toml)
     print(f"{eid}: {len(slides)} slides, {len(scans)} scans, {fams}, {len(organs)} organs", flush=True)
 

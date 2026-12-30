@@ -114,8 +114,9 @@ def scans(entry, cases, offered):
 
 def outline_layer(entry):
     """What src/outlines.js needs to draw the entry's outlines as the apps
-    do (crates/patina-catalog/src/layers.rs, `Layer::features`), or None."""
-    layer = next((l for l in entry.get("layers", []) if l["format"] == "asap-xml"), None)
+    do (crates/patina-catalog/src/layers.rs, `Layer::features`), or None. The
+    site can't read those in another archive (a layer with a table) yet."""
+    layer = next((l for l in entry.get("layers", []) if l["format"] == "asap-xml" and not l.get("table")), None)
     if not layer:
         return None
     tag = f"{entry['id']}/{layer['id']}"

@@ -16,7 +16,7 @@ scans = 649
 size_bytes = 515789581322
 description = "1,481 slides from 590 patients. 649 CT and MRI series from 143 patients. 142 patients have both slides and scans. Ovarian cancer. IDC collection TCGA-OV."
 organs = ["ovary"]
-contents = ["slides", "scans"]
+contents = ["slides", "scans", "region-annotations"]
 kb = ""
 state = "verified"
 
@@ -26,3 +26,17 @@ bucket = "idc-open-data"
 region = "us-east-1"
 collection = "tcga_ov"
 table = "tcga-ov.tsv"
+
+# Listed by scripts/make-slide-outline-tables.py.
+[[layers]]
+id = "tumour-outlines"
+title = "Tumour areas"
+maker = "Loeffler and Kather 2021"
+role = "annotation"
+table = "tcga-ov-tumour-outlines.tsv"
+from = "https://zenodo.org/records/5320076/files/"
+format = "outline-csv"
+licence = "CC-BY-4.0"
+description = "Areas of invasive tumour on 105 diagnostic slides, outlined to choose tissue for training models. They leave out most blank glass, artefacts and tissue without tumour, but they are rough: the makers did not aim to follow the edge of the tumour, so don't measure it from them. A slide with no outline was not necessarily free of tumour."
+method = "Drawn by hand in QuPath by trained observers"
+citation = "Loeffler and Kather 2021, Manual tumor annotations in TCGA, doi:10.5281/zenodo.5320076"

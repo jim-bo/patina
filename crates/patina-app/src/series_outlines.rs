@@ -51,7 +51,9 @@ type Slot = Arc<Mutex<Option<Read>>>;
 type Traced = Mutex<HashMap<(usize, u16), Arc<Vec<Loop>>>>;
 
 enum State {
-    /// Only software made it, and nobody has asked for it yet.
+    /// Only software made it, and nobody has asked for it yet. The browser's
+    /// own list waits instead.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Waiting,
     Loading(Slot),
     Ready {
@@ -76,6 +78,7 @@ pub struct About {
 }
 
 /// A mask the catalog lists for a scan.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
 pub struct Listed {
     pub source: String,

@@ -1,7 +1,8 @@
 # Written by scripts/make-idc-entries.py: change the script, not this file.
 # The nuclei layer has no classes: every shape is a nucleus, which the DICOM
-# files say with a SNOMED CT code. The format is described in
-# docs/reference/mappings.md.
+# files say with a SNOMED CT code.
+# The tumour outlines' files have no labels: the record says what they mark.
+# The format is described in docs/reference/mappings.md.
 schema = 1
 dataset = "tcga-ucec@idc-v26"
 
@@ -13,6 +14,10 @@ url = "https://doi.org/10.5281/zenodo.11099004"
 text = "Hou et al., Scientific Data 2020"
 url = "https://doi.org/10.1038/s41597-020-0528-1"
 
+[evidence.record]
+text = "Loeffler and Kather 2021, the record's description"
+url = "https://doi.org/10.5281/zenodo.5320076"
+
 [[labels]]
 layer = "nuclei"
 source = "*"
@@ -20,3 +25,11 @@ label = "nucleus"
 fit = "exact"
 meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
 evidence = ["dicom", "paper"]
+
+[[labels]]
+layer = "tumour-outlines"
+source = "Tumor"
+label = "tumor"
+fit = "close"
+meaning = "An area rich in invasive tumour, outlined roughly by hand: other tissue can be inside it"
+evidence = ["record"]
