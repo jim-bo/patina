@@ -160,10 +160,12 @@ fn check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         v.sync_open_annotations(o);
     }
     v.project_changed();
+    let failed = out.iter().filter(|r| r["error"].is_string()).count();
     let flagged = out.iter().filter(|r| r["status"] == "flagged").count();
     Ok(json!({
-        "checked": out.len(),
+        "checked": out.len() - failed,
         "flagged": flagged,
+        "failed": failed,
         "ocr": reader().is_some(),
         "slides": out,
     }))
