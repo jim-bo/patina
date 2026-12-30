@@ -240,7 +240,7 @@ impl Project {
         features: &Value,
         revision: u64,
     ) -> Result<()> {
-        s.annotation_counts = json_of(&count_classes(features))?;
+        s.annotation_counts = json_of(&patina_core::geojson::class_counts(features))?;
         let text = features.to_string();
         self.put_text(t, &s.id, What::Annotations, Some(&text), revision)
             .await

@@ -13,6 +13,9 @@
 //!   it follows.
 //! * server to window: `{you, windows: [Seat]}`, at most
 //!   [`EVERY`] apart, so a slow connection gets the newest and no backlog.
+//! * server to window: `{changed: {what: "detections", fingerprint}}` when
+//!   the slide's cells were saved, by whichever window or job. The
+//!   fingerprint is that of the set stored now, null when there is none.
 //!
 //! In a project that is read independently ([`crate::reading`]), where
 //! someone looks says what they are outlining: it is only shown once both
@@ -89,9 +92,30 @@ struct Room {
     here: BTreeMap<String, Seat>,
     /// Those of other copies.
     away: BTreeMap<String, Seat>,
+    /// The last change to the slide's cells.
+    cells: Option<Changed>,
     /// Told of every change.
     news: watch::Sender<()>,
 }
+
+/// The slide's cells were saved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Changed {
+    /// Tells one save from the next.
+    save: String,
+    changed: serde_json::Value,
+}
+
+/// What copies of the server tell each other about a slide.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Away {
+    Changed(Changed),
+    Seat(Seat),
+}
+
+/// The id that a [`Changed`] is kept under, beside the windows' ids.
+const CELLS: &str = "cells";
 
 /// Every slide somebody has open.
 pub struct Here {
@@ -116,6 +140,7 @@ impl Here {
         let room = rooms.entry(key.clone()).or_insert_with(|| Room {
             here: BTreeMap::new(),
             away: BTreeMap::new(),
+            cells: None,
             news: watch::Sender::new(()),
         });
         if room.here.len() >= MOST {
@@ -175,6 +200,35 @@ impl Here {
             .collect()
     }
 
+    /// The slide's cells were saved: tell every window on it, also those
+    /// connected to other copies of the server.
+    pub(crate) async fn cells_saved(&self, p: &str, s: &str, note: &serde_json::Value) {
+        let key = (p.to_owned(), s.to_owned());
+        let saved = Changed {
+            save: crate::jobs::short_random(),
+            changed: json!({ "what": note["what"], "fingerprint": note["fingerprint"] }),
+        };
+        self.set_cells(&key, saved.clone());
+        if let Some(kept) = &self.kept
+            && let Err(e) = kept.put(&sort(&key), CELLS, &saved, AWAY_LASTS).await
+        {
+            log::warn!("could not tell other copies of saved cells: {e}");
+        }
+    }
+
+    fn set_cells(&self, key: &Key, saved: Changed) {
+        if let Some(room) = self.rooms.locked().get_mut(key)
+            && room.cells.as_ref() != Some(&saved)
+        {
+            room.cells = Some(saved);
+            room.news.send_replace(());
+        }
+    }
+
+    fn cells(&self, key: &Key) -> Option<Changed> {
+        self.rooms.locked().get(key)?.cells.clone()
+    }
+
     fn seat(&self, key: &Key, id: &str) -> Option<Seat> {
         self.rooms.locked().get(key)?.here.get(id).cloned()
     }
@@ -214,7 +268,7 @@ fn sort((p, s): &Key) -> String {
     path = "/api/v1/projects/{p}/slides/{s}/here",
     tag = "projects",
     summary = "Who is on this slide now, and where they look and point: a WebSocket",
-    description = "Send `{view: [x0, y0, x1, y1], pointer: [x, y], following: id}` in level-0 pixels, each optional, whenever it changes. You get `{you: id, windows: [...]}` with everyone else's. Nothing is stored. For people only.",
+    description = "Send `{view: [x0, y0, x1, y1], pointer: [x, y], following: id}` in level-0 pixels, each optional, whenever it changes. You get `{you: id, windows: [...]}` with everyone else's, and `{changed: {what: \"detections\", fingerprint}}` when the slide's cells were saved. Nothing is stored. For people only.",
     params(("p" = String, Path, description = "Project id"), ("s" = String, Path, description = "Slide id")),
     responses(
         (status = 101, description = "Switching to the WebSocket"),
@@ -281,6 +335,8 @@ async fn run(st: Arc<Server>, user: User, token: String, key: Key, mut sock: Web
     let mut told: Option<(Seat, Instant)> = None;
     let (mut heard, mut sent) = (Instant::now(), Instant::now() - EVERY);
     let mut last = None;
+    // The window read the cells just before it came.
+    let mut cells = st.here.cells(&key);
     loop {
         tokio::select! {
             msg = sock.recv() => match msg {
@@ -317,6 +373,17 @@ async fn run(st: Arc<Server>, user: User, token: String, key: Key, mut sock: Web
                     }
                     last = Some(others);
                     sent = Instant::now();
+                }
+                let saved = st.here.cells(&key);
+                if saved != cells {
+                    if let Some(c) = &saved {
+                        let text = json!({ "changed": c.changed }).to_string();
+                        if sock.send(Message::Text(text.into())).await.is_err() {
+                            break;
+                        }
+                        sent = Instant::now();
+                    }
+                    cells = saved;
                 }
             },
             _ = away.tick(), if st.here.kept.is_some() => {
@@ -360,6 +427,13 @@ async fn tell(
         kept.put(&sort(key), id, &seat, AWAY_LASTS).await?;
         *told = Some((seat, Instant::now()));
     }
-    st.here.set_away(key, kept.all(&sort(key)).await?);
+    let mut seats = Vec::new();
+    for a in kept.all(&sort(key)).await? {
+        match a {
+            Away::Seat(s) => seats.push(s),
+            Away::Changed(c) => st.here.set_cells(key, c),
+        }
+    }
+    st.here.set_away(key, seats);
     Ok(())
 }

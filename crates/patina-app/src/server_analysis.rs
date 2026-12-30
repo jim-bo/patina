@@ -118,6 +118,10 @@ pub struct ServerJob {
     /// Errors fetching the status in a row; the job is given up on after a
     /// few (the server may be gone).
     pub errors: u32,
+    /// Sets of cells the window showed before those that were saved
+    /// elsewhere while the job ran, oldest first, with their fingerprints:
+    /// Undo goes back to the one the job started from.
+    pub held: Vec<(Option<String>, patina_core::Detections)>,
 }
 
 impl ServerJob {
@@ -139,6 +143,7 @@ impl ServerJob {
             status,
             polled: now,
             errors: 0,
+            held: Vec::new(),
         })
     }
 

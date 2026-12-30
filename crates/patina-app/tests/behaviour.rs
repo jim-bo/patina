@@ -672,6 +672,9 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    file_opens_by_itself
+    file_is_added_when_asked
+    file_that_fails_leaves_the_slide_open
     compare_click_fills_an_empty_pane
     compare_ends_with_another_patients_slide
     count_goes_by_the_class_picked
@@ -703,6 +706,7 @@ behaviours! {
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells
     view_escape_clears_picked_cells
+    view_moved_outline_offers_undo
     nav_opening_the_open_project_closes_nothing
     project_delete_key_asks_to_remove
     undo_takes_back_a_decision_on_a_finding

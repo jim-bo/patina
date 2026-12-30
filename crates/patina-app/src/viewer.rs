@@ -42,6 +42,7 @@ mod alignments;
 mod anatomy;
 mod asks;
 mod cell_sets;
+mod cells_elsewhere;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod features;
@@ -908,6 +909,8 @@ type FetchedDetectionsWithPrint = Result<Option<(Vec<u8>, Option<String>)>, Stri
 #[cfg(target_arch = "wasm32")]
 struct PendingDetections {
     slide: String,
+    /// For a slide that shows cells already: the fingerprint of those.
+    again: Option<Option<String>>,
     result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetectionsWithPrint>>>,
 }
 
@@ -1198,6 +1201,7 @@ pub(crate) struct State {
     follows: Option<(Viewport, Rect, Rect)>,
     notes_poll_at: f64,
     notes_pushed: bool,
+    unsent_notes: crate::notes::UnsentBySlide,
     /// Phase 7: more panes, links, registrations, overlay and lens.
     compare: compare::CompareState,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1225,6 +1229,9 @@ pub(crate) struct State {
     /// from the server, so the slide shows without waiting for them.
     #[cfg(target_arch = "wasm32")]
     pending_detections: Option<PendingDetections>,
+    /// Cells saved elsewhere, on their way here.
+    #[cfg(not(target_arch = "wasm32"))]
+    cells_read: Option<cells_elsewhere::Reading>,
     #[cfg(target_arch = "wasm32")]
     pending_genes: Option<PendingGenes>,
     #[cfg(target_arch = "wasm32")]
@@ -1567,6 +1574,7 @@ impl State {
                         .then(|| patina_core::Detections::fingerprint(&d.encode()))
                 },
                 detections_replaced: false,
+                was_here: false,
             });
             p.browser = false;
             p.selection = vec![slide.clone()];
@@ -2064,6 +2072,21 @@ impl State {
         Some(crate::series::not_on_scans(tool, self.shell))
     }
 
+    /// Why the gating panel cannot open on the current slide (only multiplex
+    /// slides have marker channels to gate).
+    fn why_no_gating_panel(&self) -> Option<String> {
+        let Some(s) = &self.slide else {
+            return Some("Gating panel needs an open multiplex slide".into());
+        };
+        if s.info().channels.is_rgb() {
+            return Some(
+                "Gating panel works on multiplex slides with marker channels, not brightfield slides"
+                    .into(),
+            );
+        }
+        None
+    }
+
     /// The open series' name, for navigation.
     fn series_label(&self) -> Option<String> {
         self.series.as_ref().map(|v| v.series().label())
@@ -2323,22 +2346,16 @@ impl State {
             }
             return;
         }
-        // The person's project, if a catalog slide is open in front of it.
+        // The person's project, if another slide is open in front of it.
         self.project_in_front();
-        // A slide file goes into the library (or the library project that
-        // is open), so its annotations and display settings are kept and
-        // it shows up there next time.
+        // A slide file goes into the library, so its annotations and display
+        // settings are kept and it shows up there next time.
+        #[cfg(not(target_arch = "wasm32"))]
         if self.library.is_some()
             && (crate::project::is_local_file(target) || crate::project::is_stream_url(target))
-            && self.project.as_ref().is_none_or(|p| p.in_library)
         {
-            match self.open_in_library(target) {
-                Ok(()) => {
-                    if let Some(dir) = &self.config_dir {
-                        self.recent_slides = crate::project::remember_slide(dir, target);
-                    }
-                    return;
-                }
+            match self.open_by_itself(target) {
+                Ok(()) => return,
                 Err(e) => log::warn!("library: {e}; opening {target} without it"),
             }
         }
@@ -2384,63 +2401,93 @@ impl State {
                 .is_some_and(patina_core::project::is_streamed)
     }
 
-    /// Open a slide file through the library, adding it the first time:
-    /// to the library project that is open, or else to the library alone.
-    fn open_in_library(&mut self, target: &str) -> Result<(), String> {
-        let lib = self.library.clone().ok_or("no library")?;
-        if !self.project.as_ref().is_some_and(|p| p.in_library) {
-            let mut session = lib.session(crate::project::LIBRARY_ID)?;
-            session.browser = false;
-            self.close_project();
-            self.project = Some(session);
-        }
-        let uri = std::fs::canonicalize(target)
-            .map_or_else(|_| target.to_owned(), |p| p.to_string_lossy().into_owned());
-        self.add_and_open(uri)
-    }
-
-    /// Open a slide of the Data catalog by itself: in the slide library, so
-    /// that annotations on it are kept, and in no project. The project that
-    /// is open stays open behind it ([`State::aside`]).
+    /// Open a slide of the Data catalog by itself.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_from_catalog(&mut self, url: &str) {
-        let streams = crate::project::is_stream_url(url);
-        let lib = self.library.clone().filter(|_| streams);
-        let Some(lib) = lib else {
+        if self.library.is_none() || !crate::project::is_stream_url(url) {
             return self.open_target(url);
-        };
-        self.project_in_front();
-        if !self.project.as_ref().is_some_and(|p| p.library_view) {
-            let mut session = match lib.session(crate::project::LIBRARY_ID) {
-                Ok(s) => s,
-                Err(e) => {
-                    self.notice = Some(Notice::error(format!("Could not open {url}: {e}")));
-                    return;
-                }
-            };
-            session.browser = false;
-            self.review = None;
-            self.review_mode = None;
-            self.project_autosave(f64::INFINITY, true);
-            if let Some(p) = &mut self.project {
-                p.open = None;
-            }
-            self.aside = self.project.replace(session);
-            // Its slides were the project's.
-            self.compare = Default::default();
         }
-        match self.add_and_open(url.to_owned()) {
+        self.project_in_front();
+        if let Err(e) = self.open_by_itself(url) {
+            self.notice = Some(Notice::error(format!("Could not open {url}: {e}")));
+        }
+    }
+
+    /// Open a slide file or a catalog slide in the slide library, so that
+    /// annotations on it are kept, and in no project. The project that is
+    /// open stays open behind it ([`State::aside`]). A file that the open
+    /// project has already is opened there.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_by_itself(&mut self, target: &str) -> Result<(), String> {
+        let lib = self.library.clone().ok_or("no library")?;
+        let streams = crate::project::is_stream_url(target);
+        let uri = std::fs::canonicalize(target)
+            .map_or_else(|_| target.to_owned(), |p| p.to_string_lossy().into_owned());
+        if !streams
+            && let Some(p) = self.project.as_ref().filter(|p| !p.library_view)
+            && let Some(id) = p.slides.iter().find(|s| s.uri == uri).map(|s| s.id.clone())
+        {
+            self.open_project_slide(&id)?;
+            self.remember_opened(target);
+            return Ok(());
+        }
+        // What to go back to when the slide can't be opened.
+        let mut before = None;
+        if !self.project.as_ref().is_some_and(|p| p.library_view) {
+            let mut session = lib.session(crate::project::LIBRARY_ID)?;
+            session.browser = false;
+            self.project_autosave(f64::INFINITY, true);
+            before = Some((
+                self.project.as_mut().and_then(|p| p.open.take()),
+                self.review.take(),
+                self.review_mode.take(),
+                // Its slides were the project's.
+                std::mem::take(&mut self.compare),
+                self.slide.as_ref().map(|s| s.source.clone()),
+            ));
+            self.aside = self.project.replace(session);
+        }
+        let name = self.catalog.name_of(target);
+        match self.add_and_open(uri, name) {
             Ok(()) => {
                 let open = self.project.as_ref().and_then(|p| p.open.as_ref());
-                self.catalog.opened = open.map(|o| o.slide.to_string());
-                if let Some(dir) = &self.config_dir {
-                    self.recent_slides = crate::project::remember_slide(dir, url);
-                }
+                self.catalog.opened = open.filter(|_| streams).map(|o| o.slide.to_string());
+                self.remember_opened(target);
+                Ok(())
             }
             Err(e) => {
                 self.project_in_front();
-                self.notice = Some(Notice::error(format!("Could not open {url}: {e}")));
+                // The slide from before is still on screen: its project goes
+                // on saving what is drawn on it.
+                if let Some((open, review, review_mode, compare, was)) = before
+                    && let (Some(s), Some(was)) = (&self.slide, was)
+                    && Arc::ptr_eq(&s.source, &was)
+                {
+                    if let Some(p) = &mut self.project {
+                        p.open = open;
+                    }
+                    (self.review, self.review_mode) = (review, review_mode);
+                    self.compare = compare;
+                    self.aside = None;
+                }
+                Err(e)
             }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn remember_opened(&mut self, target: &str) {
+        if let Some(dir) = &self.config_dir {
+            self.recent_slides = crate::project::remember_slide(dir, target);
+            self.name_recent();
+        }
+    }
+
+    /// What the library calls the slides opened last, for the lists of them:
+    /// a catalog slide's address ends in a code.
+    fn name_recent(&mut self) {
+        if let Some(l) = &mut self.library {
+            l.name_recent(&self.recent_slides);
         }
     }
 
@@ -2452,41 +2499,41 @@ impl State {
         open.is_some_and(|o| self.catalog.opened.as_deref() == Some(&*o.slide))
     }
 
-    /// Put the project a catalog slide was opened over back in front: for
+    /// Put the project a slide was opened over by itself back in front: for
     /// Projects, and for whatever acts on the open project. The slide stays
-    /// open, and [`State::catalog_slide_in_front`] goes back to it.
+    /// open, and [`State::slide_in_front`] goes back to it.
     fn project_in_front(&mut self) {
         if self.aside.as_ref().is_some_and(|p| !p.library_view) {
             self.swap_aside();
         }
     }
 
-    fn catalog_slide_in_front(&mut self) {
+    fn slide_in_front(&mut self) {
         let behind = self.aside.as_ref();
         if behind.is_some_and(|p| p.library_view && p.open.is_some()) {
             self.swap_aside();
         }
     }
 
-    /// The Viewer shows the catalog slide, every other place the project,
+    /// The Viewer shows the slide open by itself, every other place the project,
     /// however the person or an agent got there.
     #[cfg(not(target_arch = "wasm32"))]
     fn sync_aside(&mut self) {
         if self.aside.is_none() {
         } else if self.current_place() == crate::nav::Place::Viewer {
-            self.catalog_slide_in_front();
+            self.slide_in_front();
         } else {
             self.project_in_front();
         }
     }
 
-    /// Save and let go of a catalog slide that is open behind its project,
+    /// Save and let go of a slide that is open by itself behind the project,
     /// before another takes its place. Whether there was one.
     fn close_slide_behind(&mut self) -> bool {
         if self.aside.as_ref().is_none_or(|p| !p.library_view) {
             return false;
         }
-        self.catalog_slide_in_front();
+        self.slide_in_front();
         self.project_in_front();
         self.aside.take().is_some_and(|p| p.open.is_some())
     }
@@ -2498,39 +2545,48 @@ impl State {
         self.ann_baseline = None;
     }
 
-    /// The name of the project the open catalog slide can be added to.
+    /// A slide is open by itself, over the project that was open before.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn slide_by_itself(&self) -> bool {
+        let front = self.project.as_ref();
+        self.aside.as_ref().is_some_and(|p| !p.library_view)
+            && front.is_some_and(|p| p.library_view && p.open.is_some())
+    }
+
+    /// The name of the project the slide open by itself can be added to.
     #[cfg(not(target_arch = "wasm32"))]
     fn can_add_open_to(&self) -> Option<&str> {
-        let p = self.aside.as_ref().filter(|_| self.catalog_slide())?;
+        let p = self.aside.as_ref().filter(|_| self.slide_by_itself())?;
         (!p.is_remote() && p.access.allows(patina_core::Action::Organise))
             .then_some(p.info.name.as_str())
     }
 
-    /// `catalog.add-open`: add the open catalog slide to the project that
-    /// was open before it, and carry on there.
+    /// `catalog.add-open`: add the slide that is open by itself to the
+    /// project that was open before it, and carry on there.
     #[cfg(not(target_arch = "wasm32"))]
     fn add_open_to_project(&mut self) -> Result<Value, String> {
         let name = self.can_add_open_to().map(str::to_owned);
-        let name = name.ok_or("no catalog slide is open over a project it can be added to")?;
+        let name = name.ok_or("no slide is open by itself over a project it can be added to")?;
         let slide = self.slide.as_ref().and_then(|s| s.uri.clone());
         let uri = slide.ok_or("the open slide has no address")?;
+        let called = self.open_slide_name();
         self.project_in_front();
-        self.add_and_open(uri)?;
+        self.add_and_open(uri, called)?;
         self.notice = Some(Notice::news(format!("Added to {name}.")));
         Ok(self.project_json())
     }
 
-    /// Add a slide to the open session, unless it has it, and open it.
-    fn add_and_open(&mut self, uri: String) -> Result<(), String> {
+    /// Add a slide to the open session, unless it has it, and open it. It is
+    /// `called` that, or after its file. One that is there under its file's
+    /// name, from before Patina knew better, gets the name too.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn add_and_open(&mut self, uri: String, called: Option<String>) -> Result<(), String> {
         let p = self.project.as_mut().ok_or("no project is open")?;
         let path = std::path::Path::new(&uri);
-        #[cfg(not(target_arch = "wasm32"))]
-        let name = patina_catalog::run_name(path);
-        #[cfg(target_arch = "wasm32")]
-        let name = None;
-        let name = name
-            .or_else(|| Some(path.file_name()?.to_string_lossy().into_owned()))
-            .unwrap_or_else(|| uri.clone());
+        let file = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        let known = called.or_else(|| patina_catalog::run_name(path));
+        let name = known.clone().or_else(|| file.clone());
+        let name = name.unwrap_or_else(|| uri.clone());
         let id = crate::loader::block_on(p.store.add_slide(
             &p.id,
             patina_core::NewSlide {
@@ -2541,6 +2597,18 @@ impl State {
         ))
         .map_err(|e| e.to_string())?;
         p.refresh();
+        if let Some(known) = known
+            && p.slide(&id)
+                .is_some_and(|s| Some(&s.name) == file.as_ref() && s.name != known)
+        {
+            let update = patina_core::project::SlideUpdate {
+                name: Some(known),
+                ..Default::default()
+            };
+            crate::loader::block_on(p.store.update_slide(&p.id, &id, update))
+                .map_err(|e| e.to_string())?;
+            p.refresh();
+        }
         self.refresh_library();
         self.open_project_slide(&id)
     }
@@ -2582,6 +2650,7 @@ impl State {
         if let Some(l) = &mut self.library {
             l.refresh();
         }
+        self.name_recent();
     }
 
     /// The open slide's display settings.
@@ -2683,6 +2752,24 @@ impl State {
         }
     }
 
+    /// Keep the note or reply being written on the open slide, or put back
+    /// what was left on it before another slide was opened (#809).
+    fn keep_unsent_notes(&mut self) {
+        let place = match &self.project {
+            Some(p) => p.open.as_ref().map(|o| {
+                let at = p.server_url.as_deref().unwrap_or_default();
+                format!("{at} {} {}", p.id, o.slide)
+            }),
+            None => None,
+        };
+        let who = patina_api::Viewer::actor(self);
+        let Some(s) = &mut self.slide else { return };
+        let Some(place) = place.or_else(|| s.uri.clone()) else {
+            return;
+        };
+        s.notes.keep_unsent((who, place), &mut self.unsent_notes);
+    }
+
     /// Live sync of agent notes on the open server slide: take in a newer
     /// note set when the server says so (viewer relay) or, every
     /// [`SYNC_EVERY`] seconds, when its revision has moved on.
@@ -2751,8 +2838,16 @@ impl State {
             .as_ref()
             .is_some_and(|h| h.is_on(&project, &slide))
         {
-            self.here = Some(Here::join(&self.ctx, &server, &project, &slide));
+            // Back on a slide that stayed open: what was saved meanwhile
+            // was told to nobody.
+            let open = self.project.as_mut().and_then(|p| p.open.as_mut());
+            let again = open.is_some_and(|o| std::mem::replace(&mut o.was_here, true));
+            self.here = Some(Here::join(&self.ctx, &server, &project, &slide, again));
             self.follows = None;
+        }
+        let saved = self.here.as_ref().map_or_else(Vec::new, Here::saved);
+        for c in saved {
+            self.cells_saved_elsewhere(&c.what, c.fingerprint);
         }
         let alone = self.compare.pane_count() == 1;
         let (canvas, clear) = (self.screen, self.clear());
@@ -2794,6 +2889,8 @@ impl State {
     /// through the save (see [`merge_and_save`]).
     fn sync_annotations(&mut self, now: f64) {
         self.sync_notes_inner(now);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_cells_elsewhere();
         // Notes the server pushed about the open slide.
         let notes = match &self.project {
             Some(p) if p.is_remote() => match &p.open {
@@ -2806,7 +2903,9 @@ impl State {
             match c.what.as_str() {
                 "annotations" => self.ann_pushed = true,
                 "notes" => self.notes_pushed = true,
-                "detections" => self.detections_saved_elsewhere(c.fingerprint, now),
+                "detections" | crate::project::CHECK_CELLS => {
+                    self.cells_saved_elsewhere(&c.what, c.fingerprint);
+                }
                 "predictions" => self.sync_predictions(),
                 _ => {}
             }
@@ -2900,36 +2999,6 @@ impl State {
                 .map(|a| a.id.clone())
                 .collect();
             s.annotations.select(&ids);
-        }
-    }
-
-    /// The server says the open slide's detections were saved, with this
-    /// fingerprint. The newest run wins: take theirs in if nothing of ours
-    /// is waiting, otherwise ours replaces theirs when saved, with a word.
-    fn detections_saved_elsewhere(&mut self, fingerprint: Option<String>, now: f64) {
-        let (Some(p), Some(s)) = (&mut self.project, &self.slide) else {
-            return;
-        };
-        let Some(open) = &mut p.open else { return };
-        if fingerprint == open.detections_fingerprint {
-            // This window's own save, coming back.
-            return;
-        }
-        // A run that ends goes into what is stored then (`merge_run`).
-        if s.detections.generation() != open.saved_detections {
-            open.detections_replaced = true;
-            return;
-        }
-        let before = s.detections.len();
-        match self.reload_detections() {
-            Ok(()) => {
-                let after = self.slide.as_ref().map_or(0, |s| s.detections.len());
-                self.toasts.push(Notice::news(format!(
-                        "Detections replaced by a newer run saved elsewhere ({before} → {after} objects)"
-                    )),
-                    now);
-            }
-            Err(e) => log::warn!("detection sync: {e}"),
         }
     }
 
@@ -3394,7 +3463,7 @@ impl State {
                 ));
             return;
         }
-        let job = self.server_job.take().expect("checked");
+        let mut job = self.server_job.take().expect("checked");
         self.notice = Some(job.notice());
         let mut status = job.json();
         let same = self.project.as_ref().is_some_and(|p| {
@@ -3410,11 +3479,14 @@ impl State {
                     .and_then(|o| o.detections_fingerprint.clone());
                 match self.reload_detections() {
                     Ok(()) => {
-                        let same_base = match job.status.result.get("before_fingerprint") {
-                            None => true,
-                            Some(v) => v.as_str() == had_fp.as_deref(),
-                        };
-                        if same_base && let (Some(before), Some(s)) = (before, &self.slide) {
+                        let had = before.map(|cells| (had_fp, cells));
+                        let before = had.and_then(|had| self.cells_before_job(&mut job, had));
+                        if before.is_none() {
+                            let text = "Undo can't take back this run: someone else changed the cells on this slide at the same time";
+                            let now = self.ctx.input(|i| i.time);
+                            self.toasts.push(Notice::news(text), now);
+                        }
+                        if let (Some(before), Some(s)) = (before, &self.slide) {
                             let label = if job.status.kind == "detect" {
                                 "Find cells".to_owned()
                             } else {
@@ -3617,7 +3689,11 @@ impl State {
             *out.borrow_mut() = Some(r);
             ctx.request_repaint();
         });
-        PendingDetections { slide, result }
+        PendingDetections {
+            slide,
+            again: None,
+            result,
+        }
     }
 
     /// Start fetching the list of genes that were counted in the open
@@ -3690,7 +3766,11 @@ impl State {
             return;
         };
         let slide = pending.slide.clone();
+        let again = pending.again.clone();
         self.pending_detections = None;
+        if let Some(had) = again {
+            return self.cells_fetched_again(slide, had, result);
+        }
         let outcome = {
             let (Some(p), Some(s)) = (&mut self.project, &mut self.slide) else {
                 return;
@@ -3707,8 +3787,8 @@ impl State {
             match result.and_then(|b| {
                 b.map(|(b, header_fp)| {
                     patina_core::Detections::decode(&b).map(|d| {
-                        let fp = (!read_only).then(|| {
-                            header_fp.unwrap_or_else(|| patina_core::Detections::fingerprint(&b))
+                        let fp = header_fp.or_else(|| {
+                            (!read_only).then(|| patina_core::Detections::fingerprint(&b))
                         });
                         (d, fp)
                     })
@@ -4624,25 +4704,27 @@ impl Viewer for State {
         Some(self)
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn why_not(&self, id: &str) -> Option<String> {
-        self.why_no_tool(id)
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
     fn why_not(&self, id: &str) -> Option<String> {
         if let Some(why) = self.why_no_tool(id) {
             return Some(why);
         }
-        match id {
-            "catalog.next-section" => return self.why_no_section(true),
-            "catalog.previous-section" => return self.why_no_section(false),
-            _ => {}
+        if id == "multiplex.panel" {
+            return self.why_no_gating_panel();
         }
-        match id.strip_prefix("features.") {
-            Some(op) => self.why_no_features(op),
-            None => self.why_no_anatomy(id.strip_prefix("anatomy.")?),
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            match id {
+                "catalog.next-section" => return self.why_no_section(true),
+                "catalog.previous-section" => return self.why_no_section(false),
+                _ => {}
+            }
+            match id.strip_prefix("features.") {
+                Some(op) => self.why_no_features(op),
+                None => self.why_no_anatomy(id.strip_prefix("anatomy.")?),
+            }
         }
+        #[cfg(target_arch = "wasm32")]
+        None
     }
 
     fn series_op(&mut self, op: &str, args: &Value) -> patina_api::CommandResult {
@@ -7382,6 +7464,7 @@ impl ViewerApp {
                 follows: None,
                 notes_poll_at: f64::NEG_INFINITY,
                 notes_pushed: false,
+                unsent_notes: Default::default(),
                 review: None,
                 review_note: ReviewNote::default(),
                 review_mode: None,
@@ -7421,6 +7504,8 @@ impl ViewerApp {
                 embed: None,
                 #[cfg(target_arch = "wasm32")]
                 pending_detections: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                cells_read: None,
                 #[cfg(target_arch = "wasm32")]
                 pending_genes: None,
                 #[cfg(target_arch = "wasm32")]
@@ -7569,6 +7654,7 @@ impl ViewerApp {
                         log::info!("library: imported {imported}");
                     }
                     app.state.library = Some(lib);
+                    app.state.name_recent();
                 }
                 Err(e) => app.state.notice = Some(Notice::error(format!("Slide library: {e}"))),
             }
@@ -9540,7 +9626,9 @@ impl ViewerApp {
             if blind {
                 ui.weak("hidden (blind review)");
             } else {
-                ui.add(egui::Label::new(&info.name).truncate());
+                let name = self.state.open_slide_name();
+                let name = name.unwrap_or_else(|| info.name.clone());
+                ui.add(egui::Label::new(name).truncate());
             }
             ui.end_row();
             ui.label("Size");
@@ -10532,6 +10620,11 @@ impl ViewerApp {
         let st = &mut self.state;
         let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
         let fill = st.background_fill();
+        // A model's scale starts below the words that say whose slide it is.
+        let mut below = to_erect(clear);
+        if let Some(y) = compare::header_bottom(st, &painter, screen_e) {
+            below.min.y = below.min.y.max(y - 6.0);
+        }
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -10607,7 +10700,7 @@ impl ViewerApp {
                 &vp,
                 screen,
                 screen_e,
-                to_erect(clear),
+                below,
                 hover,
             );
         }
@@ -10823,6 +10916,9 @@ impl ViewerApp {
     /// Whether a toggle command is on: a layer shown or a tool picked.
     /// `None` for commands that are not toggles.
     fn command_on(&self, id: &str) -> Option<bool> {
+        if id == "multiplex.panel" && self.state.why_no_gating_panel().is_some() {
+            return Some(false);
+        }
         toggled_layer(id)
             .map(|layer| self.state.layer_visible(layer))
             .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
@@ -11023,6 +11119,8 @@ impl ViewerApp {
             serde_json::json!({
                 "tool": s.tool.name(),
                 "annotations": sl.annotations.len(),
+                // Bumped when one is added, changed or taken away.
+                "annotations_rev": sl.annotations.edits(),
                 "annotations_unread": sl.annotations_unread,
                 // Tiles that can't be shown: what to do, and the technical words.
                 "problem": sl.first_error.as_ref().map(|e| serde_json::json!({
@@ -11493,6 +11591,7 @@ impl ViewerApp {
             differ,
             detections,
             has_measurements: !s.detections.columns().is_empty() || pending_values,
+            multiplex: !s.info().channels.is_rgb(),
             info,
             #[cfg(not(target_arch = "wasm32"))]
             patches: st.trident.card(),
@@ -14274,7 +14373,13 @@ impl eframe::App for ViewerApp {
             let mut list = std::mem::take(&mut self.pending).into_iter();
             while let Some((id, args)) = list.next() {
                 if !defers(id) {
+                    let step = self.state.undo_step();
                     self.invoke_ui(id, &args);
+                    // Only a drag on the slide queues this, and one that was
+                    // meant to move the slide does too.
+                    if id == "objects.translate" && self.state.undo_step() != step {
+                        self.state.say_moved(ctx.input(|i| i.time));
+                    }
                     continue;
                 }
                 let (r, missed) =
@@ -14358,6 +14463,7 @@ impl eframe::App for ViewerApp {
             self.state.fit_detection_panels(false);
         }
         self.state.sync_annotations(now);
+        self.state.keep_unsent_notes();
         #[cfg(target_arch = "wasm32")]
         self.state.poll_saved_predictions(now);
         #[cfg(not(target_arch = "wasm32"))]
@@ -14820,6 +14926,11 @@ impl State {
         if let Some(why) = self.place_blocked(p) {
             return Err(why.into());
         }
+        if p != Place::Viewer {
+            // Before the place is noted, or this would count as opening
+            // something, which leaves Home and Work.
+            self.project_in_front();
+        }
         match p {
             Place::Home => {
                 self.close_catalog();
@@ -14832,7 +14943,6 @@ impl State {
                 self.nav.work = true;
             }
             Place::Projects => {
-                self.project_in_front();
                 self.close_catalog();
                 self.nav.home = false;
                 self.nav.work = false;
@@ -14849,7 +14959,7 @@ impl State {
                 }
             }
             Place::Viewer => {
-                self.catalog_slide_in_front();
+                self.slide_in_front();
                 self.close_catalog();
                 self.nav.home = false;
                 self.nav.work = false;
@@ -14957,9 +15067,8 @@ impl State {
         self.hidden.remove(&Layer::AnnotationPanel);
         if was != m {
             match was {
-                Mode::Review => {
-                    self.work_mode("leave", &serde_json::json!({}))?;
-                }
+                // Only "Back to My work" closes the slide (#835).
+                Mode::Review => self.put_review_away(),
                 Mode::Compare => {
                     self.leave_compare()?;
                 }
@@ -14997,12 +15106,7 @@ impl State {
             Mode::Figure => {}
             Mode::Review => {
                 if was != Mode::Review {
-                    let server = self
-                        .project
-                        .as_ref()
-                        .and_then(|p| p.server_url.clone())
-                        .unwrap_or_else(|| "local".to_owned());
-                    self.work_mode("enter", &serde_json::json!({ "server": server }))?;
+                    self.work_mode("enter", &self.review_from_here())?;
                 }
             }
         }
@@ -15099,9 +15203,7 @@ impl State {
             }
         }
         for path in self.recent_slides.iter().take(RECENT_SLIDES) {
-            let name = std::path::Path::new(path)
-                .file_name()
-                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            let name = crate::project::recent_name(self.library.as_ref(), path);
             out.push(RecentItem {
                 label: name,
                 command: "file.open-path",
@@ -15165,9 +15267,14 @@ impl State {
                 let from_catalog = self.catalog_slide();
                 #[cfg(target_arch = "wasm32")]
                 let from_catalog = false;
+                // A slide by itself is of no project, whichever is open.
+                let of_project = self.slide.is_none()
+                    || self.project.as_ref().is_some_and(|p| {
+                        p.open.is_some() && !(p.library_view && self.aside.is_some())
+                    });
                 if from_catalog {
                     v.push(crumb("Catalog", Some("go.catalog")));
-                } else if let Some(p) = project {
+                } else if let Some(p) = project.filter(|_| of_project) {
                     v.push(crumb(&p, Some("go.projects")));
                 }
                 let blind = self.review.as_ref().is_some_and(|r| r.blind);

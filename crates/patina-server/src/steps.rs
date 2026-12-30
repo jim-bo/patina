@@ -918,7 +918,10 @@ impl Server {
         let out = crate::worker::output_of(found);
         let mut r = self.put_cells(login, project, slide, &all, out)?;
         // Of use only to a window that is following the job.
-        r.as_object_mut().map(|r| r.remove("before_fingerprint"));
+        if let Some(r) = r.as_object_mut() {
+            r.remove("before_fingerprint");
+            r.remove("after_fingerprint");
+        }
         Ok(r)
     }
 

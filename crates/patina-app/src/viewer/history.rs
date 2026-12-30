@@ -201,6 +201,15 @@ impl State {
         Some(self.next_undo()?.0)
     }
 
+    /// Say that a drag moved a shape, with Undo beside it.
+    pub(super) fn say_moved(&mut self, now: f64) {
+        if let Some(s) = &self.slide {
+            let step = self.undo_step();
+            self.toasts
+                .did(crate::objects::moved(&s.annotations), step, now);
+        }
+    }
+
     pub(super) fn label_of_undo(&self) -> Option<String> {
         let a = || self.slide.as_ref()?.annotations.undo_label();
         match self.next_undo()?.1 {

@@ -1161,8 +1161,159 @@ fn detections_from_a_newer_run_elsewhere_replace_these() {
         "detections",
         Some(patina_core::Detections::fingerprint(&bytes)),
     );
-    h.run_steps(2);
+    wait_for_cells(&mut h, 2);
+}
+
+fn wait_for_cells(h: &mut Harness<'_, ViewerApp>, n: usize) {
+    for _ in 0..1000 {
+        h.step();
+        if h.state().state_json()["detections"] == n {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("never {n} cells: {}", h.state().state_json()["detections"]);
+}
+
+/// Small cells of alice's in a row, as a slide's stored cells.
+fn cells_of_alice(n: u64) -> Vec<u8> {
+    let mut d = patina_core::Detections::new();
+    let cell = |id: u64| {
+        let x = id as f32 * 30.0;
+        let cell = patina_core::Detection {
+            id,
+            nucleus: vec![[x, 10.0], [x + 10.0, 10.0], [x + 10.0, 20.0]],
+            class: Some("alice's".into()),
+            ..Default::default()
+        };
+        (cell, Vec::new())
+    };
+    d.append(&[], (1..=n).map(cell).collect());
+    d.encode()
+}
+
+fn alice_saves(lab: &Lab, cells: &[u8]) {
+    let save = lab
+        .alice
+        .save_detections(&lab.project, &lab.slide, Some(cells.to_vec()));
+    pollster::block_on(save).unwrap();
+}
+
+fn stored_cells(lab: &Lab) -> Option<Vec<u8>> {
+    pollster::block_on(lab.alice.load_detections(&lab.project, &lab.slide)).unwrap()
+}
+
+/// #814: cells saved elsewhere show in an open window within seconds, with
+/// a word about it, and with no viewer relay.
+#[test]
+fn cells_saved_elsewhere_show_in_an_open_window() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    alice_saves(&lab, &cells_of_alice(2));
+    wait_for_cells(&mut h, 2);
+    wait_for(&mut h, "Cells changed elsewhere are shown (0 → 2 cells)");
+    alice_saves(&lab, &cells_of_alice(5));
+    wait_for_cells(&mut h, 5);
+
+    // A job of alice's on the server counts, too, and nothing is saved back.
+    let gone = lab.alice.save_detections(&lab.project, &lab.slide, None);
+    pollster::block_on(gone).unwrap();
+    wait_for_cells(&mut h, 0);
+    autosave(&mut h);
+    assert_eq!(stored_cells(&lab), None);
+}
+
+/// [`Grid`], which begins once it is let go.
+struct Held(Arc<std::sync::atomic::AtomicBool>);
+
+impl patina_core::Detector for Held {
+    fn id(&self) -> &str {
+        "held"
+    }
+
+    fn label(&self) -> &str {
+        "Held cells"
+    }
+
+    fn detect(
+        &self,
+        source: &dyn patina_core::TileSource,
+        region: &patina_core::Region,
+        params: &Value,
+        progress: &patina_core::Progress,
+    ) -> Result<patina_core::DetectorOutput, String> {
+        while !self.0.load(std::sync::atomic::Ordering::Relaxed) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        Grid.detect(source, region, params, progress)
+    }
+}
+
+/// #860: Undo of a run on the server leaves the cells that someone else
+/// saved while it was going.
+#[test]
+fn undo_of_a_server_run_leaves_cells_saved_elsewhere() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let go = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    lab.server.server.add_detector(Arc::new(Held(go.clone())));
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let detect = json!({ "detector": "held", "annotation": "alice-1" });
+    let started = run(&mut h, "analysis.detect", detect);
+    assert_eq!(started["on"], "server", "{started}");
+    let theirs = cells_of_alice(2);
+    alice_saves(&lab, &theirs);
+    // As long as a real run takes to be told of them.
+    for _ in 0..200 {
+        h.step();
+        if h.state().state_json()["detections"] == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    go.store(true, std::sync::atomic::Ordering::Relaxed);
+    settle(&mut h);
+    let status = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(status["state"], "done", "{status}");
+    let n = h.state().state_json()["detections"].as_u64().unwrap();
+    assert!(n > 7, "hers and bob's: {n}");
+
+    run(&mut h, "edit.undo", json!({}));
     assert_eq!(h.state().state_json()["detections"], 2);
+    autosave(&mut h);
+    assert_eq!(stored_cells(&lab), Some(theirs), "hers are as they were");
+}
+
+/// #860: where Undo would take away cells that someone else saved after the
+/// run, it is not offered, and the window says so.
+#[test]
+fn a_server_run_that_cannot_be_undone_says_so() {
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    lab.server.server.add_detector(Arc::new(Grid));
+    let mut h = bob_opens(&lab);
+    run(&mut h, "project.open-slide", json!({ "slide": lab.slide }));
+    settle(&mut h);
+    let detect = json!({ "detector": "grid", "annotation": "alice-1" });
+    run(&mut h, "analysis.detect", detect);
+    // The run is stored, and alice saves over it before bob's window hears.
+    let start = std::time::Instant::now();
+    while stored_cells(&lab).is_none() {
+        assert!(start.elapsed().as_secs() < 60, "the run never ended");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let theirs = cells_of_alice(3);
+    alice_saves(&lab, &theirs);
+    wait_for(&mut h, "Undo can't take back this run");
+    settle(&mut h);
+    assert_eq!(h.state().state_json()["detections"], 3);
+    let _ = h
+        .state_mut()
+        .invoke("edit.undo", &json!({}), patina_app::Source::User);
+    autosave(&mut h);
+    assert_eq!(stored_cells(&lab), Some(theirs));
 }
 
 /// #753: Undo of a cell detection never overwrites cells saved from another

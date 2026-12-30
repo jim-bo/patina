@@ -316,6 +316,160 @@ fn move_tool_selects_and_drags() {
     assert_eq!(count(&h), 1);
 }
 
+/// One frame's touch events, with the pointer that the first finger drives as
+/// egui's own integrations do it.
+fn touch(h: &mut Harness<'_, ViewerApp>, id: u64, phase: egui::TouchPhase, pos: Pos2) {
+    if id == 0 {
+        h.event(egui::Event::PointerMoved(pos));
+        match phase {
+            egui::TouchPhase::Start => h.event(button(pos, true, Modifiers::NONE)),
+            egui::TouchPhase::End => h.event(button(pos, false, Modifiers::NONE)),
+            _ => {}
+        }
+    }
+    h.event(egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(id),
+        phase,
+        pos,
+        force: None,
+    });
+    h.step();
+}
+
+/// #886: pinching on a selected outline moved it.
+#[test]
+fn fingers_move_the_slide_not_the_outline_under_them() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    h.key_press(Key::R);
+    h.run_steps(2);
+    let half = egui::vec2(150.0, 150.0);
+    drag(&mut h, c - half, c + half);
+    h.key_press(Key::M);
+    h.run_steps(2);
+    let shape = |h: &Harness<'_, ViewerApp>| {
+        let set = h.state().annotations().unwrap();
+        assert_eq!(set.selected_ids().len(), 1);
+        set.all()[0].shape.bounds()
+    };
+    let x = |v: f32| egui::vec2(v, 0.0);
+    let before = shape(&h);
+
+    // Two fingers, the first already moving when the second lands.
+    let zoom = h.state().viewport().unwrap().zoom;
+    touch(&mut h, 0, Start, c - x(20.0));
+    for k in 1..=5 {
+        touch(&mut h, 0, Move, c - x(20.0 + 4.0 * k as f32));
+    }
+    touch(&mut h, 1, Start, c + x(20.0));
+    for k in 1..=5 {
+        touch(&mut h, 0, Move, c - x(40.0 + 6.0 * k as f32));
+        touch(&mut h, 1, Move, c + x(20.0 + 6.0 * k as f32));
+    }
+    touch(&mut h, 1, End, c + x(50.0));
+    touch(&mut h, 0, Move, c - x(60.0));
+    touch(&mut h, 0, End, c - x(60.0));
+    h.run_steps(2);
+    assert!(h.state().viewport().unwrap().zoom > zoom * 1.2);
+    assert_eq!(shape(&h), before, "a pinch moved the outline");
+
+    // One finger, from inside: the slide moves.
+    let on_screen = |h: &Harness<'_, ViewerApp>, p: [f64; 2]| {
+        let vp = h.state().viewport().unwrap();
+        let mid = center(h);
+        Pos2::new(
+            mid.x + ((p[0] - vp.center.x) * vp.zoom) as f32,
+            mid.y + ((p[1] - vp.center.y) * vp.zoom) as f32,
+        )
+    };
+    let one_finger = |h: &mut Harness<'_, ViewerApp>, from: Pos2| {
+        touch(h, 0, Start, from);
+        for k in 1..=6 {
+            touch(h, 0, Move, from - x(6.0 * k as f32));
+        }
+        touch(h, 0, End, from - x(36.0));
+        h.run_steps(2);
+    };
+    let [x0, y0, x1, y1] = before;
+    let view = h.state().viewport().unwrap();
+    let inside = on_screen(&h, [(x0 + x1) / 2.0, (y0 + y1) / 2.0]);
+    one_finger(&mut h, inside);
+    assert_eq!(shape(&h), before, "a finger inside moved the outline");
+    assert!(h.state().viewport().unwrap().center.x > view.center.x);
+
+    // And from its line, the outline.
+    h.state_mut().automate(Cmd::Run(
+        "view.set".into(),
+        json!({"center": [x0, (y0 + y1) / 2.0]}),
+    ));
+    settle(&mut h);
+    let view = h.state().viewport().unwrap();
+    let line = on_screen(&h, [x0, (y0 + y1) / 2.0]);
+    one_finger(&mut h, line);
+    assert!(shape(&h)[0] < before[0], "its line does not move it");
+    assert_eq!(h.state().viewport().unwrap(), view);
+}
+
+/// #886: zoomed in inside a selected outline, a mouse moves the slide as a
+/// finger does. Nothing would show the outline moving.
+#[test]
+fn a_mouse_moves_an_outline_from_inside_only_when_all_of_it_shows() {
+    let mut h = harness();
+    let c = center(&h);
+    h.key_press(Key::R);
+    h.run_steps(2);
+    let half = egui::vec2(150.0, 150.0);
+    drag(&mut h, c - half, c + half);
+    h.key_press(Key::M);
+    h.run_steps(2);
+    let bounds =
+        |h: &Harness<'_, ViewerApp>| h.state().annotations().unwrap().all()[0].shape.bounds();
+    let [x0, y0, x1, y1] = bounds(&h);
+    let zoom = h.state().viewport().unwrap().zoom;
+    let middle = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    h.state_mut().automate(Cmd::Run(
+        "view.set".into(),
+        json!({"center": middle, "zoom": zoom * 10.0}),
+    ));
+    settle(&mut h);
+    let view = h.state().viewport().unwrap();
+    drag(&mut h, c, c - egui::vec2(60.0, 0.0));
+    assert_eq!(bounds(&h), [x0, y0, x1, y1], "it moved, out of sight");
+    assert!(h.state().viewport().unwrap().center.x > view.center.x);
+
+    h.state_mut().automate(Cmd::Run(
+        "view.set".into(),
+        json!({"center": middle, "zoom": zoom}),
+    ));
+    settle(&mut h);
+    drag(&mut h, c, c - egui::vec2(60.0, 0.0));
+    assert!(bounds(&h)[0] < x0, "in full view, it moves");
+}
+
+/// #840: a measured distance got the class of the outline before it.
+#[test]
+fn a_measured_line_has_no_class() {
+    let mut h = harness();
+    let c = center(&h);
+    for (id, args) in [
+        ("tools.class", json!({"class": "Tumor"})),
+        ("tools.line", json!({})),
+    ] {
+        h.state_mut().automate(Cmd::Run(id.into(), args));
+    }
+    settle(&mut h);
+    drag(&mut h, c, c + egui::vec2(80.0, 20.0));
+    h.key_press(Key::R);
+    h.run_steps(2);
+    drag(&mut h, c, c + egui::vec2(80.0, 60.0));
+    let classes: Vec<_> = (h.state().annotations().unwrap().all().iter())
+        .map(|a| a.class.as_deref())
+        .collect();
+    assert_eq!(classes, [None, Some("Tumor")]);
+}
+
 #[test]
 fn agents_add_annotations_capture_regions_and_round_trip_geojson() {
     let mut h = harness();
@@ -893,4 +1047,56 @@ fn catalog_layers_get_their_own_card_and_shift_digits_pick_a_class() {
     h.key_press_modifiers(Modifiers::SHIFT, Key::Num0);
     h.run_steps(2);
     assert!(picked(&h, "No class"));
+}
+
+/// #740: a set of counted points is as many as it has points, in the class
+/// list beside the slide and on the project's page alike.
+#[test]
+fn counted_points_are_counted_one_by_one() {
+    use egui_kittest::kittest::NodeT;
+    fn run(h: &mut Harness<'_, ViewerApp>, id: &str, args: serde_json::Value) -> serde_json::Value {
+        let r = h.state_mut().invoke(id, &args, patina_app::Source::User);
+        let r = r.unwrap_or_else(|e| panic!("{id}: {e}"));
+        settle(h);
+        r
+    }
+    let mut h = harness();
+    let h = &mut h;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("counts.patina");
+    run(h, "project.new", json!({ "path": path, "name": "Counts" }));
+    run(h, "project.add-slides", json!({ "paths": ["patina:demo"] }));
+    run(h, "project.open-slide", json!({ "slide": "Demo slide" }));
+    for (class, n) in [("Tumor", 7), ("Stroma", 4)] {
+        let points: Vec<_> = (0..n).map(|i| [1000 + 100 * i, 1000]).collect();
+        let geometry = json!({ "type": "MultiPoint", "coordinates": points });
+        let args = json!({ "geometry": geometry, "class": class });
+        run(h, "objects.add", args);
+    }
+    if h.query_by_label("Show the card").is_some() {
+        run(h, "view.annotation-panel", json!({}));
+    }
+    for x in h.root().children_recursive() {
+        let a = x.accesskit_node();
+        if a.value().is_some() || a.label().is_some() {
+            eprintln!("DBG {:?} {:?} {:?}", a.role(), a.label(), a.value());
+        }
+    }
+    for n in ["7", "4", "11"] {
+        let mut all = h.root().children_recursive();
+        let there = all.any(|x| x.accesskit_node().value().as_deref() == Some(n));
+        assert!(there, "{n} is in the list of layers");
+    }
+    let want = json!({ "Tumor": 7, "Stroma": 4 });
+    let mut list = json!(null);
+    // Saved a second after the last change.
+    for _ in 0..300 {
+        h.step();
+        list = run(h, "project.list-slides", json!({}));
+        if list["slides"][0]["annotation_counts"] == want {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{list}");
 }

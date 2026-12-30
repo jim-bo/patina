@@ -448,6 +448,7 @@ pub struct Slide {
     #[serde(default)]
     pub metadata: Vec<KeyValue>,
     /// Annotation counts by class (`""` for unclassified), as last saved.
+    /// Counted points are counted one by one.
     #[serde(default)]
     pub annotation_counts: BTreeMap<String, usize>,
     /// Its agent notes in numbers, as last saved.

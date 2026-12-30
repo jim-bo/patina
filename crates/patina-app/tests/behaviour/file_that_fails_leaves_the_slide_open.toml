@@ -1,0 +1,19 @@
+rule = "NAV-3"
+title = "A file that can't be opened leaves the open slide in its project, which goes on saving"
+issue = 820
+start = "multiplex"
+
+[[steps]]
+drop = "Cargo.toml"
+expect = { "open" = "Demo multiplex", "project.name" = "My study", "place" = "viewer" }
+not_see = ["Add to My study"]
+
+[[steps]]
+run = { command = "objects.add", args = { rectangle = [100, 100, 300, 200], class = "Tumor" } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo multiplex" } }
+expect = { "open" = "Demo multiplex", "annotations" = 1 }

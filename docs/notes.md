@@ -13,6 +13,8 @@ Mac app:
   meanwhile, the note says so and offers to move. Your words stay until you send them, reload the
   page or sign out.
   Everyone who can open the project can read it.
+- A note or reply you have not sent yet waits on its slide: open another slide
+  and come back, and it is still in the box, until you close Patina.
 - **Reply** answers a note, one from an agent too. Replies stay under the note they answer.
 - **@** and a name mentions someone who can open the project. The note waits under **Mentions** in
   their **Work**, which opens the slide at the note. It goes from there when they reply or someone

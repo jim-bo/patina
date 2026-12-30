@@ -228,6 +228,22 @@ fn input_inner(
     let tol = PICK_PT / vp.zoom;
     let here = resp.interact_pointer_pos().map(|p| to_slide(vp, screen, p));
     let start = origin.map(|p| to_slide(vp, screen, p));
+    // Two fingers move and zoom the slide, whatever tool is in hand. What the
+    // first one had begun is dropped; a polygon's points so far are kept.
+    if ctx.multi_touch().is_some() {
+        if !matches!(
+            it.drawing,
+            Some(Drawing::Path {
+                freehand: false,
+                ..
+            })
+        ) {
+            it.drawing = None;
+        }
+        out.pan = true;
+        out.double_click_zoom = false;
+        return out;
+    }
     // Space is a temporary Move tool that only pans, as in QuPath.
     let tool = if space { None } else { Some(tool) };
 
@@ -240,7 +256,11 @@ fn input_inner(
                 it.drawing = if it.read_only {
                     None
                 } else {
-                    begin_move(set, &it.hidden, s, tol)
+                    // An outline whose edge is out of view is not what a drag
+                    // inside it is about, and nothing would show it moving.
+                    let finger = ctx.input(|i| i.any_touches());
+                    let seen = |a: &Annotation| !finger && in_view(&a.shape, vp, screen);
+                    begin_move(set, &it.hidden, s, tol, seen)
                 };
             }
             match &mut it.drawing {
@@ -326,7 +346,14 @@ fn input_inner(
                         _ => None,
                     };
                     if let Some(a) = args {
-                        out.edits.push(("objects.add", with_class(a, it)));
+                        // A line is a measurement: it says nothing of the
+                        // tissue until someone gives it a class.
+                        let a = if tool == Tool::Line {
+                            a
+                        } else {
+                            with_class(a, it)
+                        };
+                        out.edits.push(("objects.add", a));
                     }
                 }
             }
@@ -544,7 +571,22 @@ fn with_class(mut args: Value, it: &Interaction) -> Value {
     args
 }
 
-fn begin_move(set: &Annotations, hidden: &Hidden, s: Pt, tol: f64) -> Option<Drawing> {
+/// All of `shape` is on the screen.
+fn in_view(shape: &Shape, vp: &Viewport, screen: Rect) -> bool {
+    let [x0, y0, x1, y1] = shape.bounds();
+    let [a, b] = [[x0, y0], [x1, y1]].map(|p| vp.slide_to_screen(Vec2::new(p[0], p[1]), screen));
+    a.x >= screen.min.x && a.y >= screen.min.y && b.x <= screen.max.x && b.y <= screen.max.y
+}
+
+/// What a drag from `s` takes hold of; none leaves it to move the slide. Any
+/// area is held by its outline, and from inside only where `by_inside` says so.
+fn begin_move(
+    set: &Annotations,
+    hidden: &Hidden,
+    s: Pt,
+    tol: f64,
+    by_inside: impl Fn(&Annotation) -> bool,
+) -> Option<Drawing> {
     // A vertex of the primary selection first, then any selected shape.
     if let Some(a) = set.primary().filter(|a| !a.locked && hidden.shows(a))
         && let Some(index) = a
@@ -561,7 +603,10 @@ fn begin_move(set: &Annotations, hidden: &Hidden, s: Pt, tol: f64) -> Option<Dra
         });
     }
     let hit = set.hit_test_where(s, tol, |a| hidden.shows(a))?;
-    if !set.is_selected(&hit.id) || hit.locked {
+    if !set.is_selected(&hit.id)
+        || hit.locked
+        || (well_inside(&hit.shape, s, tol) && !by_inside(hit))
+    {
         return None;
     }
     let ids = set
@@ -574,6 +619,15 @@ fn begin_move(set: &Annotations, hidden: &Hidden, s: Pt, tol: f64) -> Option<Dra
         start: s,
         now: s,
     })
+}
+
+/// `p` is inside an area, further than `tol` from its outline.
+fn well_inside(shape: &Shape, p: Pt, tol: f64) -> bool {
+    shape.is_area()
+        && (0..8).all(|k| {
+            let (y, x) = (f64::from(k) * std::f64::consts::FRAC_PI_4).sin_cos();
+            shape.distance_to([p[0] + x * tol, p[1] + y * tol]) == 0.0
+        })
 }
 
 fn paint_brush(it: &mut Interaction, p: Pt, r: f64, first: bool, grow: &mut WandFn<'_>) {
@@ -776,7 +830,10 @@ pub fn paint(
     // Live previews.
     let preview = |shape: Shape| {
         let mut a = Annotation::new(String::new(), shape);
-        a.class = it.picked_class.clone();
+        // As it will be added: a line gets no class.
+        if tool != Tool::Line {
+            a.class = it.picked_class.clone();
+        }
         a
     };
     match &it.drawing {
@@ -1415,6 +1472,9 @@ pub struct LayerList<'a> {
     /// The detections carry measurements (marker intensities, say), so they
     /// can be classified with gates.
     pub has_measurements: bool,
+    /// The open slide has marker channels (multiplex/fluorescence), so the
+    /// gating panel applies.
+    pub multiplex: bool,
     /// The record of the layer whose details are open, if any.
     pub info: Option<Value>,
     /// The patches of an open Trident folder.
@@ -1650,8 +1710,10 @@ fn detection_card(
             }
         }
         let untyped = d.classes.iter().any(|c| c.0.is_empty());
-        let offer =
-            untyped && layers.has_measurements && layers.hidden.contains(&Layer::GatingPanel);
+        let offer = untyped
+            && layers.has_measurements
+            && layers.multiplex
+            && layers.hidden.contains(&Layer::GatingPanel);
         if offer
             && ui
                 .button("Classify cells by markers…")
@@ -1705,7 +1767,8 @@ fn transcript_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
 }
 
 /// Classes of `shapes` with their colours and counts, most common first,
-/// unclassified last.
+/// unclassified last. Points that were counted are counted here too, not
+/// the sets they are in.
 pub(crate) fn annotation_legend<'a>(
     set: &Annotations,
     shapes: impl Iterator<Item = &'a Annotation>,
@@ -1715,7 +1778,10 @@ pub(crate) fn annotation_legend<'a>(
         let e = m
             .entry(a.class.clone().unwrap_or_default())
             .or_insert((a.display_color(set.classes()), 0));
-        e.1 += 1;
+        e.1 += match &a.shape {
+            Shape::Points(p) => p.len(),
+            _ => 1,
+        };
     }
     let mut v: Vec<_> = m.into_iter().map(|(c, (col, n))| (c, col, n)).collect();
     v.sort_by_key(|(c, _, n)| (c.is_empty(), std::cmp::Reverse(*n)));
@@ -2164,11 +2230,12 @@ fn my_annotations_card(
     let colors = people_colors(set, layers.people.by_person || compared.is_some());
     let all_on = !layers.hidden.contains(&patina_api::Layer::Annotations);
     let on = all_on && !layers.filter.hidden_sources.contains(MY_ANNOTATIONS);
+    let legend = annotation_legend(set, mine.iter().copied());
     card(ui, |ui| {
         let count = if mine.is_empty() {
             "none yet".to_owned()
         } else {
-            thousands(mine.len())
+            thousands(legend.iter().map(|(_, _, n)| n).sum())
         };
         let title = if several {
             "Annotations"
@@ -2196,7 +2263,7 @@ fn my_annotations_card(
             );
             return;
         }
-        for (class, color, n) in annotation_legend(set, mine.iter().copied()) {
+        for (class, color, n) in legend {
             let shown = !layers.filter.hidden_classes.contains(&class);
             if legend_row(ui, shown, color, class_label(&class, false), n, "") {
                 flip(&mut layers.filter.hidden_classes, &class);

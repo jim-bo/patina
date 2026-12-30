@@ -112,6 +112,14 @@ impl CatalogPanel {
         self.lock_arc(id).map(Arc::as_ref)
     }
 
+    /// What its study calls the slide at `url`, if a dataset that was looked
+    /// at has it.
+    pub fn name_of(&self, url: &str) -> Option<String> {
+        let mut rows = self.locks.iter().flat_map(|l| &l.rows);
+        let row = rows.find(|r| r.url == url && !r.slide.is_empty())?;
+        Some(row.slide.clone())
+    }
+
     fn lock_arc(&self, id: &str) -> Option<&Arc<Lock>> {
         self.locks.iter().find(|l| l.catalog == id)
     }
@@ -1156,11 +1164,11 @@ impl Extension for CatalogCommands {
         );
         add(
             "catalog.add-open",
-            "Add the open catalog slide to the project",
+            "Add the open slide to the project",
             json!({}),
             &[],
             false,
-            "Add the slide that catalog.open opened by itself to the project that was open before it, and show it there. Refused when no project is open behind it.",
+            "Add the slide that was opened by itself (catalog.open, or a slide file from disk) to the project that was open before it, and show it there. Refused when no project is open behind it.",
         );
         for (id, title, step, key, describe) in [
             (

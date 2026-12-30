@@ -1,0 +1,37 @@
+name = "Writing on slides"
+task = "Finding possible patient details written on the glass"
+groups = ["slides-he", "fluorescence"]
+origin = "own"
+licence = "Patina's own code"
+manual = "docs/phi-evidence.md"
+
+[intended]
+text = "Pointing a reviewer at the right places. Only a person can sign a slide off as de-identified"
+
+[[test]]
+set = "143 TCGA slides with made-up writing drawn on them"
+setting = "mixed"
+group = "slides-he"
+answer = "made"
+short = "129 of 143 flagged"
+score = "129 of 143 called possible writing, 11 a pen mark, 3 missed"
+fresh = "yes"
+why = "The rules were frozen first. The writing shares its drawing code with the slides used for tuning"
+date = "2026-12"
+source = "docs/phi-evidence.md#made-up-writing-on-brightfield-slides"
+
+[[test]]
+set = "12 ORION slides with made-up writing drawn on them"
+setting = "colorectal"
+group = "fluorescence"
+answer = "made"
+short = "12 of 12 black, 0 of 12 red"
+score = "Black writing flagged on 12 of 12, red on 0"
+fresh = "yes"
+why = "The check had never seen these slides"
+date = "2026-12"
+source = "docs/phi-evidence.md#simulated-writing-on-multiplex-slides"
+
+[[fails]]
+what = "Red marker on multiplex slides, and most writing on the back of one"
+source = "docs/phi-evidence.md#known-misses"

@@ -139,6 +139,69 @@ pub struct PanelUi {
     scroll_to: Option<String>,
     /// The finding being amended and its text so far.
     pub amending: Option<(String, String)>,
+    /// What was left unsent on the slide before has been put back.
+    drafts_back: bool,
+}
+
+/// What a person has written on a slide and not sent.
+#[derive(Default, Clone)]
+pub struct Unsent {
+    replies: std::collections::HashMap<String, String>,
+    writing: Draft,
+    replying: Option<(String, Draft)>,
+    amending: Option<(String, String)>,
+}
+
+/// Unsent text of the slides that were open, by whose it is and on which.
+pub type UnsentBySlide = std::collections::HashMap<(String, String), Unsent>;
+
+impl Notes {
+    fn unsent(&self) -> Option<Unsent> {
+        let ui = &self.ui;
+        // What was sent goes from the box when that is drawn next.
+        let kept = |k: fn(&Sent) -> bool| {
+            let sent = ui.sent.as_ref();
+            sent.is_some_and(|(what, at)| k(what) && *at != self.generation)
+        };
+        let mut u = Unsent {
+            replies: ui.replies.clone(),
+            writing: ui.writing.clone(),
+            replying: ui.replying.clone(),
+            amending: ui.amending.clone(),
+        };
+        u.replies.retain(|_, t| !t.trim().is_empty());
+        if kept(|s| matches!(s, Sent::Note)) {
+            u.writing = Draft::default();
+        }
+        if kept(|s| matches!(s, Sent::Reply)) {
+            u.replying = None;
+        }
+        u.replying.take_if(|(_, d)| d.text.trim().is_empty());
+        let any = !u.writing.text.trim().is_empty()
+            || u.replying.is_some()
+            || u.amending.is_some()
+            || !u.replies.is_empty();
+        any.then_some(u)
+    }
+
+    /// Keep what is being written on the slide `on`, for when it is opened
+    /// again; just opened, it gets back what was left there.
+    pub fn keep_unsent(&mut self, on: (String, String), all: &mut UnsentBySlide) {
+        if !std::mem::replace(&mut self.ui.drafts_back, true)
+            && let Some(u) = all.get(&on)
+            && self.unsent().is_none()
+        {
+            let u = u.clone();
+            self.ui.replies = u.replies;
+            self.ui.writing = u.writing;
+            self.ui.replying = u.replying;
+            self.ui.amending = u.amending;
+        }
+        match self.unsent() {
+            Some(u) => all.insert(on, u),
+            None => all.remove(&on),
+        };
+    }
 }
 
 /// How a change to the notes went where the project keeps them.

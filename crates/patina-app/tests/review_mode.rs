@@ -1019,3 +1019,55 @@ fn channels_that_are_not_shown_are_named() {
     settle(&mut h);
     assert!(h.query_by_label_contains("channels not shown").is_none());
 }
+
+/// #835: going from a review to another task keeps the slide open, and
+/// Review comes back to that slide.
+#[test]
+fn another_task_keeps_the_reviewed_slide_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    let cases = [("A", "s1.svs"), ("B", "s2.svs"), ("C", "s3.svs")];
+    let ids = project(&mut h, files.path(), "Alpha", &cases);
+    run(&mut h, "work.list", json!({}));
+    run(&mut h, "work.enter", json!({ "server": "local" }));
+    settle(&mut h);
+    run(&mut h, "work.next-case", json!({}));
+    settle(&mut h);
+    assert_eq!(open_slide(&h), ids["s2"]);
+    // The menu bar has menus of the same names; the tasks are below it.
+    let press = |h: &mut Harness<'_, ViewerApp>, task: &str| {
+        let role = egui::accesskit::Role::Button;
+        let all = h.query_all_by_role_and_label(role, task);
+        let lowest = all.max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+        lowest.unwrap().click();
+        settle(h);
+    };
+    for task in ["Look", "Annotate", "Cells", "Compare"] {
+        press(&mut h, task);
+        assert_eq!(open_slide(&h), ids["s2"], "{task} keeps the slide");
+        assert_eq!(position(&mut h)["active"], false, "{task}");
+        if task != "Compare" {
+            run(
+                &mut h,
+                "view.set",
+                json!({ "center": [120, 90], "zoom": 3.0 }),
+            );
+            h.run_steps(3);
+        }
+        let place = |h: &Harness<'_, ViewerApp>| {
+            let s = h.state().state_json();
+            (s["center"].clone(), s["zoom"].clone())
+        };
+        let was = place(&h);
+        press(&mut h, "Review");
+        if task != "Compare" {
+            assert_eq!(place(&h), was, "back from {task}, the view stays");
+        }
+        let p = position(&mut h);
+        assert_eq!(p["active"], true, "back from {task}: {p}");
+        assert_eq!(p["current"]["case"], "B", "back from {task}: {p}");
+        assert_eq!(open_slide(&h), ids["s2"], "back from {task}");
+    }
+}
