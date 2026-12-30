@@ -76,10 +76,15 @@ tasks, card, strip of images and zoom buttons around them.
   (**Swipe** on a phone) switch either to what the other does, and a hint says so
   the first time. **×** or **Esc** closes the hint, and no more of them come. The
   browser remembers the choice.
+- A scan you come back to has the window, zoom and slice you left it with, until
+  you close it or the page. The slice is another where you asked for one, or where
+  the scan opens at the level you were at.
 
 Findings (below) can be drawn on both; the other annotation tools, cells and
 review are for slides only so far, so their tabs are not there while a scan
-is open by itself. The desktop app shows one at a time.
+is open by itself. The desktop app shows one at a time, and its drawing tools are
+grey over a scan. With a slide's tool picked and a scan beside the slide, a
+drag on the scan does nothing, and a message says why.
 
 ### Findings
 
@@ -88,7 +93,9 @@ on each image that shows it: the nodule on the CT and the tumour on the H&E.
 When a patient has a scan, **Look** starts with their findings.
 
 - Pick a shape (ellipse, box, freehand or ruler) and press **New finding on
-  the CT** or **on the H&E**, then drag over the image. Esc stops.
+  the CT** or **on the H&E**, then drag over the image. Esc stops. On a scan, an
+  outline that encloses next to nothing, such as a freehand line drawn straight
+  across, is not kept: a message says so and you can draw again.
 - The open finding offers **Outline it on the H&E** (or the CT) until it has
   an outline there. On a scan it opens the one of the same examination, as above,
   and asks before it uses any other, even the only one. If the two share a frame
@@ -201,7 +208,9 @@ hand, by software (and which), or both. What a file says was made by software
 alone starts hidden, because such masks often outline every organ and bury the
 scan. The eye (a box in the desktop app) beside a title shows or hides all of
 it, and a file with more than eight structures lists them when asked. Going to a
-structure drawn on another series of the study opens that series.
+structure drawn on another series of the study opens that series. Where a file
+has several structures of one name, each is listed and measured with who made it,
+such as **(by hand)**, or with its number in the file's order, such as **(2)**.
 
 At most 100 files show; the list says how many more there are, and how many are
 of scans that aren't open.
@@ -251,6 +260,8 @@ number, its position in mm, the slice thickness and the image size; the
 window and zoom; and, under the pointer, the value in Hounsfield units (CT) or
 in the unit the files give (PET). On PET a corner also says what that unit is, or
 that none is stated.
+The text has a dark plate behind it, so it reads over a white picture too, and
+messages keep off the slice's corner.
 Patient names, IDs and dates are never drawn over the image.
 
 ## For agents and scripts
@@ -305,6 +316,10 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
 - `node e2e/radiology/stored-outlines.mjs` pulls a real CT study with 12 masks
   and a set of contours into a project, and shows, hides and goes to them, at
   both sizes.
+- `node e2e/radiology/made-up-scans.mjs` goes between a made-up CT and PET and
+  checks that each comes back as it was left, that structures of one name are
+  told apart, that messages keep off the corner text, and what can't be drawn,
+  at both sizes. It fetches nothing and takes a minute, so the full checks run it.
 - `node e2e/radiology/anatomy.mjs` outlines the anatomy on the guided demo's
   CT with the real model on a server, stops and starts it, reads the volumes
   and removes the outlines, at both sizes. The server downloads the model

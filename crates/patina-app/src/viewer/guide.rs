@@ -458,7 +458,7 @@ impl State {
     ) -> Result<(), String> {
         unpack(zip, leave_out, own).map_err(|e| format!("{}: {e}", zip.display()))?;
         self.series_keep = false;
-        self.open_series(&own.join("scan").to_string_lossy())?;
+        self.open_series(&own.join("scan").to_string_lossy(), None)?;
         self.forget_open_anatomy();
         let view = self.series.as_ref().ok_or("the demo's scan did not open")?;
         let prepared = Prepared {

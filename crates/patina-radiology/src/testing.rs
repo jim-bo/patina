@@ -19,6 +19,7 @@ pub struct Phantom {
     pub size: u32,
     pub spacing_mm: f64,
     pub thickness_mm: f64,
+    pub study_uid: String,
     pub series_uid: String,
     pub description: String,
     pub series_number: i32,
@@ -50,6 +51,7 @@ impl Default for Phantom {
             size: 64,
             spacing_mm: 2.5,
             thickness_mm: 2.5,
+            study_uid: "1.2.826.0.1.3680043.10.1234".into(),
             series_uid: "1.2.826.0.1.3680043.10.1234.1".into(),
             description: "Phantom".into(),
             series_number: 1,
@@ -112,11 +114,7 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     let s = |x: &str| PrimitiveValue::from(x);
     put(tags::SOP_CLASS_UID, VR::UI, s(uids::CT_IMAGE_STORAGE));
     put(tags::SOP_INSTANCE_UID, VR::UI, s(&sop));
-    put(
-        tags::STUDY_INSTANCE_UID,
-        VR::UI,
-        s("1.2.826.0.1.3680043.10.1234"),
-    );
+    put(tags::STUDY_INSTANCE_UID, VR::UI, s(&p.study_uid));
     put(tags::SERIES_INSTANCE_UID, VR::UI, s(&p.series_uid));
     put(tags::MODALITY, VR::CS, s(&p.modality));
     put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
@@ -269,11 +267,7 @@ pub fn write_contours(path: &Path, p: &Phantom) -> Result<(), String> {
             VR::UI,
             &format!("{}.800", p.series_uid),
         ),
-        (
-            tags::STUDY_INSTANCE_UID,
-            VR::UI,
-            "1.2.826.0.1.3680043.10.1234",
-        ),
+        (tags::STUDY_INSTANCE_UID, VR::UI, &p.study_uid),
         (
             tags::SERIES_INSTANCE_UID,
             VR::UI,
@@ -315,6 +309,16 @@ pub fn write_contours(path: &Path, p: &Phantom) -> Result<(), String> {
 /// frame for each structure on each slice, with rows stored back to front.
 /// `made` is its Segment Algorithm Type.
 pub fn write_mask(path: &Path, p: &Phantom, made: &str) -> Result<(), String> {
+    write_named_mask(path, p, made, ["Body", "Rod"])
+}
+
+/// The same, with other names for its two structures.
+pub fn write_named_mask(
+    path: &Path,
+    p: &Phantom,
+    made: &str,
+    names: [&str; 2],
+) -> Result<(), String> {
     let s = |x: &str| PrimitiveValue::from(x);
     let us = |x: u16| PrimitiveValue::from(x);
     let item = |all: Vec<(Tag, VR, PrimitiveValue)>| {
@@ -379,16 +383,13 @@ pub fn write_mask(path: &Path, p: &Phantom, made: &str) -> Result<(), String> {
             VR::UI,
             s(&format!("{}.900", p.series_uid)),
         ),
-        (
-            tags::STUDY_INSTANCE_UID,
-            VR::UI,
-            s("1.2.826.0.1.3680043.10.1234"),
-        ),
+        (tags::STUDY_INSTANCE_UID, VR::UI, s(&p.study_uid)),
         (
             tags::SERIES_INSTANCE_UID,
             VR::UI,
             s(&format!("{}.9", p.series_uid)),
         ),
+        (tags::PATIENT_ID, VR::LO, s("PHANTOM-001")),
         (tags::MODALITY, VR::CS, s("SEG")),
         (tags::SERIES_DESCRIPTION, VR::LO, s("Phantom mask")),
         (tags::SEGMENTATION_TYPE, VR::CS, s("BINARY")),
@@ -421,7 +422,7 @@ pub fn write_mask(path: &Path, p: &Phantom, made: &str) -> Result<(), String> {
     ));
     obj.put(seq(
         tags::SEGMENT_SEQUENCE,
-        vec![structure(1, "Body"), structure(2, "Rod")],
+        vec![structure(1, names[0]), structure(2, names[1])],
     ));
     obj.put(seq(tags::SHARED_FUNCTIONAL_GROUPS_SEQUENCE, vec![shared]));
     obj.put(seq(tags::PER_FRAME_FUNCTIONAL_GROUPS_SEQUENCE, frames));
