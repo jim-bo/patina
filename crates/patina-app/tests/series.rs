@@ -448,7 +448,7 @@ fn a_scan_without_a_pixel_size_is_not_measured() {
     settle(&mut h);
     let at = series(&h);
     assert!(at["pixel_spacing_mm"].is_null(), "{at}");
-    assert_eq!(painted(&h, &["no pixel size"]).len(), 3, "said once");
+    assert_eq!(painted(&h, &["no pixel size"]).len(), 1, "said once");
 
     // What a person draws is kept, without a scale to measure it by.
     let mid = Pos2::new((SIZE.x - 14.0) / 2.0, SIZE.y / 2.0);
@@ -1108,4 +1108,249 @@ fn a_scan_from_disk_is_not_shown_under_the_open_project() {
             .next()
             .is_none()
     );
+}
+
+/// A CT and a PET, each in a folder of its own.
+fn ct_and_pet(dir: &std::path::Path) -> [String; 2] {
+    let ct = Phantom {
+        slices: 24,
+        size: 128,
+        ..Phantom::default()
+    };
+    let pet = Phantom {
+        series_uid: "1.2.3.7".into(),
+        modality: "PT".into(),
+        pet_slope: Some(0.4),
+        ..ct.clone()
+    };
+    [("ct", ct), ("pet", pet)].map(|(name, p)| {
+        write_phantom(&dir.join(name), &p).unwrap();
+        dir.join(name).to_string_lossy().into_owned()
+    })
+}
+
+#[test]
+fn a_scan_comes_back_as_it_was_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let [ct, pet] = ct_and_pet(dir.path());
+    let mut h = harness();
+    settle(&mut h);
+    let open = |h: &mut Harness<'_, ViewerApp>, args: Value| {
+        run(h, "series.open", args);
+        settle(h);
+        let s = series(h);
+        [
+            &s["window"]["width"],
+            &s["window"]["center"],
+            &s["slice"],
+            &s["zoom"],
+            &s["invert"],
+        ]
+        .map(Clone::clone)
+    };
+    let auto = open(&mut h, json!({ "path": pet }));
+    run(
+        &mut h,
+        "series.window",
+        json!({ "width": 20000, "center": 10000 }),
+    );
+    run(&mut h, "series.slice", json!({ "index": 5 }));
+    run(&mut h, "series.zoom", json!({ "zoom": 2.0 }));
+    run(&mut h, "series.invert", json!({ "on": true }));
+    let fresh = open(&mut h, json!({ "path": ct }));
+    assert_eq!(
+        fresh,
+        [
+            json!(400.0),
+            json!(40.0),
+            json!(12),
+            json!(1.0),
+            json!(false)
+        ],
+        "nothing of one scan goes over to another"
+    );
+    let left = [
+        json!(20000.0),
+        json!(10000.0),
+        json!(5),
+        json!(2.0),
+        json!(true),
+    ];
+    assert_eq!(open(&mut h, json!({ "path": pet })), left);
+
+    // A slice that is asked for is the one shown.
+    open(&mut h, json!({ "path": ct }));
+    let at = open(&mut h, json!({ "path": pet, "slice": 9 }));
+    assert_eq!((&at[0], &at[2]), (&left[0], &json!(9)));
+
+    // An Auto window is worked out again, not frozen half way.
+    run(&mut h, "series.window", json!({ "preset": "Auto" }));
+    open(&mut h, json!({ "path": ct }));
+    assert_eq!(open(&mut h, json!({ "path": pet }))[..2], auto[..2]);
+    assert_eq!(series(&h)["preset"], "Auto");
+
+    // Closed, it is forgotten.
+    run(&mut h, "series.close", json!({}));
+    assert_eq!(open(&mut h, json!({ "path": pet })), auto);
+
+    // Several series in one folder: the one shown last, as each was left.
+    let both = dir.path().to_string_lossy().into_owned();
+    open(&mut h, json!({ "path": both }));
+    let first = series(&h)["current"].as_u64().unwrap();
+    run(
+        &mut h,
+        "series.window",
+        json!({ "width": 700, "center": 7 }),
+    );
+    run(&mut h, "series.choose", json!({ "index": 1 - first }));
+    run(&mut h, "series.slice", json!({ "index": 3 }));
+    open(&mut h, json!({ "path": ct }));
+    assert_eq!(open(&mut h, json!({ "path": both }))[2], json!(3));
+    assert_eq!(series(&h)["current"], json!(1 - first));
+    run(&mut h, "series.choose", json!({ "index": first }));
+    assert_eq!(
+        series(&h)["window"],
+        json!({ "width": 700.0, "center": 7.0 })
+    );
+}
+
+/// What the page around the canvas is told.
+fn told(h: &mut Harness<'_, ViewerApp>) -> String {
+    let page = h.state_mut().page_state();
+    h.run_steps(2);
+    let page: Value = serde_json::from_str(&page.lock().unwrap()).unwrap();
+    page["messages"].to_string()
+}
+
+#[test]
+fn a_freehand_line_that_encloses_nothing_is_not_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let [ct, _] = ct_and_pet(dir.path());
+    let mut h = shell_harness();
+    settle(&mut h);
+    run(&mut h, "series.open", json!({ "path": ct }));
+    settle(&mut h);
+    let mid = Pos2::new((SIZE.x - 14.0) / 2.0, SIZE.y / 2.0);
+    run(&mut h, "series.draw", json!({ "shape": "freehand" }));
+    drag(&mut h, mid, egui::vec2(120.0, 40.0));
+    let marks = series(&h)["marks"].clone();
+    assert!(marks["drawn"].is_null(), "{marks}");
+    assert_eq!(marks["draw"], "freehand", "to draw it again");
+    let said = told(&mut h);
+    assert!(said.contains("encloses nothing"), "{said}");
+
+    // Around something, it is kept.
+    let at = |i: usize| mid + 40.0 * Vec2::angled(i as f32 / 20.0 * std::f32::consts::TAU);
+    h.event(egui::Event::PointerMoved(at(0)));
+    h.event(button(at(0), true));
+    h.step();
+    for i in 1..=19 {
+        h.event(egui::Event::PointerMoved(at(i)));
+        h.step();
+    }
+    h.event(button(at(19), false));
+    h.run_steps(2);
+    let marks = series(&h)["marks"].clone();
+    assert!(marks["draw"].is_null(), "{marks}");
+    assert!(marks["drawn"]["points"].as_array().unwrap().len() > 10);
+
+    // A ruler is a straight line.
+    run(&mut h, "series.draw", json!({ "shape": "line" }));
+    drag(&mut h, mid, egui::vec2(120.0, 40.0));
+    assert_eq!(series(&h)["marks"]["drawn"]["closed"], false);
+}
+
+#[test]
+fn a_slides_drawing_tool_leaves_the_scan_beside_it_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let [ct, _] = ct_and_pet(dir.path());
+    let mut h = shell_harness();
+    h.state_mut()
+        .automate(patina_app::AutomationCmd::Open("patina:demo".into()));
+    settle(&mut h);
+    run(
+        &mut h,
+        "series.open",
+        json!({ "path": ct, "show": "beside" }),
+    );
+    settle(&mut h);
+    run(&mut h, "tools.ellipse", json!({}));
+    let before = series(&h);
+    let left = Pos2::new(SIZE.x * 0.25, SIZE.y * 0.5);
+    drag(&mut h, left, egui::vec2(60.0, 40.0));
+    let s = series(&h);
+    assert_eq!(
+        (&s["window"], &s["slice"]),
+        (&before["window"], &before["slice"])
+    );
+    let said = told(&mut h);
+    assert!(said.contains("draws on slides"), "{said}");
+    // On the slide it draws.
+    let right = Pos2::new(SIZE.x * 0.75, SIZE.y * 0.5);
+    drag(&mut h, right, egui::vec2(60.0, 40.0));
+    let all = run(&mut h, "objects.get", json!({}));
+    assert_eq!(all["features"].as_array().unwrap().len(), 1, "{all}");
+
+    // With the scan alone, the tool is put down and can't be picked.
+    run(&mut h, "series.show", json!({ "mode": "only" }));
+    h.run_steps(2);
+    assert_eq!(h.state().state_json()["tool"], "move");
+    let e = h
+        .state_mut()
+        .invoke("tools.line", &json!({}), Source::User)
+        .unwrap_err();
+    assert!(e.contains("not on scans"), "{e}");
+}
+
+/// Every corner's text reads over a white picture: at least the 4.5 to 1
+/// that WCAG asks for.
+#[test]
+fn the_corners_read_over_a_white_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let [ct, _] = ct_and_pet(dir.path());
+    let mut h = harness();
+    settle(&mut h);
+    run(&mut h, "series.open", json!({ "path": ct }));
+    settle(&mut h);
+    // White to the edges, also behind the corners.
+    let white = json!({ "center": -3000, "width": 10 });
+    run(&mut h, "series.window", white);
+    run(&mut h, "series.zoom", json!({ "zoom": 3.0 }));
+    h.event(egui::Event::PointerMoved(Pos2::new(
+        SIZE.x * 0.5,
+        SIZE.y * 0.5,
+    )));
+    h.run_steps(20);
+    let words = ["Phantom", "Im: ", "Zoom: ", "HU  ("];
+    let corners: Vec<_> = (words.iter())
+        .map(|w| {
+            // The last painted is the text itself, over any shadow of it.
+            let all = painted(&h, &[w]);
+            let last = all
+                .into_iter()
+                .rfind(|(t, _)| t.contains('\n') || *w == "HU  (");
+            last.unwrap_or_else(|| panic!("no {w}"))
+        })
+        .collect();
+    let image = h.render().unwrap();
+    let light = |v: u8| {
+        let c = f64::from(v) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    for (text, r) in corners {
+        let mut seen = [0usize; 256];
+        for y in r.min.y as u32..r.max.y as u32 {
+            for x in r.min.x as u32..r.max.x as u32 {
+                seen[usize::from(image.get_pixel(x, y).0[0])] += 1;
+            }
+        }
+        // The most of it is what is behind the letters, which are light.
+        let behind = (0..256).max_by_key(|&v| seen[v]).unwrap() as u8;
+        let ratio = (light(225) + 0.05) / (light(behind) + 0.05);
+        assert!(ratio > 4.5, "{text:?}: {ratio:.1} to 1 over {behind}");
+    }
 }

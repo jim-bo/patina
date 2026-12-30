@@ -16,7 +16,7 @@ use patina_core::analysis::CANCELLED;
 use patina_core::clinical::{self, Origin, Row, Table};
 use patina_core::{Action, Progress};
 use patina_dicom_store::DicomStore;
-use patina_radiology::seg::{Placed, Structure};
+use patina_radiology::seg::{self, Placed, Structure};
 use patina_radiology::{Measured, Published, Series, SeriesSource, decode_pixels};
 use patina_radiomics::{Settings, unit_on_ct};
 use serde::{Deserialize, Serialize};
@@ -85,9 +85,14 @@ fn outlines_on(
     Ok(out)
 }
 
-fn named<'a>(o: &'a Outlines, name: &str) -> Option<&'a Structure> {
-    let mut all = o.placed.structures().iter();
-    all.find(|s| s.name.eq_ignore_ascii_case(name))
+/// The structure of `o` called `name`, by the name that tells it from others
+/// in the file.
+fn named(o: &Outlines, name: &str) -> Result<Option<Structure>, String> {
+    let all = o.placed.structures();
+    Ok(seg::named(all, name)?.map(|i| Structure {
+        name: seg::told_apart(all).swap_remove(i),
+        ..all[i].clone()
+    }))
 }
 
 /// Which outlines to take: a file's SOP Instance UID, those of Patina's
@@ -96,18 +101,21 @@ fn choose<'a>(
     all: &'a [Outlines],
     which: Option<&str>,
     name: &str,
-) -> Result<(&'a Outlines, &'a Structure), String> {
+) -> Result<(&'a Outlines, Structure), String> {
     let fits = |o: &Outlines| match which {
         Some("patina") => o.placed.by_patina(),
         Some(sop) => o.sop == sop,
         None => true,
     };
-    let mut have = all.iter().filter(|o| fits(o));
-    let mut have = have.by_ref().filter_map(|o| Some((o, named(o, name)?)));
+    let mut have = Vec::new();
+    for o in all.iter().filter(|o| fits(o)) {
+        have.extend(named(o, name)?.map(|s| (o, s)));
+    }
+    let more = have.len().saturating_sub(1);
+    let mut have = have.into_iter();
     let first = have
         .next()
         .ok_or_else(|| format!("{name} is not outlined on this scan"))?;
-    let more = have.count();
     if more > 0 {
         return Err(format!(
             "{name} is outlined in {} files on this scan: say which one to measure",
@@ -292,7 +300,7 @@ fn work(st: Arc<Server>, user: User, p: String, task: Task) -> Work {
                     &task.study,
                     &task.series,
                     &task.settings,
-                    s,
+                    &s,
                     (checked, &m),
                 ))
             });
@@ -632,7 +640,7 @@ pub(crate) async fn of_series(
         let all = outlines_on(archive.as_ref(), &study, &scan).map_err(ApiError::internal)?;
         let list = all.iter().map(|o| {
             let s = o.placed.structures();
-            let names: Vec<&str> = s.iter().map(|s| s.name.as_str()).collect();
+            let names = seg::told_apart(s);
             json!({ "outlines": o.sop, "title": o.title, "by_patina": o.placed.by_patina(),
                 "outlined_by": s.first().map(Structure::drawn_by), "structures": names })
         });
