@@ -116,6 +116,7 @@ pub(crate) struct Find {
     path = "/api/v1/projects/{p}/patient-data/find",
     tag = "clinical",
     summary = "Find patients by the shared fields",
+    description = "With `filters`, `fitting` has for each patient shown the ids of the slides to look at: where a field is stated for samples, those of the samples that fit. `slides` has all of the patient's.",
     params(("p" = String, Path, description = "Project id")),
     request_body = Find,
     responses((status = 200, body = Object), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
@@ -209,7 +210,11 @@ fn answer(all: Vec<Patient>, b: &Find) -> Value {
         .skip(b.offset)
         .take(b.limit.unwrap_or(PATIENTS))
         .collect();
-    json!({ "patients": of, "found": found.len(), "shown": shown })
+    let mut out = json!({ "patients": of, "found": found.len(), "shown": shown });
+    if !b.who.filters.is_empty() {
+        out["fitting"] = clinical_stats::fitting(&shown, &b.who);
+    }
+    out
 }
 
 /// The projects a search across all of them covered.

@@ -221,7 +221,8 @@ app. A filter set in one stays on in the other and in the project's images
   a person, and which columns look like shared fields. You can untick a match,
   and match another column by hand. Adding and removing a table can be undone.
 - **Summary** has a chart for every shared field with a value. Click a bar to
-  show only those patients. Green is the patients who fit, grey is all of them.
+  show only those patients. Where the value is stated for a biopsy or another
+  sample, only the slides of samples that fit are shown. Green is the patients who fit, grey is all of them.
   A field's own chart leaves out the filter on that field, so its other bars
   keep their counts.
   **Primary site** and **Sample site** are charted by organ, so "Upper lobe, lung"
@@ -238,7 +239,7 @@ app. A filter set in one stays on in the other and in the project's images
   each patient. Click a dot to open its patient.
 - **Patients** is a table that sorts by any shared field. A patient's page has
   their scans and slides together, the shared fields, and every column of every
-  table as published. Where a table has several rows for the patient, such as
+  table as published, with what to know about that table. Where a table has several rows for the patient, such as
   one for each test, they are one entry: first what is the same in all rows,
   then a line for each with the columns that differ.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
