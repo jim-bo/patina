@@ -1174,6 +1174,139 @@ const BEHAVIOURS = [
   })),
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "WORD-3",
+    title: `Review counts what was looked at, not what has a class, and says when a mark is locked, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      // As a dataset's own marks come: with a class, and locked.
+      for (const [x, locked] of [[4000, true], [20000, true], [36000, false]]) {
+        const { id } = await t.run("objects.add", { rectangle: [x, 9000, 4000, 3000], class: "Tumor" });
+        if (locked) await t.run("objects.lock", { ids: [id] });
+      }
+      await t.run("objects.select", { ids: [] });
+      await t.run("notes.start", { title: "Screen" });
+      await t.run("notes.post", { kind: "observation", text: "Three marks" });
+      await t.task("Review");
+      const filled = () => page.locator(".review .steps i.yes").count();
+      await page.getByText("0 of 3 looked at on this visit").waitFor();
+      same(0, await filled(), "bars filled before anything was looked at");
+      await page.getByText("No agent's findings to check").waitFor();
+      await t.button("Start with the first").click();
+      await page.getByText("1 of 3 looked at on this visit").waitFor();
+      same(1, await filled(), "bars filled");
+      await page.getByText("It is locked, so it can't be changed").waitFor();
+      check(!(await page.getByText(/change it, then|Change its class on the right/).count()), "it asks to change what is locked");
+      await page.screenshot({ path: join(out, `review-locked-${size.width}.png`) });
+      await t.button("Next annotation").click();
+      await t.button("Next annotation").click();
+      await page.getByText("3 of 3 looked at on this visit").waitFor();
+      await page.getByText(/change it, then|Change its class on the right/).waitFor();
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `picking an annotation in the list goes near enough to see it, and leaves the view alone when it is seen well, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      await t.run("objects.add", { rectangle: [30000, 20000, 300, 200], class: "Tumor" });
+      await t.run("objects.add", { rectangle: [10000, 10000, 40000, 25000], class: "Stroma" });
+      await t.run("objects.select", { ids: [] });
+      await t.task("Annotate");
+      // Not fitted: a fitted slide makes room for the card that opens.
+      await page.evaluate((zoom) => window.patina.act("view.set", { center: [30000, 22500], zoom }), size === PHONE ? 0.007 : 0.012);
+      await t.still();
+      const view = () => page.evaluate(() => window.patina.page().place.view);
+      const pick = (name) => page.getByRole("list", { name: "Annotations" }).getByRole("button", { name: new RegExp(`^${name}`) }).first().click();
+      const before = await view();
+      await pick("Stroma");
+      await page.getByRole("region", { name: /^Selected/ }).waitFor();
+      await page.waitForTimeout(600);
+      const after = await view();
+      check(Math.abs(after[2] / before[2] - 1) < 0.01, `the view zoomed from ${before} to ${after} for a mark that fills it`);
+      if (size === PHONE && !(await page.getByRole("list", { name: "Annotations" }).isVisible())) await t.task("Annotate");
+      await pick("Tumor");
+      // All of it, with no card over it: its corners and its middle.
+      const shows = (what, x, y, w, h, least) => t.until(what, async () => {
+        const [[cx, cy, zoom], [x0, y0, x1, y1], canvas] = await page.evaluate(() => [window.patina.page().place.view, window.patina.page().parts.slide, document.querySelector("#patina").getBoundingClientRect().toJSON()]);
+        const px = [canvas.x + (x0 + x1) / 2 + (x - cx) * zoom, canvas.y + (y0 + y1) / 2 + (y - cy) * zoom];
+        const open = await page.evaluate((p) => p.every(([x, y]) => document.elementFromPoint(x, y)?.id === "patina"), [[0.02, 0.02], [0.98, 0.02], [0.5, 0.5], [0.02, 0.98], [0.98, 0.98]].map(([a, b]) => [px[0] + a * w * zoom, px[1] + b * h * zoom]));
+        return w * zoom >= least && open;
+      });
+      await shows("the small one is large enough to judge, and in full view", 30000, 20000, 300, 200, 60);
+      await page.screenshot({ path: join(out, `picked-${size.width}.png`) });
+      // From so near, the big one's outline is out of sight.
+      if (size === PHONE) await t.task("Annotate");
+      await pick("Stroma");
+      await shows("all of the big one is in view", 10000, 10000, 40000, 25000, 100);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-1",
+    title: `a model's tiles are called tiles, not cells, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      await t.detections([0, 1, 2, 3].map((i) => square(20000 + i * 1024, 15000, 1024, "tile", i % 2 ? "Tumor" : "Stroma")));
+      await t.task("Cells");
+      await page.getByRole("list", { name: "Tiles by class" }).waitFor();
+      await page.getByText("Imported tiles").first().waitFor();
+      check(!(await page.getByText(/Imported cells|Distances between cells|cells picked/).count()), "it still speaks of cells");
+      await page.screenshot({ path: join(out, `tiles-${size.width}.png`) });
+      await t.task("Look");
+      await page.getByText(/^Tiles\s*4$/).first().waitFor();
+      // Nor in the card of an outline round them, where a share of tiles would
+      // pass for a share of cells.
+      await t.run("objects.add", { rectangle: [19000, 14000, 6200, 3200] });
+      if (size === PHONE) await t.button("Close panel").click();
+      await page.getByRole("region", { name: /^Selected/ }).getByText("4 tiles inside").waitFor();
+    },
+  })),
+  {
+    rule: "WORD-3",
+    title: "cells without a class have the same colour in the list and on the slide",
+    async play(t) {
+      const { page } = t;
+      await t.detections([square(30000, 20000, 400, "cell")]);
+      await t.task("Cells");
+      const dot = await page.getByRole("list", { name: "Cells by class" }).locator(".dot").first().evaluate((e) => getComputedStyle(e).borderTopColor.match(/\d+/g).map(Number));
+      await t.button("Outline").click();
+      await page.evaluate(() => window.patina.act("view.set", { center: [30200, 20200], zoom: 0.6 }));
+      await t.still();
+      // The outline is thin, so the nearest colour along a short line across it.
+      const near = () => page.screenshot().then((png) => page.evaluate(async ([png, dot]) => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+        c.drawImage(bitmap, 0, 0);
+        const p = window.patina.page(), [cx, cy, zoom] = p.place.view, [x0, y0, x1, y1] = p.parts.slide, canvas = document.querySelector("#patina").getBoundingClientRect();
+        const x = canvas.x + (x0 + x1) / 2 + (30000 - cx) * zoom, y = canvas.y + (y0 + y1) / 2 + (20200 - cy) * zoom;
+        const { data } = c.getImageData(Math.round(x) - 5, Math.round(y), 11, 1);
+        return Math.min(...Array.from({ length: 11 }, (_, i) => Math.max(...dot.map((v, k) => Math.abs(v - data[4 * i + k])))));
+      }, [png.toString("base64"), dot]));
+      await t.until("the outline has the list's colour", async () => (await near()) < 30);
+      await page.screenshot({ path: join(out, "unclassified.png") });
+      await page.evaluate(() => window.patina.act("view.detections"));
+      await t.still();
+      check((await near()) >= 30, "that colour is there without the cells too, so this shows nothing");
+    },
+  },
+  {
+    rule: "WORD-3",
+    title: "a slide queued for the patient information review says what the review is of",
+    async play(t) {
+      const { page } = t, { id, slides } = t.project;
+      await api("POST", `/projects/${id}/tags/apply`, { slides: [slides.Multiplex], add: ["needs-review"] });
+      await page.goto(`${page.url().split("#")[0]}#/projects/${id}`);
+      await page.getByRole("link", { name: /Multiplex.*needs-review \(patient information\)/ }).waitFor();
+      await page.getByRole("navigation", { name: "Datasets and tags" }).getByRole("button", { name: /^needs-review \(patient information\)/ }).waitFor();
+      await page.getByLabel("Tick Multiplex").check();
+      await page.getByRole("button", { name: "Tags", exact: true }).click();
+      await page.getByRole("checkbox", { name: "needs-review (patient information)" }).waitFor();
+      await page.screenshot({ path: join(out, "needs-review.png") });
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
     title: `a model's scores over the slide say they are unreviewed in every task, on ${on}`,
     size,
     async play(t) {
@@ -2576,10 +2709,10 @@ await new Promise((resolve, reject) => {
   setTimeout(() => reject(new Error("patina serve did not start")), 30000);
 });
 const token = readFileSync(join(data, "local-token"), "utf8").trim();
-async function api(method, path, body) {
+async function api(method, path, body, kind = "application/json") {
   const r = await fetch(origin + "/api/v1" + path, {
     method,
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${token}`, "content-type": kind },
     body: body && JSON.stringify(body),
   });
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
@@ -2725,6 +2858,12 @@ async function tools(page, slide, also) {
       const job = await api("POST", `/projects/${other.id}/slides/${other.slides.Multiplex}/analysis`, { detector: "tiny-stardist", whole_slide: true });
       return job.id;
     },
+    /// Put these on the slide, as another program's results come.
+    async detections(features) {
+      await api("PUT", `/projects/${id}/slides/${slides[slide]}/detections`, { type: "FeatureCollection", features }, "application/geo+json");
+      await t.reload();
+      await until("they are on the slide", () => page.evaluate((n) => window.patina.page().slide.detections === n, features.length), 20000);
+    },
     /// What a person would notice.
     async look() {
       const [p, task, c] = [await page.evaluate(() => window.patina.page()), await tabs.locator('[aria-pressed="true"]').innerText(), await run("compare.state")];
@@ -2774,6 +2913,12 @@ async function tools(page, slide, also) {
     },
   };
   return t;
+}
+
+/// A square cell or tile, in GeoJSON.
+function square(x, y, side, objectType, name) {
+  const ring = [[x, y], [x + side, y], [x + side, y + side], [x, y + side], [x, y]];
+  return { type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { objectType, ...(name && { classification: { name } }) } };
 }
 
 function nameOf(b) {

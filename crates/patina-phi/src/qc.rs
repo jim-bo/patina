@@ -638,10 +638,7 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
             }
         }
     }
-    let pen_marks = ink::ink_marks(img, um)
-        .iter()
-        .filter(|m| m.class != ink::InkClass::Speck)
-        .count();
+    let pen_marks = strokes(&ink::ink_marks(img, um));
     let min_hole = MIN_HOLE_MM2 / px_mm2;
     let tissue = outlines(&mask, ww, wh, k as f64, min_hole);
     let ignored = outlines(&small, ww, wh, k as f64, min_hole);
@@ -673,6 +670,32 @@ fn measure_tissue(img: &Rgb, um_per_px: f64, options: &Options) -> (QcReport, Ti
         k,
     };
     (report, tissue)
+}
+
+/// How many separate marks were drawn. One stroke can be boxed twice, as
+/// writing where it winds and as a pen mark, so marks whose boxes overlap
+/// count once. A ring is drawn round something, so its box says nothing about
+/// the marks inside it.
+fn strokes(marks: &[ink::InkMark]) -> usize {
+    let mut groups: Vec<Vec<[f32; 4]>> = Vec::new();
+    let mut rings = 0;
+    for m in marks.iter().filter(|m| m.class != ink::InkClass::Speck) {
+        if m.ring {
+            rings += 1;
+            continue;
+        }
+        let meets = |g: &Vec<[f32; 4]>| {
+            g.iter().any(|b| {
+                b[0] < m.bbox[2] && m.bbox[0] < b[2] && b[1] < m.bbox[3] && m.bbox[1] < b[3]
+            })
+        };
+        let (near, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(meets);
+        groups = rest;
+        let mut joined = near.concat();
+        joined.push(m.bbox);
+        groups.push(joined);
+    }
+    rings + groups.len()
 }
 
 /// QC of a slide; outlines in level-0 pixels. An error when part of the
@@ -991,6 +1014,39 @@ pub async fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_stroke_counts_once() {
+        let mark = |class, bbox, ring| ink::InkMark {
+            class,
+            bbox,
+            size_mm: [1.0, 1.0],
+            ink_mm2: 1.0,
+            parts: 1,
+            ring,
+        };
+        use ink::InkClass::{PenMark, Speck, Writing};
+        // A stroke boxed as writing where it winds, and as a pen mark.
+        let stroke = [
+            mark(Writing, [40.0, 10.0, 90.0, 60.0], false),
+            mark(PenMark, [0.0, 0.0, 200.0, 100.0], false),
+        ];
+        assert_eq!(strokes(&stroke), 1);
+        // Another stroke elsewhere is another mark, and a speck is none.
+        let mut two = stroke.to_vec();
+        two.push(mark(PenMark, [300.0, 0.0, 320.0, 100.0], false));
+        two.push(mark(Speck, [500.0, 0.0, 502.0, 2.0], false));
+        assert_eq!(strokes(&two), 2);
+        // Two marks that a third one joins are one.
+        two.push(mark(PenMark, [190.0, 50.0, 310.0, 60.0], false));
+        assert_eq!(strokes(&two), 1);
+        // A dot inside a ring is a mark of its own.
+        let ring = [
+            mark(PenMark, [0.0, 0.0, 200.0, 200.0], true),
+            mark(PenMark, [90.0, 90.0, 110.0, 110.0], false),
+        ];
+        assert_eq!(strokes(&ring), 2);
+    }
 
     /// White glass with a pink disc of `r` pixels; `sharp` adds nuclei.
     fn slide(w: u32, h: u32, r: f64, sharp: bool) -> Rgb {

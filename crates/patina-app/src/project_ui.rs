@@ -10,6 +10,7 @@ use egui::{Color32, RichText, Sense, Ui};
 use patina_api::{Value, json};
 use patina_core::phi_standing::PhiStanding;
 use patina_core::project::{KvCondition, Op, Scope, Slide};
+use patina_core::review::tag_words;
 
 use crate::annotate::Edit;
 use crate::project::{ConfirmDelete, Session};
@@ -311,7 +312,11 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
                 ui.painter()
                     .circle_filled(dot.center(), 4.0, colour_of(t.colour.as_deref()));
-                tree_row(ui, selected, format!("{} ({})", t.name, t.slide_count))
+                tree_row(
+                    ui,
+                    selected,
+                    format!("{} ({})", tag_words(&t.name), t.slide_count),
+                )
             })
             .inner;
         if r.clicked() {
@@ -439,7 +444,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
         if !free_tags.is_empty() {
             ui.menu_button("+ Tag", |ui| {
                 for t in free_tags {
-                    if ui.button(t).clicked() {
+                    if ui.button(tag_words(t)).clicked() {
                         p.query.filter.tags.push(t.clone());
                         changed = true;
                         ui.close();
@@ -532,7 +537,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
     if !p.query.filter.tags.is_empty() || !p.query.filter.metadata.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for (i, t) in p.query.filter.tags.iter().enumerate() {
-                if ui.button(format!("tag: {t}  ×")).clicked() {
+                if ui.button(format!("tag: {}  ×", tag_words(t))).clicked() {
                     remove_tag = Some(i);
                 }
             }
@@ -986,7 +991,14 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                         })
                         .collect();
                     ui.label(ds.join(", "));
-                    ui.label(slide.tags.join(", "));
+                    ui.label(
+                        slide
+                            .tags
+                            .iter()
+                            .map(|t| tag_words(t))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    );
                     let standing = PhiStanding::of(&slide, None);
                     match standing {
                         PhiStanding::ContainsPhi => {
@@ -1480,7 +1492,7 @@ fn tags_section(
     ui.horizontal_wrapped(|ui| {
         for t in tags {
             if ui
-                .button(format!("{t}  ×"))
+                .button(format!("{}  ×", patina_core::review::tag_words(t)))
                 .on_hover_text("Remove tag")
                 .clicked()
             {
@@ -1510,7 +1522,7 @@ fn tags_section(
         if !free.is_empty() {
             ui.menu_button("Pick", |ui| {
                 for n in free {
-                    if ui.button(n).clicked() {
+                    if ui.button(tag_words(n)).clicked() {
                         pending.push(("project.tag", json!({ "slides": list(ids), "add": [n] })));
                         ui.close();
                     }

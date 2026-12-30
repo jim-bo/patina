@@ -167,7 +167,7 @@
   {:else}
     <div class="line">
       <p class="facts grow">
-        {data.proposed_findings ? `${data.proposed_findings} finding${data.proposed_findings === 1 ? "" : "s"} to check` : "Nothing to check"}{data.open_questions ? ` · ${data.open_questions} question${data.open_questions === 1 ? "" : "s"} for you` : ""}{news ? ` · ${news} new since ${clock(visit.before)}` : ""}
+        {data.proposed_findings ? `${data.proposed_findings} finding${data.proposed_findings === 1 ? "" : "s"} to check` : "No agent's findings to check"}{data.open_questions ? ` · ${data.open_questions} question${data.open_questions === 1 ? "" : "s"} for you` : ""}{news ? ` · ${news} new since ${clock(visit.before)}` : ""}
       </p>
     </div>
     {#each sessions as s (s.id)}

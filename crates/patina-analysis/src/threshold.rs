@@ -25,6 +25,10 @@ const DEFAULT_MAX_AREA_UM2: f64 = 400.0;
 const DEFAULT_EXPANSION_UM: f64 = 5.0;
 /// Coarser than this it finds few of the nuclei (docs/analysis.md).
 const COARSEST_UM: f64 = 0.6;
+/// With more than this share of the stained area in clumps too large to be a
+/// nucleus, the count is said to be too low. On 38 fields with marked nuclei
+/// (docs/analysis.md) most counts were good below it and poor well above it.
+const CLUMPED: f64 = 1.0 / 3.0;
 /// Analysis tiles, in analysis pixels, and their overlap.
 const TILE: usize = 1024;
 const PAD: usize = 32;
@@ -373,6 +377,9 @@ impl Detector for ThresholdDetector {
         progress.set_total(tiles.len());
         progress.set_message("Finding nuclei");
         let mut nuclei: Vec<Poly> = Vec::new();
+        // Pixels above the threshold, and those of them in clumps left out
+        // as too large.
+        let (mut stained, mut clumped) = (0usize, 0usize);
         for k in tiles {
             let (tx, ty) = (k % nx, k / nx);
             if progress.cancelled() {
@@ -395,6 +402,17 @@ impl Detector for ThresholdDetector {
             let signal = blur(&signal, w, h);
             let mask: Vec<bool> = signal.iter().map(|&v| v > threshold).collect();
             for part in parts(&mask, w, h) {
+                // The margin is the next tile's.
+                let own = part
+                    .iter()
+                    .filter(|&&q| {
+                        (PAD..PAD + TILE).contains(&(q % w)) && (PAD..PAD + TILE).contains(&(q / w))
+                    })
+                    .count();
+                stained += own;
+                if part.len() as f64 * ds * ds * um2 > p.area_um2[1] {
+                    clumped += own;
+                }
                 let Some(ring) = outline(&part, w) else {
                     continue;
                 };
@@ -457,6 +475,8 @@ impl Detector for ThresholdDetector {
                 "skip_empty": p.skip_empty,
                 "compact": p.compact,
                 "tiles": tiles.len(),
+                "stained_px": stained,
+                "clumped_px": clumped,
                 "seconds": started.elapsed().as_secs_f64(),
             }),
         })
@@ -469,12 +489,17 @@ impl Detector for ThresholdDetector {
         let mut run = first.run.take();
         let mut tiles = run["tiles"].as_u64().unwrap_or(0);
         let mut seconds = run["seconds"].as_f64().unwrap_or(0.0);
+        let count = |run: &Value, k: &str| run[k].as_u64().unwrap_or(0);
+        let mut stained = count(&run, "stained_px");
+        let mut clumped = count(&run, "clumped_px");
         let mut found = first.rows;
         for s in shares {
             if s.run["threshold"] != run["threshold"] {
                 return Err("the shares are not of the same run".into());
             }
-            tiles += s.run["tiles"].as_u64().unwrap_or(0);
+            tiles += count(&s.run, "tiles");
+            stained += count(&s.run, "stained_px");
+            clumped += count(&s.run, "clumped_px");
             seconds = seconds.max(s.run["seconds"].as_f64().unwrap_or(0.0));
             found.extend(s.rows);
         }
@@ -499,6 +524,23 @@ impl Detector for ThresholdDetector {
                 v.extend(measured(&cell));
                 d.cell = cell;
             }
+        }
+        // Kept as the share, which says it for any size of region.
+        if let Some(run) = run.as_object_mut() {
+            run.remove("stained_px");
+            run.remove("clumped_px");
+        }
+        let share = clumped as f64 / stained.max(1) as f64;
+        run["clumped_share"] = json!((share * 1000.0).round() / 1000.0);
+        if share > CLUMPED
+            && let Some(said) = run["cautions"].as_array_mut()
+        {
+            said.push(json!(format!(
+                "Nuclei are probably missing from this count: {:.0}% of the stained area is in clumps \
+                 too large to be one nucleus, which were left out. This method can't separate \
+                 touching nuclei or work on dark, thick sections. StarDist counts them better.",
+                (share * 100.0).min(99.0)
+            )));
         }
         run["tiles"] = json!(tiles);
         run["objects"] = json!(found.len());
@@ -640,6 +682,27 @@ mod tests {
         assert_eq!(he.rows.len(), 0);
         assert_eq!(he.run["stain_assumed"], true);
         assert!(he.run["cautions"].as_array().unwrap().is_empty());
+    }
+
+    /// Issue 924: a clump larger than any nucleus was left out without a word.
+    #[test]
+    fn says_so_when_clumps_were_left_out() {
+        let said = |radii: &[f64]| {
+            let out = found(&nuclei(radii, Stain::He, [0.8, 0.0], 0.5), json!({}));
+            (out.rows.len(), out.run["cautions"].to_string(), out.run)
+        };
+        // Four nuclei beside a clump of 14 µm radius, 616 µm².
+        let (n, cautions, run) = said(&[4.0, 4.0, 14.0, 4.0, 4.0]);
+        assert_eq!(n, 4);
+        assert!(
+            cautions.contains("% of the stained area is in clumps"),
+            "{cautions}"
+        );
+        assert!(run["stained_px"].is_null());
+        // Nuclei that lie apart: nothing to say.
+        let (n, cautions, run) = said(&[4.0; 6]);
+        assert_eq!((n, cautions.as_str()), (6, "[]"));
+        assert_eq!(run["clumped_share"], 0.0);
     }
 
     /// N24: round nuclei measured a circularity of 0.37 from the pixel

@@ -5,7 +5,7 @@
   // workflow asks about the slide comes first. Below,
   // the notes on the slide: the person's own, and what agents said.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, drawn, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
+  import { ui, act, drawn, selectedIds, pick, featureName, featureClass, isLocked, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import SlideCheck from "./SlideCheck.svelte";
@@ -20,6 +20,12 @@
   const sel = $derived(selectedIds());
   const i = $derived(list.findIndex((f) => sel.has(f.id)));
   const f = $derived(i >= 0 ? list[i] : null);
+  // What was brought up here since the page was opened. A class says what an
+  // annotation is called, not that anyone checked it.
+  $effect(() => {
+    if (f) ui.looked[f.id] = true;
+  });
+  const looked = $derived(list.filter((x) => ui.looked[x.id]).length);
   // To the next or the one before, near enough to judge it. With none
   // selected, that is the first or the last.
   const step = (d) => list.length && pick(list[i < 0 ? (d < 0 ? list.length - 1 : 0) : (i + d + list.length) % list.length], { close: true });
@@ -47,11 +53,14 @@
     <button class="icon" aria-label="Next annotation" disabled={!list.length} onclick={() => step(1)}><Icon name="right" /></button>
   </div>
   {#if list.length}
-    <div class="steps" aria-hidden="true">{#each list as x (x.id)}<i class={{ now: sel.has(x.id), yes: !!featureClass(x) }}></i>{/each}</div>
+    <div class="steps" aria-hidden="true">{#each list as x (x.id)}<i class={{ now: sel.has(x.id), yes: !!ui.looked[x.id] }}></i>{/each}</div>
+    <p class="facts">{looked.toLocaleString()} of {list.length.toLocaleString()} looked at on this visit</p>
   {/if}
   {#if f}
     <p class="ask">{#if featureName(f) === featureClass(f)}This one{:else}<b>{featureName(f)}</b>{/if} {#if featureClass(f)}is labelled <b>{featureClass(f)}</b>{:else}has no class{/if}.</p>
-    {#if ui.phone}
+    {#if isLocked(f)}
+      <p class="facts">Is it right? It is locked, so it can't be changed. If it is wrong, say so in a note below.</p>
+    {:else if ui.phone}
       <p class="facts">Is it right? If not, change it, then go on.</p>
       <button class="quiet" onclick={() => (ui.sheet = false)}>Change its class</button>
     {:else}

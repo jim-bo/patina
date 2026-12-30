@@ -32,6 +32,9 @@ export const here = $state({
   shown: !hidden(),
   /// What the page's cards cover of the canvas, from each side.
   pad: { left: 0, right: 0, top: 0, bottom: 0 },
+  /// The same, with the card of what is selected, for which the canvas
+  /// doesn't always make room.
+  cover: { left: 0, right: 0, top: 0, bottom: 0 },
   /// Agents at work on the slide's notes: { id, agent }.
   agents: [],
 });

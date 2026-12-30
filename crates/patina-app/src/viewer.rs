@@ -11216,6 +11216,8 @@ impl ViewerApp {
                 "undo": s.label_of_undo(),
                 "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
+                // They are tiles, such as a model's scores, not cells.
+                "tiles": sl.detections.are_tiles(),
                 // A dashed line shows where they were looked for.
                 "searched_edge": sl.searched.shown(),
                 "detections_loading": s.detections_loading(),

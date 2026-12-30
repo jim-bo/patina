@@ -19,7 +19,7 @@
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, unlock, lockedPassed, stepped, closeProblem, countsText, drawnText, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, isLocked, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, unlock, lockedPassed, stepped, closeProblem, countsText, drawnText, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, isLocked, hasCells, areTiles, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -592,7 +592,10 @@
       : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
   // What hides the slide now, also where the canvas doesn't make room for it.
-  const cover = $derived(!ui.phone && (details || cellPicked) ? { ...pad, right: 312 } : pad);
+  const cover = $derived(!(details || cellPicked) ? pad : ui.phone ? { ...pad, bottom: Math.max(pad.bottom, ui.tray.kept ?? stage.h * 0.47) } : { ...pad, right: 312 });
+  $effect(() => {
+    here.cover = { ...cover };
+  });
   $effect(() => {
     const p = { ...pad };
     here.pad = p;
@@ -719,7 +722,7 @@
     return [
       ["ann", "Annotations", drawnText(), "view.annotations"],
       ...(qcOutlines().length && !isBlind(slideChecks.list) ? [["qc", "Slide QC", "", "view.qc-outlines"]] : []),
-      ...(hasCells() ? [["cells", "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
+      ...(hasCells() ? [["cells", areTiles() ? "Tiles" : "Cells", (s?.detections ?? 0).toLocaleString(), "view.detections"]] : []),
       ...(preds.length ? [["pred", "Predictions", `${preds.length}`, "view.predictions"]] : []),
       ["image", multichannel() ? "Channels" : "Colour", multichannel() ? `${(s?.display?.channels ?? []).filter((c) => c.visible).length} of ${(s?.display?.channels ?? []).length}${s?.display?.loading ? " · loading…" : ""}` : "", null],
     ];
@@ -798,11 +801,10 @@
           <CellTypes />
           <Found />
           <CellSets />
-          {#if markers}<Gating />{/if}
+          {#if markers && !areTiles()}<Gating />{/if}
           <h3>Plot two measurements</h3>
           <Explore />
-          <Spatial />
-          <Neighbourhoods />
+          {#if !areTiles()}<Spatial /><Neighbourhoods />{/if}
           <CellTable />
           <Classify />
           {#if canDetect()}
@@ -971,12 +973,12 @@
       {#if ui.card}
         <section class="float card left" aria-label={title}>
           <div class="head"><h2>{title}</h2>
-            {#if now === "cells" && hasCells()}<Eye on={isOn("view.detections")} label="cells" flip={() => act("view.detections")} />{/if}
+            {#if now === "cells" && hasCells()}<Eye on={isOn("view.detections")} label={areTiles() ? "tiles" : "cells"} flip={() => act("view.detections")} />{/if}
             <button class="icon" aria-label="Fold this card" title="Fold" onclick={() => (ui.card = false)}><Icon name="left" /></button></div>
           {#key now}<div class="scroll">{@render body()}</div>{/key}
         </section>
       {:else}
-        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{title} {#if !route.scan}<small>{drawn().length} annotations{hasCells() ? ", cells" : ""}</small>{/if}</button>
+        <button class="float unfold" onclick={() => (ui.card = true)}><Icon name="layers" />{title} {#if !route.scan}<small>{drawn().length} annotations{hasCells() ? (areTiles() ? ", tiles" : ", cells") : ""}</small>{/if}</button>
       {/if}
       {#if details}<section class="float card right" aria-label="Selected annotation"><div class="scroll pad"><Details close /></div></section>{/if}
       {#if cellPicked}<section class="float card right" aria-label="Selected"><div class="scroll pad"><CellCard /></div></section>{/if}

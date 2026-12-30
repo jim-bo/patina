@@ -1447,7 +1447,11 @@ fn decode_j2k(raw: &[u8], inst: &Instance) -> Result<Vec<u8>> {
         _ => j2k_core::PixelFormat::Rgb8,
     };
     let (mut px, ..) = crate::jpeg2000::decode(raw, format)?;
-    if format == j2k_core::PixelFormat::Rgb8 && inst.ybr_j2k && !crate::tiff::codestream_mct(raw) {
+    if format == j2k_core::PixelFormat::Rgb8
+        && !crate::jpeg2000::glass_where_empty(&mut px)
+        && inst.ybr_j2k
+        && !crate::tiff::codestream_mct(raw)
+    {
         crate::tiff::ycbcr_to_rgb(&mut px);
     }
     Ok(px)

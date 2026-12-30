@@ -31,7 +31,7 @@
   import PatientFilter from "../parts/PatientFilter.svelte";
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
-  import { PHI } from "../lib/phi.js";
+  import { PHI, tagWords } from "../lib/phi.js";
   import PhiChip from "../parts/PhiChip.svelte";
   import Picture from "../parts/Picture.svelte";
   import MultiplexQc from "../parts/MultiplexQc.svelte";
@@ -109,7 +109,7 @@
     if (ready && org.project === id && ((scope.kind === "dataset" && !dataset) || (scope.kind === "tag" && !tag))) scope = ALL;
   });
   const go2 = (to) => ([scope, ticked, listed] = [to, [], false]);
-  const scopeName = $derived(dataset?.name ?? tag?.name ?? (scope.kind === "unsorted" ? "Unsorted" : "All slides"));
+  const scopeName = $derived(dataset?.name ?? (tag && tagWords(tag.name)) ?? (scope.kind === "unsorted" ? "Unsorted" : "All slides"));
   const unsorted = $derived(ui.slides.filter((s) => o.inScope(s, { kind: "unsorted" })).length);
   const chosen = $derived(ui.slides.filter((s) => ticked.includes(s.id)));
   // On a public site, the scans that came with the slides can go again.
@@ -208,7 +208,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{nameOf(i)}{#if i.phi}<small><PhiChip standing={i.phi} /></small>{/if}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
+      <span class="name">{nameOf(i)}{#if i.phi}<small><PhiChip standing={i.phi} /></small>{/if}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.map(tagWords).join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
     </a>
     {#if canOrganise && goes(i)}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(idOf(i))} onchange={() => tick(i)} /></label>{/if}
   </li>
@@ -296,7 +296,7 @@
         </ul>
         <button class="ghost" onclick={() => naming("New dataset", "", "Make dataset", "Name", (name) => o.makeDataset(name))}>New dataset</button>
         <h2>Tags</h2>
-        <ul>{#each org.tags as t (t.id)}{@render place({ kind: "tag", name: t.name }, t.name, t.slide_count)}{/each}</ul>
+        <ul>{#each org.tags as t (t.id)}{@render place({ kind: "tag", name: t.name }, tagWords(t.name), t.slide_count)}{/each}</ul>
         {#if !org.tags.length}<p class="muted small">Tick slides to tag them.</p>{/if}
       </div>
     </nav>
@@ -307,7 +307,7 @@
   {#if dataset || tag}
     {@const [kind, thing] = dataset ? ["dataset", dataset] : ["tag", tag]}
     <div class="bar here">
-      <strong class="grow">{thing.name}</strong>
+      <strong class="grow">{dataset ? thing.name : tagWords(thing.name)}</strong>
       <button class="ghost" onclick={() => renameThing(kind, thing)}>Rename {kind}</button>
       <button class="ghost" title="Its slides stay in the project" disabled={org.busy} onclick={() => o.deleteThing(kind, thing)}>Delete {kind}</button>
     </div>

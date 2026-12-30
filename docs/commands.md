@@ -300,7 +300,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `image.adjust-panel` | Brightness and contrast |  |  |  | Show or hide the brightness, contrast and gamma panel. |
 | `image.reset` | Reset display | yes |  |  | Reset brightness, contrast and gamma to unchanged. |
 | `image.adjust` | Set brightness and contrast | yes |  |  | Set the display's brightness, contrast and gamma (only the ones given). Changes the picture only; measurements use the raw pixels. |
-| `image.auto-range` | Auto range | yes |  |  | Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated. |
+| `image.auto-range` | Auto range | yes |  |  | Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated, or fewer where tissue is a small part of the slide. |
 | `image.min-max-range` | Min/Max range | yes |  |  | Set every channel's display range to its smallest and largest value. |
 | `image.full-range` | Full range | yes |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
 | `image.reset-channels` | Reset channels | yes |  |  | Put every channel back to its default colour, visibility and Auto range. |
