@@ -7655,10 +7655,13 @@ impl ViewerApp {
         {
             app.state.notice = Some(Notice::error(e));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(link) = (options.target.as_deref()).filter(|t| crate::links::is_link(t)) {
+            app.open_link(link);
+            return app;
+        }
         if let Some(t) = &options.target {
-            if crate::links::is_link(t) {
-                app.open_link(t);
-            } else if t.ends_with(".patina") {
+            if t.ends_with(".patina") {
                 if let Err(e) = app.state.open_project(t, None) {
                     app.state.notice = Some(Notice::error(e));
                 }
