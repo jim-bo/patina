@@ -1389,6 +1389,9 @@ pub struct CatalogJob {
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// What was done before the job began, said again with its outcome.
     pub before: String,
+    /// The server the job adds slides to: its projects are listed again
+    /// when it ends.
+    server: Option<String>,
 }
 
 /// What a finished layer job did to the open project.
@@ -1431,6 +1434,7 @@ impl CatalogJob {
             })),
             cancel: Default::default(),
             before: String::new(),
+            server: None,
         }
     }
 
@@ -1506,6 +1510,8 @@ pub struct Browse {
     pub message: Option<Result<String, String>>,
     /// A project to reload after a server add.
     pub want_reload: bool,
+    /// A server whose list of projects is out of date after an add.
+    pub want_projects: Option<String>,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
     /// Annotation layers (`<dataset>/<layer>`) ticked or unticked by hand;
@@ -1573,11 +1579,12 @@ impl CatalogPanel {
         (layers, files): (Vec<patina_catalog::Layer>, PathBuf),
         phi_check: bool,
     ) {
-        let job = CatalogJob::new(
+        let mut job = CatalogJob::new(
             format!("Adding {} slides to {project}", rows.len()),
             false,
             rows.len() as u64,
         );
+        job.server = Some(store.url().to_owned());
         let progress = job.progress.clone();
         let cancel = job.cancel.clone();
         std::thread::spawn(move || {
@@ -1817,6 +1824,10 @@ impl CatalogPanel {
                 self.want_open = Some(folder.to_string_lossy().into_owned());
             }
             self.browse.want_reload |= p.reload;
+            // Also after a failure: the project may have been made by then.
+            if job.server.is_some() {
+                self.browse.want_projects.clone_from(&job.server);
+            }
             let before = &job.before;
             self.browse.message = Some(match done {
                 Ok(m) => Ok(format!("{before}{m}")),
@@ -1907,6 +1918,7 @@ pub fn screen(
 /// Make `e` the chosen dataset, clearing the last one's table state.
 fn choose(panel: &mut CatalogPanel, e: &Entry) {
     if panel.selected.as_deref() != Some(e.id.as_str()) {
+        panel.browse.message = None;
         panel.selected = Some(e.id.clone());
         panel.filter.clear();
         panel.browse.ticked.clear();
@@ -2555,13 +2567,11 @@ fn dataset_page(
     let lock = panel.lock_arc(&id).cloned();
     let page = lock.as_ref().map(|l| Page::get(panel, &e, l));
     let rows: &[Row] = page.as_ref().map_or(&[], |p| &p.rows);
-    // What the actions act on: the ticked rows, else all shown.
-    let ticked = &panel.browse.ticked;
-    let chosen: Vec<&patina_catalog::LockRow> = rows
-        .iter()
-        .map(|r| &r.lock)
-        .filter(|r| ticked.is_empty() || ticked.contains(&r.key))
-        .collect();
+    let chosen = chosen(
+        &panel.browse.ticked,
+        rows.iter().map(|r| &r.lock),
+        lock.as_ref().map_or(&[], |l| &l.rows),
+    );
     let window = ui.available_width();
 
     // Bottom: the actions, always in view.
@@ -2836,6 +2846,19 @@ fn slide_filters(ui: &mut egui::Ui, panel: &mut CatalogPanel, facets: &[Field]) 
             panel.filter = patina_catalog::SlideQuery::toggle(&panel.filter, field, &values[i].0);
         }
     }
+}
+
+/// What the actions act on: every ticked row of the dataset, also those that
+/// the search doesn't show, or else all rows shown.
+fn chosen<'a>(
+    ticked: &BTreeSet<String>,
+    shown: impl Iterator<Item = &'a patina_catalog::LockRow>,
+    all: &'a [patina_catalog::LockRow],
+) -> Vec<&'a patina_catalog::LockRow> {
+    if ticked.is_empty() {
+        return shown.collect();
+    }
+    all.iter().filter(|r| ticked.contains(&r.key)).collect()
 }
 
 /// The dataset's annotation layers, ticked to come with Add: title, who
@@ -3706,6 +3729,41 @@ mod tests {
         assert_eq!(fetch_name("TCGA-AB-1234", ""), "TCGA-AB-1234");
         assert_eq!(fetch_name("", "DX1"), "DX1");
         assert_eq!(fetch_name("SJST3", "SJST36813"), "SJST3 SJST36813");
+    }
+
+    /// Issue 1007: slides ticked under an earlier search were left out.
+    #[test]
+    fn ticked_slides_are_added_whatever_the_search_shows() {
+        let row = |key: &str| patina_catalog::LockRow {
+            key: key.into(),
+            ..Default::default()
+        };
+        let all = ["a", "b", "c"].map(row);
+        let keys = |ticked: &[&str]| -> Vec<&str> {
+            let ticked = ticked.iter().map(|t| (*t).to_owned()).collect();
+            let chosen = super::chosen(&ticked, all[1..].iter(), &all);
+            chosen.iter().map(|r| r.key.as_str()).collect()
+        };
+        assert_eq!(keys(&["a", "c"]), ["a", "c"]);
+        assert_eq!(keys(&[]), ["b", "c"], "nothing ticked: all shown");
+    }
+
+    /// Issue 988: a new project was missing from Home until another was made.
+    #[test]
+    fn an_add_to_a_server_has_its_projects_listed_again() {
+        let mut panel = crate::catalog::CatalogPanel::default();
+        for end in [Ok("Created Lab: 1 added".to_owned()), Err("cut off".into())] {
+            let mut job =
+                crate::catalog::CatalogJob::new("Adding 1 slides to Lab".into(), false, 1);
+            job.server = Some("http://127.0.0.1:7275".into());
+            job.progress.lock().unwrap().finished = Some(end);
+            panel.browse.job = Some(job);
+            panel.poll_job();
+            assert_eq!(
+                panel.browse.want_projects.take().as_deref(),
+                Some("http://127.0.0.1:7275")
+            );
+        }
     }
 
     #[test]

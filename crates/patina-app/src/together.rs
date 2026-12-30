@@ -244,6 +244,19 @@ pub struct Draft {
     at: usize,
     /// The text for which the list of people was put away.
     dismissed: Option<String>,
+    /// Put the cursor in the box when it is next drawn.
+    focus: bool,
+}
+
+impl Draft {
+    /// An empty one, for a box that opens because the person asked for it:
+    /// what they type next goes there.
+    pub fn asked_for() -> Self {
+        Self {
+            focus: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// What was asked of the box.
@@ -352,7 +365,7 @@ pub fn note_box(
         true => say.hint.to_owned(),
         false => format!("{}, @ to mention someone", say.hint),
     };
-    ui.add(
+    let edit = ui.add(
         egui::TextEdit::multiline(&mut d.text)
             .id(id)
             .desired_rows(2)
@@ -360,8 +373,11 @@ pub fn note_box(
             // Tab picks a person while some are offered.
             .lock_focus(!offered.is_empty())
             .hint_text(hint),
-    )
-    .accessible_name(say.label);
+    );
+    if std::mem::take(&mut d.focus) {
+        edit.request_focus();
+    }
+    edit.accessible_name(say.label);
     if !offered.is_empty() {
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_width(ui.available_width());

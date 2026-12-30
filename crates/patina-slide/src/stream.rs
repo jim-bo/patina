@@ -64,7 +64,7 @@ pub fn is_account_url(s: &str) -> bool {
 }
 
 /// True for a URL that [`HttpSource`] streams: `s3://`, `gs://`, `hf://`,
-/// `synapse://`, a storage location's `loc://` (see [`crate::locations`]; one in a shared
+/// `synapse://`, `crdc://` ([`crate::crdc`]), a storage location's `loc://` (see [`crate::locations`]; one in a shared
 /// folder is opened as a file), or `https://` and `http://` hosts that
 /// are object stores or public [archives](ARCHIVES). Other `http(s)`
 /// URLs may be Patina servers; open those with [`HttpSource::open`]
@@ -73,6 +73,7 @@ pub fn is_stream_url(s: &str) -> bool {
     s.starts_with("s3://")
         || s.starts_with("gs://")
         || is_account_url(s)
+        || crate::crdc::is_crdc_url(s)
         || crate::locations::is_location_url(s)
         || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
         || ARCHIVES.iter().any(|a| s.starts_with(a))
@@ -582,7 +583,11 @@ impl HttpSource {
             };
         }
         if let Some(site) = crate::accounts::Site::of(url) {
-            let fetcher = Box::new(crate::accounts::AccountFetcher::new(site, url, None));
+            let fetcher = Box::new(crate::accounts::SignedFetcher::account(site, url, None));
+            return Self::with_fetcher(url, fetcher, default_cache());
+        }
+        if crate::crdc::is_crdc_url(url) {
+            let fetcher = Box::new(crate::accounts::SignedFetcher::crdc(url));
             return Self::with_fetcher(url, fetcher, default_cache());
         }
         let https = https_url(url)?;
@@ -595,7 +600,7 @@ impl HttpSource {
     pub fn open_as(url: &str, account: crate::hf::Account) -> Result<Self> {
         let site = crate::accounts::Site::of(url)
             .ok_or_else(|| err(format!("{url} is not read with an account")))?;
-        let fetcher = Box::new(crate::accounts::AccountFetcher::new(
+        let fetcher = Box::new(crate::accounts::SignedFetcher::account(
             site,
             url,
             Some(account),

@@ -105,6 +105,10 @@ struct Step {
     /// Press a key, such as `Escape` or `Cmd+Z`.
     #[serde(default)]
     key: Option<String>,
+    /// Type these letters, as from a keyboard: each is a key press that a
+    /// shortcut may take, and its text.
+    #[serde(default, rename = "type")]
+    write: Option<String>,
     /// Drop a file of this path on the window.
     #[serde(default)]
     drop: Option<PathBuf>,
@@ -549,6 +553,19 @@ fn act(h: &mut App, agent: &mut Option<Agent>, s: &Step, before: &Value) -> Resu
     if let Some(name) = &s.key {
         key(h, name)?;
     }
+    if let Some(text) = &s.write {
+        for c in text.chars() {
+            let key = egui::Key::from_name(&c.to_uppercase().to_string());
+            if let Some(key) = key {
+                h.key_down(key);
+            }
+            h.event(egui::Event::Text(c.to_string()));
+            if let Some(key) = key {
+                h.key_up(key);
+            }
+        }
+        h.run_steps(3);
+    }
     if let Some(r) = &s.run {
         let args = serde_json::to_value(&r.args).unwrap();
         let from = if r.agent { Source::Agent } else { Source::User };
@@ -690,8 +707,12 @@ behaviours! {
     nav_click_selects_double_click_opens
     nav_strip_click_opens
     note_pin_opens_its_note
+    note_reply_takes_what_you_type
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
+    nav_back_returns_to_the_slide_before
+    log_opens_from_the_menu
+    log_opens_from_find_anything
     nav_home_title_switches_place
     nav_home_counts_slides_just_added
     view_stays_where_it_was_put
@@ -746,6 +767,9 @@ behaviours! {
     compare_two_patients_are_said_before_registering
     compare_registration_can_be_cancelled
     compare_card_says_register
+    compare_unverified_registration_says_so
+    compare_verified_registration_says_so
+    compare_second_pane_offers_the_slides
     compare_comes_back_as_it_was
     project_remove_slides_asks_first
     review_decision_opens_the_next_case

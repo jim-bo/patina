@@ -1,6 +1,6 @@
 //! Compiles the repository's `catalog/` folder in: every entry as text, and
 //! every slide table gzipped (the tables are 29 MB of TSV, 9 MB packed), with
-//! the lists of sections of its stacks, so a new dataset is only new files
+//! the lists of sections of its stacks and the copies of patient tables, so a new dataset is only new files
 //! there.
 
 use std::io::Write;
@@ -41,12 +41,16 @@ fn main() {
             p.display().to_string()
         ));
     }
-    for (list, folder) in [("TABLES", "tables"), ("STACKS", "stacks")] {
+    for (list, folder) in [
+        ("TABLES", "tables"),
+        ("STACKS", "stacks"),
+        ("COPIES", "clinical/copies"),
+    ] {
         code.push_str(&format!(
             "];\n\npub(crate) const {list}: &[(&str, &[u8])] = &[\n"
         ));
         for p in files(&root.join(folder), "tsv") {
-            let gz = out.join(format!("{folder}-{}.gz", name(&p)));
+            let gz = out.join(format!("{}-{}.gz", folder.replace('/', "-"), name(&p)));
             let raw = std::fs::read(&p).expect("a table");
             let mut w = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(7));
             w.write_all(&raw).expect("gzip");

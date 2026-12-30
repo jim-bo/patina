@@ -937,26 +937,27 @@ fn project_card(
             egui::pos2(rect.left() + 12.0, rect.bottom() - 34.0),
             egui::pos2(rect.right() - 12.0, rect.bottom() - 6.0),
         );
-        ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-            ui.horizontal(|ui| {
-                if ui
-                    .small_button("Set up review…")
-                    .on_hover_text("Hand this project's cases out to reviewers for PHI review")
-                    .clicked()
-                {
-                    *setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
-                }
-                if ui
-                    .small_button("Progress…")
-                    .on_hover_text("How far this project's review has got, case by case")
-                    .clicked()
-                {
-                    pending.push((
-                        "workflow.progress",
-                        json!({ "server": server.url, "project": p.info.id }),
-                    ));
-                }
-            });
+        // Not `scope_builder`, after which the next card would start where the
+        // buttons end (#991).
+        let mut over = ui.new_child(egui::UiBuilder::new().id_salt(&p.info.id).max_rect(row));
+        over.horizontal(|ui| {
+            if ui
+                .small_button("Set up review…")
+                .on_hover_text("Hand this project's cases out to reviewers for PHI review")
+                .clicked()
+            {
+                *setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
+            }
+            if ui
+                .small_button("Progress…")
+                .on_hover_text("How far this project's review has got, case by case")
+                .clicked()
+            {
+                pending.push((
+                    "workflow.progress",
+                    json!({ "server": server.url, "project": p.info.id }),
+                ));
+            }
         });
     }
     if response.clicked() {

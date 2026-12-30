@@ -82,7 +82,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <div class="rows" tabindex="0" role="region" aria-label="{t.table}, row by row"><table><thead><tr>{#each t.columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead><tbody>{#each t.rows as r, n (n)}<tr>{#each r as v, i (i)}<td>{v}</td>{/each}</tr>{/each}</tbody></table></div>
         {:else if t.rows?.length}<p class="muted small">All {t.rows.length} rows say the same.</p>{/if}
-        {#if t.measured}<p class="muted small">{t.origin.from}. For research, not for care.</p>{:else}<p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)}{" · "}<a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation}{" · "}Cite: {t.origin.citation}{/if}</p>{/if}
+        {#if t.measured}<p class="muted small">{t.origin.from}. For research, not for care.</p>{:else}{#each t.notes ?? [] as note, n (n)}<p class="muted small">{note}</p>{/each}<p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)}{" · "}<a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation}{" · "}Cite: {t.origin.citation}{/if}</p>{/if}
       </details>
     {/each}
   {/if}{/each}

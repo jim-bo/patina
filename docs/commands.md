@@ -101,7 +101,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `clinical.import` | Import patient data… | yes |  | desktop only | Import a table of patients or samples from a file, joined to slides by their Case value. Every column is kept as published, except those that look as if they identify a person (names, dates, record numbers), which are left out. Call it with dry_run first: suggested lists columns that could give a shared field, how many values fit and which do not. Show the person what you would map, then pass the agreed ones as columns; none are mapped otherwise. The same file again replaces the table and keeps its mapping. |
 | `clinical.add-published` | Add published patient data… | yes |  | desktop only | Add the patient and sample tables that the studies of this project's catalog slides published, read from the publisher now (it takes a few seconds). Their columns are already mapped to the shared fields. Each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Adding one again reads it anew. Patina knows such tables for TCGA and a few other studies. |
 | `clinical.tables` | Patient data tables | yes | yes |  | The project's tables of patients and samples: where each comes from, its licence, how many rows, every column, and which columns give a shared field. |
-| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. |
+| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. With filters, fitting has for each patient shown the ids of the slides that fit: a patient's samples can differ, so use those and not all of their slides. |
 | `clinical.count-cells` | Count cells on slides… | yes |  |  | Put the cells already detected on the project's slides into its patient data, a row for each slide, to compare between patients: how many, the share of each class and of each positive marker, and cells per mm² where the area searched is known. Counts all cells of a slide or, with within, only those inside the outlines of one annotation class: give it to compare densities, because a whole slide has bare glass on it. The answer names the table, the slides left out and those without a density, and why: tell the person about both. Then clinical.tables lists the numbers under measured. Nobody has checked the cells of a model: say so. Counting again replaces the slides' earlier numbers. You can undo it. |
 | `clinical.export` | Save patients as a table… | yes |  |  | Save the patients who fit as a table (CSV): a column for each shared field that anyone has a value for, with how it was stated, and for each number in measured. A row for each patient or, with measured numbers, for each scan or slide they were measured on. It holds the patients' names as the project has them, so tell the person where it is. |
 | `clinical.summary` | Summarise patients | yes | yes |  | Count the project's patients by each shared field, and estimate how long they lived. Every count comes twice: of all patients, and of those who fit the filters; a field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate in days with a log-rank test, not adjusted for anything: say so when you report it. The person sees the same under the project's Summary tab (go.projects with tab summary). |
@@ -270,7 +270,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
-| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one. Undoes no change to your data. |
+| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one, with the slide or project that was open there. Undoes no change to your data. |
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
@@ -543,7 +543,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
 | `registration.review` | Check registrations… |  |  |  | Go through the project's registrations in one window: failed and unverified pairs first, with a picture of each to judge it by. |
 | `registration.worklist` | Registrations to check | yes | yes |  | Every pair of slides that has been registered, once each with the registration in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture. |
-| `registration.picture` | Picture of a registration | yes |  |  | Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. |
+| `registration.picture` | Picture of a registration | yes |  |  | Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. A place counts in places_matched however far off its match is: go by within_5_um, within_30_um (beyond 5 µm) and further_off, which are null for slides with no pixel size. |
 | `registration.show` | Show a registration | yes |  |  | Open a registration's two slides side by side, linked through the registration. |
 
 ## `review`
@@ -652,7 +652,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `state.get` | Viewer state | yes | yes |  | The viewer state as JSON: slide, size, pixel size, viewport, visible region, channels, layers, tool, selection, undo labels. |
-| `state.action-log` | Action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
+| `state.action-log` | Read the action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
 
 ## `stats`
 
@@ -754,6 +754,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
 | `view.predictions` | Show predictions |  |  |  | Show or hide all prediction layers (score maps and scored points) on the open slide. |
+| `view.action-log` | Action log |  |  |  | Show what was done in this window since it opened, newest first: by you, by a script or by an agent, and what could not be done. |
 
 ## `work`
 

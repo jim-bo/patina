@@ -1,0 +1,50 @@
+HTANParticipantID	Age at Baseline	Sex	Race	Baseline Smoking Status	Pack-years at Baseline	Previous LC History	Previous LUSC History	Asbestos Exposure	HighRisk LC Job	COPD Status	COPD GOLD Category
+HTA3_0001	52.3	Female	White	Patient has smoking history	65	N	No LC History	N	Y	Yes	2
+HTA3_0002	64.9	Female	White	Patient has smoking history	70	N	No LC History	N	N	No	NA
+HTA3_0003	65.4	Female	Black or African American	Patient has smoking history	66	N	No LC History	N	Y	No	NA
+HTA3_0004	74.8	Male	White	Patient has smoking history	80	N	No LC History	Y	Y	NA	NA
+HTA3_0005	46.3	Female	White	Patient has smoking history	30	N	No LC History	N	N	No	NA
+HTA3_0006	53.5	Female	White	Patient has smoking history	35	Y	LC History - LUSC	N	N	Yes	2
+HTA3_0007	49.3	Female	White	Patient has smoking history	31	N	No LC History	N	N	No	NA
+HTA3_0008	56.6	Male	White	Patient has smoking history	59	Y	LC History - Other	Y	Y	Yes	1
+HTA3_0009	58.1	Male	White	Patient has smoking history	80	Y	LC History - LUSC	Y	Y	Yes	2
+HTA3_0010	53.6	Male	White	Never smoked	0	Y	LC History - Other	Y	Y	Yes	2
+HTA3_0011	72.3	Male	White	Patient has smoking history	8	Y	LC History - Other	Y	N	Yes	1
+HTA3_0012	56.5	Female	White	Patient has smoking history	32	Y	LC History - Other	N	N	Yes	2
+HTA3_0014	52.8	Male	White	Patient has smoking history	57	Y	LC History - Other	Y	Y	Yes	2
+HTA3_0015	44.6	Male	White	Patient has smoking history	47	Y	LC History - LUSC	N	N	No	NA
+HTA3_0016	62.4	Male	White	Patient has smoking history	60	Y	LC History - Other	Y	Y	Yes	3
+HTA3_0017	51.7	Male	White	Patient has smoking history	52	Y	LC History - Other	Y	Y	Yes	3
+HTA3_0018	58.1	Female	White	Patient has smoking history	40	Y	LC History - Other	Y	N	Yes	2
+HTA3_0020	64.3	Male	White	Patient has smoking history	54	Y	LC History - Other	N	Y	No	NA
+HTA3_0021	52	Female	White	Patient has smoking history	28	Y	LC History - Other	Y	N	No	NA
+HTA3_0022	56.8	Female	White	Patient has smoking history	78	Y	LC History - Other	N	N	No	NA
+HTA3_0023	55.4	Female	White	Patient has smoking history	58	N	No LC History	N	N	NA	NA
+HTA3_0024	63.3	Female	White	Patient has smoking history	106	Y	LC History - Other	N	Y	NA	NA
+HTA3_0025	56.3	Female	White	Patient has smoking history	34	Y	LC History - Other	N	N	Yes	2
+HTA3_0026	58.5	Male	White	Patient has smoking history	30	Y	LC History - Other	N	Y	No	NA
+HTA3_0028	62.8	Female	White	Patient has smoking history	37	Y	LC History - LUSC	N	N	Yes	2
+HTA3_0029	59.6	Female	White	Patient has smoking history	47	Y	LC History - Other	N	N	No	NA
+HTA3_0030	75.8	Male	Black or African American	Patient has smoking history	57	N	No LC History	Y	Y	Yes	3
+HTA3_0031	65.2	Male	White	Patient has smoking history	53	N	No LC History	N	N	Yes	2
+HTA3_0032	65.8	Male	Record states patient race unknown	Patient has smoking history	40	Y	LC History - Other	Y	Y	Yes	2
+HTA3_0033	56.3	Female	White	Patient has smoking history	40	Y	LC History - LUSC	N	N	No	NA
+HTA3_0034	62.9	Female	White	Patient has smoking history	30	Y	LC History - Other	Y	N	Yes	2
+HTA3_0035	57.9	Male	White	Patient has smoking history	32	Y	LC History - LUSC	Y	Y	No	NA
+HTA3_0036	58.4	Male	White	Patient has smoking history	43	N	No LC History	N	Y	No	NA
+HTA3_0037	76.2	Male	White	Patient has smoking history	54	Y	LC History - LUSC	N	Y	Yes	3
+HTA3_0038	54.7	Male	White	Patient has smoking history	40	Y	LC History - Other	Y	Y	No	NA
+HTA3_0039	53.5	Female	White	Patient has smoking history	39	Y	LC History - Other	N	Y	NA	NA
+HTA3_0040	49.8	Male	White	Patient has smoking history	40	Y	LC History - LUSC	Y	Y	No	NA
+HTA3_0041	56.6	Male	Black or African American	Patient has smoking history	34	N	No LC History	Y	Y	No	NA
+HTA3_0042	64.8	Male	White	Patient has smoking history	49	Y	LC History - LUSC	Y	Y	Yes	2
+HTA3_0043	54.8	Female	White	Patient has smoking history	35	Y	LC History - Other	Y	N	NA	NA
+HTA3_0044	45.5	Male	Asian	Patient has smoking history	48	N	No LC History	N	N	No	NA
+HTA3_0045	44.6	Female	White	Never smoked	0	Y	LC History - Other	N	N	No	NA
+HTA3_0046	73.2	Male	White	Patient has smoking history	20	Y	LC History - Other	Y	Y	No	NA
+HTA3_0047	51.4	Female	White	Patient has smoking history	109	Y	LC History - Other	N	Y	Yes	2
+HTA3_0048	68.7	Male	White	Patient has smoking history	48	N	No LC History	N	N	Yes	2
+HTA3_0049	63	Male	White	Patient has smoking history	40	N	No LC History	N	N	No	NA
+HTA3_0050	64.2	Male	White	Patient has smoking history	30	N	No LC History	N	Y	Yes	1
+HTA3_0051	61.3	Female	Black or African American	Patient has smoking history	64	N	No LC History	N	Y	Yes	2
+HTA3_0052	57	Female	White	Patient has smoking history	30	N	No LC History	Y	N	Yes	1

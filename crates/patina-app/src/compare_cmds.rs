@@ -464,7 +464,7 @@ impl Extension for CompareCommands {
                            "path": {"type": "string", "description": "PNG file to write"}}),
                     &["registration", "path"],
                 ),
-                "Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is.",
+                "Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. A place counts in places_matched however far off its match is: go by within_5_um, within_30_um (beyond 5 µm) and further_off, which are null for slides with no pixel size.",
             )
             .needs_project(),
         );

@@ -1567,7 +1567,7 @@ pub fn register(r: &mut Registry) {
     r.add(
         Command::with_args(
             "state.action-log",
-            "Action log",
+            "Read the action log",
             Menu::View,
             json!({"type": "object", "properties": {"limit": {"type": "integer", "description": "Most recent entries to return (default 50)."}}}),
             |v, args| {

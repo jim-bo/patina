@@ -1,12 +1,13 @@
 //! Short messages in the bottom-right corner of the window: what a command
 //! did, or why it could not. They replace the red text that used to sit in
 //! the menu bar. News fades on its own, pauses while the pointer is on it and
-//! closes on a click. An error stays until its close button is pressed.
+//! closes on a click. An error, and a result to check, stay until their close
+//! button is pressed.
 
 use egui::{Align2, Stroke};
 
-/// Most news, and most errors, on screen at once. Older news goes; older
-/// errors wait until the ones over them are closed.
+/// Most news, and most messages that stay, on screen at once. Older news
+/// goes; older errors wait until the ones over them are closed.
 const MAX: usize = 4;
 const INFO_SECS: f64 = 5.0;
 /// What the person may not have meant or expected stays longer: what an agent
@@ -21,8 +22,19 @@ pub enum Kind {
     News,
     /// A step under way: over once any later message comes.
     Progress,
+    /// It worked, but the person has to check it: stays until closed, since
+    /// what it ends may have run while they looked away.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Check,
     /// Something failed.
     Error,
+}
+
+impl Kind {
+    /// Stays until the person closes it.
+    fn stays(self) -> bool {
+        matches!(self, Kind::Check | Kind::Error)
+    }
 }
 
 /// A message on its way to the corner.
@@ -80,7 +92,7 @@ impl Toast {
         } else {
             INFO_SECS
         };
-        self.kind != Kind::Error && now - self.since >= secs
+        !self.kind.stays() && now - self.since >= secs
     }
 }
 
@@ -151,7 +163,7 @@ impl Toasts {
     fn trim(&mut self) {
         self.next_id += 1;
         if self.passing() > MAX
-            && let Some(i) = self.items.iter().position(|t| t.kind != Kind::Error)
+            && let Some(i) = self.items.iter().position(|t| !t.kind.stays())
         {
             self.items.remove(i);
         }
@@ -164,7 +176,7 @@ impl Toasts {
 
     /// How many go by themselves.
     fn passing(&self) -> usize {
-        self.items.iter().filter(|t| t.kind != Kind::Error).count()
+        self.items.iter().filter(|t| !t.kind.stays()).count()
     }
 
     /// Let go of the news whose time is up, where a page shows the messages
@@ -186,7 +198,7 @@ impl Toasts {
             serde_json::json!({
                 "id": t.id,
                 "text": t.text,
-                "error": t.kind == Kind::Error,
+                "error": t.kind.stays(),
                 "agent": by.map(|b| &b.agent),
                 "undo": t.step.is_some() && t.step == undo,
             })
@@ -223,7 +235,7 @@ impl Toasts {
                 ui.set_max_width(380.0);
                 let mut errors = 0;
                 for t in self.items.iter().rev() {
-                    if t.kind == Kind::Error {
+                    if t.kind.stays() {
                         errors += 1;
                         if errors > MAX {
                             continue;
@@ -232,6 +244,7 @@ impl Toasts {
                     let accent = match t.kind {
                         _ if t.by.is_some() => crate::notes::AI,
                         Kind::News | Kind::Progress => crate::theme::accent(),
+                        Kind::Check => crate::theme::tokens::WARNING,
                         Kind::Error => crate::theme::tokens::ERROR,
                     };
                     let undoes = |ui: &mut egui::Ui| {
@@ -244,7 +257,7 @@ impl Toasts {
                         .inner_margin(egui::Margin::symmetric(12, 8));
                     let r = frame
                         .show(ui, |ui| {
-                            if t.kind == Kind::Error {
+                            if t.kind.stays() {
                                 ui.set_width(350.0);
                             }
                             if let Some(by) = &t.by {
@@ -261,10 +274,10 @@ impl Toasts {
                             ui.horizontal(|ui| {
                                 let icon = match t.kind {
                                     Kind::News | Kind::Progress => crate::icons::INFO,
-                                    Kind::Error => crate::icons::WARNING,
+                                    Kind::Check | Kind::Error => crate::icons::WARNING,
                                 };
                                 ui.label(crate::icons::icon(icon).color(accent));
-                                if t.kind != Kind::Error {
+                                if !t.kind.stays() {
                                     ui.add(egui::Label::new(&t.text).wrap());
                                     if undoes(ui) {
                                         undone = Some(t.id);
@@ -285,7 +298,7 @@ impl Toasts {
                         })
                         .response;
                     ui.add_space(6.0);
-                    if t.kind == Kind::Error {
+                    if t.kind.stays() {
                         continue;
                     }
                     // A click anywhere would take the one meant for Undo.
@@ -330,6 +343,20 @@ impl Toasts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #982: what the person has to check waits for them, news does not.
+    #[test]
+    fn a_result_to_check_stays_until_closed() {
+        let mut t = Toasts::default();
+        let kind = Kind::Check;
+        let text = "Not verified".into();
+        t.push(Notice { text, kind }, 0.0);
+        t.push(Notice::news("Copied"), 0.0);
+        let ctx = egui::Context::default();
+        assert!(t.pass(&ctx, 600.0));
+        let up: Vec<_> = t.items.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(up, ["Not verified"]);
+    }
 
     /// N15: "starting" and "Measuring…" stayed up after the work was done.
     #[test]
