@@ -836,13 +836,16 @@ impl Published {
             rows: Vec::new(),
         };
         let mut differ = Vec::new();
+        let units = t.measured.as_ref().map(|m| &m.units);
         for (i, h) in t.headers.iter().enumerate() {
+            let unit = units.and_then(|u| u.get(h)).filter(|u| !u.is_empty());
+            let h = unit.map_or_else(|| h.clone(), |u| format!("{h} ({u})"));
             let first = &rows[0].values[i];
             if rows.iter().any(|r| r.values[i] != *first) {
                 differ.push(i);
-                out.columns.push(h.clone());
+                out.columns.push(h);
             } else if !first.trim().is_empty() {
-                out.values.push((h.clone(), first.clone()));
+                out.values.push((h, first.clone()));
             }
         }
         // Rows without any difference are still that many rows.
@@ -1167,6 +1170,18 @@ mod tests {
         let twice = vec![row("", &["IHC", "", "3+"]); 2];
         let twice = published(&[table(Level::Patient, twice)], &p);
         assert_eq!((twice.len(), twice[0].rows.len()), (1, 2));
+
+        // A measured number is nothing without its unit.
+        let measured = crate::clinical::Measured {
+            units: [("Result".to_owned(), "mm²".to_owned())].into(),
+            ..Default::default()
+        };
+        let sized = Table {
+            measured: Some(measured),
+            ..table(Level::Patient, vec![row("", &["", "", "3"])])
+        };
+        let sized = Published::of(&sized, "", &[&sized.rows[0]]);
+        assert_eq!(sized.values, [("Result (mm²)".into(), "3".into())]);
 
         // Samples stay apart, and so does each measured scan.
         let rows = vec![row("A", &["IHC", "", ""]), row("B", &["IHC", "", ""])];

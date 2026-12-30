@@ -134,8 +134,11 @@ impl Run {
         let stop = Arc::new(AtomicU8::new(GO));
         let (tx, outcome) = mpsc::channel();
         let size = [slide.width, slide.height];
+        let um_per_px = slide.um_per_px;
         let key = key(&method, &params, &roi);
         let area = json!(roi);
+        let given = request.annotations.as_ref();
+        let outlines = given.map(outlines_digest);
         let flag = stop.clone();
         let thread = std::thread::spawn(move || {
             let limit = method.resources.max_wall_minutes;
@@ -156,7 +159,9 @@ impl Run {
                     key: &key,
                     params: &params,
                     area: &area,
+                    outlines: outlines.as_deref(),
                     size,
+                    um_per_px,
                 };
                 results::read(&job.path().join("out"), &cx)
                     .map_err(|e| Failure::Failed(format!("{}: {e}", method.name)))
@@ -207,7 +212,45 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Changes when anything that could change the result does.
+/// What a run on a whole slide will be known by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    /// The same for every slide that is run with these settings.
+    pub key: String,
+    /// The settings that are not the method's own, in words.
+    pub changed: String,
+    /// The ids of the layers it will leave on the slide.
+    pub layers: Vec<String>,
+}
+
+impl Method {
+    /// Checks the parameters and says what a run with them will leave.
+    pub fn planned(&self, params: &Map<String, Value>) -> Result<Planned, String> {
+        let params = Value::Object(self.params(params)?);
+        let key = key(self, &params, &None);
+        let kinds = [
+            (self.outputs.prediction_map, "map"),
+            (self.outputs.scored_points, "points"),
+        ];
+        let kinds = kinds.iter().filter(|(on, _)| *on);
+        Ok(Planned {
+            changed: results::changed(self, &params),
+            layers: kinds
+                .map(|(_, kind)| results::layer_id(self, &key, kind))
+                .collect(),
+            key,
+        })
+    }
+}
+
+/// Tells the outlines a run was given from others, to know whether its
+/// results still stand.
+pub fn outlines_digest(outlines: &Value) -> String {
+    hex(&Sha256::digest(outlines.to_string()))[..12].to_owned()
+}
+
+/// Changes when anything that could change the result does, but for the
+/// outlines it is given.
 fn key(method: &Method, params: &Value, roi: &Option<Vec<[f64; 2]>>) -> String {
     let all = json!([method.digest, params, roi]).to_string();
     hex(&Sha256::digest(all))[..12].to_owned()
