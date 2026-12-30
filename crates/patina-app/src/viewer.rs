@@ -472,6 +472,11 @@ struct OpenSlide {
     failed: crate::loader::FailedTiles,
     /// Tiles on screen are waiting for channels that were just shown.
     channels_loading: bool,
+    /// Since when, in seconds, part of the view has been coarser or in other
+    /// colours than it will be ([`State::still_loading`]).
+    unfinished: Option<f64>,
+    /// Long enough to say so.
+    unfinished_said: bool,
     viewport: Option<Viewport>,
     /// The canvas and view of the automatic fit when the slide opened.
     /// While the view is still exactly that fit, a canvas that changes size
@@ -582,6 +587,8 @@ impl OpenSlide {
             readout_job: None,
             failed: Default::default(),
             channels_loading: false,
+            unfinished: None,
+            unfinished_said: false,
             viewport: None,
             auto_fit: None,
             first_error: None,
@@ -807,6 +814,10 @@ fn spawn_overview(
         overview::build_overview_async(s.as_ref(), &d).await
     })
 }
+
+/// Seconds that part of the view may be unfinished before it is said: most
+/// tiles are there sooner, and words that flash by say nothing.
+const UNFINISHED_AFTER: f64 = 0.4;
 
 /// Seconds the pointer rests before the pixel values under it are read.
 const READOUT_REST: f32 = 0.25;
@@ -2126,6 +2137,37 @@ impl State {
     /// Only puts away when `put_away` (on opening a slide), so a panel the
     /// person opens again stays open.
     /// The open slide's detections are still on their way.
+    /// Note whether part of the view is still to be drawn as it will be.
+    fn note_unfinished(&mut self, ctx: &egui::Context, unfinished: bool) {
+        let now = ctx.input(|i| i.time);
+        let Some(s) = &mut self.slide else { return };
+        if unfinished {
+            let since = *s.unfinished.get_or_insert(now);
+            s.unfinished_said = now - since >= UNFINISHED_AFTER;
+            if !s.unfinished_said {
+                let left = UNFINISHED_AFTER - (now - since);
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+            }
+        } else {
+            (s.unfinished, s.unfinished_said) = (None, false);
+        }
+    }
+
+    /// What to say while part of the view is coarser than it will be, or
+    /// lacks a channel: it can be taken for what is on the slide.
+    fn still_loading(&self) -> Option<&'static str> {
+        let s = self.slide.as_ref().filter(|s| s.unfinished_said)?;
+        let others = self.compare.panes.iter().flatten().map(|p| &p.slide);
+        let channels = std::iter::once(s)
+            .chain(others)
+            .any(|s| s.stats_job.is_some() || s.channels_loading);
+        Some(if channels {
+            "Still loading: colours can change"
+        } else {
+            "Still loading: parts are not sharp yet"
+        })
+    }
+
     fn detections_loading(&self) -> bool {
         #[cfg(target_arch = "wasm32")]
         return self.pending_detections.is_some();
@@ -4448,6 +4490,7 @@ impl State {
                 serde_json::Value::Null
             },
         });
+        state["still_loading"] = serde_json::json!(self.still_loading());
         state["predictions"] = serde_json::json!(s.predictions.list_json());
         // The part of the canvas no card or page panel covers.
         let r = self.clear();
@@ -10894,6 +10937,9 @@ impl ViewerApp {
         } else {
             compare::PanesFrame { loaded: true }
         };
+        // What failed is said elsewhere, and so is an empty canvas.
+        let finished = drew_nothing || (all_loaded && overlay_loaded && panes.loaded);
+        self.state.note_unfinished(&ctx, !finished);
         let all_loaded = all_loaded && !drew_nothing && overlay_loaded && panes.loaded;
         let dt = ctx.input(|i| i.unstable_dt);
         if self.options.bench {
@@ -11221,6 +11267,9 @@ impl ViewerApp {
                 // A dashed line shows where they were looked for.
                 "searched_edge": sl.searched.shown(),
                 "detections_loading": s.detections_loading(),
+                // Part of the view is not as sharp as it will be, or lacks a
+                // channel: what to say about it.
+                "still_loading": s.still_loading(),
                 // They come once something shows them (the Cells task).
                 "measurements_pending": s.measurements_pending(),
                 // Bumped when cells are added, removed or re-classified,

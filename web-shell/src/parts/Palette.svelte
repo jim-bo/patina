@@ -7,6 +7,8 @@
   import { nameOf, images } from "../lib/images.svelte.js";
   import { flip, open, next, sideBySide } from "../lib/flip.svelte.js";
   import { ui, drawn, act, tasks, setTask, pick, featureName } from "../lib/shell.svelte.js";
+  import { toDecide } from "../lib/phi.js";
+  import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
 
   let q = $state(""), at = $state(0), box, opener;
@@ -16,10 +18,12 @@
   const commands = (window.patina?.tools?.() ?? [])
     .filter((t) => here.has(t.command) && !(t.inputSchema?.required ?? []).length)
     .map((t) => ({ group: t.menu || "Other", name: t.title || t.command, hint: t.description, id: t.command }));
+  const slide = $derived(ui.slides.find((s) => String(s.id) === String(route.slide)));
   const all = $derived([
     ...tasks().map(([id, n]) => ({ group: "Tasks", name: n, run: () => setTask(id) })),
     ...(flip.kinds.length > 1 ? [{ group: "This patient", name: "Next kind of image", run: next }] : []),
     ...(flip.pair ? [{ group: "This patient", name: "Scan and slide side by side", run: sideBySide }] : []),
+    ...(toDecide(slide) && tasks().some(([id]) => id === "review") ? [{ group: "This slide", name: "Patient information (PHI): why it is marked, and where to decide", run: () => setTask("review") }] : []),
     ...images.scans.map((s) => ({ group: "Scans", name: s.name === s.label && s.patient ? `${s.patient} ${nameOf(s)}` : nameOf(s), run: () => open(s) })),
     ...ui.slides.map((s) => ({ group: "Slides", name: s.name, run: () => open(s) })),
     ...drawn().map((f) => ({ group: "Annotations", name: featureName(f), run: () => pick(f) })),

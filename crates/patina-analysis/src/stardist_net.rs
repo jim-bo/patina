@@ -250,6 +250,11 @@ impl Network for StarDistNet {
         Ok(vec![hwc(&prob)?, hwc(&dist)?])
     }
 
+    fn size_step(&self) -> Option<usize> {
+        // Each max pooling halves the image.
+        Some(1 << (self.pre.len() + self.down.len()))
+    }
+
     fn outputs(&self) -> &[String] {
         &self.outputs
     }

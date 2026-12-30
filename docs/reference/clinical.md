@@ -242,6 +242,14 @@ app. A filter set in one stays on in the other and in the project's images
   table as published, with what to know about that table. Where a table has several rows for the patient, such as
   one for each test, they are one entry: first what is the same in all rows,
   then a line for each with the columns that differ.
+- **Treatments.** The shared field **Treatment before surgery or sampling** says
+  nothing about what came later, and a "No" says so beside it. Where a table
+  names a treatment the patient had, **Treatments** beside it opens that
+  table. Patina finds such a table by its columns' names, so if none is pointed
+  to, that isn't evidence that the patient was untreated.
+- **Images without a patient.** A slide with no `Case`, or a scan with no Patient
+  ID, is in no count. Summary and Patients say how many there are, with a way
+  to them.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
   column for each shared field, with how it was stated where that is known, and
   for each measured number shown. The file has the patients' names as the
@@ -263,6 +271,8 @@ survival by (split at the median), and a column to sort by and save.
   scan, or when the patient has only one of each.
 - **Who drew the outline matters.** Each chart says how many of its outlines, or
   of the slides whose cells were counted, a person checked, and **Only what a person checked** leaves out the others.
+  A patient whose numbers were all left out then has "not checked" in the list,
+  not the dash of a patient who wasn't measured.
   The saved table says it in every row.
 - **Look before you test.** With hundreds of numbers for each organ, some will
   split survival by chance. A small log-rank p for a number that you picked

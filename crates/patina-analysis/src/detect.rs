@@ -121,6 +121,38 @@ impl Grid {
         let (y, h) = side(cy, self.y0 + self.h as i64, slide[1]);
         ([x, y], [w, h])
     }
+
+    /// Tile `k` for StarDist, whose own program shows the network an image
+    /// from its first pixel to its last, and past that only what is missing
+    /// to the network's next size. So a tile starts and ends with the slide.
+    /// More of a mirror image makes a nucleus that the edge cuts through look
+    /// like a whole one centred on the edge, which is then left out.
+    /// `step`: the sizes the network takes are multiples of it; without one it
+    /// takes only `tile`.
+    fn from_edge(
+        &self,
+        k: usize,
+        slide: [i64; 2],
+        tile: usize,
+        step: Option<usize>,
+    ) -> ([i64; 2], [usize; 2]) {
+        let (cx, cy) = self.core(k);
+        let up = |n: i64| (n.max(1) as usize).next_multiple_of(step.unwrap_or(16)) as i64;
+        let side = |core: i64, slide: i64| {
+            let tile = tile as i64;
+            let end = up(slide);
+            let first = (core - self.pad as i64).max(0);
+            if step.is_none() {
+                (first.min(end - tile).max(0), tile as usize)
+            } else {
+                let last = (first + tile).min(end);
+                (first, up(last - first) as usize)
+            }
+        };
+        let (x, w) = side(cx, slide[0]);
+        let (y, h) = side(cy, slide[1]);
+        ([x, y], [w, h])
+    }
 }
 
 /// A StarDist or KongNet model as a detector. The network loads on first use.
@@ -682,8 +714,7 @@ impl Detector for StarDistDetector {
                         let ([ox, oy], size) = if card.kind == KONGNET {
                             grid.fitted(k, slide, kongnet::TILE)
                         } else {
-                            let pad = grid.pad as i64;
-                            ([cx - pad, cy - pad], [card.tile_size; 2])
+                            grid.from_edge(k, slide, card.tile_size, net.size_step())
                         };
                         let ctx = TileCtx {
                             source,
@@ -889,9 +920,9 @@ impl TileCtx<'_> {
             self.fill,
         )
         .map_err(|e| e.to_string())?;
-        // Mirror the slide at its edges, as StarDist pads images, so
-        // objects at the edge see natural context rather than a flat fill.
-        // (KongNet's tiles end with the slide.)
+        // Tiles end with the slide, but for the few pixels that a network
+        // needs to its next size ([`Grid::from_edge`]). StarDist mirrors the
+        // image there.
         let img = reflect_outside(
             img,
             -self.ox,
@@ -934,12 +965,11 @@ impl TileCtx<'_> {
             if !core(0).contains(&c.point[0]) || !core(1).contains(&c.point[1]) {
                 continue;
             }
-            // Like StarDist, ignore centres in the outer two grid steps of
-            // the image (here, the slide).
+            // Nor is a centre past the slide's edge an object of it. (Those
+            // in the outer two grid steps of a tile are left out before, as
+            // StarDist does.)
             let (gx, gy) = (self.ox + c.point[0] as i64, self.oy + c.point[1] as i64);
-            let edge = if card.kind == KONGNET { 0 } else { 2 };
-            let (bx, by) = (edge * card.grid[1] as i64, edge * card.grid[0] as i64);
-            if gx < bx || gy < by || gx >= self.slide_w - bx || gy >= self.slide_h - by {
+            if gx < 0 || gy < 0 || gx >= self.slide_w || gy >= self.slide_h {
                 continue;
             }
             let to_l0 = |poly: &Poly| -> Vec<[f32; 2]> {
@@ -1007,8 +1037,8 @@ impl TileCtx<'_> {
                 .collect());
         }
         let (prob, dist) = pick_outputs(self.net.outputs(), out)?;
-        let (t, g) = (card.tile_size, card.grid);
-        let (gh, gw) = (t / g[0], t / g[1]);
+        let g = card.grid;
+        let (gh, gw) = (self.size[1] / g[0], self.size[0] / g[1]);
         if prob.len() != gh * gw || dist.len() != gh * gw * card.n_rays {
             return Err(format!(
                 "model output has {} probabilities and {} distances; expected {}x{} grid with {} rays",

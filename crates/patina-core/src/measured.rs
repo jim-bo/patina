@@ -274,14 +274,15 @@ pub fn attach<'a>(
                     "no" => Checked::No,
                     _ => Checked::NotStated,
                 };
-                if measures.checked && checked != Checked::Yes {
-                    continue;
-                }
                 for (i, field) in &columns {
                     let value = r.values[*i].trim();
                     let Some(n) = value.parse::<f64>().ok().filter(|n| n.is_finite()) else {
                         continue;
                     };
+                    if measures.checked && checked != Checked::Yes {
+                        *p.unchecked.entry(field.clone()).or_default() += 1;
+                        continue;
+                    }
                     let unit = m.units[&t.headers[*i]].clone();
                     let new = Measurement {
                         field: field.clone(),
@@ -611,6 +612,7 @@ mod tests {
             values: value.into_iter().collect(),
             samples: Vec::new(),
             measured: Vec::new(),
+            unchecked: BTreeMap::new(),
             projects: Vec::<Place>::new(),
         }
     }
@@ -734,6 +736,10 @@ mod tests {
         let all = people(&both(true));
         assert!(all[0].measured.is_empty());
         assert_eq!(all[1].measured.len(), 2);
+        // What was left out is known: it was measured.
+        assert_eq!(all[0].unchecked[VOLUME], 2);
+        assert!(all[1].unchecked.is_empty() && all[2].unchecked.is_empty());
+        assert!(people(&both(false))[0].unchecked.is_empty());
     }
 
     #[test]

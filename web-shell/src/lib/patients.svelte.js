@@ -166,7 +166,7 @@ export function chosen(field, { value, from, to }) {
 
 const isMeasured = (field) => field.startsWith("measured:");
 /// What people call the lack of a value.
-export const none = (field) => (isMeasured(field) ? "Not measured" : "Not stated");
+export const none = (field) => (!isMeasured(field) ? "Not stated" : pts.checked ? "Not measured, or not checked" : "Not measured");
 export function nameOf(field) {
   const t = pts.numbers?.find((t) => t.numbers.some((n) => n.field === field));
   return t ? `${t.numbers.find((n) => n.field === field).label}, ${t.name}` : field;
@@ -214,17 +214,25 @@ export function valuesOf(p, field) {
 export const homeOf = (p, project) => (project === ALL ? (p.projects?.[0].id ?? p.project) : project);
 /// Tells one patient of a list from another.
 export const keyOf = (p) => [p.study, p.id, p.study ? "" : homeOf(p, ALL) ?? ""].join("|");
+const isNumber = (field) => (chartOf(field)?.bins.length ?? 0) > 0;
 /// What a table's cell says: `odd` for words that don't fit the field. A
-/// number measured on several scans is there for each.
+/// number measured on several scans is there for each; `weak` where there is
+/// none to show, because nobody checked it.
 export function cell(p, field) {
   if (isMeasured(field)) {
     const got = (p.measured ?? []).filter((m) => m.field === field);
     const plain = (m) => Number(m.unit ? m.shown.slice(0, -m.unit.length - 1) : m.shown).toLocaleString("en", { maximumFractionDigits: 12 });
-    return got.length ? { text: got.map(plain).join(", ") } : null;
+    // Those that nobody checked were measured all the same.
+    const left = p.unchecked?.[field];
+    const said = got.map(plain);
+    if (left) said.push(said.length ? `${left} not checked` : "not checked");
+    return said.length ? { text: said.join("; "), weak: !got.length } : null;
   }
   const all = valuesOf(p, field);
-  const good = [...new Set(all.filter((v) => v.value != null).map((v) => v.shown ?? v.value))];
-  return good.length ? { text: good.join(", ") } : all.length ? { text: all[0].published, odd: true } : null;
+  const unit = isNumber(field) && chartOf(field).unit;
+  const plain = (v) => (unit ? v.replace(` ${unit}`, "") : v);
+  const good = [...new Set(all.filter((v) => v.value != null).map((v) => plain(v.shown ?? v.value)))];
+  return good.length ? { text: good.join(isNumber(field) ? "; " : ", ") } : all.length ? { text: all[0].published, odd: true } : null;
 }
 
 // ---- adding and removing tables: each can be undone ----
