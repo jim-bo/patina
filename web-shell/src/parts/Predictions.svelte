@@ -174,7 +174,7 @@
             {/if}
 
             <div class="pred-actions">
-              {#if (p.shown ?? p.count ?? 0) > 0}
+              {#if (p.shown ?? p.count ?? 0) > 0 && p.outside !== "wholly"}
                 <button
                   type="button"
                   class="quiet"

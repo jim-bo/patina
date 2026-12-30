@@ -164,6 +164,9 @@ pub struct PredictionState {
     pub pinned: Option<[f32; 2]>,
     /// The width and height of the slide in level-0 pixels.
     pub size: Option<[f64; 2]>,
+    /// The layers removed here, by `id`: what each held, and which maps were
+    /// showing. One that comes back finds the view as it was.
+    pub(crate) removed: std::collections::BTreeMap<String, (String, Vec<String>)>,
 }
 
 impl PredictionState {
@@ -209,11 +212,39 @@ impl PredictionState {
     pub fn remove(&mut self, id: &str) -> Option<PredictionLayer> {
         let idx = self.entries.iter().position(|e| e.layer.id == id)?;
         self.generation = self.generation.wrapping_add(1);
+        let showing = self.showing();
         let gone = self.entries.remove(idx);
+        self.removed
+            .insert(gone.layer.id.clone(), (gone.fingerprint.clone(), showing));
         if gone.is_map() && gone.visible {
             self.show_a_map();
         }
         Some(gone.layer)
+    }
+
+    /// The maps that are showing.
+    fn showing(&self) -> Vec<String> {
+        let maps = self.entries.iter().filter(|e| e.is_map() && e.visible);
+        maps.map(|e| e.layer.id.clone()).collect()
+    }
+
+    /// Bring back a layer that was removed here, and with it the maps that
+    /// were showing then. Any other layer is added as [`Self::upsert`] does.
+    pub fn put_back(&mut self, layer: PredictionLayer) {
+        let id = layer.id.clone();
+        let new = self.get(&id).is_none();
+        self.upsert(layer);
+        let was = self.removed.remove(&id);
+        let same = |held: &str| self.get(&id).is_some_and(|e| e.fingerprint == held);
+        let showing = match was {
+            Some((held, showing)) if new && same(&held) => showing,
+            _ => return,
+        };
+        for e in self.entries.iter_mut().filter(|e| e.is_map()) {
+            e.visible = showing.contains(&e.layer.id);
+            // Those that show again have not made way for anything.
+            e.made_way &= !e.visible;
+        }
     }
 
     /// Show a map that had made way for the one that is gone, if none is
@@ -255,13 +286,14 @@ impl PredictionState {
         let same = |e: &PredictionEntry| e.fingerprint == layer.content_fingerprint();
         let news = !self.get(&id).is_some_and(same);
         if news {
-            // One that arrives by itself doesn't replace what someone looks at.
-            let showing: Vec<String> = (self.entries.iter())
-                .filter(|e| e.is_map() && e.visible)
-                .map(|e| e.layer.id.clone())
-                .collect();
-            self.upsert(layer);
-            if !showing.is_empty() {
+            // One that arrives by itself doesn't replace what someone looks
+            // at. One removed here and back from the trash is as it was.
+            let showing = self.showing();
+            let fingerprint = layer.content_fingerprint();
+            let back = self.get(&id).is_none()
+                && self.removed.get(&id).is_some_and(|r| r.0 == fingerprint);
+            self.put_back(layer);
+            if !back && !showing.is_empty() {
                 for e in self.entries.iter_mut().filter(|e| e.is_map()) {
                     e.visible = showing.contains(&e.layer.id);
                     e.made_way = !e.visible && (e.made_way || e.layer.id == id);
@@ -397,6 +429,7 @@ pub fn paint(
             continue;
         }
         let own_range = entry.value_range();
+        let off_slide = matches!(entry.outside, Some((Outside::Wholly, _)));
         let alpha = entry.layer.display.opacity.clamp(0.0, 1.0);
         if alpha <= 0.0 {
             continue;
@@ -505,9 +538,12 @@ pub fn paint(
                     } else {
                         title
                     };
-                    legend = Some((title, entry.layer.display.colormap, range));
+                    // The colours on the slide are never this one's.
+                    if !off_slide {
+                        legend = Some((title, entry.layer.display.colormap, range));
+                    }
                 }
-                maps_shown += 1;
+                maps_shown += usize::from(!off_slide);
 
                 if let Some([hx, hy]) = hover_slide
                     && let Some(ti) = map.tile_at(hx, hy)
@@ -1395,6 +1431,49 @@ mod tests {
         apply_set(s.get_mut("a").unwrap(), &json!({ "visible": false })).unwrap();
         s.remove("b");
         assert!(!s.get("a").unwrap().visible);
+    }
+
+    #[test]
+    fn a_layer_that_comes_back_finds_the_view_as_it_was() {
+        let both = |s: &PredictionState| ["a", "b"].map(|id| s.get(id).unwrap().visible);
+        let start = || {
+            let mut s = PredictionState::default();
+            s.upsert(map("a"));
+            s.upsert(map("b"));
+            apply_set(s.get_mut("a").unwrap(), &json!({ "visible": true })).unwrap();
+            assert_eq!(both(&s), [true, true]);
+            s
+        };
+        // By Undo.
+        let mut s = start();
+        let gone = s.remove("b").unwrap();
+        s.put_back(gone);
+        assert_eq!(both(&s), [true, true]);
+        // From the trash.
+        let gone = s.remove("b").unwrap();
+        s.absorb(gone, "stored".into());
+        assert_eq!(both(&s), [true, true]);
+        // Something else under its name arrives by itself.
+        s.remove("b").unwrap();
+        let mut other = map("b");
+        other.name = "Another".into();
+        other.data = map_of(0.9);
+        s.absorb(other, "other".into());
+        assert_eq!(both(&s), [true, false]);
+        // Several at once: the last to go comes back first.
+        let mut s = start();
+        let (a, b) = (s.remove("a").unwrap(), s.remove("b").unwrap());
+        s.put_back(b);
+        s.put_back(a);
+        assert_eq!(both(&s), [true, true]);
+    }
+
+    fn map_of(value: f64) -> PredictionData {
+        let v = json!({
+            "id": "x", "name": "x", "kind": "map",
+            "tiles": [[0, 0, 10, 10]], "values": [value],
+        });
+        PredictionLayer::from_json(&v, None).unwrap().data
     }
 
     /// Draws the panel twice in a card of its usual width: what it asked

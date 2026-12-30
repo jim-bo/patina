@@ -629,6 +629,11 @@ const BEHAVIOURS = [
       const tile = (name) => page.locator(".grid .tile").filter({ hasText: name });
       await tile("H&E").locator(".phi").filter({ hasText: /^PHI: Someone found patient information/ }).waitFor();
       same(0, await tile("Multiplex").locator(".phi").count(), "chips on a slide nobody checked");
+      // No chip is not a clean bill. (The damaged file may have been checked by now.)
+      await page.getByText(/^(1 slide has|2 slides have) not been checked for patient information \(PHI\)$/).waitFor();
+      await page.getByPlaceholder("Filter slides").fill("phi");
+      await t.until("the filter finds the chip", async () => (await tile("H&E").count()) === 1 && (await tile("Multiplex").count()) === 0);
+      await tile("H&E").scrollIntoViewIfNeeded();
       await page.screenshot({ path: join(out, `phi-${size.width}.png`) });
     },
   })),

@@ -31,6 +31,7 @@
   import PatientFilter from "../parts/PatientFilter.svelte";
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
+  import { PHI } from "../lib/phi.js";
   import PhiChip from "../parts/PhiChip.svelte";
   import Picture from "../parts/Picture.svelte";
   import MultiplexQc from "../parts/MultiplexQc.svelte";
@@ -157,7 +158,7 @@
   }
 
   const ready = $derived(images.project === id);
-  const has = (s, q) => `${s.name} ${s.label}`.toLowerCase().includes(q);
+  const has = (s, q) => `${s.name} ${s.label} ${PHI[s.phi]?.chip ?? ""}`.toLowerCase().includes(q);
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     return images.patients
@@ -178,6 +179,8 @@
   });
   const count = $derived(shown.reduce((n, p) => n + p.scans.length + p.slides.length, 0));
   const total = $derived(images.scans.length + ui.slides.length);
+  // A slide without a chip is not a slide without patient information.
+  const unchecked = $derived(shown.flatMap((p) => p.slides).filter((s) => s.phi === "not_checked").length);
   const filtering = $derived(!!filter.trim() || scope.kind !== "all" || !!fits);
   // Many patients come a page at a time.
   const MOST = 60;
@@ -312,6 +315,7 @@
       <input type="search" placeholder={scans ? "Filter images" : "Filter slides"} bind:value={filter} />
     </label>
     {#if ready}<span class="muted" role="status">{scans ? (filtering ? `${count} of ${how(total, "image")}` : `${scanCount}, ${how(ui.slides.length, "slide")}`) : `${count} of ${ui.slides.length} slides`}</span>{/if}
+    {#if ready && unchecked}<span class="muted unchecked">{unchecked === 1 ? "1 slide has" : `${unchecked} slides have`} not been checked for patient information (PHI)</span>{/if}
   </div>
 
   {#if onTheirWay.length}

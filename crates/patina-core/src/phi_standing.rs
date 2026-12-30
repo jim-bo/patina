@@ -78,7 +78,7 @@ impl PhiStanding {
 
     /// As the chip on a slide's picture says it. A slide nobody checked and
     /// one from a public dataset have none. `web-shell/src/lib/phi.js` has the
-    /// same words for the browser.
+    /// same words for the browser, which its test compares with these.
     pub fn chip(self) -> Option<&'static str> {
         match self {
             Self::ContainsPhi => Some("PHI"),
@@ -128,32 +128,6 @@ mod tests {
         assert_eq!(of(&[CLEAN, made]), PhiStanding::Original);
         let found = said(review_sheet::KEY_OUTCOME, "contains_phi");
         assert_eq!(of(&[CLEAN, made, found]), PhiStanding::ContainsPhi);
-    }
-
-    #[test]
-    fn the_browser_has_the_same_chips() {
-        use PhiStanding as S;
-        let js = include_str!("../../../web-shell/src/lib/phi.js");
-        for s in [
-            S::ContainsPhi,
-            S::Original,
-            S::Flagged,
-            S::BlackoutsUnchecked,
-            S::NotChecked,
-            S::NothingFound,
-            S::PublicSource,
-            S::Deidentified,
-        ] {
-            let id = serde_json::to_value(s).unwrap();
-            let id = id.as_str().unwrap();
-            match s.chip() {
-                Some(chip) => {
-                    let line = format!("{id}: {{ chip: \"{chip}\"");
-                    assert!(js.contains(&line), "phi.js should have {line}");
-                }
-                None => assert!(!js.contains(&format!("{id}: {{")), "{id} has no chip"),
-            }
-        }
     }
 
     #[test]

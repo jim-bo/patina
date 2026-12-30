@@ -1,6 +1,6 @@
 // Where a slide stands with patient information (PHI), as the chip in a slide
-// list says it. The server works it out (PhiStanding in patina-core, whose
-// tests compare these words with the Mac app's). A slide that nobody checked,
+// list says it. The server works it out (PhiStanding in patina-core; phi.test.mjs
+// compares these words with the Mac app's). A slide that nobody checked,
 // and one from a public dataset, have no chip.
 export const PHI = {
   contains_phi: { chip: "PHI", tone: "bad", says: "Someone found patient information in it" },

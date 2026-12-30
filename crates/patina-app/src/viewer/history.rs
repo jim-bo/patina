@@ -529,15 +529,20 @@ impl State {
                 return Err(e);
             }
         }
-        if let Some(s) = &mut self.slide {
-            for c in layers {
-                match &c.now {
-                    Some(layer) => drop(s.predictions.upsert(layer.clone())),
-                    None => drop(s.predictions.remove(&c.id)),
-                }
-            }
-        }
+        self.show_predictions(layers);
         Ok(())
+    }
+
+    /// Bring every layer to `now` on screen.
+    fn show_predictions(&mut self, layers: &[SetChange]) {
+        let Some(s) = &mut self.slide else { return };
+        for c in layers.iter().filter(|c| c.now.is_none()) {
+            s.predictions.remove(&c.id);
+        }
+        // Last gone, first back: each finds the view it left.
+        for layer in layers.iter().rev().filter_map(|c| c.now.as_ref()) {
+            s.predictions.put_back(layer.clone());
+        }
     }
 
     /// Take away every layer of the run that made `id`, as one step.
@@ -552,7 +557,11 @@ impl State {
         let changes: Vec<SetChange> = ids.iter().map(gone).collect();
         let name = s.predictions.get(id).map(|e| e.layer.name.clone());
         self.put_predictions(&changes)?;
-        let label = format!("Remove the run of {}", name.unwrap_or_default());
+        let name = name.unwrap_or_default();
+        if self.project.as_ref().is_some_and(|p| p.open.is_some()) {
+            self.notify(format!("Moved the run of {name} to the trash"));
+        }
+        let label = format!("Remove the run of {name}");
         self.remember_predictions(label, changes);
         self.ctx.request_repaint();
         Ok(serde_json::json!({ "removed": ids }))
@@ -729,21 +738,29 @@ impl State {
                         std::mem::swap(&mut c.to, &mut c.now);
                     }
                 };
-                // Someone saved a layer since: putting the old one back
-                // would lose theirs, so this step is over.
-                for c in &*layers {
-                    if let Err(e) = self.prediction_is(&c.id, c.now.as_ref()) {
+                // Put back from the trash already: there is nothing left to do.
+                let there = |c: &SetChange| self.prediction_is(&c.id, c.to.as_ref()).is_ok();
+                if layers.iter().all(there) {
+                    turn(layers);
+                    self.show_predictions(layers);
+                    self.notify(done_again(&label, verb));
+                } else {
+                    // Someone saved a layer since: putting the old one back
+                    // would lose theirs, so this step is over.
+                    for c in &*layers {
+                        if let Err(e) = self.prediction_is(&c.id, c.now.as_ref()) {
+                            return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                        }
+                    }
+                    turn(layers);
+                    if let Err(e) = self.put_predictions(layers) {
+                        turn(layers);
+                        let h = &mut self.history;
+                        if again { &mut h.undone } else { &mut h.done }.insert(i, s);
                         return Err(format!("\"{label}\" could not be {verb}: {e}"));
                     }
+                    self.notify(done_again(&label, verb));
                 }
-                turn(layers);
-                if let Err(e) = self.put_predictions(layers) {
-                    turn(layers);
-                    let h = &mut self.history;
-                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
-                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
-                }
-                self.notify(done_again(&label, verb));
                 Ok(())
             }
             What::Sets { sets, cells, .. } => {

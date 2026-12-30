@@ -368,4 +368,26 @@ fn a_layer_off_the_slide_says_so_and_a_removed_one_is_in_the_trash() {
     run(&mut h, "project.restore", json!({ "entry": id }));
     let list = run(&mut h, "predictions.list", json!({}));
     assert_eq!(list["layers"][0]["name"], "Score", "{list}");
+    // Back already, so there is nothing for Undo to complain of.
+    run(&mut h, "edit.undo", json!({}));
+
+    // Two maps are showing. One goes and comes back, and both still are.
+    let mut other = layer(json!([[0, 0, 256, 256], [256, 0, 256, 256]]));
+    other["name"] = json!("Other");
+    run(&mut h, "predictions.add", other);
+    let show = json!({ "id": "score", "visible": true });
+    run(&mut h, "predictions.set", show);
+    let showing = |h: &mut _| {
+        let list = run(h, "predictions.list", json!({}));
+        let all = list["layers"].as_array().unwrap().clone();
+        let on = |l: &Value| l["visible"] == true;
+        all.iter().filter(|l| on(l)).count()
+    };
+    assert_eq!(showing(&mut h), 2);
+    run(&mut h, "predictions.remove", json!({ "id": "other" }));
+    let said = h.state().notice().unwrap_or_default().to_owned();
+    assert_eq!(said, "Moved Other to the trash");
+    assert_eq!(showing(&mut h), 1);
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(showing(&mut h), 2);
 }

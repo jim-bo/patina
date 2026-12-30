@@ -5616,6 +5616,9 @@ impl Viewer for State {
                     .remove(id)
                     .expect("checked");
                 let label = format!("Remove prediction {}", before.name);
+                if self.project.as_ref().is_some_and(|p| p.open.is_some()) {
+                    self.notify(format!("Moved {} to the trash", before.name));
+                }
                 self.remember_prediction(label, id.to_owned(), Some(before), None);
                 self.ctx.request_repaint();
                 Ok(serde_json::json!({ "removed": id }))
