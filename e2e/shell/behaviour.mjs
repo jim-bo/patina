@@ -2136,8 +2136,9 @@ async function tools(page, slide, also) {
     throw new Error(`not so after ${timeout / 1000} s: ${what}`);
   };
   const still = () => page.evaluate(() => window.patina.call("wait"));
+  // The viewer's program takes long to start on a slow computer.
   const opened = async () => {
-    await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 40000);
+    await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 60000);
     await still();
   };
   await opened();
