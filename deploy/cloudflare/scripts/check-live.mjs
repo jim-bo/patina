@@ -52,6 +52,13 @@ for (const page of ["index.html", "classic.html"]) {
   });
 }
 
+// Browsers keep the viewer between visits (public/_headers).
+const viewer = readFileSync(join(built, "classic.html"), "utf8").match(/\/app\/patina-\w+\.wasm/)[0];
+await until("browsers keep the viewer", async () => {
+  const kept = (await fetch(site + viewer, { method: "HEAD", signal: AbortSignal.timeout(60_000) })).headers.get("cache-control");
+  return /immutable/.test(kept) ? null : `${viewer} has cache-control: ${kept}`;
+});
+
 if (/^\s*"ACCOUNTS_ORIGIN":\s*"http/m.test(readFileSync(join(built, "..", "..", "wrangler.jsonc"), "utf8"))) {
   await until("people can sign in", async () => {
     const { sign_in_url } = await getJson("/api/v1/server");

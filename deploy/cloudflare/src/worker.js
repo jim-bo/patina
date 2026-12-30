@@ -503,5 +503,16 @@ async function answer(request, env, ctx) {
   }
   if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
   if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
-  return env.ASSETS.fetch(request);
+  return file(await env.ASSETS.fetch(request));
+}
+
+/** A file, or that it isn't there. Cloudflare gives the rules of
+ * public/_headers to a missing file too: a browser that asked for the new
+ * viewer in the seconds before a deploy reached it would remember for a year
+ * that there is none. */
+function file(res) {
+  if (res.ok || res.status === 304 || !res.headers.has("cache-control")) return res;
+  const headers = new Headers(res.headers);
+  headers.set("cache-control", "no-store");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }

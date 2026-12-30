@@ -170,6 +170,34 @@ debug = "line-tables-only"
 [profile.ci.package."*"]
 opt-level = 2
 
+# The browser build (scripts/build-web.sh; crates/patina-app/index.html names
+# it). People wait for this one to download, so it is built small, except for
+# what goes over every pixel or draws every frame.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+codegen-units = 1
+lto = "fat"
+
+[profile.web.package.epaint]
+opt-level = 3
+[profile.web.package.zune-jpeg]
+opt-level = 3
+[profile.web.package.jpeg-decoder]
+opt-level = 3
+[profile.web.package.png]
+opt-level = 3
+[profile.web.package.miniz_oxide]
+opt-level = 3
+[profile.web.package.fdeflate]
+opt-level = 3
+[profile.web.package.image]
+opt-level = 3
+[profile.web.package.patina-types]
+opt-level = 3
+[profile.web.package.patina-radiology]
+opt-level = 3
+
 # Used only by the release workflow (.github/workflows/release.yml): a
 # smaller, stripped binary. Everyday builds keep the plain release profile.
 [profile.dist]
