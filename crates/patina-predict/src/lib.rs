@@ -9,6 +9,7 @@
 //! patients.
 
 pub mod cli;
+pub mod local;
 pub mod lock;
 pub mod logistic;
 pub mod model;
