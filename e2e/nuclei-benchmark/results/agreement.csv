@@ -7,8 +7,8 @@ cellpose-sam,cellbindb,,without,100,3300,3302,0.9997,0.9993,1.0,1.0,0.9994,1.000
 cellpose-sam,cellbindb,Lung,without,34,1157,1158,0.9996,0.9987,1.0,1.0,0.9991,1.0009,0.998
 cellpose-sam,cellbindb,Ovarian,without,33,1204,1205,0.9996,0.9987,1.0,1.0,0.9992,1.0008,0.9968
 cellpose-sam,cellbindb,Pancreas,without,33,939,939,1.0,1.0,1.0,1.0,1.0,1.0,1.0
-cellpose-sam,nucls,,with,362,15586,15583,0.9996,0.9994,0.9999,0.9996,0.9997,0.9998,0.9964
-cellpose-sam,nucls,,without,362,9134,9133,0.9998,0.9996,1.0,0.9998,0.9999,0.9999,0.9977
+cellpose-sam,nucls,,with,356,15203,15200,0.9996,0.9994,0.9999,0.9995,0.9997,0.9998,0.9964
+cellpose-sam,nucls,,without,356,8864,8863,0.9998,0.9996,1.0,0.9998,0.9999,0.9999,0.9977
 cellpose-sam,nuinsseg,,with,115,4372,4374,0.9991,0.9984,0.9996,0.9993,0.9989,1.0005,0.9954
 cellpose-sam,nuinsseg,bladder,with,5,176,176,1.0,1.0,1.0,1.0,1.0,1.0,1.0
 cellpose-sam,nuinsseg,brain,with,5,43,43,1.0,1.0,1.0,1.0,1.0,1.0,1.0
@@ -57,6 +57,20 @@ cellpose-sam,nuinsseg,testis,without,5,63,63,1.0,1.0,1.0,1.0,1.0,1.0,1.0
 cellpose-sam,nuinsseg,tongue,without,5,78,78,1.0,1.0,1.0,1.0,1.0,1.0,1.0
 cellpose-sam,nuinsseg,tonsile,without,5,282,282,1.0,1.0,1.0,1.0,1.0,1.0,1.0
 cellpose-sam,nuinsseg,umbilical cord,without,5,15,15,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+cellpose-sam,ocelot,,with,504,81668,81664,0.9997,0.9996,0.9997,0.9996,0.9997,1.0,0.9941
+cellpose-sam,ocelot,bladder,with,64,11021,11020,0.9999,0.9997,1.0,0.9998,0.9999,0.9999,0.9991
+cellpose-sam,ocelot,endometrium,with,121,25800,25797,0.9995,0.9993,0.9997,0.9995,0.9996,0.9999,0.9961
+cellpose-sam,ocelot,head-and-neck,with,44,8227,8224,0.9995,0.999,0.9998,0.9993,0.9996,0.9996,0.9658
+cellpose-sam,ocelot,kidney,with,175,21643,21643,0.9998,0.9996,0.9999,0.9998,0.9998,1.0,0.9967
+cellpose-sam,ocelot,prostate,with,40,6803,6808,0.9996,0.9993,0.9999,1.0,0.9993,1.0007,0.9969
+cellpose-sam,ocelot,stomach,with,60,8174,8172,0.9998,0.9995,0.9999,0.9996,0.9999,0.9998,0.9967
+cellpose-sam,ocelot,,without,504,67843,67836,0.9997,0.9995,0.9998,0.9996,0.9997,0.9999,0.9931
+cellpose-sam,ocelot,bladder,without,64,9174,9175,0.9999,0.9998,1.0,1.0,0.9999,1.0001,0.9997
+cellpose-sam,ocelot,endometrium,without,121,21301,21297,0.9995,0.9993,0.9997,0.9994,0.9996,0.9998,0.9951
+cellpose-sam,ocelot,head-and-neck,without,44,6901,6898,0.9993,0.9988,0.9997,0.9991,0.9996,0.9996,0.9587
+cellpose-sam,ocelot,kidney,without,175,18022,18021,0.9998,0.9995,0.9999,0.9997,0.9998,0.9999,0.9959
+cellpose-sam,ocelot,prostate,without,40,5647,5650,0.9997,0.9995,1.0,1.0,0.9995,1.0005,0.9974
+cellpose-sam,ocelot,stomach,without,60,6798,6795,0.9998,0.9995,1.0,0.9996,1.0,0.9996,0.9967
 cellpose-sam,pannuke,,with,380,9408,9413,0.9991,0.998,0.9998,0.9994,0.9988,1.0005,0.9977
 cellpose-sam,pannuke,Adrenal Gland,with,20,202,202,1.0,1.0,1.0,1.0,1.0,1.0,1.0
 cellpose-sam,pannuke,Bile Duct,with,20,383,383,1.0,1.0,1.0,1.0,1.0,1.0,1.0
@@ -171,8 +185,8 @@ kongnet-he,cellbindb,,without,100,2357,2346,0.9977,0.9962,0.9989,0.9953,1.0,0.99
 kongnet-he,cellbindb,Lung,without,34,1005,1002,0.9985,0.9967,1.0,0.997,1.0,0.997,0.9788
 kongnet-he,cellbindb,Ovarian,without,33,828,823,0.997,0.9943,0.999,0.994,1.0,0.994,0.9798
 kongnet-he,cellbindb,Pancreas,without,33,524,521,0.9971,0.9934,1.0,0.9943,1.0,0.9943,0.9686
-kongnet-he,nucls,,with,362,14033,14627,0.8512,0.841,0.8607,0.8692,0.8339,1.0423,0.6424
-kongnet-he,nucls,,without,362,8573,8392,0.9046,0.8933,0.9155,0.895,0.9143,0.9789,0.6746
+kongnet-he,nucls,,with,356,13719,14300,0.8524,0.8419,0.8619,0.8704,0.835,1.0424,0.6467
+kongnet-he,nucls,,without,356,8345,8168,0.9062,0.8945,0.917,0.8966,0.916,0.9788,0.6776
 kongnet-he,nuinsseg,,with,115,2639,2489,0.7835,0.7581,0.8064,0.7613,0.8072,0.9432,0.3501
 kongnet-he,nuinsseg,bladder,with,5,92,82,0.7701,0.6449,0.9413,0.7283,0.8171,0.8913,0.5
 kongnet-he,nuinsseg,brain,with,5,31,37,0.8824,0.7826,0.9429,0.9677,0.8108,1.1935,0.6667
@@ -221,6 +235,20 @@ kongnet-he,nuinsseg,testis,without,5,38,29,0.6567,0.5758,0.8387,0.5789,0.7586,0.
 kongnet-he,nuinsseg,tongue,without,5,45,42,0.6897,0.5862,0.7945,0.6667,0.7143,0.9333,0.5455
 kongnet-he,nuinsseg,tonsile,without,5,130,124,0.748,0.6133,0.8092,0.7308,0.7661,0.9538,0.5455
 kongnet-he,nuinsseg,umbilical cord,without,5,13,12,0.88,0.8,0.9565,0.8462,0.9167,0.9231,0.8
+kongnet-he,ocelot,,with,504,79507,79787,0.8589,0.8513,0.8661,0.8604,0.8573,1.0035,0.6588
+kongnet-he,ocelot,bladder,with,64,10113,10041,0.8564,0.832,0.8804,0.8534,0.8595,0.9929,0.6752
+kongnet-he,ocelot,endometrium,with,121,25104,25122,0.8597,0.8433,0.8721,0.86,0.8594,1.0007,0.6564
+kongnet-he,ocelot,head-and-neck,with,44,7429,7631,0.8238,0.7922,0.85,0.835,0.8129,1.0272,0.5727
+kongnet-he,ocelot,kidney,with,175,20817,20978,0.8644,0.8497,0.878,0.8678,0.8611,1.0077,0.6432
+kongnet-he,ocelot,prostate,with,40,7098,7073,0.8747,0.8622,0.8872,0.8732,0.8763,0.9965,0.7359
+kongnet-he,ocelot,stomach,with,60,8946,8942,0.8631,0.8499,0.8764,0.863,0.8633,0.9996,0.7506
+kongnet-he,ocelot,,without,504,66357,65415,0.8733,0.8658,0.8805,0.8671,0.8796,0.9858,0.663
+kongnet-he,ocelot,bladder,without,64,8394,8242,0.8699,0.8447,0.8948,0.862,0.8779,0.9819,0.647
+kongnet-he,ocelot,endometrium,without,121,20912,20447,0.8745,0.8576,0.8871,0.8648,0.8845,0.9778,0.6751
+kongnet-he,ocelot,head-and-neck,without,44,6257,6320,0.8371,0.805,0.8634,0.8413,0.8329,1.0101,0.5957
+kongnet-he,ocelot,kidney,without,175,17437,17251,0.8808,0.8666,0.8937,0.8761,0.8856,0.9893,0.6623
+kongnet-he,ocelot,prostate,without,40,5916,5837,0.8879,0.8753,0.9003,0.882,0.894,0.9866,0.6902
+kongnet-he,ocelot,stomach,without,60,7441,7318,0.8755,0.863,0.8887,0.8683,0.8829,0.9835,0.7368
 kongnet-he,pannuke,,with,380,9326,9174,0.9918,0.9901,0.9933,0.9837,1.0,0.9837,0.9593
 kongnet-he,pannuke,Adrenal Gland,with,20,230,229,0.9978,0.9931,1.0,0.9957,1.0,0.9957,0.9848
 kongnet-he,pannuke,Bile Duct,with,20,398,393,0.9937,0.9892,0.9977,0.9874,1.0,0.9874,0.9706
@@ -335,8 +363,8 @@ stardist-he,cellbindb,,without,100,2712,2715,0.9965,0.995,0.998,0.9971,0.9959,1.
 stardist-he,cellbindb,Lung,without,34,955,957,0.9979,0.9959,0.9995,0.999,0.9969,1.0021,0.9785
 stardist-he,cellbindb,Ovarian,without,33,943,942,0.9963,0.9938,0.9984,0.9958,0.9968,0.9989,0.9803
 stardist-he,cellbindb,Pancreas,without,33,814,816,0.9951,0.9915,0.9981,0.9963,0.9939,1.0025,0.9714
-stardist-he,nucls,,with,362,12653,11736,0.9414,0.9378,0.9447,0.9073,0.9782,0.9275,0.8511
-stardist-he,nucls,,without,362,7961,7965,0.9873,0.985,0.9896,0.9876,0.9871,1.0005,0.8905
+stardist-he,nucls,,with,356,12365,11459,0.9412,0.9377,0.9446,0.9068,0.9784,0.9267,0.8511
+stardist-he,nucls,,without,356,7750,7754,0.9876,0.9854,0.9899,0.9879,0.9874,1.0005,0.8905
 stardist-he,nuinsseg,,with,115,2304,2216,0.9482,0.9412,0.9549,0.9301,0.9671,0.9618,0.7823
 stardist-he,nuinsseg,bladder,with,5,110,111,0.9593,0.898,0.9778,0.9636,0.955,1.0091,0.8333
 stardist-he,nuinsseg,brain,with,5,71,79,0.9067,0.8624,0.9319,0.9577,0.8608,1.1127,0.8
@@ -385,6 +413,20 @@ stardist-he,nuinsseg,testis,without,5,50,51,0.9703,0.9532,0.9863,0.98,0.9608,1.0
 stardist-he,nuinsseg,tongue,without,5,39,39,0.9744,0.9454,1.0,0.9744,0.9744,1.0,0.9231
 stardist-he,nuinsseg,tonsile,without,5,222,224,0.9865,0.9743,0.9972,0.991,0.9821,1.009,0.9661
 stardist-he,nuinsseg,umbilical cord,without,5,28,28,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+stardist-he,ocelot,,with,504,68898,66699,0.9714,0.9701,0.9726,0.9559,0.9874,0.9681,0.9073
+stardist-he,ocelot,bladder,with,64,8925,8624,0.9676,0.9621,0.9712,0.9513,0.9845,0.9663,0.8485
+stardist-he,ocelot,endometrium,with,121,20511,19858,0.9697,0.9675,0.9715,0.9543,0.9856,0.9682,0.92
+stardist-he,ocelot,head-and-neck,with,44,6278,6096,0.9724,0.9689,0.9748,0.9583,0.9869,0.971,0.7967
+stardist-he,ocelot,kidney,with,175,20133,19510,0.975,0.9729,0.9771,0.9599,0.9906,0.9691,0.928
+stardist-he,ocelot,prostate,with,40,6122,5912,0.9719,0.9702,0.9737,0.9552,0.9892,0.9657,0.942
+stardist-he,ocelot,stomach,with,60,6929,6699,0.9692,0.9655,0.9727,0.9531,0.9858,0.9668,0.9362
+stardist-he,ocelot,,without,504,59000,59088,0.9924,0.9915,0.9932,0.9931,0.9916,1.0015,0.9481
+stardist-he,ocelot,bladder,without,64,7631,7653,0.9894,0.9848,0.9927,0.9908,0.988,1.0029,0.9284
+stardist-he,ocelot,endometrium,without,121,17611,17643,0.9912,0.9897,0.9925,0.9921,0.9903,1.0018,0.9655
+stardist-he,ocelot,head-and-neck,without,44,5432,5427,0.9914,0.9895,0.9928,0.991,0.9919,0.9991,0.8653
+stardist-he,ocelot,kidney,without,175,17146,17176,0.995,0.994,0.996,0.9959,0.9942,1.0017,0.9588
+stardist-he,ocelot,prostate,without,40,5249,5252,0.994,0.9925,0.9953,0.9943,0.9937,1.0006,0.9514
+stardist-he,ocelot,stomach,without,60,5931,5937,0.9914,0.9887,0.9934,0.9919,0.9909,1.001,0.9637
 stardist-he,pannuke,,with,380,6589,6112,0.9401,0.9349,0.9449,0.9061,0.9768,0.9276,0.7534
 stardist-he,pannuke,Adrenal Gland,with,20,179,167,0.9191,0.8935,0.9417,0.8883,0.9521,0.933,0.4
 stardist-he,pannuke,Bile Duct,with,20,295,276,0.9527,0.9349,0.9665,0.922,0.9855,0.9356,0.8377

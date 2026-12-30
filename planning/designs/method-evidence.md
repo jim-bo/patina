@@ -32,12 +32,13 @@ and Patina as shipped. The paper's own score stands beside them.
 | --- | --- | --- |
 | [PUMA](https://zenodo.org/records/15050523) | Melanoma | StarDist's threshold was chosen on 10 of them. The outlines began from a network trained on PanNuke |
 | [NuCLS](https://sites.google.com/view/nucls/single-rater) | Triple-negative breast cancer | Many labels are boxes, not outlines |
+| [OCELOT](https://zenodo.org/records/8417503), added later | Cancers of the kidney, endometrium, stomach, bladder, head and neck, and prostate | Centres only, and some nuclei have no mark. Not for commercial use |
 | [NuInsSeg](https://zenodo.org/records/10518968), human part | 23 organs | Cellpose-SAM learned from it. No pixel size stated, and its nuclei look larger than 0.25 µm would make them |
 | [PanNuke](https://arxiv.org/abs/2003.10778), fold 3 | 19 tissues | Cellpose-SAM learned from it. Split by image, not by patient |
 | [CellBinDB](https://zenodo.org/records/14312044), human H&E part | Lung and ovarian cancer, pancreas | It seems to come from three slides, so it counts as "Tried". One image has a broken label map and is left out |
 | 10 small fields from each of 29 TCGA studies, one per patient | 29 cancers | No labels: they show only whether Patina matches the original |
 
-The labelled sets are sampled, [1,057 images in all](../../e2e/nuclei-benchmark/README.md#the-images), because
+The labelled sets are sampled, [1,555 images in all](../../e2e/nuclei-benchmark/README.md#the-images), because
 Cellpose-SAM is slow without a graphics card.
 
 - **Measure:** F1, a nucleus being found when its outline overlaps the label by at least
@@ -59,9 +60,10 @@ Cellpose-SAM is slow without a graphics card.
   [the list of changes](../../e2e/nuclei-benchmark/README.md#changes).
 
 **Rolled back on 30 December 2026.** The owner found the write-up confusing and the benchmark not defensible yet. The
-claims now rest on melanoma and breast cancer only, on one page with one figure. The other three sets stay in
+claims now rest on sets with many patients of one cancer, on one page with one figure: melanoma, breast cancer and, since
+later that day, OCELOT's six. The other three sets stay in
 [the full tables](../../e2e/nuclei-benchmark/results/details.md): one has a single slide for each tissue, and Cellpose-SAM learned from the
-other two. More cancers with marked nuclei from many patients come next, before any other benchmark.
+other two.
 
 ## Steps
 

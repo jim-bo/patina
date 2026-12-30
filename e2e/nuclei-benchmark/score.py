@@ -138,6 +138,19 @@ def shattered(truth):
     return bool(truth["outlined"].all()) and len(size) > 0 and (size < SPECK).mean() > 0.5
 
 
+def outlined(path):
+    with np.load(path) as z:
+        return bool(z["outlined"].all())
+
+
+def by_part(rows, by_image):
+    """The summary of a set, then of each of its parts."""
+    rows = [r for r in rows if r["id"] in by_image]
+    for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
+        some = [r for r in rows if part in ("", r["part"])]
+        yield part, summary([by_image[r["id"]] for r in some], [r["group"] for r in some])
+
+
 def one(task):
     """The four tables' lines for one run on one set."""
     method, run, name, folder, original = task
@@ -146,35 +159,35 @@ def one(task):
     missing = [r["id"] for r in rows if not (folder / f"{r['id']}.npz").exists()]
     if missing:
         sys.exit(f"{folder}: {len(missing)} of {len(rows)} images missing, such as {missing[0]}")
-    maps = {r["id"]: read_run(folder, r["id"]) for r in rows}
     head = {"method": method, "run": run, "set": name}
     took = [float(np.load(folder / f"{r['id']}.npz")["seconds"]) for r in rows]
     speed = [head | {"images": len(rows), "median_seconds": float(np.median(took))}]
+    rules, against = [], ("", "without") if run == "patina-same" and original else ()
     if info["rule"]:
-        truth = {r["id"]: read(ROOT / "labels" / name / f"{r['id']}.npz") for r in rows}
-        broken = {i for i, t in truth.items() if shattered(t)}
-        for i in sorted(broken):
-            print(f"{method} {run}: left out {i}, whose labels are broken")
-        rows = [r for r in rows if r["id"] not in broken]
-        truth = {r["id"]: truth[r["id"]] for r in rows}
-        whole = all(t["outlined"].all() for t in truth.values())
-        for rule in ("outline", "centre") if whole else ("centre",):
-            counts = {i: count(maps[i], truth[i], rule, info["um"]) for i in truth}
-            for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
-                some = [r for r in rows if part in ("", r["part"])]
-                lines.append(head | {"part": part, "rule": rule} | summary(
-                    [counts[r["id"]] for r in some], [r["group"] for r in some]))
-            per_image += [head | {"image": i, "rule": rule, "right": c[0], "found": c[1], "labelled": c[2]}
-                          for i, c in counts.items()]
-    rows = listed(name)  # broken labels don't matter between two programs
-    if run == "patina-same" and original:
-        theirs = {i: read_run(original, i) for i in maps}
-        for edge in ("", "without"):
-            counts = {i: agreement(maps[i], theirs[i], info["um"], edge) for i in maps}
-            for part in ["", *sorted({r["part"] for r in rows if r["part"]})]:
-                some = [r for r in rows if part in ("", r["part"])]
-                agree.append({"method": method, "set": name, "part": part, "edge": edge or "with"} | summary(
-                    [counts[r["id"]] for r in some], [r["group"] for r in some]))
+        whole = all(outlined(ROOT / "labels" / name / f"{r['id']}.npz") for r in rows)
+        rules = ["outline", "centre"] if whole else ["centre"]
+    # One image at a time: a set's maps together can be more than the memory holds.
+    counts, same = {rule: {} for rule in rules}, {edge: {} for edge in against}
+    for i in (r["id"] for r in rows):
+        ours = read_run(folder, i)
+        if rules:
+            truth = read(ROOT / "labels" / name / f"{i}.npz")
+            if shattered(truth):
+                print(f"{method} {run}: left out {i}, whose labels are broken")
+            else:
+                for rule in rules:
+                    counts[rule][i] = count(ours, truth, rule, info["um"])
+        if against:
+            theirs = read_run(original, i)
+            for edge in against:
+                same[edge][i] = agreement(ours, theirs, info["um"], edge)
+    for rule, by_image in counts.items():
+        lines += [head | {"part": part, "rule": rule} | s for part, s in by_part(rows, by_image)]
+        per_image += [head | {"image": i, "rule": rule, "right": c[0], "found": c[1], "labelled": c[2]}
+                      for i, c in by_image.items()]
+    for edge, by_image in same.items():  # broken labels don't matter between two programs
+        agree += [{"method": method, "set": name, "part": part, "edge": edge or "with"} | s
+                  for part, s in by_part(rows, by_image)]
     return lines, agree, per_image, speed
 
 

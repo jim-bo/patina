@@ -25,6 +25,7 @@ RUNS = {
 SETS = {
     "puma": "PUMA (melanoma)",
     "nucls": "NuCLS (breast cancer)",
+    "ocelot": "OCELOT (six cancers)",
     "pannuke": "PanNuke fold 3 (19 tissues)",
     "nuinsseg": "NuInsSeg (23 organs)",
     "cellbindb": "CellBinDB (lung, ovary, pancreas)",
@@ -33,8 +34,8 @@ SETS = {
 # Sets a method's authors trained it on, or that may have been used to choose
 # Patina's settings, or whose patients may be in the training images.
 SEEN = {
-    ("cellpose-sam", "pannuke"), ("cellpose-sam", "nuinsseg"), ("stardist-he", "puma"),
-    ("kongnet-he", "pannuke"), ("kongnet-he", "nucls"),
+    ("cellpose-sam", "pannuke"), ("cellpose-sam", "nuinsseg"), ("cellpose-sam", "nucls"), ("cellpose-sam", "ocelot"), ("stardist-he", "puma"),
+    ("kongnet-he", "pannuke"), ("kongnet-he", "nucls"), ("kongnet-he", "ocelot"),
 }
 
 
@@ -69,22 +70,36 @@ def load():
 # The sets that can carry a claim: many patients or images of one cancer, a
 # stated pixel size, and not what the methods were trained on.
 MAIN = [
-    ("puma", "Melanoma", "100 images"),
-    ("nucls", "Breast cancer", "362 images, 124 patients"),
+    ("puma", "", "Melanoma"),
+    ("nucls", "", "Breast"),
+    ("ocelot", "kidney", "Kidney"),
+    ("ocelot", "endometrium", "Endometrium"),
+    ("ocelot", "stomach", "Stomach"),
+    ("ocelot", "bladder", "Bladder"),
+    ("ocelot", "head-and-neck", "Head and neck"),
+    ("ocelot", "prostate", "Prostate"),
 ]
 COLOURS = {"cellpose-sam": "#257de0", "stardist-he": "#f47230", "kongnet-he": "#00b894"}
+
+
+def size(name, part):
+    """How many images and patients. PUMA doesn't say which patient an image is from."""
+    with open(HERE.parent / "lists" / f"{name}.csv", newline="") as f:
+        rows = [r for r in csv.DictReader(f) if part in ("", r["part"])]
+    return len(rows), len({r["group"] for r in rows}) if name != "puma" else None
 
 
 def figure():
     """Patina and the original on each cancer in MAIN, one line for each method."""
     scores, _, _ = load()
-    out, bottom = [], 118 + 104 * len(MAIN)
+    each = 78
+    out, bottom = [], 118 + each * len(MAIN)
 
     def x(v):
         return round(225 + (float(v) - 0.5) * 1000, 1)
 
-    def text(at, y, words, size=16, ink="#666666", weight=400, anchor="start"):
-        out.append(f'<text x="{at}" y="{y}" font-size="{size}" fill="{ink}" font-weight="{weight}" '
+    def text(at, y, words, px=16, ink="#666666", weight=400, anchor="start"):
+        out.append(f'<text x="{at}" y="{y}" font-size="{px}" fill="{ink}" font-weight="{weight}" '
                    f'text-anchor="{anchor}">{words}</text>')
 
     def dot(at, y, colour):
@@ -106,15 +121,16 @@ def figure():
         out.append(f'<line x1="{x(v / 10)}" x2="{x(v / 10)}" y1="72" y2="{bottom - 28}" stroke="#e6e6e6"/>')
         text(x(v / 10), bottom - 4, f"{v / 10:.1f}", 15, anchor="middle")
     text(x(0.75), bottom + 24, "Nuclei found correctly (F1, 1 = perfect)", anchor="middle")
-    for i, (name, title, size) in enumerate(MAIN):
-        y = 90 + 104 * i
+    for i, (name, part, title) in enumerate(MAIN):
+        y = 90 + each * i
+        images, people = size(name, part)
         if i:
-            out.append(f'<line x1="24" x2="725" y1="{y - 20}" y2="{y - 20}" stroke="#e6e6e6"/>')
-        text(24, y + 24, title, 19, "#191919", 650)
-        text(24, y + 46, size, 14)
+            out.append(f'<line x1="24" x2="725" y1="{y - 17}" y2="{y - 17}" stroke="#e6e6e6"/>')
+        text(24, y + 17, title, 18, "#191919", 650)
+        text(24, y + 37, f"{images} images" + (f", {people} patients" if people else ""), 13)
         for j, (m, colour) in enumerate(COLOURS.items()):
-            ours, theirs = (x(scores[(m, run, name, "", "centre")]["f1"]) for run in ("patina-shipped", "original"))
-            line = y + 4 + 26 * j
+            ours, theirs = (x(scores[(m, run, name, part, "centre")]["f1"]) for run in ("patina-shipped", "original"))
+            line = y + 3 + 21 * j
             out.append(f'<line x1="{ours}" x2="{theirs}" y1="{line}" y2="{line}" stroke="{colour}" stroke-width="3"/>')
             ring(theirs, line, colour)
             dot(ours, line, colour)
@@ -128,48 +144,56 @@ def front():
     """The one page to read."""
     scores, _, speed = load()
 
-    def f1(m, run, name):
-        r = scores.get((m, run, name, "", "centre"))
-        return f"{float(r['f1']):.2f}" if r else "none"
+    def f1(m, run, name, part):
+        return float(scores[(m, run, name, part, "centre")]["f1"])
 
-    rows = [[METHODS[m], *(f"{f1(m, 'patina-shipped', s)} ({f1(m, 'original', s)})" for s, _, _ in MAIN),
-             f"{speed[(m, 'patina-shipped', 'puma')]:.0f} s"] for m in COLOURS]
-    low = [f1("nuclei-threshold", "patina-shipped", s) for s, _, _ in MAIN]
-    many = [f"{float(scores[('stardist-he', 'patina-shipped', s, '', 'centre')]['count_ratio']) * 100:.0f}" for s, _, _ in MAIN]
+    rows, gaps = [], []
+    for name, part, title in MAIN:
+        pairs = [(f1(m, "patina-shipped", name, part), f1(m, "original", name, part)) for m in COLOURS]
+        gaps += [round(theirs, 2) - round(ours, 2) for ours, theirs in pairs]  # as the table shows them
+        rows.append([title, *(f"{ours:.2f} ({theirs:.2f})" for ours, theirs in pairs)])
+    sizes = [size(name, part) for name, part, _ in MAIN]
+    images = sum(n for n, _ in sizes)
+    other = [f1(m, "patina-shipped", n, p) for n, p, _ in MAIN if n != "puma" for m in COLOURS]
+    skin = [f1(m, "patina-shipped", "puma", "") for m in COLOURS]
+    low = [f1("nuclei-threshold", "patina-shipped", n, p) for n, p, _ in MAIN]
+    worst = max(gaps)
+    times = ", ".join(f"{METHODS[m]} {speed[(m, 'patina-shipped', 'puma')]:.0f}" for m in COLOURS)
     return f"""# Finding nuclei on H&E: Patina against the original programs
 
 <!-- Made by report.py from the tables in this folder. Change that, not this page. -->
 
-**On melanoma and breast cancer, Patina finds nuclei about as well as the programs its methods come from.**
+**On eight cancers, Patina finds nuclei about as well as the programs its methods come from.**
 
-![Two cancers, three methods each. Patina's score is within 0.02 of the original program's, or higher.](figure.svg)
+![Eight cancers, three methods each. Patina's score is at most {worst:.2f} below the original program's.](figure.svg)
 
-*462 H&E images, scored against nuclei that people marked. Dots are Patina as you get it, rings are the
-authors' own programs. StarDist scores higher in Patina because Patina starts with other settings.*
+*{images} H&E images, scored against nuclei that people marked. Dots are Patina as you get it, rings are the
+authors' own programs. Where a dot is left of its ring, the gap is {worst:.2f} at most. StarDist often scores higher in Patina
+because Patina starts with other settings.*
 
-| Method | Melanoma | Breast cancer | Time for one image |
-| --- | --- | --- | --- |
-{chr(10).join("| " + " | ".join(r) + " |" for r in rows)}
+{table(["Cancer", *(METHODS[m] for m in COLOURS)], rows)}
 
-F1 for Patina, with the original program in brackets. The time is for Patina, for 0.05 mm² on four processor cores.
+F1 for Patina, with the original program in brackets. 1 is perfect.
 
-**What we can't say yet**
+**What we can't say**
 
-- **Which method is best.** Two cancers are too few. StarDist's settings were chosen on 10 of the melanoma images, and
-  KongNet may have learned from some of the breast cancer patients.
-- **How they do on other cancers.** We ran three more image sets, but one has a single slide for each tissue, and
-  Cellpose-SAM was trained on the other two. StarDist and KongNet scored lower on one of these. [All the scores](details.md).
-- **How far to trust a count.** For every 100 marked nuclei StarDist found {many[0]} in melanoma and {many[1]} in breast cancer.
-  Check some fields of your own slides by hand.
+- **Which method is best.** The three are close, StarDist's settings were chosen on 10 of the melanoma images, and
+  Cellpose-SAM and KongNet may have learned from some of the patients of the other seven cancers.
+- **That melanoma is easier.** Scores are {min(skin):.2f} to {max(skin):.2f} there and {min(other):.2f} to {max(other):.2f} on the others, but other people marked those images, and
+  some nuclei you can see have no mark. A method that finds one is counted as wrong.
+- **How far to trust a count.** Check some fields of your own slides by hand.
 
 No pathologist has checked these results.
 
-**Don't use Nuclei by threshold on H&E.** It scored {low[0]} and {low[1]}.
+**Don't use Nuclei by threshold on H&E.** It scored {min(low):.2f} to {max(low):.2f}.
+
+**How long it takes.** Seconds for 0.05 mm² on four processor cores: {times}.
 
 **How it was done.** A nucleus counts as found when its centre is within 3 µm of a marked one. F1 joins the share
 of marked nuclei that were found and the share of found nuclei that were marked. The images are
-[PUMA](https://zenodo.org/records/15050523) and [NuCLS](https://sites.google.com/view/nucls/single-rater), drawn by a fixed rule.
-[Settings, image lists and how to run it again](../README.md).
+[PUMA](https://zenodo.org/records/15050523) (melanoma), [NuCLS](https://sites.google.com/view/nucls/single-rater) (breast) and
+[OCELOT](https://zenodo.org/records/8417503) (the other six, by Lunit), chosen by a fixed rule before any was scored.
+[Settings, image lists and how to run it again](../README.md), and [all the scores](details.md), also on sets we don't lean on.
 """
 
 
@@ -207,7 +231,7 @@ def details():
 
     def counts(run):
         rows = []
-        for s, part, title in [(s, "", SETS[s]) for s in list(SETS)[:4]] + [
+        for s, part, title in [(s, "", SETS[s]) for s in list(SETS)[:5]] + [
                 ("cellbindb", p, f"CellBinDB, {n}") for p, n in (("Lung", "lung"), ("Ovarian", "ovary"), ("Pancreas", "pancreas"))]:
             rows.append([title, *(f"{float(scores[(m, run, s, part, "centre")]['count_ratio']) * 100:.0f}" for m in METHODS)])
         return table(["Images", *METHODS.values()], rows)
@@ -235,7 +259,7 @@ chosen on some, or the same patients may be in its training images. **Don't use 
 
 ## Centres within 3 µm
 
-{scored("centre", ["puma", "nucls", "pannuke", "nuinsseg", "cellbindb"])}
+{scored("centre", ["puma", "nucls", "ocelot", "pannuke", "nuinsseg", "cellbindb"])}
 
 CellBinDB's 99 images seem to come from three slides, one for each tissue, so its narrow ranges say little about other slides.
 NuInsSeg states no pixel size, and its nuclei look larger than 0.25 µm per pixel would make them, so all methods may do
@@ -245,7 +269,7 @@ The authors of KongNet report F1 0.84 for finding nuclei by their centres, over 
 
 ## Outlines that overlap by at least half
 
-A stricter rule. NuCLS has boxes for many nuclei, so it can't be used there.
+A stricter rule. NuCLS has boxes for many nuclei and OCELOT only points, so it can't be used there.
 
 {scored("outline", ["puma", "pannuke", "nuinsseg", "cellbindb"])}
 
@@ -264,7 +288,7 @@ between tissues, or use them as true numbers, without counting some fields of yo
 
 {counts("patina-shipped")}
 
-We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels.
+We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels. In OCELOT, too, some nuclei have no mark.
 
 ## Does Patina give what the original gives?
 
@@ -293,6 +317,14 @@ The middle value, on four processor cores. Machines differ, so read it as "about
 
 {parts("patina-shipped", "puma", "centre")}
 
+## OCELOT by cancer, Patina as shipped
+
+{parts("patina-shipped", "ocelot", "centre")}
+
+The original programs on the same images:
+
+{parts("original", "ocelot", "centre")}
+
 ## CellBinDB by tissue, Patina as shipped
 
 {parts("patina-shipped", "cellbindb", "centre")}
@@ -311,7 +343,7 @@ The original programs on the same images:
 
 `scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, and
 `images.csv` the counts of each image. [The scorer](../score.py) made them in
-[this run](https://github.com/jim-bo/patina/actions/runs/52699947949).
+[this run](https://github.com/jim-bo/patina/actions/runs/52699947949), and [this one](https://github.com/jim-bo/patina/actions/runs/52744637991) for OCELOT.
 """
 
 

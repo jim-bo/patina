@@ -16,18 +16,18 @@ chosen on some, or the same patients may be in its training images. **Don't use 
 
 ## Centres within 3 µm
 
-| Method | Run | PUMA (melanoma) | NuCLS (breast cancer) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
-| --- | --- | --- | --- | --- | --- | --- |
-| Cellpose-SAM | Original program | 0.93 (0.92 to 0.93) | 0.79 (0.78 to 0.80) | 0.83 (0.81 to 0.84)\* | 0.85 (0.84 to 0.86)\* | 0.91 (0.90 to 0.91) |
-| Cellpose-SAM | Patina, same settings | 0.93 (0.92 to 0.93) | 0.79 (0.78 to 0.80) | 0.83 (0.81 to 0.84)\* | 0.85 (0.84 to 0.87)\* | 0.91 (0.90 to 0.91) |
-| Cellpose-SAM | Patina as shipped | 0.91 (0.91 to 0.92) | 0.80 (0.79 to 0.81) | 0.82 (0.80 to 0.84)\* | 0.84 (0.82 to 0.85)\* | 0.89 (0.88 to 0.90) |
-| StarDist | Original program | 0.88 (0.87 to 0.89)\* | 0.78 (0.77 to 0.80) | 0.73 (0.71 to 0.74) | 0.57 (0.54 to 0.61) | 0.76 (0.75 to 0.77) |
-| StarDist | Patina, same settings | 0.87 (0.86 to 0.87)\* | 0.81 (0.79 to 0.82) | 0.69 (0.68 to 0.71) | 0.55 (0.52 to 0.59) | 0.73 (0.72 to 0.74) |
-| StarDist | Patina as shipped | 0.91 (0.90 to 0.91)\* | 0.83 (0.82 to 0.84) | 0.78 (0.76 to 0.79) | 0.64 (0.61 to 0.67) | 0.81 (0.81 to 0.82) |
-| KongNet | Original program | 0.87 (0.86 to 0.88) | 0.76 (0.75 to 0.77)\* | 0.83 (0.82 to 0.84)\* | 0.60 (0.57 to 0.63) | 0.73 (0.70 to 0.77) |
-| KongNet | Original, with "all nuclei" | 0.89 (0.89 to 0.90) | 0.73 (0.72 to 0.74)\* | 0.82 (0.81 to 0.83)\* | 0.73 (0.71 to 0.75) | 0.87 (0.86 to 0.88) |
-| KongNet | Patina as shipped | 0.87 (0.86 to 0.88) | 0.76 (0.75 to 0.77)\* | 0.83 (0.82 to 0.84)\* | 0.60 (0.57 to 0.64) | 0.73 (0.69 to 0.77) |
-| Nuclei by threshold | Patina as shipped | 0.27 (0.22 to 0.32) | 0.38 (0.33 to 0.42) | 0.41 (0.38 to 0.44) | 0.00 (0.00 to 0.01) | 0.31 (0.28 to 0.35) |
+| Method | Run | PUMA (melanoma) | NuCLS (breast cancer) | OCELOT (six cancers) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Cellpose-SAM | Original program | 0.93 (0.92 to 0.93) | 0.79 (0.78 to 0.81)\* | 0.81 (0.80 to 0.82)\* | 0.83 (0.81 to 0.84)\* | 0.85 (0.84 to 0.86)\* | 0.91 (0.90 to 0.91) |
+| Cellpose-SAM | Patina, same settings | 0.93 (0.92 to 0.93) | 0.79 (0.78 to 0.81)\* | 0.81 (0.80 to 0.82)\* | 0.83 (0.81 to 0.84)\* | 0.85 (0.84 to 0.87)\* | 0.91 (0.90 to 0.91) |
+| Cellpose-SAM | Patina as shipped | 0.91 (0.91 to 0.92) | 0.80 (0.79 to 0.81)\* | 0.81 (0.80 to 0.82)\* | 0.82 (0.80 to 0.84)\* | 0.84 (0.82 to 0.85)\* | 0.89 (0.88 to 0.90) |
+| StarDist | Original program | 0.88 (0.87 to 0.89)\* | 0.78 (0.77 to 0.80) | 0.77 (0.75 to 0.78) | 0.73 (0.71 to 0.74) | 0.57 (0.54 to 0.61) | 0.76 (0.75 to 0.77) |
+| StarDist | Patina, same settings | 0.87 (0.86 to 0.87)\* | 0.81 (0.80 to 0.82) | 0.76 (0.74 to 0.77) | 0.69 (0.68 to 0.71) | 0.55 (0.52 to 0.59) | 0.73 (0.72 to 0.74) |
+| StarDist | Patina as shipped | 0.91 (0.90 to 0.91)\* | 0.83 (0.82 to 0.85) | 0.79 (0.77 to 0.80) | 0.78 (0.76 to 0.79) | 0.64 (0.61 to 0.67) | 0.81 (0.81 to 0.82) |
+| KongNet | Original program | 0.87 (0.86 to 0.88) | 0.76 (0.75 to 0.77)\* | 0.78 (0.77 to 0.79)\* | 0.83 (0.82 to 0.84)\* | 0.60 (0.57 to 0.63) | 0.73 (0.70 to 0.77) |
+| KongNet | Original, with "all nuclei" | 0.89 (0.89 to 0.90) | 0.73 (0.72 to 0.75)\* | 0.78 (0.77 to 0.79)\* | 0.82 (0.81 to 0.83)\* | 0.73 (0.71 to 0.75) | 0.87 (0.86 to 0.88) |
+| KongNet | Patina as shipped | 0.87 (0.86 to 0.88) | 0.76 (0.75 to 0.77)\* | 0.79 (0.78 to 0.80)\* | 0.83 (0.82 to 0.84)\* | 0.60 (0.57 to 0.64) | 0.73 (0.69 to 0.77) |
+| Nuclei by threshold | Patina as shipped | 0.27 (0.22 to 0.32) | 0.38 (0.33 to 0.42) | 0.47 (0.43 to 0.50) | 0.41 (0.38 to 0.44) | 0.00 (0.00 to 0.01) | 0.31 (0.28 to 0.35) |
 
 CellBinDB's 99 images seem to come from three slides, one for each tissue, so its narrow ranges say little about other slides.
 NuInsSeg states no pixel size, and its nuclei look larger than 0.25 µm per pixel would make them, so all methods may do
@@ -37,7 +37,7 @@ The authors of KongNet report F1 0.84 for finding nuclei by their centres, over 
 
 ## Outlines that overlap by at least half
 
-A stricter rule. NuCLS has boxes for many nuclei, so it can't be used there.
+A stricter rule. NuCLS has boxes for many nuclei and OCELOT only points, so it can't be used there.
 
 | Method | Run | PUMA (melanoma) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
 | --- | --- | --- | --- | --- | --- |
@@ -57,12 +57,12 @@ A stricter rule. NuCLS has boxes for many nuclei, so it can't be used there.
 "Found" is the share of labelled nuclei that got an outline, and "right" the share of outlines that were a
 labelled nucleus, by centre.
 
-| Method | PUMA (melanoma) | NuCLS (breast cancer) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
-| --- | --- | --- | --- | --- | --- |
-| Cellpose-SAM | 86% found, 97% right | 85% found, 76% right | 78% found, 87% right | 76% found, 93% right | 82% found, 98% right |
-| StarDist | 89% found, 93% right | 88% found, 79% right | 70% found, 86% right | 55% found, 77% right | 69% found, 98% right |
-| KongNet | 80% found, 96% right | 80% found, 72% right | 78% found, 88% right | 45% found, 92% right | 58% found, 97% right |
-| Nuclei by threshold | 17% found, 72% right | 28% found, 58% right | 28% found, 75% right | under 1% found, 10% right | 19% found, 89% right |
+| Method | PUMA (melanoma) | NuCLS (breast cancer) | OCELOT (six cancers) | PanNuke fold 3 (19 tissues) | NuInsSeg (23 organs) | CellBinDB (lung, ovary, pancreas) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cellpose-SAM | 86% found, 97% right | 85% found, 76% right | 77% found, 85% right | 78% found, 87% right | 76% found, 93% right | 82% found, 98% right |
+| StarDist | 89% found, 93% right | 88% found, 79% right | 79% found, 79% right | 70% found, 86% right | 55% found, 77% right | 69% found, 98% right |
+| KongNet | 80% found, 96% right | 80% found, 72% right | 76% found, 82% right | 78% found, 88% right | 45% found, 92% right | 58% found, 97% right |
+| Nuclei by threshold | 17% found, 72% right | 28% found, 58% right | 35% found, 71% right | 28% found, 75% right | under 1% found, 10% right | 19% found, 89% right |
 
 ## How far a count is off, for Patina as shipped
 
@@ -73,14 +73,15 @@ between tissues, or use them as true numbers, without counting some fields of yo
 | Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
 | --- | --- | --- | --- | --- |
 | PUMA (melanoma) | 89 | 96 | 83 | 23 |
-| NuCLS (breast cancer) | 112 | 112 | 111 | 49 |
+| NuCLS (breast cancer) | 112 | 111 | 111 | 48 |
+| OCELOT (six cancers) | 91 | 101 | 92 | 49 |
 | PanNuke fold 3 (19 tissues) | 90 | 81 | 88 | 38 |
 | NuInsSeg (23 organs) | 82 | 71 | 49 | 2 |
 | CellBinDB, lung | 85 | 72 | 76 | 11 |
 | CellBinDB, ovary | 87 | 72 | 60 | 26 |
 | CellBinDB, pancreas | 76 | 68 | 42 | 26 |
 
-We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels.
+We don't know that people marked every nucleus. In NuCLS all three networks are above 100, which can also mean missing labels. In OCELOT, too, some nuclei have no mark.
 
 ## Does Patina give what the original gives?
 
@@ -90,7 +91,8 @@ image's edge.
 | Images | Cellpose-SAM | StarDist | KongNet |
 | --- | --- | --- | --- |
 | PUMA (melanoma) | 1.000, 1.000 | 0.981, 0.996 | 0.861, 0.867 |
-| NuCLS (breast cancer) | 1.000, 1.000 | 0.941, 0.987 | 0.851, 0.905 |
+| NuCLS (breast cancer) | 1.000, 1.000 | 0.941, 0.988 | 0.852, 0.906 |
+| OCELOT (six cancers) | 1.000, 1.000 | 0.971, 0.992 | 0.859, 0.873 |
 | PanNuke fold 3 (19 tissues) | 0.999, 0.999 | 0.940, 0.993 | 0.992, 0.996 |
 | NuInsSeg (23 organs) | 0.999, 0.999 | 0.948, 0.990 | 0.783, 0.835 |
 | CellBinDB (lung, ovary, pancreas) | 1.000, 1.000 | 0.959, 0.997 | 0.993, 0.998 |
@@ -123,6 +125,28 @@ The middle value, on four processor cores. Machines differ, so read it as "about
 | --- | --- | --- | --- | --- | --- | --- |
 | metastatic | 50 | 25078 | 0.91 (0.91 to 0.92) | 0.91 (0.90 to 0.91) | 0.87 (0.86 to 0.89) | 0.27 (0.20 to 0.34) |
 | primary | 50 | 23305 | 0.91 (0.91 to 0.92) | 0.91 (0.90 to 0.92) | 0.87 (0.85 to 0.88) | 0.27 (0.20 to 0.35) |
+
+## OCELOT by cancer, Patina as shipped
+
+| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
+| --- | --- | --- | --- | --- | --- | --- |
+| bladder | 64 | 10655 | 0.81 (0.78 to 0.83) | 0.76 (0.69 to 0.80) | 0.78 (0.75 to 0.81) | 0.43 (0.36 to 0.50) |
+| endometrium | 121 | 28745 | 0.78 (0.75 to 0.80) | 0.75 (0.72 to 0.78) | 0.75 (0.72 to 0.78) | 0.34 (0.27 to 0.40) |
+| head-and-neck | 44 | 8468 | 0.80 (0.77 to 0.82) | 0.77 (0.73 to 0.80) | 0.76 (0.73 to 0.78) | 0.44 (0.33 to 0.55) |
+| kidney | 175 | 23802 | 0.85 (0.83 to 0.87) | 0.85 (0.83 to 0.86) | 0.83 (0.82 to 0.85) | 0.59 (0.52 to 0.65) |
+| prostate | 40 | 7042 | 0.82 (0.80 to 0.84) | 0.81 (0.79 to 0.83) | 0.81 (0.79 to 0.83) | 0.43 (0.33 to 0.53) |
+| stomach | 60 | 8164 | 0.82 (0.79 to 0.84) | 0.79 (0.77 to 0.81) | 0.80 (0.77 to 0.82) | 0.59 (0.53 to 0.64) |
+
+The original programs on the same images:
+
+| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
+| --- | --- | --- | --- | --- | --- | --- |
+| bladder | 64 | 10655 | 0.80 (0.77 to 0.83) | 0.77 (0.74 to 0.79) | 0.77 (0.74 to 0.80) |  |
+| endometrium | 121 | 28745 | 0.78 (0.75 to 0.80) | 0.71 (0.67 to 0.74) | 0.74 (0.71 to 0.77) |  |
+| head-and-neck | 44 | 8468 | 0.80 (0.77 to 0.83) | 0.73 (0.68 to 0.77) | 0.75 (0.71 to 0.77) |  |
+| kidney | 175 | 23802 | 0.85 (0.84 to 0.87) | 0.84 (0.82 to 0.86) | 0.83 (0.81 to 0.84) |  |
+| prostate | 40 | 7042 | 0.82 (0.80 to 0.84) | 0.79 (0.77 to 0.81) | 0.81 (0.79 to 0.83) |  |
+| stomach | 60 | 8164 | 0.82 (0.79 to 0.84) | 0.78 (0.74 to 0.81) | 0.79 (0.76 to 0.81) |  |
 
 ## CellBinDB by tissue, Patina as shipped
 
@@ -170,4 +194,4 @@ The original programs on the same images:
 
 `scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, and
 `images.csv` the counts of each image. [The scorer](../score.py) made them in
-[this run](https://github.com/jim-bo/patina/actions/runs/52699947949).
+[this run](https://github.com/jim-bo/patina/actions/runs/52699947949), and [this one](https://github.com/jim-bo/patina/actions/runs/52744637991) for OCELOT.

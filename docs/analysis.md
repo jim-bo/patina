@@ -90,9 +90,8 @@ percentage of positive cells from it is not reliable.
 
 ### How the methods compare on H&E
 
-On melanoma and breast cancer, Patina finds nuclei about as well as the original
-programs: [the benchmark in one page](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md).
-We can't say yet which method is best, or how they do on other cancers.
+On eight cancers, Patina finds nuclei about as well as the original programs: [the benchmark in one page](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md).
+We can't say which method is best: they are close, and may have learned from some of the patients.
 
 - **Don't use Nuclei by threshold on H&E.** It misses most nuclei, and nearly all
   where the background is stained too ([issue 924](https://github.com/jim-bo/patina/issues/924)).
