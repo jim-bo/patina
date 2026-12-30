@@ -110,6 +110,28 @@ pub fn start_screen(
             }
             ui.add_space(16.0);
         }
+        let elsewhere: Vec<_> = places
+            .servers
+            .entries
+            .iter()
+            .filter(|s| !s.projects.is_empty())
+            .collect();
+        if !elsewhere.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(if projects.is_empty() {
+                    "Projects in other places:"
+                } else {
+                    "Also in other places:"
+                });
+                for s in elsewhere {
+                    let label = format!("{} ({})", s.label(), count(s.projects.len(), "project"));
+                    if ui.link(label).clicked() {
+                        choice = Some(Some(s.url.clone()));
+                    }
+                }
+            });
+            ui.add_space(16.0);
+        }
         if !recent_slides.is_empty() {
             heading(ui, "Recent slides", recent_slides.len());
             let grid = Grid::of(ui, RECENT_MIN_WIDTH);
