@@ -521,6 +521,13 @@ struct EmbedRun {
 }
 
 impl OpenSlide {
+    /// Moves on with every change to the prediction layers and to the kept
+    /// sets of cells, which the store lists together.
+    #[cfg(target_arch = "wasm32")]
+    fn layers_generation(&self) -> (u64, u64) {
+        (self.predictions.generation, self.cell_sets.generation)
+    }
+
     fn new(source: Arc<dyn TileSource>, ctx: &egui::Context) -> Self {
         let displays = ChannelDisplay::defaults(&source.info().channels);
         let overview_job = spawn_overview(ctx, &source, &displays);
@@ -959,8 +966,9 @@ struct FetchedPredictions {
 #[cfg(target_arch = "wasm32")]
 struct PendingPredictions {
     slide: String,
-    /// The layers' generation here when they were asked for.
-    generation: u64,
+    /// The generations of the layers and of the kept sets of cells here when
+    /// they were asked for.
+    generation: (u64, u64),
     result: std::rc::Rc<std::cell::RefCell<Option<Result<FetchedPredictions, String>>>>,
 }
 
@@ -3849,9 +3857,9 @@ impl State {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
         let (out, ctx, slide_id) = (result.clone(), self.ctx.clone(), slide.clone());
         let open = self.open_project_slide_id().as_ref() == Some(&slide);
-        let here = self.slide.as_ref().filter(|_| open).map(|s| &s.predictions);
-        let have = here.map_or_else(Vec::new, |p| p.stored());
-        let generation = here.map_or(0, |p| p.generation);
+        let here = self.slide.as_ref().filter(|_| open);
+        let have = here.map_or_else(Vec::new, |s| s.predictions.stored());
+        let generation = here.map_or((0, 0), OpenSlide::layers_generation);
         wasm_bindgen_futures::spawn_local(async move {
             let loaded: Result<FetchedPredictions, String> = async {
                 let all = match store.list_predictions(&project, &slide_id).await {
@@ -3902,7 +3910,7 @@ impl State {
             return;
         }
         // Something changed here while they were on their way: ask again.
-        let now = self.slide.as_ref().map(|s| s.predictions.generation);
+        let now = self.slide.as_ref().map(OpenSlide::layers_generation);
         if result.is_ok() && now != Some(generation) {
             self.sync_predictions();
             return;

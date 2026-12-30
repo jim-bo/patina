@@ -821,6 +821,39 @@ const BEHAVIOURS = [
   })),
   {
     rule: "UNDO-1",
+    title: "a removed set of cells stays removed when a list asked for before arrives after",
+    async play(t) {
+      const { page } = t;
+      await t.task("Cells");
+      await page.evaluate(() => window.patina.act("analysis.detect", { rect: [20000, 15000, 1500, 1000] }));
+      await t.until("there are cells", async () => /^Find/.test((await t.look()).undo), 60000);
+      await t.button("Keep a copy").click();
+      const kept = page.getByRole("list", { name: "Kept sets of cells" });
+      await kept.waitFor();
+      // The page asks for the list every 10 s. Hold one answer back until
+      // the set is gone.
+      let answered, let_go, held = false;
+      const has = new Promise((r) => (answered = r)), gone = new Promise((r) => (let_go = r));
+      await page.route(/\/predictions$/, async (r) => {
+        if (held || r.request().method() !== "GET") return r.continue();
+        held = true;
+        const response = await r.fetch();
+        answered();
+        await gone;
+        await r.fulfill({ response });
+      });
+      await has;
+      await kept.getByRole("button", { name: /^Remove/ }).click();
+      await kept.waitFor({ state: "detached" });
+      let_go();
+      for (let k = 0; k < 15; k++) {
+        await page.waitForTimeout(100);
+        check(!(await kept.isVisible()), "the removed set is back");
+      }
+    },
+  },
+  {
+    rule: "UNDO-1",
     title: "cells the server kept before another model's run can be switched to",
     async play(t) {
       const act = (command, args) => t.page.evaluate(([c, a]) => window.patina.act(c, a), [command, args]);
