@@ -94,20 +94,25 @@ fn write_method(dir: &Path, script: &str) {
     std::fs::write(dir.join("run.sh"), script).unwrap();
 }
 
-/// A window with one checked slide open, and the method's folder listed but
-/// nothing switched on or allowed.
-fn app(dir: &Path, script: &str) -> App {
-    let slide = dir.join("plain.tif");
+fn blank(dir: &Path, name: &str, width: u32) -> String {
+    let slide = dir.join(name);
     let page = Page {
-        width: 512,
+        width,
         height: 512,
-        rgb: vec![210; 512 * 512 * 3],
+        rgb: vec![210; width as usize * 512 * 3],
         tags: Vec::new(),
         tile: Some(256),
     };
     write_tiff(&slide, &[page]).unwrap();
+    slide.to_string_lossy().into_owned()
+}
+
+/// A window with one checked slide open, and the method's folder listed but
+/// nothing switched on or allowed.
+fn app(dir: &Path, script: &str) -> App {
+    let slide = blank(dir, "plain.tif", 512);
     write_method(&dir.join("method"), script);
-    open(dir, &slide, &dir.join("method"))
+    open(dir, Path::new(&slide), &dir.join("method"))
 }
 
 fn open(dir: &Path, slide: &Path, method: &Path) -> App {
@@ -130,18 +135,29 @@ fn open(dir: &Path, slide: &Path, method: &Path) -> App {
         "project.add-slides",
         json!({ "paths": [slide.to_string_lossy()] }),
     );
-    for _ in 0..600 {
-        settle(&mut h);
-        let st = run(&mut h, "phi.status", json!({}));
-        if ["no_findings", "flagged"].contains(&st["slides"][0]["phi"].as_str().unwrap()) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    checked(&mut h);
     let name = slide.file_name().unwrap().to_string_lossy();
     run(&mut h, "project.open-slide", json!({ "slide": name }));
     settle(&mut h);
     h
+}
+
+/// Wait for the check of every slide.
+fn checked(h: &mut App) {
+    for _ in 0..600 {
+        settle(h);
+        let st = run(h, "phi.status", json!({}));
+        let all = st["slides"].as_array().unwrap();
+        let known = ["no_findings", "flagged", "deidentified"];
+        if all
+            .iter()
+            .all(|s| known.contains(&s["phi"].as_str().unwrap_or_default()))
+        {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("the slides were not checked");
 }
 
 fn sign_off(h: &mut App) {
@@ -386,6 +402,222 @@ fn results_stay_with_the_slide_they_are_of() {
     );
     settle(&mut h);
     assert_eq!(layers(&mut h).len(), 2);
+}
+
+fn slide_ids(h: &mut App) -> std::collections::BTreeMap<String, String> {
+    let all = run(h, "project.list-slides", json!({}));
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    let all = all["slides"].as_array().unwrap();
+    all.iter()
+        .map(|s| (text(&s["name"]), text(&s["id"])))
+        .collect()
+}
+
+/// The values a method left on a slide, by key.
+fn values(h: &mut App, slide: &str) -> Vec<(String, String)> {
+    let s = run(h, "project.slide", json!({ "slide": slide }));
+    let all = s["metadata"].as_array().unwrap_or_else(|| panic!("{s}"));
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    let ours = all.iter().filter(|kv| kv["source"] == "method:lab.test");
+    ours.map(|kv| (text(&kv["key"]), text(&kv["value"])))
+        .collect()
+}
+
+fn method_tables(h: &mut App) -> Vec<Value> {
+    let t = run(h, "clinical.tables", json!({}));
+    let all = t.as_array().unwrap_or_else(|| panic!("{t}"));
+    let ours = |t: &&Value| t["id"].as_str().unwrap().starts_with("method-");
+    all.iter().filter(ours).cloned().collect()
+}
+
+/// One slide after another: a slide nobody signed off is never read, one
+/// that fails doesn't stop the others, their numbers are in one table, and
+/// one Undo takes all of it back.
+#[test]
+fn it_runs_on_every_slide_it_may_have_and_one_undo_takes_all_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = format!(
+        "grep -q '\"width\": 640' \"$PATINA_JOB_DIR/request.json\" && \
+         {{ echo '{{\"error\": \"No tissue found\"}}'; exit 3; }}\n\
+         echo run >> runs.txt\n{SCRIPT}"
+    );
+    let mut h = app(dir.path(), &script);
+    let more = [("second.tif", 512), ("empty.tif", 640)];
+    let more = more.map(|(name, width)| blank(dir.path(), name, width));
+    run(&mut h, "project.add-slides", json!({ "paths": more }));
+    checked(&mut h);
+    sign_off(&mut h);
+    let last = blank(dir.path(), "unsigned.tif", 512);
+    run(&mut h, "project.add-slides", json!({ "paths": [last] }));
+    checked(&mut h);
+    let ids = slide_ids(&mut h);
+    let case = json!({ "slides": [ids["second.tif"]], "pairs": { "Case": "P2" } });
+    run(&mut h, "project.set-metadata", case);
+    switch_on_and_allow(&mut h);
+    let runs = || {
+        let t = std::fs::read_to_string(dir.path().join("method/runs.txt")).unwrap();
+        t.lines().count()
+    };
+
+    // The window says beforehand which slides it can't have, and why.
+    h.get_by_label("All 4 slides of the project").click();
+    h.run_steps(4);
+    h.get_by_label("1 slide can't be used").click();
+    h.run_steps(30);
+    assert!(h.query_by_label("unsigned.tif").is_some());
+    shot(&mut h, "many-before");
+    h.get_by_label("Run on 3 slides").click();
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["state"], "done", "{st}");
+    assert_eq!(st["slides"]["done"], 2, "{st}");
+    assert_eq!(st["failed"][0]["slide_name"], "empty.tif", "{st}");
+    assert_eq!(
+        st["failed"][0]["why"], "Test method: No tissue found",
+        "{st}"
+    );
+    assert_eq!(st["left_out"][0]["slide_name"], "unsigned.tif", "{st}");
+    assert_eq!(runs(), 2);
+    h.run_steps(4);
+    shot(&mut h, "many-done");
+    assert!(
+        h.query_by_label("Done on 2 slides. Unreviewed model output:")
+            .is_some()
+    );
+    assert!(h.query_by_label("1 slide failed").is_some());
+
+    // On the open slide at once, and kept with the other.
+    assert_eq!(layers(&mut h).len(), 2);
+    let number = [("Places (places)".to_owned(), "1".to_owned())];
+    assert_eq!(values(&mut h, &ids["plain.tif"]), number);
+    assert_eq!(values(&mut h, &ids["second.tif"]), number);
+    assert!(values(&mut h, &ids["empty.tif"]).is_empty());
+    // Only a slide with a case has a patient to stand beside.
+    let t = method_tables(&mut h);
+    assert_eq!(t.len(), 1, "{t:?}");
+    assert_eq!(t[0]["name"], "Test method 2", "{t:?}");
+    let places = format!("measured:{}/Places", t[0]["id"].as_str().unwrap());
+    let found = run(&mut h, "clinical.patients", json!({ "measured": [places] }));
+    let m = &found["shown"][0]["measured"][0];
+    assert_eq!(found["shown"][0]["id"], "P2", "{found}");
+    assert_eq!(m["value"], "1", "{found}");
+    assert_eq!(m["checked"], "no", "{found}");
+    assert_eq!(m["image"], ids["second.tif"].as_str(), "{found}");
+
+    // One change for all of it.
+    run(&mut h, "edit.undo", json!({}));
+    assert!(layers(&mut h).is_empty());
+    assert!(values(&mut h, &ids["second.tif"]).is_empty());
+    assert!(method_tables(&mut h).is_empty());
+    run(&mut h, "edit.redo", json!({}));
+    assert_eq!(layers(&mut h).len(), 2);
+    assert_eq!(values(&mut h, &ids["second.tif"]), number);
+    assert_eq!(method_tables(&mut h).len(), 1);
+
+    // An agent asks for the same again: nothing runs twice.
+    let both = json!({ "id": "lab.test", "slides": [ids["plain.tif"], ids["second.tif"]] });
+    try_as(&mut h, Source::Agent, "method.run", both).unwrap();
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["slides"]["from_an_earlier_run"], 2, "{st}");
+    assert_eq!(st["results"][1]["numbers"][0]["value"], 1.0, "{st}");
+    assert_eq!(runs(), 2);
+    // But with other outlines to read, the result may be another.
+    let square = json!([[[10, 10], [60, 10], [60, 50], [10, 50], [10, 10]]]);
+    run(
+        &mut h,
+        "objects.add",
+        json!({ "geometry": { "type": "Polygon", "coordinates": square }, "class": "Tumor" }),
+    );
+    let both = json!({ "id": "lab.test", "slides": [ids["plain.tif"], ids["second.tif"]] });
+    run(&mut h, "method.run", both);
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["slides"]["from_an_earlier_run"], 1, "{st}");
+    assert_eq!(runs(), 3);
+    let e = try_as(
+        &mut h,
+        Source::Agent,
+        "method.run",
+        json!({ "id": "lab.test", "slides": [ids["unsigned.tif"]] }),
+    );
+    assert!(e.unwrap_err().contains("nobody has signed off"));
+}
+
+/// A method that can't work at all doesn't try a thousand slides.
+#[test]
+fn a_run_ends_when_every_slide_fails_in_the_same_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = "echo run >> runs.txt; echo '{\"error\": \"No module named torch\"}'; exit 1";
+    let mut h = app(dir.path(), script);
+    let more = ["b.tif", "c.tif", "d.tif", "e.tif"].map(|n| blank(dir.path(), n, 512));
+    run(&mut h, "project.add-slides", json!({ "paths": more }));
+    checked(&mut h);
+    sign_off(&mut h);
+    switch_on_and_allow(&mut h);
+    let all = json!({ "id": "lab.test", "all": true });
+    run(&mut h, "method.run", all);
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["state"], "failed", "{st}");
+    assert_eq!(st["slides"]["failed"], 3, "{st}");
+    assert_eq!(st["slides"]["waiting"], 2, "{st}");
+    assert!(st["stopped"].as_str().unwrap().contains("in the same way"));
+    assert!(method_tables(&mut h).is_empty());
+}
+
+/// Stop keeps what is finished, and the same run goes on from there.
+/// Switching methods off stops it too.
+#[test]
+fn a_stopped_run_goes_on_where_it_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    // The first slide is quick, the others take until they are let go.
+    let script =
+        format!("[ -e first ] && while [ ! -e go ]; do sleep 0.05; done\ntouch first\n{SCRIPT}");
+    let mut h = app(dir.path(), &script);
+    let more = ["b.tif", "c.tif"].map(|n| blank(dir.path(), n, 512));
+    run(&mut h, "project.add-slides", json!({ "paths": more }));
+    checked(&mut h);
+    sign_off(&mut h);
+    switch_on_and_allow(&mut h);
+    let all = json!({ "id": "lab.test", "all": true });
+    let until = |h: &mut App, n: u64| {
+        for _ in 0..2000 {
+            h.step();
+            let st = run(h, "method.status", json!({}));
+            if st["slides"]["done"] == n && st["message"] == "" && !st["slide"].is_null() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("{}", run(h, "method.status", json!({})));
+    };
+    run(&mut h, "method.run", all.clone());
+    until(&mut h, 1);
+    h.run_steps(3);
+    shot(&mut h, "many-running");
+    h.get_by_label("Stop").click();
+    h.run_steps(2);
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["state"], "cancelled", "{st}");
+    assert_eq!(st["slides"]["done"], 1, "{st}");
+    assert_eq!(st["slides"]["waiting"], 2, "{st}");
+
+    run(&mut h, "method.run", all.clone());
+    until(&mut h, 1);
+    // Someone switches methods off: the slide that is running ends, and no
+    // other is started.
+    h.get_by_label("Allow outside methods in this Patina")
+        .click();
+    h.run_steps(4);
+    std::fs::write(dir.path().join("method/go"), "").unwrap();
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["stopped"], "Outside methods were switched off.", "{st}");
+    assert_eq!(st["slides"]["done"], 2, "{st}");
+    assert_eq!(st["slides"]["from_an_earlier_run"], 1, "{st}");
+    assert_eq!(st["slides"]["waiting"], 1, "{st}");
 }
 
 /// `methods/lymph-node-metastasis` on `test_065.tif` of CAMELYON16.

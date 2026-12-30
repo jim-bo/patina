@@ -192,6 +192,8 @@ fn is_result_source(source: &str) -> bool {
         || source == "person"
         || source == "mcp"
         || source == "csv"
+        // What a public dataset says of its slides.
+        || source.starts_with("catalog:")
         || source == patina_core::review::SOURCE
         || source == patina_core::workflow::SOURCE
         || source.starts_with("import"))
@@ -234,11 +236,18 @@ fn results(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
         .iter()
         .filter(|s| s.metadata.iter().any(|kv| is_result_source(&kv.source)))
         .collect();
-    ui.weak(format!(
-        "{} of {} slides have results. Double-click a row to open the slide.",
-        rows.len(),
-        p.slides.len()
-    ));
+    ui.horizontal(|ui| {
+        ui.weak(format!(
+            "{} of {} slides have results. Double-click a row to open the slide.",
+            rows.len(),
+            p.slides.len()
+        ));
+        let copy = ui.button("Copy table");
+        let copy = copy.on_hover_text("To paste into a spreadsheet: a row for each slide");
+        if copy.clicked() {
+            ui.ctx().copy_text(as_text(&rows, &cols));
+        }
+    });
     ui.add_space(4.0);
     egui::ScrollArea::horizontal().show(ui, |ui| {
         egui::Grid::new("project-results")
@@ -247,7 +256,13 @@ fn results(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             .show(ui, |ui| {
                 ui.strong("Slide");
                 for (src, key) in &cols {
-                    ui.strong(key).on_hover_text(format!("Written by {src}"));
+                    ui.strong(key)
+                        .on_hover_text(match src.strip_prefix("method:") {
+                            Some(m) => {
+                                format!("Written by the outside method {m}. Nobody has checked it")
+                            }
+                            None => format!("Written by {src}"),
+                        });
                 }
                 ui.end_row();
                 for s in &rows {
@@ -272,6 +287,25 @@ fn results(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 }
             });
     });
+}
+
+/// The results as they were written, in columns parted by tabs.
+fn as_text(rows: &[&Slide], cols: &[(String, String)]) -> String {
+    let cell = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let mut out = String::from("Slide\tSlide id");
+    for (src, key) in cols {
+        out += &format!("\t{} ({})", cell(key), cell(src));
+    }
+    for s in rows {
+        out += &format!("\n{}\t{}", cell(&s.name), cell(&s.id));
+        for (src, key) in cols {
+            let mut kv = s.metadata.iter();
+            let v = kv.find(|kv| kv.source == *src && kv.key == *key);
+            out.push('\t');
+            out += &v.map(|kv| cell(&kv.value)).unwrap_or_default();
+        }
+    }
+    out
 }
 
 /// Numbers to a few significant places; text as it is.
@@ -483,5 +517,40 @@ fn workflows(
                 });
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_dataset_says_of_a_slide_is_no_result() {
+        assert!(!is_result_source("catalog:camelyon16"));
+        assert!(is_result_source("method:lab.x"));
+    }
+
+    #[test]
+    fn a_copied_table_keeps_whole_numbers_and_its_shape() {
+        let slide = |id: &str, pairs: &[(&str, &str)]| -> Slide {
+            let pairs = pairs
+                .iter()
+                .map(|(k, v)| json!({ "key": k, "value": v, "source": "method:lab.x" }));
+            let pairs: Vec<_> = pairs.collect();
+            let s =
+                json!({ "id": id, "name": format!("Slide\t{id}"), "uri": "/a", "metadata": pairs });
+            serde_json::from_value(s).unwrap()
+        };
+        let all = [
+            slide("1", &[("Share", "12.345678"), ("Note", "two\nlines")]),
+            slide("2", &[("Share", "3")]),
+        ];
+        let text = as_text(&all.iter().collect::<Vec<_>>(), &result_columns(&all));
+        assert_eq!(
+            text,
+            "Slide\tSlide id\tShare (method:lab.x)\tNote (method:lab.x)\n\
+             Slide 1\t1\t12.345678\ttwo lines\n\
+             Slide 2\t2\t3\t"
+        );
     }
 }

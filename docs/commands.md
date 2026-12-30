@@ -353,11 +353,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `method.dialog` | Run method… | yes |  |  | Open the window that runs an outside method on the open slide. A person also switches outside methods on and allows each one there. |
+| `method.dialog` | Run method… | yes |  |  | Open the window that runs an outside method on the open slide, or on many slides of the project. A person also switches outside methods on and allows each one there. |
 | `method.list` | List outside methods | yes | yes |  | The outside methods on this computer: what each does, its parameters as JSON Schema, whether a person has allowed it, and why it can't run on the open slide if it can't. They are off until a person switches them on in Analyze &gt; Run method…; no command does that. |
-| `method.run` | Run an outside method | yes |  |  | Run an outside method that a person has allowed, on the open slide. It has to be a file on this computer, in a project, and public or signed off as de-identified. It runs in the background: ask method.status, then read predictions.list. The results are kept with the slide as prediction layers, marked unreviewed, and edit.undo takes them back. |
-| `method.status` | Outside method progress | yes | yes |  | How far method.run is, or how the last run ended: its layers, the numbers it gave, or what went wrong. |
-| `method.cancel` | Cancel the outside method | yes |  |  | Stop method.run. Nothing of it is kept, and earlier results stay. |
+| `method.run` | Run an outside method | yes |  |  | Run an outside method that a person has allowed, on the open slide, or with slides or all on many slides of the project, one after another. A slide has to be a file on this computer, in a project, and public or signed off as de-identified. It runs in the background: ask method.status, then read predictions.list. The results are kept with the slide as prediction layers, marked unreviewed, and edit.undo takes them back. On many slides, one that can't be used is left out with the reason, one that fails doesn't stop the others, and one that has these results already is not run again, so the same call goes on where a stopped run ended. Their numbers also go to the slides' metadata, and for slides with a case to a table beside the patient data (clinical.tables). |
+| `method.status` | Outside method progress | yes | yes |  | How far method.run is, or how the last run ended: its layers, the numbers it gave, or what went wrong. For many slides: how many are done, failed, left out and waiting, and at the end the numbers or the reason for each. |
+| `method.cancel` | Cancel the outside method | yes |  |  | Stop method.run. Nothing of the slide it is on is kept. Earlier results stay, and so do those of the slides that a run on many has finished. |
 
 ## `multiplex`
 

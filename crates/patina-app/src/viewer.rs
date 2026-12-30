@@ -50,6 +50,8 @@ mod features;
 mod guide;
 mod history;
 #[cfg(not(target_arch = "wasm32"))]
+mod method_batch;
+#[cfg(not(target_arch = "wasm32"))]
 mod methods;
 pub use history::cells as count_cells;
 #[cfg(not(target_arch = "wasm32"))]

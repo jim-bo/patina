@@ -340,13 +340,49 @@ fn numbers_of(
 }
 
 /// The numbers of one slide.
-struct Numbered {
-    patient: String,
-    slide: String,
-    found_by: String,
-    checked: String,
-    /// Each with its column and unit.
-    values: Vec<(String, &'static str, Option<f64>)>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Numbered {
+    pub patient: String,
+    /// The slide's id.
+    pub slide: String,
+    pub found_by: String,
+    pub checked: String,
+    pub values: Vec<Entry>,
+}
+
+/// One value in a row of measured numbers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub column: String,
+    /// The unit, empty for a number without one. `None` where it is text.
+    pub unit: Option<String>,
+    pub value: String,
+}
+
+fn entry((column, unit, value): (String, &'static str, Option<f64>)) -> Entry {
+    Entry {
+        column,
+        unit: Some(unit.into()),
+        value: value.map(number).unwrap_or_default(),
+    }
+}
+
+/// The table of what an outside method said about slides, as in [`table`]:
+/// `asked` are the slides it was asked about, by id.
+pub fn method_table(
+    old: Option<&Table>,
+    asked: &BTreeSet<String>,
+    numbers: Vec<Numbered>,
+    named: (String, String),
+    (method, version): (&str, &str),
+) -> Table {
+    let from = "Given by an outside method that was run in Patina, as the method wrote them";
+    let heads = ["Numbers by", "Checked by a person"];
+    let mut t = joined(old, asked, numbers, named, heads, from);
+    if let Some(m) = &mut t.measured {
+        (m.by, m.version) = (method.into(), version.into());
+    }
+    t
 }
 
 /// A table of measured numbers, with the slides that were measured now
@@ -356,9 +392,10 @@ fn joined(
     asked: &BTreeSet<String>,
     measured: Vec<Numbered>,
     (id, name): (String, String),
+    [by, checked]: [&str; 2],
     from: &str,
 ) -> Table {
-    let mut headers = [SLIDE, BY, CHECKED].map(str::to_owned).to_vec();
+    let mut headers = [SLIDE, by, checked].map(str::to_owned).to_vec();
     let mut units: BTreeMap<String, String> = BTreeMap::new();
     let mut lines: Vec<Line> = Vec::new();
     if let Some(t) = old {
@@ -377,15 +414,17 @@ fn joined(
     for m in measured {
         let mut v = BTreeMap::from([
             (SLIDE.to_owned(), m.slide),
-            (BY.to_owned(), m.found_by),
-            (CHECKED.to_owned(), m.checked),
+            (by.to_owned(), m.found_by),
+            (checked.to_owned(), m.checked),
         ]);
-        for (name, unit, value) in m.values {
-            if !headers.contains(&name) {
-                headers.push(name.clone());
+        for e in m.values {
+            if !headers.contains(&e.column) {
+                headers.push(e.column.clone());
             }
-            units.insert(name.clone(), unit.to_owned());
-            v.insert(name, value.map(number).unwrap_or_default());
+            if let Some(unit) = e.unit {
+                units.insert(e.column.clone(), unit);
+            }
+            v.insert(e.column, e.value);
         }
         lines.push((m.patient, v));
     }
@@ -411,8 +450,8 @@ fn joined(
             by: "Patina".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             scan_column: SLIDE.into(),
-            outlines_column: BY.into(),
-            checked_column: CHECKED.into(),
+            outlines_column: by.into(),
+            checked_column: checked.into(),
             units,
             groups: None,
         }),
@@ -436,10 +475,17 @@ fn distances_table(
         slide: slide.clone(),
         found_by: r.found_by.clone(),
         checked: r.checked.clone(),
-        values: numbers_of(r, &known),
+        values: numbers_of(r, &known).into_iter().map(entry).collect(),
     });
     let from = "Measured by Patina on the project's slides, between the centres of cells";
-    joined(old, asked, numbered.collect(), distances_name(s), from)
+    joined(
+        old,
+        asked,
+        numbered.collect(),
+        distances_name(s),
+        [BY, CHECKED],
+        from,
+    )
 }
 
 /// The id and name of the table that cells grouped this way go in.
@@ -507,11 +553,11 @@ fn groups_table(
             slide: a.slide.clone(),
             found_by: a.found_by.clone(),
             checked: a.checked.into(),
-            values,
+            values: values.into_iter().map(entry).collect(),
         }
     });
     let from = "Measured by Patina on the project's slides: cells in groups by the classes of the cells nearest to them. The percent beside a class is its share among those";
-    let mut t = joined(old, asked, numbered.collect(), named, from);
+    let mut t = joined(old, asked, numbered.collect(), named, [BY, CHECKED], from);
     if let Some(m) = &mut t.measured {
         m.groups = Some(serde_json::to_value(&model).map_err(|e| e.to_string())?);
     }
