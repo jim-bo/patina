@@ -43,8 +43,21 @@ pub struct Recipe {
     /// training patients.
     #[serde(default = "sensitivity")]
     pub sensitivity: f64,
+    /// Known patients of the test set who set the cut-off there.
+    #[serde(default)]
+    pub local: Option<Local>,
     #[serde(default)]
     pub learning: Learning,
+}
+
+/// A cut-off of the test set's own. Another laboratory's stain and scanner
+/// move all scores, so a few of its known patients say where the cut-off
+/// belongs. They are drawn by chance and take no part in the test.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Local {
+    /// How many patients with the outcome.
+    pub positive: usize,
 }
 
 fn sensitivity() -> f64 {
@@ -103,6 +116,20 @@ impl Recipe {
         }
         if !(recipe.sensitivity > 0.0 && recipe.sensitivity <= 1.0) {
             return Err("sensitivity: a number above 0, up to 1".into());
+        }
+        if let Some(l) = &recipe.local {
+            if recipe.test.is_none() {
+                return Err("local: there is no test set to set a cut-off for".into());
+            }
+            let Some(fewest) = crate::local::fewest(recipe.sensitivity) else {
+                return Err("local: no number of patients can promise a sensitivity of 1".into());
+            };
+            if l.positive < fewest {
+                return Err(format!(
+                    "local: to find {:.0}% of positive patients takes at least {fewest} known ones",
+                    recipe.sensitivity * 100.0
+                ));
+            }
         }
         // The outcome would predict itself.
         if recipe.clinical.contains(&o.column) {

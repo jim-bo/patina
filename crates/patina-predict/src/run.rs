@@ -6,7 +6,7 @@
 //! test set is opened by itself, scored by all networks together, and
 //! every look at it is written down.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, PoisonError};
@@ -17,6 +17,7 @@ use patina_stats::seed_of;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::local;
 use crate::lock::Locked;
 use crate::logistic::{Coding, Fit};
 use crate::model::{Attention, Tiles, logistic};
@@ -80,7 +81,12 @@ pub struct Opened {
     /// Which training was tried.
     pub times_trained: usize,
     pub cut_off: f64,
+    /// Those who were tried.
     pub scores: Vec<Score>,
+    /// Known patients who set the cut-off, and so were not. Without any, it
+    /// is the training patients'.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub known: Vec<Score>,
 }
 
 /// The two baselines of a fold.
@@ -420,7 +426,8 @@ pub fn train(
 }
 
 /// Try the last training on the test set, and write down that it was opened.
-pub fn test(patients: &Patients, folds: usize, made: &About, folder: &Path) -> Result<Opened> {
+pub fn test(recipe: &Recipe, patients: &Patients, made: &About, folder: &Path) -> Result<Opened> {
+    let folds = recipe.split.folds;
     let trained = trained(folder)?.ok_or("this study has not been trained yet")?;
     if patients.all.iter().all(|p| !p.test) {
         return Err("this study has no test set".into());
@@ -431,6 +438,14 @@ pub fn test(patients: &Patients, folds: usize, made: &About, folder: &Path) -> R
             trained.dim, made.dim
         ));
     }
+    let known = match &recipe.local {
+        None => BTreeSet::new(),
+        Some(l) => {
+            let positive = patients.all.iter().filter(|p| p.test && p.positive);
+            let names: Vec<&str> = positive.map(|p| p.name.as_str()).collect();
+            local::draw(&names, l.positive, recipe.split.seed)?
+        }
+    };
     let device = patina_analysis::device::device();
     let from = models(folder, trained.times);
     let mut nets = Vec::new();
@@ -465,11 +480,15 @@ pub fn test(patients: &Patients, folds: usize, made: &About, folder: &Path) -> R
             clinical: clinical.map(mean),
         });
     }
+    let (known, scores): (Vec<_>, Vec<_>) =
+        (scores.into_iter()).partition(|s: &Score| known.contains(s.patient.as_str()));
+    let own = local::cut_off(known.iter().map(|s| s.attention), recipe.sensitivity);
     let look = Opened {
         opened: now(),
         times_trained: trained.times,
-        cut_off: trained.cut_off,
+        cut_off: own.unwrap_or(trained.cut_off),
         scores,
+        known,
     };
     let mut all = opened(folder)?;
     all.push(look.clone());
