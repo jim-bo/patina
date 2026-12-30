@@ -255,6 +255,52 @@ try {
   await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
   await page.evaluate(() => window.patina.call("wait"));
 
+  // #993: a menu item or button works, or is grey with the reason. Each is
+  // pressed in a project with no slides, and with a slide open.
+  const bare = await api("POST", "/projects", { name: "Nothing in it" });
+  for (const [where, project, open] of [["an empty project", bare.id ?? bare.info?.id, null], ["a slide", pid, slide]]) {
+    step = `every menu item works on ${where}, or says why not`;
+    const wrong = await page.evaluate(async ([o, project, open]) => {
+      const go = async () => {
+        await window.patina.act("server.open-project", { server: o, project });
+        await window.patina.call("wait");
+        if (open) await window.patina.act("project.open-slide", { slide: open });
+        await window.patina.call("wait");
+      };
+      const place = () => JSON.stringify([window.patina.page()?.place.project, window.patina.page()?.place.slide]);
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await go();
+      const [at, wrong, seen] = [place(), [], { pressed: 0, grey: 0 }];
+      for (const b of document.querySelectorAll("#patina-commands button[data-command]")) {
+        const id = b.dataset.command;
+        if (/^(server\.sign-out|project\.close|go\.)/.test(id)) continue;
+        const c = window.patina.page().commands.find((c) => c.id === id);
+        if (!c) continue; // Not in a menu.
+        if (c.reason) {
+          seen.grey++;
+          continue;
+        }
+        seen.pressed++;
+        const shown = () => (window.patina.page().messages ?? []).map((m) => JSON.stringify(m));
+        const old = shown();
+        const why = await window.patina.act(id, {}).then(() => "", (e) => String(e?.message ?? e));
+        await frames();
+        const said = `${why} ${shown().filter((m) => !old.includes(m))}`;
+        if (/not available|no command|desktop app/i.test(said)) wrong.push(`${b.textContent}: ${said}`);
+        if (place() !== at) await go();
+      }
+      if (seen.pressed < 20 || seen.grey < 10) wrong.push(`only ${JSON.stringify(seen)}`);
+      return wrong;
+    }, [origin, project, open]);
+    check(!wrong.length, wrong.join("\n"));
+    await page.screenshot({ path: join(out, `web-${open ? "slide" : "empty"}-pressed.png`) });
+  }
+  // "Select two shapes first", say, is an answer, and in the console too.
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.startsWith("automation: Run(")));
+  await page.evaluate(([o, p]) => window.patina.act("server.open-project", { server: o, project: p }), [origin, pid]);
+  await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
+  await page.evaluate(() => window.patina.call("wait"));
+
   step = "annotate, and it reaches the server";
   const added = await page.evaluate(() => window.patina.run("objects.add", { rectangle: [100, 100, 600, 400], class: "Tumor" }));
   check(added, "objects.add returned nothing");

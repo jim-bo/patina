@@ -152,11 +152,12 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let found = if v.project_access().is_some() {
         SlideFiles {
             slides: paths,
-            scan_files: 0,
+            ..Default::default()
         }
     } else {
         expand_slide_paths(&paths)
     };
+    found.check()?;
     let files = &found.slides;
     if files.is_empty() {
         return Err(found.why_none(&paths_said));

@@ -419,6 +419,9 @@ impl egui::Plugin for Controls {
 
 /// "Show me how", which opens the list of demos at those about `area`.
 pub fn show_me(ui: &mut egui::Ui, area: &str, pending: &mut Vec<crate::annotate::Edit>) {
+    if crate::in_page::why_not_here("guide.open").is_some() {
+        return;
+    }
     let link = ui.link("Show me how");
     if link
         .on_hover_text(format!("Guided demos: {area}, step by step"))

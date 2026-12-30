@@ -7,7 +7,7 @@
 
 use crate::common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use egui_kittest::Harness;
@@ -719,6 +719,9 @@ behaviours! {
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
     nav_back_returns_to_the_slide_before
+    nav_back_returns_to_the_place_on_the_slide
+    nav_back_brings_both_slides_back
+    project_new_name_takes_what_you_type
     log_opens_from_the_menu
     log_opens_from_find_anything
     nav_home_title_switches_place
@@ -815,6 +818,49 @@ fn every_file_is_played_and_names_a_rule() {
             b.rule
         );
     }
+}
+
+/// Everything on screen that a person could read, and where controls are.
+fn words(h: &App) -> Vec<String> {
+    let all = h.root().children_recursive().map(|n| {
+        let a = n.accesskit_node();
+        let (label, value) = (a.label(), a.value());
+        format!("{:?} {label:?} {value:?} {:?}", a.role(), a.toggled())
+    });
+    all.collect()
+}
+
+/// #1005: whatever Find anything offers does something you see: something
+/// on screen changes, or a message says that there was nothing to change.
+#[test]
+fn everything_find_anything_offers_shows_something() {
+    let mut idle: BTreeSet<&str> = BTreeSet::new();
+    let mut tried: BTreeSet<&str> = BTreeSet::new();
+    for start in [Start::CompareBoth, Start::Multiplex, Start::Nothing] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = begin(start, LAPTOP, false, dir.path());
+        for (id, why) in h.state().found_by_search() {
+            // "…" can open the system's own file window, which a test can't
+            // see, and would wait for.
+            let label = h.state().command_label(id);
+            if why.is_some() || label.ends_with('…') || !tried.insert(id) {
+                continue;
+            }
+            let before = (look(&mut h), words(&h));
+            let told = h.state_mut().run_found(id);
+            h.run_steps(3);
+            if told {
+                assert!(h.state().notice().is_some(), "{id}: no message");
+            } else if (look(&mut h), words(&h)) == before {
+                idle.insert(id);
+            }
+            for _ in 0..2 {
+                key(&mut h, "Escape").unwrap();
+            }
+        }
+    }
+    assert!(idle.is_empty(), "nothing seen after {idle:?}");
+    assert!(tried.len() > 100, "only tried {tried:?}");
 }
 
 /// MSG-5: the card about tiles that can't be read keeps its place while they

@@ -1,6 +1,7 @@
 //! Back and Forward to a slide or a project that is no longer the open one
 //! (#944): what is open in each place, and opening it again.
 
+use super::compare::Canvas;
 use super::*;
 use crate::nav::{Opened, Place, Stop};
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,7 +26,7 @@ impl State {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(super) fn return_to(&mut self, s: &Stop) -> Option<Stop> {
+    pub(super) fn return_to(&mut self, s: &Stop, _: Option<&Canvas>) -> Option<Stop> {
         self.open_stop(s)
     }
 
@@ -61,15 +62,20 @@ impl State {
     }
 
     /// Make a stop of the history one that can be gone to, opening again
-    /// what was open there, or None if it can't be.
+    /// what was open there with the canvas as it `was`, or None if it can't
+    /// be. A slide that is still open stays where it was moved since.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(super) fn return_to(&mut self, s: &Stop) -> Option<Stop> {
+    pub(super) fn return_to(&mut self, s: &Stop, was: Option<&Canvas>) -> Option<Stop> {
         if let Some(open) = &s.open
             && self.open_at(s.place).as_ref() != Some(open)
-            && let Err(e) = self.reopen(open)
         {
-            log::debug!("not going back to {open:?}: {e}");
-            return None;
+            if let Err(e) = self.reopen(open) {
+                log::debug!("not going back to {open:?}: {e}");
+                return None;
+            }
+            if let Some(was) = was {
+                self.put_canvas_back(was);
+            }
         }
         self.open_stop(s)
     }

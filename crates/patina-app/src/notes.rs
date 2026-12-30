@@ -1546,14 +1546,6 @@ pub fn colour(n: &notes::Note) -> egui::Color32 {
     }
 }
 
-/// "14:05" from an RFC 3339 time.
-fn clock(t: &Option<String>) -> String {
-    t.as_deref()
-        .and_then(|t| t.get(11..16))
-        .unwrap_or("")
-        .to_owned()
-}
-
 pub(crate) fn badge(ui: &mut egui::Ui, text: &str, fill: egui::Color32) {
     egui::Frame::new()
         .fill(fill.gamma_multiply(0.25))
@@ -1786,7 +1778,8 @@ fn note_card(
     st: &mut PanelUi,
     pending: &mut Vec<(&'static str, Value)>,
 ) {
-    let time = clock(&note.created);
+    // Stored in UTC, which few people's clocks show (#1004).
+    let time = crate::ago::ago(note.created.as_deref().unwrap_or_default());
     if note.kind == Kind::Narration {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new(&time).small().weak().monospace());

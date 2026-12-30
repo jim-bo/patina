@@ -3149,7 +3149,8 @@ fn slide_table(
                     };
                     if ui
                         .add_enabled(opens, egui::Button::new("Open").small())
-                        .on_hover_text(hint)
+                        .on_hover_text(&hint)
+                        .on_disabled_hover_text(&hint)
                         .clicked()
                     {
                         if scan {

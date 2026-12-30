@@ -1708,6 +1708,17 @@ fn a_link_shows_a_dataset() {
         std::thread::sleep(std::time::Duration::from_millis(25));
         h.step();
     }
+    // Issue 1034: nor does it say that its slides stream, and a greyed Open
+    // says why.
+    assert!(h.query_by_label_contains("Slides stream from").is_none());
+    assert!(h.query_by_label_contains("slides stream until").is_none());
+    let open_row = h.query_all_by_label("Open").next().unwrap().rect().center();
+    h.event(egui::Event::PointerMoved(open_row));
+    h.run_steps(8);
+    assert!(
+        h.query_by_label_contains("This file does not stream")
+            .is_some()
+    );
     let ready =
         patina_catalog::aspera_setup::has() == patina_catalog::aspera_setup::Has::Everything;
     assert_eq!(

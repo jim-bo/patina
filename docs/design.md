@@ -48,7 +48,7 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A slide from the catalog or from a file opens by itself, with an **Add to** button for the open project. | The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. It shows the slide or project that was open there. | |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. It shows the slide or project that was open there, at the same place and zoom, with the second slide if two were compared. | |
 | NAV-6 | Home's title says where your projects are, this computer or a server, and is the menu that switches between them. In the browser, whose page belongs to one server, it is only a title. | |
 
 ## Menus
@@ -92,7 +92,7 @@ The weight of a message matches what it asks of you.
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
 | MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
-| MSG-2 | It worked, but you can't see it, such as a copy or an export | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
+| MSG-2 | It worked, but you can't see it, such as a copy, an export, or a command from **Find anything** that changed nothing you see | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
 | MSG-5 | One part of the screen has a problem, such as tiles that won't load | On that part, until it is fixed. Says what is wrong and what to do; technical details sit behind a click | |

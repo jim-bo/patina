@@ -907,3 +907,19 @@ fn showing_a_point_keeps_the_tissue_around_it_in_view() {
     assert!((100.0..1000.0).contains(&um), "{um} µm of tissue in view");
     assert!(r[0] < 20_000.0 && r[2] > 20_000.0, "{r:?}");
 }
+
+/// #1004: a note says how long ago it was made, not its time in UTC.
+#[test]
+fn a_note_written_now_says_so() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    h.state_mut().automate(Cmd::Demo);
+    settle(&mut h);
+    let note = json!({
+        "kind": "observation", "text": "Is this necrosis?", "anchor": { "point": [20000, 15000] }
+    });
+    person(&mut h, "notes.post", note);
+    person(&mut h, "notes.panel", json!({ "open": true }));
+    settle(&mut h);
+    assert!(h.query_by_label_contains("just now").is_some());
+}

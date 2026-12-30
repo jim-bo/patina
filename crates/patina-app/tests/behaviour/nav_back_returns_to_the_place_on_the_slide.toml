@@ -1,0 +1,37 @@
+rule = "NAV-5"
+title = "Back to a slide shows the part of it that was in view"
+issue = 1026
+start = "multiplex"
+
+[[steps]]
+run = { command = "view.set", args = { center = [900.0, 700.0], zoom = 2.0 } }
+expect = { "compare.panes.0.zoom" = 2.0 }
+
+[[steps]]
+run = { command = "project.new", args = { name = "Another study" } }
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["patina:demo"] } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+expect = { "open" = "Demo slide" }
+
+[[steps]]
+run = { command = "view.set", args = { center = [5000.0, 4000.0], zoom = 0.5 } }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "projects" }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "viewer", "open" = "Demo multiplex", "compare.panes.0.zoom" = 2.0, "compare.panes.0.center" = [900.0, 700.0] }
+
+# And Forward to the later slide, where that was left.
+[[steps]]
+click = "Forward"
+
+[[steps]]
+click = "Forward"
+expect = { "open" = "Demo slide", "compare.panes.0.zoom" = 0.5, "compare.panes.0.center" = [5000.0, 4000.0] }

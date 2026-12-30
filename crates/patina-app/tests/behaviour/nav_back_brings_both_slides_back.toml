@@ -1,0 +1,36 @@
+rule = "NAV-5"
+title = "Back to Compare shows both slides, where they were"
+issue = 1026
+start = "compare-both"
+
+[[steps]]
+click = "Move together"
+
+[[steps]]
+click = "Not at all"
+expect = { "compare.link.mode" = "off" }
+
+[[steps]]
+run = { command = "compare.view", args = { pane = 0, center_px = [900.0, 700.0], zoom = 2.0 } }
+
+[[steps]]
+run = { command = "compare.view", args = { pane = 1, center_px = [5000.0, 4000.0], zoom = 0.5 } }
+expect = { "compare.panes.0.zoom" = 2.0, "compare.panes.1.zoom" = 0.5 }
+
+[[steps]]
+run = { command = "project.new", args = { name = "Another study" } }
+
+[[steps]]
+run = { command = "project.add-slides", args = { paths = ["patina:demo"] } }
+
+[[steps]]
+run = { command = "project.open-slide", args = { slide = "Demo slide" } }
+expect = { "open" = "Demo slide", "project.name" = "Another study" }
+
+[[steps]]
+click = "Back"
+expect = { "place" = "projects" }
+
+[[steps]]
+click = "Back"
+expect = { "mode" = "compare", "project.name" = "My study", "compare.link.mode" = "off", "compare.panes.0.name" = "Demo multiplex", "compare.panes.0.zoom" = 2.0, "compare.panes.0.center" = [900.0, 700.0], "compare.panes.1.name" = "Demo slide", "compare.panes.1.zoom" = 0.5, "compare.panes.1.center" = [5000.0, 4000.0] }

@@ -814,7 +814,7 @@ impl ViewerApp {
                 let why = self
                     .registry
                     .get(id)
-                    .and_then(|c| c.disabled_reason(&self.state));
+                    .and_then(|c| self.state.command_disabled_reason(c));
                 let why = why.or_else(|| {
                     (running.is_some() && id.starts_with("registration."))
                         .then(|| "A registration is already running".into())
