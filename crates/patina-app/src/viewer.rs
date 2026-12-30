@@ -14371,6 +14371,11 @@ impl eframe::App for ViewerApp {
             if let Some(req) = self.state.catalog.browse.want_add_to.take() {
                 self.catalog_add(req);
             }
+            if let Some(url) = self.state.catalog.browse.want_projects.take()
+                && let Err(e) = self.state.servers.refresh(&url)
+            {
+                log::debug!("could not list the projects of {url}: {e}");
+            }
             if std::mem::take(&mut self.state.catalog.browse.want_reload)
                 && let Some(s) = self.state.project.as_mut()
             {

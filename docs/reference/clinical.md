@@ -23,17 +23,20 @@ publishers' own descriptions.
 | --- | --- |
 | `catalog/lists/fields.toml` | The shared fields: a fixed id, what the field means, its unit or its values with NCI Thesaurus codes, and names its columns often have |
 | `catalog/clinical/<table>.toml` | One published table: where it is, its licence and where that was read, the studies it is about, its columns and notes on what can't be compared |
+| `catalog/clinical/copies/<table>.tsv` | Patina's own copy of a table that can't be read from its publisher |
 
-Patina keeps no copy of a published table. It reads the table from the
-publisher when someone adds it, and stores it in the project with its licence
-and citation.
+Patina reads a table from its publisher when someone adds it, and stores it in the
+project with its licence and citation. Four tables of HTAN are read from
+[copies in Patina](#copies-kept-in-patina) instead.
 
 | Study | Table | Licence |
 | --- | --- | --- |
 | TCGA, all studies in the catalog | Patients and samples, from the Genomic Data Commons | Open data; don't try to identify anyone |
 | SurGen, SR386 and SR1482 | Patients, from BioStudies | CC BY 4.0 |
 | HTAN, the five studies in the catalog | Patients, diagnoses, follow-up, treatments, molecular tests, exposures and family history, from the Imaging Data Commons | Open data, no licence stated for the tables |
-| HTAN, the images on Synapse (electron microscopy, Visium) | Patients and diagnoses, from NCI's General Commons | Open data, no licence stated for the tables |
+| HTAN, the images on Synapse (electron microscopy, Visium) and at the General Commons | Patients and diagnoses, from NCI's General Commons | Open data, no licence stated for the tables |
+| HTAN, the images of Boston, Dana-Farber and Vanderbilt at the General Commons | Patients and diagnoses, and the specimen each slide shows, from HTAN's portal (copies) | Open data, no licence stated for the tables |
+| HTAN Boston | Patients with bronchial biopsies, from Beane et al. 2019, and the grade of each biopsy, from GEO (copies) | CC BY 4.0 for the paper; open data in GEO |
 | HTAN Vanderbilt | Specimens of colorectal polyps with the patients' ages, from the supplement of Chen et al. 2021 | CC BY-NC-ND 4.0 |
 | Duke breast MRI | Patients, from TCIA | CC BY-NC 4.0 |
 | NSCLC-Radiomics | Patients, from TCIA | CC BY-NC 3.0 |
@@ -63,6 +66,68 @@ asked without signing in. What it says of them differs by centre:
 Vital status is not compared for OHSU, because this source and HTAN's own table
 disagree about the one patient who is in both.
 
+For the images at the General Commons itself, all 1,495 patients are found. Those of
+Boston, Dana-Farber and Vanderbilt come from HTAN's portal, because the General
+Commons lacks 104 of them:
+
+| Images | Patients | Age | Sex | Diagnosis | Grade | Vital status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `htan-bu-he` | 179 | 103 | 175 | 55, and 391 slides | 41 | 98 |
+| `htan-bu-multiplex` | 6 | 6 | 6 | 4 | 4 | 5 |
+| `htan-chop-multiplex` | 9 | 0 | 2 | 2 | 0 | 0 |
+| `htan-dfci-multiplex` | 56 | 30 | 56 | 56 | 28 | 56 |
+| `htan-duke-cores` | 510 | 510 | 510 | Not compared | 480 | 487 |
+| `htan-duke-he` | 248 | 248 | 248 | Not compared | 248 | 0 |
+| `htan-duke-multiplex` | 102 | 95 | 95 | Not compared | 91 | 91 |
+| `htan-hms-he` | 97 | 53 | 97 | 90 | 39 | 39 |
+| `htan-hms-multiplex` | 160 | 114 | 160 | 153 | 96 | 86 |
+| `htan-htapp-he` | 5 | 5 | 5 | 5 | 4 | 5 |
+| `htan-htapp-multiplex` | 29 | 18 | 29 | 29 | 15 | 21 |
+| `htan-msk-multiplex` | 63 | 37 | 61 | 61 | 37 | 37 |
+| `htan-ohsu-multiplex` | 33 | 0 | 33 | 32 | 6 | Not compared |
+| `htan-srrs-he` | 16 | 16 | 16 | 16 | 9 | 0 |
+| `htan-stanford-multiplex` | 19 | 0 | 17 | 4 | 0 | 0 |
+| `htan-tnp-sardana-he` | 1 | 1 | 1 | 1 | 1 | 1 |
+| `htan-tnp-sardana-multiplex` | 2 | 1 | 2 | 1 | 1 | 1 |
+| `htan-tnp-tma-multiplex` | 51 | 44 | 51 | 42 | 30 | 0 |
+| `htan-vanderbilt-he` | 50 | 0 | 50 | 0 | 0 | 30 |
+| `htan-vanderbilt-multiplex` | 65 | 0 | 60 | 0 | 0 | 34 |
+| `htan-wustl-he` | 21 | 21 | 21 | 21 | 21 | 21 |
+| `htan-wustl-multiplex` | 32 | 27 | 27 | 31 | 16 | 9 |
+
+The General Commons lists them in two studies that don't agree. For 481 of the 598 Duke patients who
+are in both, one says ductal carcinoma in situ where the other says ductal
+carcinoma, so Patina shows no diagnosis for Duke. For the other atlases it uses the
+study that says more. An age of 0 or 18 is a placeholder there and is read as not
+stated.
+
+## Copies kept in Patina
+
+HTAN's portal shows more than the General Commons does, but the files it offers
+could not be fetched on 2026-12-30: their address led nowhere. So Patina has a copy
+of what the portal's pages showed that day, for the three centres that needed it.
+Two more copies hold tables of Boston's bronchial biopsies.
+`scripts/make-htan-portal-tables.py` makes all four and says what it leaves out.
+
+| Copy | Rows | What it adds |
+| --- | --- | --- |
+| `htan-portal-patients` | 301 patients | Age, diagnosis, grade, stage and vital status, where the centre gave them |
+| `htan-portal-slides` | 1,546 slides | The specimen each slide shows, and what kind of tissue it is |
+| `htan-bronchial-patients` | 49 patients | Age, sex, smoking, earlier lung cancer and COPD |
+| `htan-bronchial-grades` | 334 biopsies on 345 slides | The grade, from normal to severe dysplasia |
+
+- **A diagnosis can belong to a slide.** Biopsies of one patient differ, so a
+  biopsy's grade is given to its slides and never to the patient.
+- **The portal's Normal and Premalignant are not compared.** It calls 47 slides
+  premalignant whose biopsies were graded normal, and one normal that was graded
+  severe dysplasia. Both words are shown as published.
+- **The portal corrected 27 of our patients.** The General Commons gives the number
+  of a biopsy as the patient's in 26 cases, and lists one slide under another
+  patient. The catalog follows the portal.
+- **One patient's sex differs** between the paper and the portal. The patient's page
+  shows both.
+- **A copy does not follow later corrections.** Its date is in the table's notes.
+
 ## The format of a published table
 
 ```toml
@@ -90,7 +155,8 @@ field = "vital-status"
 values = { "1" = "dead", "0" = "alive" }
 ```
 
-`values` gives each published value the field's value it stands for. An empty
+`copy` names a file of `catalog/clinical/copies/` to read instead of `url`, which then
+says where it was copied from. `values` gives each published value the field's value it stands for. An empty
 text means "not stated", and `*` is every value not named. `scale` turns a
 number into the field's unit. `before` is put in front of the patient's number
 where the slides' cases have more than the table does. A table of samples has
@@ -155,7 +221,8 @@ app. A filter set in one stays on in the other and in the project's images
   a person, and which columns look like shared fields. You can untick a match,
   and match another column by hand. Adding and removing a table can be undone.
 - **Summary** has a chart for every shared field with a value. Click a bar to
-  show only those patients. Green is the patients who fit, grey is all of them.
+  show only those patients. Where the value is stated for a biopsy or another
+  sample, only the slides of samples that fit are shown. Green is the patients who fit, grey is all of them.
   A field's own chart leaves out the filter on that field, so its other bars
   keep their counts.
   **Primary site** and **Sample site** are charted by organ, so "Upper lobe, lung"
@@ -172,7 +239,7 @@ app. A filter set in one stays on in the other and in the project's images
   each patient. Click a dot to open its patient.
 - **Patients** is a table that sorts by any shared field. A patient's page has
   their scans and slides together, the shared fields, and every column of every
-  table as published. Where a table has several rows for the patient, such as
+  table as published, with what to know about that table. Where a table has several rows for the patient, such as
   one for each test, they are one entry: first what is the same in all rows,
   then a line for each with the columns that differ.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
@@ -328,6 +395,8 @@ patient data for them, these replies say so under `patient_data_missing` (or
 
 1. Find the table at its publisher, and read the licence of the table itself.
    It can differ from that of the images.
+   Read the table from there. Keep a copy only if that can't work and the licence
+   allows it, with a script that makes it.
 2. Read the publisher's description of the columns. Leave out a value whose
    meaning is not written down, and say so in `notes`.
 3. Write `catalog/clinical/<id>.toml` and list it in

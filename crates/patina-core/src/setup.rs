@@ -55,14 +55,22 @@ pub const PHI_STATES: [&str; 6] = [
 /// flag it.
 pub const PUBLIC_SOURCE: &str = "public_source";
 
-/// Whether `uri` names a slide in a bucket or on the web, which is where
+/// Whether `uri` names a slide in a bucket, a public repository or on the web, which is where
 /// public datasets are streamed from. Only such slides can be marked
 /// [`PUBLIC_SOURCE`]: a file on this computer or the server is never one.
 pub fn public_uri(uri: &str) -> bool {
     let u = uri.trim().to_ascii_lowercase();
-    ["s3://", "gs://", "hf://", "https://", "http://"]
-        .iter()
-        .any(|p| u.starts_with(p))
+    [
+        "s3://",
+        "gs://",
+        "hf://",
+        "crdc://",
+        "synapse://",
+        "https://",
+        "http://",
+    ]
+    .iter()
+    .any(|p| u.starts_with(p))
 }
 
 /// The catalog dataset a new slide is marked as coming from, if it may be
@@ -541,6 +549,12 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(marks_public(&s3), Some("tcga-uvm"));
+        for uri in [
+            "crdc://dg.4DFC/0034b61b-4352-47a5-bc0a-45f35e56fc2c/a.svs",
+            "synapse://syn1.1/a.tif",
+        ] {
+            assert!(public_uri(uri), "{uri}");
+        }
         let local = NewSlide {
             uri: "/data/slides/x.svs".into(),
             ..s3.clone()

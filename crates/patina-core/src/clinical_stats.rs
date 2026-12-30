@@ -2,8 +2,8 @@
 //! many have each value of the shared fields, and how long they lived.
 //!
 //! A finer choice counts under the one it is a part of: stage IIIA under
-//! III. A patient whose samples have different values counts under each. No
-//! value is ever filled in: who has none stated is counted apart.
+//! III. A patient whose samples have different values counts under each, but
+//! only the slides of the samples that fit are among those shown. No value is ever filled in: who has none stated is counted apart.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::clinical::{
     self, Choice, Field, Kind, Level, Origin, Patient, Row, Table, Value, fields, same,
 };
+use crate::clinical_import;
 use crate::measured::{self, Measures};
+use crate::project::SlideId;
 use crate::terms;
 
 /// The fields survival is worked out from.
@@ -195,10 +197,14 @@ fn one_number(p: &Patient, id: &str) -> Option<f64> {
 
 impl Filter {
     fn passes(&self, p: &Patient) -> bool {
+        self.takes(&values(p, &self.field))
+    }
+
+    /// Whether any of these values of the field fits.
+    fn takes(&self, has: &[&str]) -> bool {
         let Some(f) = field(&self.field) else {
             return false;
         };
-        let has = values(p, &self.field);
         if has.is_empty() {
             return self.missing;
         }
@@ -232,6 +238,37 @@ impl Who {
         let text = self.text.trim();
         (text.is_empty() || p.id.to_lowercase().contains(&text.to_lowercase()))
             && self.filters.iter().all(|f| f.field == but || f.passes(p))
+    }
+
+    /// The slides to show of a patient who fits. Where a field is stated for
+    /// the samples and not for the patient, a slide goes by its own sample:
+    /// a biopsy graded normal is not shown for the patient's other biopsy
+    /// with dysplasia.
+    pub fn slides<'a>(&self, p: &'a Patient) -> Vec<&'a SlideId> {
+        let stated = |v: &'a Value, field: &str| {
+            let fits = v.field == field;
+            v.value.as_deref().filter(|_| fits)
+        };
+        let by_sample: Vec<&Filter> = self
+            .filters
+            .iter()
+            .filter(|f| {
+                let has = |all: &'a [Value]| all.iter().any(|v| stated(v, &f.field).is_some());
+                !has(&p.values) && p.samples.iter().any(|s| has(&s.values))
+            })
+            .collect();
+        let fits = |slide: &SlideId| {
+            by_sample.iter().all(|f| {
+                let own: Vec<&str> = p
+                    .samples
+                    .iter()
+                    .filter(|s| s.slides.contains(slide))
+                    .flat_map(|s| s.values.iter().filter_map(|v| stated(v, &f.field)))
+                    .collect();
+                f.takes(&own)
+            })
+        };
+        p.slides.iter().filter(|s| fits(s)).collect()
     }
 
     pub fn everyone(&self) -> bool {
@@ -712,12 +749,11 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
     };
     for p in &people {
         let fit = who.fits(p, "");
-        for (c, n) in [
-            (&mut out.slides, p.slides.len()),
-            (&mut out.scans, p.scans.len()),
-        ] {
-            c.all += n;
-            c.fit += if fit { n } else { 0 };
+        out.slides.all += p.slides.len();
+        out.scans.all += p.scans.len();
+        if fit {
+            out.slides.fit += who.slides(p).len();
+            out.scans.fit += p.scans.len();
         }
     }
     out.survival = survival(&people, who, &ask.by, &out.charts);
@@ -776,6 +812,14 @@ pub fn find(people: Vec<Patient>, who: &Who, sort: &str, down: bool) -> Vec<Pati
     out
 }
 
+/// For each of these patients, the ids of the slides that fit ([`Who::slides`]).
+pub fn fitting(shown: &[&Patient], who: &Who) -> serde_json::Value {
+    shown
+        .iter()
+        .map(|p| serde_json::json!(who.slides(p)))
+        .collect()
+}
+
 /// Names in the order people expect: P2 before P10.
 fn natural(a: &str, b: &str) -> Ordering {
     let parts = |s: &str| {
@@ -808,6 +852,9 @@ fn natural(a: &str, b: &str) -> Ordering {
 pub struct Published {
     pub table: String,
     pub origin: Origin,
+    /// What to know before trusting the table, where Patina knows it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     /// Empty in a table of patients.
     pub sample: String,
     /// Measured by Patina on the scan or slide that `values` names, not
@@ -836,6 +883,11 @@ impl Published {
         let mut out = Published {
             table: t.name.clone(),
             origin: t.origin.clone(),
+            notes: clinical_import::published()
+                .iter()
+                .find(|p| p.id == t.id && p.name == t.name)
+                .map(|p| p.notes.clone())
+                .unwrap_or_default(),
             sample: sample.to_owned(),
             measured: t.measured.is_some(),
             image: String::new(),
@@ -918,7 +970,7 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clinical::Place;
+    use crate::clinical::{Place, Sample};
 
     fn person(id: &str, values: &[(&str, &str)]) -> Patient {
         Patient {
@@ -1070,6 +1122,41 @@ mod tests {
         assert_eq!(ages.iter().map(|b| b.count.all).sum::<usize>(), 5);
         assert_eq!(ages.iter().map(|b| b.count.fit).sum::<usize>(), 2);
         assert!(s.charts.iter().all(|c| c.field != "sex"));
+    }
+
+    #[test]
+    fn a_samples_value_chooses_only_its_own_slides() {
+        let mut p = person("P1", &[("sex", "female")]);
+        p.slides = ["a", "a2", "b", "c", "d"].map(SlideId::from).to_vec();
+        let sample = |id: &str, slides: &[&str], values: &[(&str, &str)]| Sample {
+            id: id.into(),
+            slides: slides.iter().map(|s| (*s).into()).collect(),
+            values: person("", values).values,
+        };
+        p.samples = vec![
+            sample("A", &["a", "a2"], &[("diagnosis", "normal")]),
+            sample("B", &["b"], &[("diagnosis", "moderate dysplasia")]),
+            sample("C", &["c"], &[]),
+        ];
+        let mut who = Who::default();
+        let shown = |who: &Who, p: &Patient| who.slides(p).into_iter().cloned().collect::<Vec<_>>();
+        assert_eq!(shown(&who, &p).len(), 5, "no filter");
+        who.toggle("diagnosis", "Moderate dysplasia");
+        assert_eq!(shown(&who, &p), ["b"]);
+        let sum = summary(std::slice::from_ref(&p), &who, &Ask::default());
+        assert_eq!(
+            (sum.patients.fit, sum.slides.all, sum.slides.fit),
+            (1, 5, 1)
+        );
+        // What is stated for the patient holds for every slide.
+        who.toggle("sex", "female");
+        assert_eq!(shown(&who, &p), ["b"]);
+        who.toggle("diagnosis", "Moderate dysplasia");
+        assert_eq!(shown(&who, &p).len(), 5);
+        // Slides whose sample says nothing.
+        who.toggle("diagnosis", "Normal");
+        who.toggle_missing("diagnosis");
+        assert_eq!(shown(&who, &p), ["a", "a2", "c", "d"]);
     }
 
     #[test]

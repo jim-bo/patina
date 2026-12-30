@@ -165,7 +165,11 @@ pub fn ready(p: &mut Session, shown: bool) {
     plotted(&sum, &mut u.ask);
     u.sum = Some(sum);
     u.list = clinical_stats::find(patients, &u.who, &u.sort, u.down);
-    u.fit = u.list.iter().flat_map(|p| p.slides.clone()).collect();
+    u.fit = u
+        .list
+        .iter()
+        .flat_map(|p| u.who.slides(p).into_iter().cloned())
+        .collect();
     u.asked = Some(now);
     p.apply_query();
 }
@@ -1686,6 +1690,9 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
             if t.measured {
                 ui.weak(format!("{}. For research, not for care.", t.origin.from));
             } else {
+                for n in &t.notes {
+                    ui.weak(n);
+                }
                 ui.horizontal_wrapped(|ui| origin(ui, &t.origin));
             }
         });

@@ -426,6 +426,7 @@ fn count_cells(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
 
 fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
+    let who = who(args)?;
     let Found {
         of, found, read, ..
     } = find(&ctx, args)?;
@@ -440,6 +441,9 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .take(n("limit", PATIENTS))
         .collect();
     let mut out = json!({ "patients": of, "found": found.len(), "shown": shown });
+    if !who.filters.is_empty() {
+        out["fitting"] = clinical_stats::fitting(&shown, &who);
+    }
     if let Some(read) = read {
         out["projects"] = json!(read);
     }
@@ -545,7 +549,7 @@ impl Extension for ClinicalCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field."),
+            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. With filters, fitting has for each patient shown the ids of the slides that fit: a patient's samples can differ, so use those and not all of their slides."),
         );
         #[cfg(not(target_arch = "wasm32"))]
         r.add(
