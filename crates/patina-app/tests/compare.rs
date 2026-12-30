@@ -4,7 +4,7 @@
 //! slide and a copy of it moved by a known transform, so it needs no files.
 //! See `tests/ui.rs` for how the harness and snapshots work.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};

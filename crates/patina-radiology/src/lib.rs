@@ -152,6 +152,10 @@ pub struct Slice {
 pub struct Series {
     pub series_instance_uid: String,
     pub study_instance_uid: String,
+    /// Frame of Reference UID: scans that share one give positions from the
+    /// same point in the patient. Empty if the files don't say.
+    #[serde(skip)]
+    pub frame_of_reference: String,
     pub modality: String,
     pub description: String,
     pub body_part: String,
@@ -581,6 +585,10 @@ pub struct SliceHeader {
     /// See [`Series::units`]. Lists kept from before it was read have none.
     #[serde(default)]
     pub units: String,
+    /// See [`Series::frame_of_reference`]. Lists kept from before it was read
+    /// have none.
+    #[serde(default)]
+    pub frame_of_reference: String,
     pub photometric: String,
     pub position: Option<[f64; 3]>,
     pub orientation: Option<[f64; 6]>,
@@ -703,6 +711,7 @@ pub fn header_from_object(obj: &DefaultDicomObject, key: String) -> SliceHeader 
             .unwrap_or(16) as u16,
         signed: int(obj, tags::PIXEL_REPRESENTATION) == Some(1),
         units: text(obj, tags::UNITS),
+        frame_of_reference: text(obj, tags::FRAME_OF_REFERENCE_UID),
         frames: int(obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32,
         photometric: text(obj, tags::PHOTOMETRIC_INTERPRETATION),
         position: arr(tags::IMAGE_POSITION_PATIENT, 3).map(|v| [v[0], v[1], v[2]]),
@@ -903,6 +912,7 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
     Some(Series {
         series_instance_uid: first.series.clone(),
         study_instance_uid: first.study.clone(),
+        frame_of_reference: first.frame_of_reference.clone(),
         modality: first.modality.clone(),
         description: first.description.clone(),
         body_part: first.body_part.clone(),

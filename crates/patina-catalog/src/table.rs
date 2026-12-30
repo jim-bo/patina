@@ -14,16 +14,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::{Entry, Lock, LockRow};
 
-/// A table of `catalog/tables/`, unpacked.
-fn builtin_table(name: &str) -> Option<Result<SlideTable, String>> {
+/// The text of a table of `catalog/tables/`, unpacked.
+pub(crate) fn builtin_text(name: &str) -> Option<Result<String, String>> {
     let (_, gz) = crate::compiled::TABLES.iter().find(|(n, _)| *n == name)?;
     let mut text = String::new();
-    Some(
-        flate2::read::GzDecoder::new(*gz)
-            .read_to_string(&mut text)
-            .map_err(|e| e.to_string())
-            .and_then(|_| SlideTable::parse(&text)),
-    )
+    let read = flate2::read::GzDecoder::new(*gz).read_to_string(&mut text);
+    Some(read.map(|_| text).map_err(|e| e.to_string()))
+}
+
+/// A table of `catalog/tables/`, parsed.
+fn builtin_table(name: &str) -> Option<Result<SlideTable, String>> {
+    Some(builtin_text(name)?.and_then(|text| SlideTable::parse(&text)))
 }
 
 /// A built-in table that no entry's source names, parsed.

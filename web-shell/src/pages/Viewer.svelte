@@ -19,7 +19,7 @@
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
   import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
-  import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, unlock, lockedPassed, closeProblem, countsText, drawnText, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, isLocked, hasCells, multichannel } from "../lib/shell.svelte.js";
+  import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, unlock, lockedPassed, stepped, closeProblem, countsText, drawnText, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, isLocked, hasCells, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
   import Icon from "../parts/Icon.svelte";
@@ -59,13 +59,17 @@
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
-  import { images, loadImages, nameOf, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { images, loadImages, nameOf, outlinesOn, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { reads } from "../lib/reading.svelte.js";
   import { flip, remember, readExams, land, next, onePatient, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
   import ViewOnlyWhy from "../parts/ViewOnlyWhy.svelte";
   import { onScreen, offScreen } from "../lib/news.svelte.js";
   import { places } from "../lib/places.svelte.js";
   import Tour from "../parts/Tour.svelte";
+  import Grab from "../parts/Grab.svelte";
+  import TopTiles from "../parts/TopTiles.svelte";
+  import "../lib/swipes.js";
   import WhichScan from "../parts/WhichScan.svelte";
   import { tour, isGuide } from "../lib/tour.svelte.js";
   import AskAccess from "../parts/AskAccess.svelte";
@@ -89,6 +93,8 @@
   let { projects, forAgent = false } = $props();
   let canvas, root;
   let stage = $state({ w: 0, h: 0 });
+  // How wide the buttons beside the name are, on a phone.
+  let beside = $state(46);
   let opening = $state(false);
   // What the address asks for that isn't there: "project" or "slide".
   let missing = $state(null);
@@ -280,11 +286,32 @@
   });
   // And what others have outlined on it. Asked for again on coming back to
   // the scan, which changes nothing there.
-  const published = $derived(scanUp && flip.scan?.key === route.scan ? (flip.scan.outlines ?? []) : []);
-  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.map((o) => o.source)]) : "");
+  // Those only software made are read when asked for (`asked`).
+  let listed = $state({ scan: null, outlines: [], asked: [] });
+  const scanKey = $derived(scanUp ? route.scan : "");
   $effect(() => {
-    if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1] }).catch(say);
+    const scan = scanKey;
+    if (!scan || untrack(() => listed.scan) === scan) return;
+    listed = { scan, outlines: [], asked: [] };
+    // One of a project read independently keeps others' outlines to itself.
+    if (reads(route.project)) return;
+    outlinesOn(scan)
+      .then((outlines) => listed.scan === scan && (listed.outlines = outlines))
+      .catch(() => say("Couldn't look up the outlines published for this scan. Open it again to retry."));
   });
+  const published = $derived.by(() => {
+    if (!scanUp) return [];
+    const own = flip.scan?.key === route.scan ? (flip.scan.outlines ?? []) : [];
+    const more = listed.scan === route.scan ? listed.outlines : [];
+    return [...own, ...more.filter((o) => !own.some((x) => x.source === o.source))];
+  });
+  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.filter((o) => !o.software || listed.asked.includes(o.source)).map((o) => o.source), published.filter((o) => o.software).map((o) => [o.source, o.title])]) : "");
+  $effect(() => {
+    if (!publishedOf) return;
+    const [, sources, software] = JSON.parse(publishedOf);
+    run("series.outlines", { sources, listed: true, software }).catch(say);
+  });
+  const askOutlines = (source, on) => (listed.asked = on ? [...listed.asked, source] : listed.asked.filter((s) => s !== source));
   // Those stored with the scan come by themselves.
   const storedMasks = $derived(scanUp ? (viewer.page.series.outlines ?? []).filter((m) => m.stored).length : 0);
   // Whether a model has outlined the anatomy on this CT, or may. Only for a
@@ -559,7 +586,7 @@
       : ui.phone
       // Undo takes a row of its own over slides side by side, where it would
       // lie on whose slide it is.
-      ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? stage.h * 0.47 : flips ? 128 : 74 }
+      ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? (ui.tray.kept ?? stage.h * 0.47) : (flips ? 128 : 74) + (stepped() ? 58 : 0) }
       : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
   // What hides the slide now, also where the canvas doesn't make room for it.
@@ -745,7 +772,7 @@
           <button class="fold" aria-expanded={open[id]} onclick={() => (open[id] = !open[id])}><Icon name={open[id] ? "down" : "right"} size={14} />{name}<small>{count}</small></button>
           {#if id === "agent"}<Eye on={agentMarks.visible} label="what an agent drew" flip={hideAgentMarks} />{:else if toggle}<Eye on={isOn(toggle)} label={id === "qc" ? "slide QC outlines" : name.toLowerCase()} flip={() => act(toggle)} />{/if}
         </div>
-        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else if id === "pred"}<Predictions done={() => ui.phone && (ui.sheet = false)} />{:else}<Channels />{/if}{/if}
+        {#if open[id]}{#if id === "find"}<Findings />{:else if id === "agent"}<AgentMarks />{:else if id === "pub"}<Outlines {published} asked={listed.asked} ask={askOutlines} done={() => ui.phone && (ui.sheet = false)} />{:else if id === "check"}{#each checks as c (c.run.id + c.unit)}<ScanCheck check={c} reload={readAnatomy} />{/each}{:else if id === "stored"}<Outlines done={() => ui.phone && (ui.sheet = false)} />{:else if id === "anatomy"}<Anatomy state={anatomy} reload={readAnatomy} />{:else if id === "features"}<Features state={features} reload={readFeatures} />{:else if id === "scan"}<Contrast />{:else if id === "ann"}<Annotations done={() => ui.phone && (ui.sheet = false)} />{:else if id === "qc"}<SlideQc />{:else if id === "cells"}<ColorBy done={() => ui.phone && (ui.sheet = false)} /><CellTypes /><Found />{:else if id === "pred"}<Predictions done={() => ui.phone && (ui.sheet = false)} />{:else}<Channels />{/if}{/if}
       </div>
     {/each}
   {:else}
@@ -878,7 +905,7 @@
     {/if}
 
     <div class="topbar">
-    <header class="float where">
+    <header class="float where" style:max-width={ui.phone ? `calc(100% - ${beside + 32}px)` : null}>
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
       <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other images, and the way out" onclick={() => (slideMenu = !slideMenu)}>
         <span><small>{#if ui.phone && saysViewOnly()}View only ·{" "}{/if}{#if numbered}{numbered} ·{" "}{/if}{project?.name ?? (isGuide(route.project) ? "Guided tour" : route.project ? "Project" : "Scan")}</small><strong>{(numbered ? flip.scan.name : slideName) || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
@@ -890,7 +917,7 @@
     <!-- In every task, at one place: a phone has it once there is something
          to take back, so that the slide keeps its room. -->
     {#if undoes}<div class="float undoes"><History /></div>{/if}
-    <div class="float actions">
+    <div class="float actions" bind:offsetWidth={beside}>
       {#if !ui.phone && !scanOnly}<History />{/if}
       <button class="find" aria-label="Find anything" title={`Find anything (${FIND_KEYS})`} onclick={() => (ui.palette = true)}><Icon name="search" />{#if !ui.phone}<span>Find anything</span><kbd>{FIND_KEYS}</kbd>{/if}</button>
       {#if route.slide && !missing}<Here most={ui.phone ? 1 : 3} />{/if}
@@ -975,10 +1002,12 @@
     {:else}
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
       {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
+      {#if !ui.sheet && !drawing && !findings.drawing && !details && !cellPicked}<TopTiles />{/if}
       {#if !drawing && !findings.drawing && (ui.sheet || details || cellPicked)}
-        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"}>
-          <button class="grab" aria-label="Close panel" onclick={() => { if (!ui.sheet) act(details ? "objects.select" : "selection.clear", details ? { ids: [] } : {}); ui.sheet = false; }}></button>
-          <div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad">{#if details}<Details />{:else}<CellCard />{/if}</div>{/if}</div>
+        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"} style:max-height={ui.tray.tall === null ? null : `min(${ui.tray.tall}px, var(--most))`}>
+          <Grab close={() => { if (!ui.sheet) act(details ? "objects.select" : "selection.clear", details ? { ids: [] } : {}); ui.sheet = false; }} />
+          <!-- Each task from its top. -->
+          {#key ui.sheet && now}<div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad">{#if details}<Details />{:else}<CellCard />{/if}</div>{/if}</div>{/key}
         </section>
       {/if}
       <nav class="float dock" aria-label="Task">

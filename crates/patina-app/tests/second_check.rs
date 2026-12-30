@@ -4,7 +4,7 @@
 //! sees why, fixes it and signs off again, and bob confirms. See
 //! `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

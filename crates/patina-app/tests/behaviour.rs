@@ -5,7 +5,7 @@
 //! else that changes is a failure. That is how a click that quietly does
 //! more than it says is caught. How to write one: `docs/testing.md`.
 
-mod common;
+use crate::common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

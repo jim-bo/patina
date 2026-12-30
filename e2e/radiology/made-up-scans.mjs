@@ -7,7 +7,8 @@
 // - a message leaves the text over the scan readable (#797);
 // - a freehand line that encloses nothing files no finding, and says so (#796);
 // - a slide's drawing tool does nothing to the scan beside it, and says so (#695).
-//   At a laptop and a phone size.
+//   At a laptop and a phone size;
+// - "not for diagnosis" covers no outline's name on a phone held sideways (#969).
 //
 //   scripts/build-web.sh
 //   cargo build -p patina-server
@@ -204,6 +205,45 @@ async function run(size, options) {
 
 try {
   await run("laptop", { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+} catch (e) {
+  failures.push(String(e));
+  console.error(e);
+}
+/// At every zoom and place of the scan, upright and sideways.
+async function namesAndNotice() {
+  for (const [way, options] of [["sideways", devices["Pixel 7 landscape"]], ["upright", devices["Pixel 7"]]]) {
+    const { context, page } = await signedIn(browser, srv, options);
+    await page.goto(`${srv.url}/app/shell/#/projects/${srv.project}/studies/${CT}`);
+    await until(page, () => { const s = window.patina?.page?.()?.series; return s?.shown && s.outlines.length && s.outlines.every((m) => m.status !== "loading"); }, null, 60000);
+    let seen = 0, near = 0;
+    const under = [];
+    const { width, height } = page.viewportSize();
+    const cdp = await context.newCDPSession(page);
+    // Two fingers move the scan, a little at a time.
+    const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === null ? [] : [{ x: width / 2 - 40, y, id: 0 }, { x: width / 2 + 40, y, id: 1 }] });
+    for (const to of [0.25, 0.75]) {
+      await touch("touchStart", height * 0.5);
+      for (let k = 1; k <= 24; k++) {
+        await touch("touchMove", height * (0.5 + ((to - 0.5) * k) / 24));
+        await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+        const { names, notice } = await page.evaluate(() => window.patina.page().parts);
+        seen += names.length;
+        for (const n of names) {
+          if (n[0] < notice[2] && n[2] > notice[0] && n[1] < notice[3] && n[3] > notice[1]) under.push(n);
+          if (n[0] < notice[2] && n[2] > notice[0] && n[1] < notice[3] + 30 && n[3] > notice[1] - 30) near++;
+        }
+      }
+      await touch("touchEnd", null);
+      await page.keyboard.press("0");
+      await page.waitForTimeout(200);
+    }
+    await page.screenshot({ path: `e2e-out/made-up-notice-${way}.png` });
+    check(seen > 0 && !under.length, `${way}: no name is under "not for diagnosis" (${seen} names, ${near} close to it, ${under.length} under it)`);
+    await context.close();
+  }
+}
+try {
+  await namesAndNotice();
 } catch (e) {
   failures.push(String(e));
   console.error(e);

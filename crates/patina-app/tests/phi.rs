@@ -3,7 +3,7 @@
 //! Candidate boxes, and `phi.check` / `phi.report` work from an agent.
 //! See `docs/phi.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};

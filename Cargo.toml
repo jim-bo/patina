@@ -53,7 +53,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.2.4"
+version = "0.2.5"
 edition = "2024"
 # wsi-rs needs Rust 1.99 or newer.
 rust-version = "1.99"
@@ -118,8 +118,13 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# Used only by the release workflow (.github/workflows/release.yml): a
-# smaller, stripped binary. Everyday builds keep the plain release profile.
+# Keep local debug builds small on disk and fast to link: line tables give
+# full file:line backtraces without multi-GB DWARF, while leaving dependencies
+# unoptimised avoids doubling cold first-build time. Hot dependencies that
+# need optimisation are listed individually below.
+[profile.dev]
+debug = "line-tables-only"
+
 # Registration loops over every pixel many times; unoptimised it is too
 # slow even for tests.
 [profile.dev.package.patina-register]
@@ -153,12 +158,8 @@ opt-level = 3
 [profile.dev.package.rten-tensor]
 opt-level = 3
 
-# Used by CI's test job (`cargo test --profile ci`). Tests run unoptimised
-# by default, and most of their time went to running dependency code
-# (candle and tract inference, egui and wgpu, image codecs) in debug mode.
-# This keeps the workspace's own crates as in `dev` (debug assertions,
-# overflow checks) but optimises every dependency, and keeps only line
-# tables so the build cache stays small.
+# Faster CI tests: dependencies are built once and cached across runs, while
+# Patina's own crates stay unoptimised for quick compiles and debug checks.
 [profile.ci]
 inherits = "dev"
 debug = "line-tables-only"
@@ -166,6 +167,8 @@ debug = "line-tables-only"
 [profile.ci.package."*"]
 opt-level = 2
 
+# Used only by the release workflow (.github/workflows/release.yml): a
+# smaller, stripped binary. Everyday builds keep the plain release profile.
 [profile.dist]
 inherits = "release"
 lto = "thin"

@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 pub mod api;
 pub mod apply;
 mod aspera;
+pub mod aspera_setup;
 pub mod clinical;
 pub mod copies;
 pub mod croissant;

@@ -3,7 +3,7 @@
 //! Redact regions, import candidate regions, and blind the slide names.
 //! See `docs/review.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

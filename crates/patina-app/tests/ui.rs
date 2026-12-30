@@ -11,7 +11,7 @@
 //! software Vulkan like a developer's container does. Other platforms run
 //! the same interactions and skip the image comparison.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};

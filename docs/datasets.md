@@ -350,18 +350,45 @@ Patina can add these to a project along with the slides.
 | `monkey` | Monocytes and lymphocytes | The MONKEY challenge team |
 | `orion-crc` | Cells (MCMICRO single-cell table) | Lin, Chen, Campton et al. 2023 (Laboratory of Systems Pharmacology, Harvard Medical School) |
 | `tcga-blca` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-blca` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-blca` | Tertiary lymphoid structures | van Rijthoven et al. 2024 (Radboud UMC and University of Zurich) |
 | `tcga-brca` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-brca` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-cesc` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-cesc` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-coad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-coad` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-esca` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-gbm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-gbm` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-hnsc` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-kirc` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-kirc` | Tertiary lymphoid structures | van Rijthoven et al. 2024 (Radboud UMC and University of Zurich) |
+| `tcga-kirp` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-lgg` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-lihc` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-luad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-luad` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-lusc` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-lusc` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-lusc` | Tertiary lymphoid structures | van Rijthoven et al. 2024 (Radboud UMC and University of Zurich) |
+| `tcga-ov` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-paad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-paad` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-pcpg` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-prad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-prad` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-read` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-read` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-sarc` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-skcm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-skcm` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-stad` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-stad` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-thca` | Tumour areas | Loeffler and Kather 2021 |
+| `tcga-thym` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-ucec` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
+| `tcga-ucec` | Tumour areas | Loeffler and Kather 2021 |
 | `tcga-uvm` | Nuclei (Pan-Cancer segmentation) | Stony Brook University (Hou et al. 2020), converted to DICOM by the Imaging Data Commons |
 | `tiger` | Tissue regions and lymphocytes | The TIGER challenge team |
 

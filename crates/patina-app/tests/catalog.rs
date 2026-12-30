@@ -6,7 +6,7 @@
 //! bucket and streams one slide into the viewer; `PATINA_SCREENSHOT_DIR`
 //! saves what the window and the slide look like.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};
@@ -1123,8 +1123,12 @@ fn plan_then_add_without_a_phi_check() {
         run(h, "catalog.plan", a)
     };
     let p = plan(&mut h, Value::Null);
-    assert_eq!((&p["layers"], &p["fetch_bytes"]), (&json!([]), &json!(0)));
+    // Unasked, only the outlines come, which are small.
+    assert_eq!(p["layers"].as_array().map(Vec::len), Some(1), "{p}");
+    assert_eq!(p["layers"][0]["id"], "tumour-outlines", "{p}");
+    assert!(p["fetch_bytes"].as_u64().unwrap() < 1_000_000, "{p}");
     let p = plan(&mut h, json!(["nuclei"]));
+    assert_eq!(p["layers"][0]["id"], "nuclei", "{p}");
     assert_eq!(p["layers"][0]["slides"], 1, "{p}");
     assert!(p["fetch_bytes"].as_u64().unwrap() > 1_000_000, "{p}");
     // Leave the layer out: nothing to fetch.
@@ -1634,4 +1638,73 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     settle(&mut h);
     assert!(h.query_all_by_label_contains(NAME).next().is_some());
     assert!(!code(&h), "nor on Home");
+}
+
+/// A link from a web page shows a dataset's page and does nothing else. One
+/// whose slides can't stream doesn't say that they do (issue 972).
+#[test]
+fn a_link_shows_a_dataset() {
+    use egui_kittest::kittest::Queryable;
+    let open = |link: &str| {
+        let mut h = harness(StartOptions {
+            config_dir: Some(temp_dir("link")),
+            target: Some(link.into()),
+            ..Default::default()
+        });
+        settle(&mut h);
+        h
+    };
+    let h = open("patina://catalog/acrobat");
+    assert!(
+        h.query_by_label_contains("ACROBAT: breast cancer")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("Each slide opens once its file is here")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("These slides don't stream")
+            .is_some()
+    );
+    assert!(h.query_by_label_contains("slides stream until").is_none());
+    assert_eq!(h.state().state_json()["notice"], Value::Null);
+    assert!(
+        h.query_by_label_contains("Keep a copy of all 4,212 slides")
+            .is_some()
+    );
+    // The table's tick boxes have names (issue 975).
+    assert!(h.query_by_label("All slides shown").is_some());
+
+    // One that comes only by Aspera says so before anything is downloaded.
+    let mut h = open("patina://catalog/sln-breast");
+    for _ in 0..400 {
+        if h.query_by_label_contains("Looking for the program")
+            .is_none()
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        h.step();
+    }
+    let ready =
+        patina_catalog::aspera_setup::has() == patina_catalog::aspera_setup::Has::Everything;
+    assert_eq!(
+        h.query_by_label("This dataset needs IBM Aspera").is_none(),
+        ready
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let image = h.render().unwrap();
+        image
+            .save(std::path::Path::new(&out).join("aspera.png"))
+            .unwrap();
+    }
+
+    for (link, says) in [
+        ("patina://catalog/not-here", "doesn't list the dataset"),
+        ("patina://open?path=/etc/hosts", "doesn't know that link"),
+    ] {
+        let h = open(link);
+        assert!(h.query_by_label_contains(says).is_some(), "{link}");
+    }
 }

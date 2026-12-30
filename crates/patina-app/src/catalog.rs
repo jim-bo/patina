@@ -22,6 +22,7 @@ use patina_api::{Command, Extension, Menu, Registry, Value, Viewer, json};
 use patina_catalog::{Copies, CopyState, CopyStatus, Ctl, Entry, Facet, Lock, Query, layers_onto};
 
 pub mod access;
+mod aspera;
 
 /// What the app gives the catalog commands.
 pub trait CatalogHost: Viewer {
@@ -71,6 +72,8 @@ pub struct CatalogPanel {
     copies: Option<Arc<Copies>>,
     /// The person's account, for datasets that need one.
     access: access::AccessPanel,
+    /// What fetches the datasets that come only by Aspera.
+    aspera: aspera::AsperaPanel,
 }
 
 impl CatalogPanel {
@@ -92,6 +95,11 @@ impl CatalogPanel {
             copies,
             ..Self::default()
         }
+    }
+
+    /// Whether the catalog has the dataset.
+    pub fn lists(&mut self, id: &str, config: Option<&std::path::Path>) -> bool {
+        self.entries(config).iter().any(|e| e.id == id)
     }
 
     fn entries(&mut self, config: Option<&std::path::Path>) -> &[Entry] {
@@ -832,12 +840,11 @@ pub(crate) fn files_dir(config: Option<&std::path::Path>, id: &str) -> PathBuf {
         .join(id)
 }
 
-/// Published outlines as the slice viewer takes it: where to read it, and what
-/// the list says about it.
-pub fn mask_shown(
-    o: patina_catalog::outlines::ScanOutline,
-) -> (String, crate::series_outlines::About) {
+/// Published outlines as the slice viewer takes them: where to read them, and
+/// what the list says about them.
+pub fn mask_shown(o: patina_catalog::outlines::ScanOutline) -> crate::series_outlines::Listed {
     let mut words = match o.made.as_str() {
+        _ if o.software => format!("{}.", o.licence),
         "" if o.note.is_empty() => {
             format!("The file doesn't say how it was made. {}.", o.licence)
         }
@@ -852,7 +859,11 @@ pub fn mask_shown(
         words,
         link: format!("https://doi.org/{}", o.doi),
     };
-    (o.source, about)
+    crate::series_outlines::Listed {
+        source: o.source,
+        about,
+        software: o.software.then_some(o.title),
+    }
 }
 
 /// Where scans opened from the catalog are kept.
@@ -2603,6 +2614,9 @@ fn dataset_page(
         if e.needs_account() {
             access::card(ui, &mut panel.access, &e);
         }
+        if aspera::needed(&e) {
+            aspera::card(ui, &mut panel.aspera);
+        }
         egui::CollapsingHeader::new("About this dataset")
             .id_salt(("catalog-about", &id))
             .default_open(false)
@@ -2959,6 +2973,7 @@ fn slide_table(
         let mut a = all;
         if ui
             .add_sized([W_TICK, row_h], egui::Checkbox::without_text(&mut a))
+            .accessible_name("All slides shown")
             .on_hover_text("Tick every row shown")
             .changed()
         {
@@ -3033,6 +3048,7 @@ fn slide_table(
                     let mut t = panel.browse.ticked.contains(&r.key);
                     if ui
                         .add_sized([W_TICK, row_h], egui::Checkbox::without_text(&mut t))
+                        .accessible_name(if r.slide.is_empty() { &r.key } else { &r.slide })
                         .changed()
                     {
                         if t {
@@ -3249,8 +3265,16 @@ fn action_bar(
     });
         ui.label(
             egui::RichText::new(format!(
-                "Slides stream from {}: adding them takes no disk space.{}{}{}",
-                source_name(e),
+                "{}{}{}{}",
+                if patina_catalog::search::loads(e) == "streams" {
+                    format!(
+                        "Slides stream from {}: adding them takes no disk space.",
+                        source_name(e)
+                    )
+                } else {
+                    "These slides don't stream. Keep a copy below, then add the slides that have arrived."
+                        .to_owned()
+                },
                 if e.layers.iter().any(|l| panel.browse.brings(e, l)) {
                     " The files of the ticked annotation layers are downloaded."
                 } else {
@@ -3367,11 +3391,18 @@ fn copy_bar(
     let Some(copies) = panel.copies.clone() else {
         return;
     };
+    let streams = patina_catalog::search::loads(e) == "streams";
     let status = copies.status(&e.id);
     let folder = match (&status, &panel.browse.copy_dir) {
         (Some(s), _) => Some(s.folder.clone()),
         (None, Some(d)) => Some(d.join(&e.id)),
         (None, None) => copies.last_folder().map(|d| d.join(&e.id)),
+    };
+    // Nothing ticked is every slide shown, which can be a whole study.
+    let every = if chosen.len() > 1 && panel.browse.ticked.is_empty() {
+        "all "
+    } else {
+        ""
     };
     let look = look_at_copy(panel, &copies, e, chosen, folder.as_deref(), &status);
     ui.horizontal(|ui| {
@@ -3437,7 +3468,11 @@ fn copy_bar(
                     }
                     return None;
                 }
-                ui.label("Delete its files? The slides stream again.");
+                ui.label(if streams {
+                    "Delete its files? The slides stream again."
+                } else {
+                    "Delete its files? To open these slides again, you download them again."
+                });
                 let out = ui
                     .button("Delete files")
                     .clicked()
@@ -3454,16 +3489,19 @@ fn copy_bar(
         if !matches!(s.state, CopyState::Complete | CopyState::Downloading) {
             ui.label(egui::RichText::new(copy_state(s)).small().weak());
         }
+        if s.state == CopyState::Downloading && s.bytes_done == 0 && aspera::needed(e) {
+            ui.label(egui::RichText::new(aspera::CONNECTING).small().weak());
+        }
     }
     if look.more == 0 || chosen.is_empty() {
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        let fits = matches!(look.space, Some(Ok(_))) && panel.access.granted(e);
+        let fits = matches!(look.space, Some(Ok(_))) && panel.access.granted(e) && panel.aspera.ready(e);
         let label = if status.is_some() {
-            format!("Add {what} to the copy ({})", gb(look.bytes))
+            format!("Add {every}{what} to the copy ({})", gb(look.bytes))
         } else {
-            format!("Keep a copy of {what} ({})", gb(look.bytes))
+            format!("Keep a copy of {every}{what} ({})", gb(look.bytes))
         };
         if ui
             .add_enabled(fits, egui::Button::new(label))
@@ -3477,18 +3515,21 @@ fn copy_bar(
             panel.browse.copy_look = None;
             panel.browse.message = r.err().map(Err);
         }
+        let how = if streams {
+            "Browse now, fill in behind: slides stream until their file is here, then open from disk."
+        } else {
+            "Each slide opens once its file is here."
+        };
         let note = match &look.space {
             Some(Err(err)) => {
                 egui::RichText::new(err.clone()).color(egui::Color32::from_rgb(220, 120, 60))
             }
             Some(Ok(free)) => egui::RichText::new(format!(
-                "Browse now, fill in behind: slides stream until their file is here, then open from disk.{}",
+                "{how}{}",
                 free.map_or_else(String::new, |f| format!(" {} free there.", gb(f)))
             ))
             .weak(),
-            None => egui::RichText::new(
-                "Browse now, fill in behind: slides stream until their file is here. Choose a folder to check the space.",
-            )
+            None => egui::RichText::new(format!("{how} Choose a folder to check the space."))
             .weak(),
         };
         ui.label(note.small());

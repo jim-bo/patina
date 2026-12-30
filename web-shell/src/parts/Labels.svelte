@@ -26,7 +26,14 @@
 {#each layers as l (l.id)}
   <section class="labels" aria-label={l.title}>
     <h3>{l.title}</h3>
-    {#if l.made_by}<p class="facts">{l.made_by}</p>{/if}
+    {#if l.made_by}<p class="facts">{l.made_by}.{l.method ? ` ${l.method}.` : ""}</p>{/if}
+    {#if l.description}
+      <details>
+        <summary><span>About these</span></summary>
+        <p>{l.description}</p>
+        {#if l.citation}<p class="facts">{l.citation}{l.licence ? ` (${l.licence})` : ""}</p>{/if}
+      </details>
+    {/if}
     {#each l.rows as c (c.name)}
       <details>
         <summary title={c.cards.map((k) => k.lines.join("\n")).join("\n\n")}><i class="dot" style:background={rgb(c.color)}></i><span>{c.label}</span><small>{c.count.toLocaleString()}</small></summary>

@@ -3,7 +3,7 @@
 //! the agent path: registry commands with arguments, region capture and
 //! GeoJSON files. See `ui.rs` for how the harness works.
 
-mod common;
+use crate::common;
 
 use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;

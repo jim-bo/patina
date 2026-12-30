@@ -7,10 +7,35 @@ rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 publish.workspace = true
+# See tests/app.rs.
+autotests = false
 
 [[bin]]
 name = "patina"
 path = "src/main.rs"
+
+# One program for nearly all tests (tests/app.rs), and these on their own.
+# Named `app` (not `all`) so `--workspace --test all` on macOS only runs
+# patina-server's tests/all.rs.
+[[test]]
+name = "app"
+path = "tests/app.rs"
+
+[[test]]
+name = "gated"
+path = "tests/gated.rs"
+
+[[test]]
+name = "gated_synapse"
+path = "tests/gated_synapse.rs"
+
+[[test]]
+name = "headless"
+path = "tests/headless.rs"
+
+[[test]]
+name = "mcp_http"
+path = "tests/mcp_http.rs"
 
 [features]
 default = ["headless"]

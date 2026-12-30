@@ -3,7 +3,7 @@
 //! and refusing what the signed-in user may not do. See `tests/ui.rs` for
 //! how the harness works.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 

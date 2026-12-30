@@ -82,8 +82,32 @@ const MAPPINGS: &[(&str, &str)] = &[
         include_str!("../../../catalog/mappings/tcga-coad.toml"),
     ),
     (
+        "tcga-esca.toml",
+        include_str!("../../../catalog/mappings/tcga-esca.toml"),
+    ),
+    (
         "tcga-gbm.toml",
         include_str!("../../../catalog/mappings/tcga-gbm.toml"),
+    ),
+    (
+        "tcga-hnsc.toml",
+        include_str!("../../../catalog/mappings/tcga-hnsc.toml"),
+    ),
+    (
+        "tcga-kirc.toml",
+        include_str!("../../../catalog/mappings/tcga-kirc.toml"),
+    ),
+    (
+        "tcga-kirp.toml",
+        include_str!("../../../catalog/mappings/tcga-kirp.toml"),
+    ),
+    (
+        "tcga-lgg.toml",
+        include_str!("../../../catalog/mappings/tcga-lgg.toml"),
+    ),
+    (
+        "tcga-lihc.toml",
+        include_str!("../../../catalog/mappings/tcga-lihc.toml"),
     ),
     (
         "tcga-luad.toml",
@@ -94,8 +118,16 @@ const MAPPINGS: &[(&str, &str)] = &[
         include_str!("../../../catalog/mappings/tcga-lusc.toml"),
     ),
     (
+        "tcga-ov.toml",
+        include_str!("../../../catalog/mappings/tcga-ov.toml"),
+    ),
+    (
         "tcga-paad.toml",
         include_str!("../../../catalog/mappings/tcga-paad.toml"),
+    ),
+    (
+        "tcga-pcpg.toml",
+        include_str!("../../../catalog/mappings/tcga-pcpg.toml"),
     ),
     (
         "tcga-prad.toml",
@@ -106,12 +138,24 @@ const MAPPINGS: &[(&str, &str)] = &[
         include_str!("../../../catalog/mappings/tcga-read.toml"),
     ),
     (
+        "tcga-sarc.toml",
+        include_str!("../../../catalog/mappings/tcga-sarc.toml"),
+    ),
+    (
         "tcga-skcm.toml",
         include_str!("../../../catalog/mappings/tcga-skcm.toml"),
     ),
     (
         "tcga-stad.toml",
         include_str!("../../../catalog/mappings/tcga-stad.toml"),
+    ),
+    (
+        "tcga-thca.toml",
+        include_str!("../../../catalog/mappings/tcga-thca.toml"),
+    ),
+    (
+        "tcga-thym.toml",
+        include_str!("../../../catalog/mappings/tcga-thym.toml"),
     ),
     (
         "tcga-ucec.toml",

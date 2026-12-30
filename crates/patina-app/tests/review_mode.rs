@@ -5,7 +5,7 @@
 //! back to a refreshed My work. Then the same on a server, with a second
 //! checker. See `docs/review-mode.md`.
 
-mod common;
+use crate::common;
 
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { test } from "node:test";
-import { appShares, learn, macShares, outputs, plan, readTimes, readWorkspace, ROOT, run, share } from "./test-plan.mjs";
+import { appModules, appShares, learn, macShares, outputs, plan, readTimes, readWorkspace, ROOT, run, share } from "./test-plan.mjs";
 
 const crates = readWorkspace();
 const names = crates.map((c) => c.name);
@@ -88,23 +88,34 @@ test("every crate has exactly one test job", () => {
 
 test("every app test program lands on exactly one machine", () => {
   const { programs } = crates.find((c) => c.name === "patina-app");
-  assert.ok(programs.length > 30);
-  // With the times on file, and with none: a program without a time runs too.
+  const modules = appModules();
+  const standalone = programs.filter((n) => n !== "app");
+  assert.ok(modules.length > 30);
+  // With the times on file, and with none: a module without a time runs too.
   for (const times of [readTimes(), {}]) {
     const shares = appShares(plan(null, crates), crates, times);
     assert.equal(shares.length, 4);
-    const placed = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
-    assert.deepEqual(placed.sort(), [...programs].sort());
+    const placedMods = shares.flatMap((s) => [...s.filter.matchAll(/(\w+)::/g)].map((m) => m[1]));
+    const placedBins = shares.flatMap((s) => [...s.bins.matchAll(/--test (\S+)/g)].map((m) => m[1]));
+    assert.deepEqual(placedMods.sort(), [...modules].sort());
+    assert.deepEqual(placedBins.sort(), [...standalone].sort());
+    assert.equal(shares.filter((s) => s.filter.includes("every_test_file_is_listed")).length, 1);
     assert.equal(shares.filter((s) => s.unit && s.args.includes("--lib --bins")).length, 1);
   }
 });
 
 test("the full checks on macOS leave out no test program", () => {
   const shares = macShares(crates, readTimes());
+  const modules = appModules();
   assert.equal(shares.length, 4);
-  const placed = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
-  assert.deepEqual(new Set(placed), new Set(crates.flatMap((c) => c.programs)));
+  const placedBins = shares.flatMap((s) => [...s.args.matchAll(/--test (\S+)/g)].map((m) => m[1]));
+  assert.deepEqual(new Set(placedBins), new Set(crates.flatMap((c) => c.programs)));
+  const placedMods = shares.flatMap((s) => [...s.filter.matchAll(/(\w+)::/g)].map((m) => m[1]));
+  assert.deepEqual(placedMods.sort(), [...modules].sort());
+  assert.equal(shares.filter((s) => s.filter.includes("every_test_file_is_listed")).length, 1);
   assert.equal(shares.filter((s) => s.args.includes("--workspace --lib --bins")).length, 1);
+  const other = shares.find((s) => s.name === "other crates");
+  assert.ok(!other.args.includes("--test app"));
   // Without an app program a share cannot use the cache of main.
   const app = crates.find((c) => c.name === "patina-app").programs;
   assert.ok(shares.every((s) => s.args.includes("--workspace") || app.some((n) => s.args.split(" ").includes(n))));

@@ -4,7 +4,7 @@
 //! reads the answers back, and everything survives reopening the slide.
 //! See `docs/notes.md`.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

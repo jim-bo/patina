@@ -2,7 +2,7 @@
 //! annotations and display settings that survive closing and reopening.
 //! See `tests/ui.rs` for how the harness and snapshots work.
 
-mod common;
+use crate::common;
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::{By, Queryable};

@@ -140,6 +140,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::catalog::check_mapping,
         crate::catalog::plan,
         crate::catalog::copies,
+        crate::catalog::outlines,
         crate::catalog::keep,
         crate::catalog::pause_copy,
         crate::catalog::delete_copy,

@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.2.4"
+    "version": "0.2.5"
   },
   "paths": {
     "/api/v1/server": {
@@ -5780,6 +5780,48 @@
           },
           "403": {
             "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/outlines/{scan}": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "The outlines others published for one of the catalog's scans, and who made them",
+        "operationId": "outlines",
+        "parameters": [
+          {
+            "name": "scan",
+            "in": "path",
+            "description": "The scan's CRDC series UUID in the Imaging Data Commons",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "outlines: for each file its source, set, made, software (nobody drew or corrected it), title, note, doi and licence; none for a scan without any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": {
               "application/json": {
                 "schema": {

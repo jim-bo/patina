@@ -1285,6 +1285,214 @@ const BEHAVIOURS = [
       check((await view())[0] < pinched[0], "one finger moves the slide");
     },
   })),
+  ...[["a phone", PHONE], ["a small phone", LITTLE], ["a phone held sideways", SIDEWAYS]].map(([on, size]) => ({
+    rule: "VIEW-2",
+    title: `the tray is made taller and shorter by its bar in every task, on ${on}`,
+    size,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      const tray = page.locator(".sheet"), bar = t.button("Close panel");
+      const tall = async () => Math.round((await tray.boundingBox()).height);
+      const by = async (dy) => {
+        const b = await bar.boundingBox(), [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+        await t.finger([x, y], [x, y + dy], { hold: 200 });
+      };
+      for (const task of ["Look", "Annotate", "Cells", "Compare", "Review"]) {
+        await t.task(task);
+        await tray.waitFor();
+        await t.still();
+        same(0, await tray.locator(".scroll").first().evaluate((e) => e.scrollTop), `${task}: how far down it opens`);
+        if (task === "Compare") {
+          await t.compare();
+          await t.button("Lens").click();
+          await page.getByText("Hold a finger on either slide").waitFor();
+          await t.button("No lens").click();
+        }
+        // As short as it goes, then taller again.
+        const before = await tall();
+        await by(-(size.height - before));
+        const most = await tall();
+        const top = (await tray.boundingBox()).y;
+        // What a note would be about ends where the tray begins.
+        await t.still();
+        const foot = await page.evaluate(() => {
+          const { place, parts, slide } = window.patina.page(), [, cy, zoom] = place.view, [, y0, , y1] = parts.slide;
+          return (y0 + y1) / 2 + (slide.in_view[3] - cy) * zoom;
+        });
+        if (task !== "Compare") check(foot <= top + 2, `${task}: the part in view ends at ${foot}, the tray begins at ${top}`);
+        check(top >= 120, `${task}: it leaves the slide's name and some slide in view (${top})`);
+        await by(Math.max(0, most - 200));
+        const least = await tall();
+        check(least < most - 20 || most <= 230, `${task}: it gets shorter (${most}, then ${least})`);
+        await by(-60);
+        check((await tall()) > least + 20 || (await tall()) >= most - 2, `${task}: and taller (${least}, then ${await tall()})`);
+        // All of it can be read at this height.
+        const end = await tray.locator(".scroll").first().evaluate((e) => ((e.scrollTop = 1e6), [e.scrollTop + e.clientHeight, e.scrollHeight, e.getBoundingClientRect().bottom, document.querySelector(".dock").getBoundingClientRect().top]));
+        check(end[0] >= end[1] - 2 && end[2] <= end[3] + 1, `${task}: it scrolls to its end, clear of the tasks (${end})`);
+      }
+      // The next task has the height it was left at, and so has the next time.
+      const left = await page.evaluate(() => window.patinaShell.tray.kept);
+      await bar.tap();
+      await tray.waitFor({ state: "detached" });
+      await t.task("Look");
+      same(left, await page.evaluate(() => window.patinaShell.tray.tall), "the height it was left at");
+    },
+  })),
+  {
+    rule: "VIEW-2",
+    title: "a swipe down on the tray's bar, a drag to the bottom and a tap close it",
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      const tray = page.locator(".sheet"), bar = t.button("Close panel");
+      const middle = async () => { const b = await bar.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      await t.task("Look");
+      let [x, y] = await middle();
+      await t.finger([x, y], [x, y + 110], { ms: 40 });
+      await tray.waitFor({ state: "detached" });
+      await t.task("Look");
+      [x, y] = await middle();
+      await t.finger([x, y], [x, PHONE.height - 20], { hold: 250 });
+      await tray.waitFor({ state: "detached" });
+      await t.task("Look");
+      await bar.tap();
+      await tray.waitFor({ state: "detached" });
+      // What is selected is let go the same way.
+      const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 12000, 9000] });
+      await page.evaluate((id) => window.patina.act("objects.select", { ids: [id] }), id);
+      await tray.waitFor();
+      [x, y] = await middle();
+      await t.finger([x, y], [x, y + 110], { ms: 40 });
+      await tray.waitFor({ state: "detached" });
+      same(0, (await page.evaluate(() => window.patina.page().slide.selected ?? [])).length, "what is selected");
+    },
+  },
+  ...["H&E", "Multiplex"].map((slide) => ({
+    rule: "CTRL-1",
+    title: `a swipe up or down over a slider scrolls and changes nothing, on a phone (${slide})`,
+    slide,
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      await t.task("Look");
+      const slider = page.locator('.sheet input[type="range"]').first();
+      const look = async () => JSON.stringify(await page.evaluate(() => window.patina.page().slide.display));
+      const scroll = page.locator(".sheet > .scroll");
+      await slider.evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await t.still();
+      const before = await look(), undo = (await t.look()).undo;
+      // Where the handle is, and away from it; straight, and a little askew.
+      for (const [at, askew] of [[0.5, 0], [0.8, 0], [0.8, 14], [0.3, -14], [0.02, 6]]) {
+        for (const dy of [-120, 120]) {
+          await slider.evaluate((e) => e.scrollIntoView({ block: "center" }));
+          const b = await slider.boundingBox(), from = await scroll.evaluate((e) => e.scrollTop);
+          const [x, y] = [b.x + b.width * at, b.y + b.height / 2];
+          await t.finger([x, y], [x + askew, y + dy]);
+          await t.still();
+          same(before, await look(), `how the slide looks after a swipe of ${[askew, dy]}`);
+          const to = await scroll.evaluate((e) => [e.scrollTop, e.scrollHeight - e.clientHeight]);
+          if (dy < 0 ? from < to[1] - 5 : from > 5) check(to[0] !== from, `it scrolls (${from}, then ${to})`);
+        }
+      }
+      same(undo, (await t.look()).undo, "what Undo takes back");
+      // Sideways it still moves, and a tap sets it.
+      await slider.evaluate((e) => e.scrollIntoView({ block: "center" }));
+      const b = await slider.boundingBox();
+      const value = async () => Number(await slider.inputValue());
+      const [lo, hi] = await slider.evaluate((e) => [+e.min, +e.max]);
+      const handle = b.x + 12 + ((await value()) - lo) / (hi - lo) * (b.width - 24);
+      await t.finger([handle, b.y + b.height / 2], [handle + 70, b.y + b.height / 2 + 4]);
+      await t.until("a drag sideways moves it", async () => (await look()) !== before);
+      if (slide === "H&E") {
+        const was = await value();
+        await page.touchscreen.tap(b.x + b.width * 0.25, b.y + b.height / 2);
+        await t.until("a tap sets it", async () => (await value()) < was);
+      }
+    },
+  })),
+  ...[["a phone", PHONE], ["a small phone", LITTLE]].map(([on, size]) => ({
+    rule: "CTRL-4",
+    title: `a long project name ends before the search button, with its arrow in view, on ${on}`,
+    size,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      await api("PATCH", `/projects/${t.project.id}`, { name: "Prostate adenocarcinoma, a study with a very long name (TCGA-PRAD)" });
+      await t.reload();
+      await page.locator(".slidename", { hasText: "Prostate" }).waitFor();
+      const at = await page.evaluate(() => {
+        const name = document.querySelector(".where").getBoundingClientRect(), search = document.querySelector(".actions").getBoundingClientRect();
+        const arrow = document.querySelector(".slidename svg").getBoundingClientRect();
+        const hit = document.elementFromPoint(arrow.x + arrow.width / 2, arrow.y + arrow.height / 2);
+        return { name: name.right, search: search.left, wide: name.width, arrow: !!hit?.closest(".slidename") };
+      });
+      check(at.name <= at.search - 4 && at.arrow && at.wide > 120, JSON.stringify(at));
+    },
+  })),
+  {
+    rule: "PAR-1",
+    title: "on a phone each step through the top tiles after the first is one tap, over the slide",
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      const place = await page.evaluate(() => window.patina.page().place);
+      await api("PUT", `/projects/${place.project}/slides/${place.slide}/predictions/score`, { name: "Score", tiles: [0, 1, 2, 3, 4].map((i) => [8000 + i * 3072, 8000, 1024, 1024]), values: [0.5, 0.1, 0.9, 0.3, 0.7] });
+      const rank = () => page.evaluate(() => window.patina.page().slide.predictions[0]?.top_index ?? null);
+      await t.until("the scores are there", async () => page.evaluate(() => window.patina.page().slide.predictions.length === 1), 20000);
+      await t.task("Look");
+      await t.button("Next top tile for Score").tap();
+      await t.until("the best tile is shown", async () => (await rank()) === 0);
+      const steps = page.getByRole("group", { name: "Top tiles of Score" });
+      await steps.waitFor();
+      same(0, await page.locator(".sheet").count(), "trays open");
+      const best = [2, 4, 0, 3, 1];
+      for (let i = 0; i < 5; i++) {
+        if (i) await steps.getByRole("button", { name: "Next top tile" }).tap();
+        await t.until(`tile ${i + 1} is shown`, async () => (await rank()) === i);
+        await steps.getByText(`Top tile ${i + 1} of 5`).waitFor();
+        await t.still();
+        // The tile is in the part of the slide that nothing covers.
+        const [[cx, cy, zoom], [x0, y0, x1, y1]] = await page.evaluate(() => [window.patina.page().place.view, window.patina.page().parts.slide]);
+        const y = (y0 + y1) / 2 + (8512 - cy) * zoom, x = (x0 + x1) / 2 + (8000 + best[i] * 3072 + 512 - cx) * zoom;
+        const box = await steps.boundingBox();
+        check(x > x0 && x < x1 && y > 60 && y < box.y, `tile ${i + 1} is at ${[x, y]}, the steps at ${box.y}`);
+      }
+      check(await steps.getByRole("button", { name: "Next top tile" }).isDisabled(), "the last one is the end");
+      await page.screenshot({ path: join(out, "top-tiles-phone.png") });
+      await steps.getByRole("button", { name: "Previous top tile" }).tap();
+      await t.until("the one before is shown", async () => (await rank()) === 3);
+      await steps.getByRole("button", { name: /^Stop/ }).tap();
+      await steps.waitFor({ state: "detached" });
+    },
+  },
+  {
+    rule: "CTRL-4",
+    title: "the whole reply box comes into view when it opens, on a phone",
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      for (let i = 0; i < 6; i++) await t.run("notes.post", { kind: "observation", text: `Note ${i + 1}`, anchor: { region: [20000, 15000, 24000, 18000] } });
+      await t.task("Review");
+      const scroll = page.locator(".sheet > .scroll");
+      const replies = page.locator(".note").getByRole("button", { name: "Reply", exact: true });
+      await t.until("the notes are there", async () => (await replies.count()) === 6);
+      for (const n of [1, 3, 5]) {
+        // The button at the very foot of the tray.
+        await replies.nth(n).evaluate((e) => e.scrollIntoView({ block: "end" }));
+        await replies.nth(n).tap();
+        const box = page.getByRole("textbox", { name: "Write a reply" });
+        await box.waitFor();
+        const [send, foot, top] = [await page.locator(".note .write .solid").boundingBox(), await scroll.boundingBox(), await box.boundingBox()];
+        check(send.y + send.height <= foot.y + foot.height + 1 && top.y >= foot.y - 1, `the reply is from ${top.y} to ${send.y + send.height}, the tray from ${foot.y} to ${foot.y + foot.height}`);
+        await page.locator(".note .write").getByRole("button", { name: "Cancel" }).tap();
+      }
+    },
+  },
   {
     rule: "VIEW-4",
     title: "dragging a selected outline with the mouse says that it moved, with Undo",
@@ -2214,6 +2422,22 @@ async function tools(page, slide, also) {
   const t = {
     page, run, until, still, button,
     project: { id, slides },
+    /// One finger from one place on the screen to another, in `ms`; `hold`
+    /// keeps it still at the end, for so long, before it is lifted.
+    async finger([x0, y0], [x1, y1], { ms = 160, hold = 0 } = {}) {
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      const steps = 8;
+      await touch("touchStart", { x: x0, y: y0 });
+      for (let k = 1; k <= steps; k++) {
+        await page.waitForTimeout(ms / steps);
+        await touch("touchMove", { x: x0 + ((x1 - x0) * k) / steps, y: y0 + ((y1 - y0) * k) / steps });
+      }
+      if (hold) await page.waitForTimeout(hold);
+      await touch("touchEnd");
+      await cdp.detach();
+      await page.waitForTimeout(80);
+    },
     strip: (name) => page.locator(".strip").getByRole("button", { name }),
     async task(name) {
       const tab = tabs.getByRole("button", { name });

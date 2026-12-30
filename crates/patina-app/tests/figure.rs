@@ -6,7 +6,7 @@
 //! the overview, and the sidecar with the legend. Then the window, clicked
 //! through. See `docs/figures.md`.
 
-mod common;
+use crate::common;
 
 use std::io::Cursor;
 use std::path::Path;

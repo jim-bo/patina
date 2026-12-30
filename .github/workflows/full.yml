@@ -94,14 +94,24 @@ jobs:
         run: cargo test --profile ci ${{ matrix.args }} --no-run
       # Every failure in one run, not only the first program's.
       - name: Test
-        run: cargo test --profile ci ${{ matrix.args }} --no-fail-fast
+        run: |
+          if [ -n "${{ matrix.filter }}" ]; then
+            status=0
+            cargo test --profile ci -p patina-app --test app --no-fail-fast -- ${{ matrix.filter }} || status=1
+            if [ -n "${{ matrix.bins }}" ]; then
+              cargo test --profile ci -p patina-app ${{ matrix.bins }} --no-fail-fast || status=1
+            fi
+            exit $status
+          else
+            cargo test --profile ci ${{ matrix.args }} --no-fail-fast
+          fi
       - name: Documentation examples
         if: matrix.name == 'other crates' && !cancelled()
         run: cargo test --profile ci --workspace --doc
       # The example extension compiled into the app, as EXTENDING.md describes.
       - name: Example extension
         if: matrix.name == 'registration' && !cancelled()
-        run: cargo test --profile ci -p patina-app --features ext-example --test analysis
+        run: "cargo test --profile ci -p patina-app --features ext-example --test app -- analysis::"
       # A real window on macOS. Its runners have no reliable GPU, so this is
       # best effort. The app is the one the tests above were built with; a
       # release build took 20 minutes of its own.
@@ -147,7 +157,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-      - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
+      - run: "cargo test --profile ci -p patina-app --features ext-example --test app -- analysis::"
 
   # Single sign-on against a real Keycloak: the desktop loopback flow, the
   # browser's cookie session and device codes, group mapping and the

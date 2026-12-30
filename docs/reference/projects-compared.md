@@ -128,7 +128,7 @@ cheap, so they do not force a migration.
 | Duplicate a slide entry with its data | Later | Rarely needed; datasets cover most reuse |
 | Owners, groups, permissions; move between projects or groups with an "unlinked" preview | P5 | Server features |
 | Per-user display settings | P5 | Server feature |
-| Deep links (`patina://`) | Later | Needs the URL scheme registered per platform |
+| Deep links (`patina://`) | A dataset's page: `patina://catalog/ID` | Other places later. A link only shows a place, never changes anything |
 | Screen, plate, well; folders; typed annotations | Skip | Not pathology workflows, or not shown in OMERO's own client |
 
 ### Data sketch

@@ -409,6 +409,32 @@ polygons, rectangles and ellipses, single or double precision coordinates,
 and per-annotation measurements. 3D (slide coordinate) annotations are
 refused.
 
+#### Tumour areas and lymphoid structures on TCGA slides (annotation layers)
+
+Two groups outlined tissue on TCGA's diagnostic slides by hand and put the files
+on Zenodo. Both are small, so they come with the slides:
+
+| Layer | Slides | What it holds |
+| --- | --- | --- |
+| `tumour-outlines` | 10,096 in 24 studies | Areas of invasive tumour, outlined roughly by trained observers to pick tissue for models (Loeffler and Kather 2021, CC BY 4.0) |
+| `lymphoid-structures` | 923 in TCGA-BLCA, KIRC and LUSC | Tertiary lymphoid structures, germinal centres and lymph nodes, looked for on the whole slide, with examples of other tissue (van Rijthoven et al. 2024, CC BY-NC 4.0) |
+
+- **Where they come from:** the layer's `from` is what comes before each
+  `series` in its table, here the record's address, and `series` names a zip
+  archive and the file in it (`BLCA.zip#BLCA/<slide>.csv`). An archive up to 32 MB is
+  downloaded once and kept while files are taken from it, so that adding hundreds of slides
+  doesn't ask Zenodo for each.
+- **The tumour files** (`format = "outline-csv"`) hold only points. Some also hold
+  the square tiles QuPath cut from an outline, and join its rings without saying
+  where one ends. Patina leaves out the tiles, specks of a few cells and slivers under 1% of the
+  outline they were cut from, and splits the rings where the next point is far off. On files that have both, the
+  rings cover what the tiles do within 5% for 98 in 100; the other 67 slides are
+  not listed. Neither are 373 empty files.
+- **A slide with no outline** was not necessarily free of tumour.
+
+`scripts/make-slide-outline-tables.py <folder>` writes the tables, and
+`scripts/make-idc-entries.py slide-outlines` the layers.
+
 #### Cell types on bone marrow smears (annotation layers)
 
 ![A bone marrow smear with a box on each cell of a marked region, coloured by the cell type the experts agreed on](../screenshots/bone-marrow-cells.png)
@@ -779,15 +805,23 @@ An `aspera` entry is one of the slide sets that the
 IBM Aspera, a protocol of IBM's own that is not HTTP. Patina ships no IBM
 software. It runs IBM's open-source
 [`ascli`](https://github.com/IBM/aspera-cli) to fetch such a slide, so that
-has to be installed on the computer that keeps the copy:
+has to be on the computer that keeps the copy. Where it is not, the dataset's page
+in the Data catalog has a **Set up Aspera** button. It says what it will install and
+does nothing until you press it. `patina catalog set-up-aspera` does the same in a
+terminal. The steps, which you can also type yourself:
 
 ```sh
-gem install aspera-cli          # needs Ruby 3.3 or newer; on Windows: choco install aspera-cli
-ascli config transferd install  # the part that does the transfers, from IBM
+brew install ruby                         # only where Ruby is older than 3.3 or missing
+gem install aspera-cli --user-install     # IBM's open-source program, about 30 MB
+ascli transferd install                   # IBM's transfer program, about 60 MB
 ```
 
-The Ruby that comes with macOS is too old: install a newer one first, for example
-with [Homebrew](https://brew.sh) (`brew install ruby`).
+It all goes in your own account, apart from Homebrew's Ruby, and asks for no
+password. IBM's own terms apply to its programs. The Ruby that comes with macOS is
+too old, so a Mac needs [Homebrew](https://brew.sh), which you install yourself
+because it asks for an administrator's password. On Windows, use
+`choco install aspera-cli`. To take it all away again, run
+`gem uninstall aspera-cli` and delete the folder `~/.aspera`.
 
 Patina looks for `ascli` on the `PATH` and where Ruby puts it on a Mac or
 Linux; set `PATINA_ASCLI` to the program itself if it is somewhere else. No
@@ -885,8 +919,11 @@ end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 MD5 and the folder's total size.
 
 `scan-outlines.tsv` is a table of its own: which published masks and
-radiotherapy contours belong to which scan, written by `scripts/make-idc-entries.py outlines` after the others.
-[`outlines.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-catalog/src/outlines.rs) holds what is said about each set.
+radiotherapy contours belong to which scan, and how each was made (`automatic`:
+only software did), written by `scripts/make-idc-entries.py outlines` after the
+others. `catalog/lists/outline-sets.toml` says who published each set and what to
+know before trusting it. To check that a sample of them goes on its scans, run the
+`outlines_check` example of `patina-radiology`.
 
 The entries hold about 77,600 slides and 177,000 scans (one per DICOM series) from IDC release 26
 (December 2026). Left out:

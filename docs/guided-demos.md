@@ -136,7 +136,7 @@ see = "What should be on screen now."
   do). Never change a slide that is on `main`: apps that are out there check
   it against the list they were built with. Give the new one a new name.
 
-`cargo test -p patina-app --test guides` plays every demo with real pointer
+`cargo test -p patina-app --test app -- guides::` plays every demo with real pointer
 input and fails if a control is gone, a step does nothing, or the result is
 not what the demo promises. Set `PATINA_GUIDE_SHOTS=dir` for a picture of
 each step. `node e2e/shell/tour.mjs` does the same for the browser, on a
