@@ -92,7 +92,7 @@
 {/each}
 {#if software.length}
   <h4>Made by software</h4>
-  <p class="facts">Nobody drew or corrected these. Pick one to see it.</p>
+  <p class="facts">Nobody drew or corrected these. Pick one to see it: its lines are dashed.</p>
   {#each software as { source, mask: m, ...o }, i (source)}
     {@const on = asked.includes(source)}
     <div class="published">

@@ -174,6 +174,8 @@ read from the Imaging Data Commons each time, so they need a network connection.
 - **Only software made** the others, such as whole-body anatomy on CT. Nobody drew
   or corrected them, and one file can outline a hundred structures, so they are
   listed apart, under **Made by software**, and each is read when you turn it on.
+  Its lines are dashed and its name ends in "(software)", so that a picture tells
+  them from a person's too.
 
 They come with a scan opened from the desktop's Data catalog, where rows say
 *outlined* and `outlines:>0` in the dataset's filter finds them, and with a scan

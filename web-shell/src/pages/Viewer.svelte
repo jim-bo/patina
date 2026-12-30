@@ -299,9 +299,11 @@
     const more = listed.scan === route.scan ? listed.outlines : [];
     return [...own, ...more.filter((o) => !own.some((x) => x.source === o.source))];
   });
-  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.filter((o) => !o.software || listed.asked.includes(o.source)).map((o) => o.source)]) : "");
+  const publishedOf = $derived(scanUp ? JSON.stringify([route.scan, published.filter((o) => !o.software || listed.asked.includes(o.source)).map((o) => o.source), published.filter((o) => o.software).map((o) => [o.source, o.title])]) : "");
   $effect(() => {
-    if (publishedOf) run("series.outlines", { sources: JSON.parse(publishedOf)[1], listed: true }).catch(say);
+    if (!publishedOf) return;
+    const [, sources, software] = JSON.parse(publishedOf);
+    run("series.outlines", { sources, listed: true, software }).catch(say);
   });
   const askOutlines = (source, on) => (listed.asked = on ? [...listed.asked, source] : listed.asked.filter((s) => s !== source));
   // Those stored with the scan come by themselves.

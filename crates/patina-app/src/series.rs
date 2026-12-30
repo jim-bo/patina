@@ -2280,7 +2280,8 @@ impl Extension for SeriesCommands {
             "outlines",
             obj(
                 json!({"sources": {"type": "array", "items": {"type": "string"}, "description": "idc:<CRDC series UUID> of a mask or radiotherapy contours in the Imaging Data Commons' public bucket (idc-nc:<UUID> if the licence is CC BY-NC) or, on the desktop, the path of a DICOM Segmentation or RTSTRUCT file. Replaces those shown before; empty for none"},
-                       "listed": {"type": "boolean", "description": "A public list has these down for the open scan: one that names no published scan is then placed by its frame of reference"}}),
+                       "listed": {"type": "boolean", "description": "A public list has these down for the open scan: one that names no published scan is then placed by its frame of reference"},
+                       "software": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}, "description": "Every mask of that list that only software made, shown or not, as [source, name]: they are drawn dashed, and keep their colours whichever are shown"}}),
                 &["sources"],
             ),
             "Outlines stored with the scan (in its folder, or its study in the project's DICOM archive) show by themselves and are listed by series.state with stored: true; this keeps them. It adds what others have marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. On a scan opened from the desktop's data catalog, outlines that only software made (only_software: true) are listed with status waiting and read when series.structure turns them on; nobody drew or corrected them, so say so whenever you report them. Nothing is measured, and nothing is saved.",

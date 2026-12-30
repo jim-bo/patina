@@ -75,7 +75,7 @@ licence = "CC BY 4.0"
 [[set]]
 id = "cptac_cmb_ct_seg"
 name = "CPTAC-CMB-CT-Seg"
-note = "TotalSegmentator and MOOSE outlined normal anatomy."
+note = "TotalSegmentator and MOOSE outlined the anatomy. An organ's outline can take in a tumour."
 doi = "10.5281/zenodo.23825858"
 licence = "CC BY 4.0"
 
@@ -102,7 +102,7 @@ licence = "CC BY 3.0"
 [[set]]
 id = "dicom_lidc_idri_nodules"
 name = "LIDC-IDRI nodules"
-note = "Several radiologists outlined the same nodules, so one nodule can have several outlines."
+note = "Several radiologists outlined the same nodules, so one nodule can have several outlines. Nodules under 3 mm were not outlined."
 doi = "10.7937/tcia.2018.h7umfurq"
 licence = "CC BY 3.0"
 
@@ -217,6 +217,7 @@ licence = "CC BY 4.0"
 [[set]]
 id = "prostate_mri_us_biopsy_dicom_annotations"
 name = "Prostate-MRI-US-Biopsy"
+note = "A lesion here is an area that looked suspicious on MRI, not proven cancer."
 doi = "10.5281/zenodo.10069910"
 licence = "CC BY 4.0"
 

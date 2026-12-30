@@ -30,7 +30,7 @@ const FOLDED: usize = 8;
 
 /// Colours for structures, told apart on grey and by colour-blind readers.
 /// None is purple, which says an agent made it.
-const COLORS: [Color32; 8] = [
+const COLORS: [Color32; 12] = [
     Color32::from_rgb(255, 209, 102),
     Color32::from_rgb(255, 107, 95),
     Color32::from_rgb(76, 201, 240),
@@ -39,6 +39,10 @@ const COLORS: [Color32; 8] = [
     Color32::from_rgb(255, 150, 60),
     Color32::from_rgb(40, 180, 160),
     Color32::from_rgb(225, 225, 225),
+    Color32::from_rgb(175, 135, 255),
+    Color32::from_rgb(205, 235, 50),
+    Color32::from_rgb(95, 140, 255),
+    Color32::from_rgb(205, 155, 115),
 ];
 
 type Read = Result<Published, String>;
@@ -86,6 +90,9 @@ struct Mask {
     about: Option<About>,
     /// See [`Listed::software`].
     software: Option<String>,
+    /// Its place in the list of all that is published for the scan, for those
+    /// only software made: turning one on changes no other's colour.
+    place: usize,
     /// A list has it down for this scan ([`Published::place_listed`]).
     listed: bool,
     /// Its title, if it is stored with the scan.
@@ -97,6 +104,13 @@ struct Mask {
 }
 
 impl Mask {
+    /// Whether only software made structure `n`: as the catalog says, or the
+    /// file where no list speaks of it.
+    fn by_software(&self, mask: &Placed, n: u16) -> bool {
+        let says = |s: &Structure| s.number == n && s.made == "AUTOMATIC";
+        self.software.is_some() || !self.listed && mask.structures().iter().any(says)
+    }
+
     fn by_patina(&self) -> bool {
         matches!(&self.state, State::Ready { mask, .. } if mask.by_patina())
     }
@@ -184,6 +198,7 @@ impl Outlines {
             source: s.key,
             about: None,
             software: None,
+            place: 0,
             listed: false,
             stored: Some(s.title),
             kept: false,
@@ -205,6 +220,14 @@ impl Outlines {
             return Err(format!("at most {MOST} masks show at once"));
         }
         let listed = args["listed"].as_bool() == Some(true);
+        let software: Vec<(String, String)> = match &args["software"] {
+            Value::Null => Vec::new(),
+            v => serde_json::from_value(v.clone()).map_err(|e| format!("software: {e}"))?,
+        };
+        let people = sources
+            .iter()
+            .filter(|s| !software.iter().any(|(x, _)| x == *s));
+        let people = people.count();
         let mut list: Vec<Mask> = Vec::new();
         for source in sources {
             if self
@@ -229,12 +252,19 @@ impl Outlines {
                     source,
                     about: None,
                     software: None,
+                    place: 0,
                     listed,
                     stored: None,
                     kept: false,
                     hidden: BTreeSet::new(),
                 },
             });
+        }
+        for m in &mut list {
+            if let Some(k) = software.iter().position(|(s, _)| *s == m.source) {
+                m.software = Some(software[k].1.clone());
+                m.place = people + k;
+            }
         }
         self.list.retain(|m| m.stored.is_some());
         self.again(ctx);
@@ -259,16 +289,19 @@ impl Outlines {
             let listed = people.iter().find(|l| l.source == m.source);
             m.about = listed.map(|l| l.about.clone());
         }
-        self.list.extend(software.into_iter().map(|l| Mask {
-            source: l.source,
-            about: Some(l.about),
-            software: l.software,
-            listed: true,
-            stored: None,
-            kept: false,
-            state: State::Waiting,
-            hidden: BTreeSet::new(),
-        }));
+        let first = people.len();
+        self.list
+            .extend(software.into_iter().enumerate().map(|(k, l)| Mask {
+                source: l.source,
+                about: Some(l.about),
+                software: l.software,
+                place: first + k,
+                listed: true,
+                stored: None,
+                kept: false,
+                state: State::Waiting,
+                hidden: BTreeSet::new(),
+            }));
         Ok(())
     }
 
@@ -303,6 +336,7 @@ impl Outlines {
                 source,
                 about: None,
                 software: None,
+                place: 0,
                 listed: false,
                 stored: Some(String::new()),
                 kept: true,
@@ -487,7 +521,7 @@ impl Outlines {
                 "off_slices": mask.unplaced,
                 "by_patina": mask.by_patina(),
                 "structures": mask.structures().iter().zip(names).enumerate().map(|(i, (s, name))| {
-                    let c = colors.next(mask, i);
+                    let c = colors.next(m, mask, i);
                     let mut slices = mask.slices(s.number);
                     let first = slices.next();
                     let mut out = json!({
@@ -532,7 +566,7 @@ impl Outlines {
                 continue;
             };
             for (i, (x, name)) in mask.structures().iter().zip(names).enumerate() {
-                let c = colors.next(mask, i);
+                let c = colors.next(m, mask, i);
                 if *series == s.series_instance_uid && !m.hidden.contains(&x.number) {
                     out.push((m, x.number, name, c));
                 }
@@ -569,6 +603,7 @@ impl Outlines {
                 .or_insert_with(|| Arc::new(mask.outlines(slice, n)))
                 .clone();
             drop(traced);
+            let by_software = m.by_software(mask, n);
             let mut most = Rect::NOTHING;
             // A place marked with a point or a short line, not outlined.
             let marks = loops.iter().all(|l| l.len() < 3);
@@ -586,14 +621,22 @@ impl Outlines {
                     most = r;
                 }
                 for (w, c) in [(3.5, Color32::from_black_alpha(130)), (1.75, color)] {
-                    crate::annotate::outline(painter, &pts, pts.len() > 2, Stroke::new(w, c));
+                    if by_software {
+                        dashed(painter, &pts, Stroke::new(w, c));
+                    } else {
+                        crate::annotate::outline(painter, &pts, pts.len() > 2, Stroke::new(w, c));
+                    }
                 }
             }
             // Its name by its largest piece, where there is room for it.
             if !loops.is_empty() && (marks || most.is_positive() && most.size().length() > 40.0) {
                 named.push(Name {
                     of: most,
-                    text: name,
+                    text: if by_software {
+                        format!("{name} (software)")
+                    } else {
+                        name
+                    },
                     color,
                 });
             }
@@ -602,16 +645,28 @@ impl Outlines {
     }
 }
 
+/// Paint an outline in dashes, as those only software made are.
+fn dashed(painter: &egui::Painter, pts: &[Pos2], stroke: Stroke) {
+    let mut path = pts.to_vec();
+    if pts.len() > 2 {
+        path.push(pts[0]);
+    }
+    painter.extend(egui::Shape::dashed_line(&path, stroke, 7.0, 5.0));
+}
+
 /// Which colour each structure gets. Patina's own count from the first in
-/// each file, so that drawing them changes no other outline's colour.
+/// each file, and others' software from its place in the list, so that turning
+/// one on changes no other outline's colour.
 #[derive(Default)]
 struct Colors(usize);
 
 impl Colors {
     /// Of structure `i` of `mask`, asked for in the order of the list.
-    fn next(&mut self, mask: &Placed, i: usize) -> Color32 {
+    fn next(&mut self, m: &Mask, mask: &Placed, i: usize) -> Color32 {
         let i = if mask.by_patina() {
             i
+        } else if m.software.is_some() {
+            m.place + i
         } else {
             self.0 += 1;
             self.0 - 1
@@ -707,6 +762,10 @@ fn names(list: &[Mask]) -> Vec<Vec<String>> {
             {
                 return mask.structures().iter().map(|s| s.name.clone()).collect();
             }
+            // Under the name it had before it was read.
+            if let (Some(what), [_]) = (&m.software, &mine[..]) {
+                return vec![what.clone()];
+            }
             let title = match &m.state {
                 State::Ready { mask, .. } => mask.description(),
                 _ => "",
@@ -765,7 +824,10 @@ pub fn list_ui(
             ui.heading(title);
             section = Some(title);
             if m.software.is_some() {
-                ui.label(egui::RichText::new("Nobody drew or corrected these.").small());
+                ui.label(
+                    egui::RichText::new("Nobody drew or corrected these. Their lines are dashed.")
+                        .small(),
+                );
             }
         }
         if m.about.is_some() && heading != m.about.as_ref() {
@@ -858,7 +920,7 @@ pub fn list_ui(
             }
         }
         for (i, (s, name)) in mask.structures().iter().zip(names).enumerate() {
-            let c = colors.next(mask, i);
+            let c = colors.next(m, mask, i);
             if !unfolded {
                 continue;
             }
@@ -971,7 +1033,7 @@ fn patina_ui(ui: &mut egui::Ui, outlines: &Outlines, on: &Series) -> Option<(&'s
             }
             for p in of {
                 let i = mask.structures().iter().position(|s| s.number == p.number);
-                let c = Colors::default().next(mask, i.unwrap_or(0));
+                let c = Colors::default().next(m, mask, i.unwrap_or(0));
                 if let Some(args) = part_row(ui, p, c, !m.hidden.contains(&p.number)) {
                     ask(args);
                 }
@@ -1117,6 +1179,60 @@ mod tests {
             "asked for, so it shows"
         );
         assert_eq!(now[1]["title"], "Heart");
+        // Drawn as software's, and the other as a person's, whatever its file says.
+        let shown = o.shown(&all[0]);
+        assert!(shown.iter().any(|(m, ..)| m.software.is_some()));
+        for (m, n, ..) in shown {
+            let State::Ready { mask, .. } = &m.state else {
+                unreachable!()
+            };
+            assert_eq!(m.by_software(mask, n), m.software.is_some());
+        }
+    }
+
+    /// Turning one of software's outlines on changes no other's colour, in
+    /// the browser's way of asking too.
+    #[test]
+    fn software_outlines_keep_their_colours() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Phantom::default();
+        write_phantom(&dir.path().join("ct"), &p).unwrap();
+        let series = patina_radiology::scan(&dir.path().join("ct")).unwrap();
+        let all: Vec<Arc<Series>> = series.into_iter().map(Arc::new).collect();
+        let files: Vec<String> = ["person", "one", "two"]
+            .iter()
+            .map(|name| {
+                let file = dir.path().join(name);
+                write_mask(&file, &p, "AUTOMATIC").unwrap();
+                file.to_string_lossy().into_owned()
+            })
+            .collect();
+        let software = json!([[files[1], "One"], [files[2], "Two"]]);
+        let ctx = egui::Context::default();
+        let colours = |on: &[usize]| {
+            let mut o = Outlines::default();
+            let sources: Vec<&String> = on.iter().map(|i| &files[*i]).collect();
+            let args = json!({ "sources": sources, "listed": true, "software": software });
+            o.open(&args, &ctx).unwrap();
+            for _ in 0..500 {
+                o.arrived(&all);
+                let now = o.json(&all[0]);
+                if (0..on.len()).all(|i| now[i]["status"] == "ready") {
+                    let of = |i| {
+                        now[i]["structures"][0]["color"]
+                            .as_str()
+                            .unwrap()
+                            .to_owned()
+                    };
+                    return (0..on.len()).map(of).collect::<Vec<_>>();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("still loading");
+        };
+        let both = colours(&[0, 1, 2]);
+        assert_eq!(colours(&[0, 2]), [both[0].clone(), both[2].clone()]);
+        assert_ne!(both[1], both[2]);
     }
 
     #[test]
