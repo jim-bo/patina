@@ -1,7 +1,7 @@
 <script>
   // Writing a note or a reply. Typing @ offers the people who can open the
   // project; who is picked gets the note in their Work.
-  import { flushSync } from "svelte";
+  import { flushSync, onMount } from "svelte";
   import { faces, loadSharing, me, nameOf, sharing, sharingOn } from "../lib/sharing.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Face from "./Face.svelte";
@@ -11,6 +11,9 @@
   const id = $props.id();
   const text = $derived(draft.text);
   let box = $state(null);
+  let form;
+  // A reply opens where its button was, which can be at the foot of a tray.
+  onMount(() => oncancel && form.scrollIntoView({ block: "nearest" }));
   let asked = $state(null); // what follows the @ at the cursor
   let at = $state(0); // the person the arrow keys are on
   let sending = $state(false);
@@ -80,7 +83,7 @@
   }
 </script>
 
-<form class="write" onsubmit={(e) => { e.preventDefault(); go(); }}>
+<form class="write" bind:this={form} onsubmit={(e) => { e.preventDefault(); go(); }}>
   <textarea bind:this={box} bind:value={draft.text} aria-label={label} placeholder={people.length ? `${placeholder}, @ to mention someone` : placeholder} rows="2"
     aria-controls={offered.length ? `${id}-who` : undefined} aria-activedescendant={offered.length ? `${id}-${at}` : undefined}
     oninput={look} onclick={look} onkeydown={key} onblur={() => (asked = null)}></textarea>
@@ -101,7 +104,7 @@
 </form>
 
 <style>
-  .write { display: grid; gap: 6px; }
+  .write { display: grid; gap: 6px; scroll-margin: 12px; }
   .who-list { list-style: none; margin: 0; padding: 4px; display: grid; gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); }
   li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 8px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
   li[aria-selected="true"], li:hover { background: #393e46; }

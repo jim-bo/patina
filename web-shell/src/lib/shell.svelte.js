@@ -61,6 +61,11 @@ export const ui = $state({
   map: true,
   /// The phone's sheet is open.
   sheet: false,
+  /// How tall its bar was dragged, in points (null: as it comes): now, and
+  /// as it was let go, which is what the slide makes room for.
+  tray: { tall: null, kept: null },
+  /// A phone goes through a prediction layer's top tiles: { slide, layer }.
+  stepping: null,
   /// The note whose pin was pressed, until Review shows it.
   note: null,
   palette: false,
@@ -95,6 +100,7 @@ phoneQuery.addEventListener("change", (e) => {
   ui.phone = e.matches;
   ui.film = !e.matches;
   ui.sheet = false;
+  ui.tray = { tall: null, kept: null };
 });
 
 // Keys for effects to depend on. page() is a new object on every change
@@ -184,6 +190,8 @@ export const selectedFeature = () => {
   const ids = viewer.page?.slide?.selected ?? [];
   return ids.length === 1 ? ui.features.find((f) => f.id === ids[0]) : null;
 };
+/// The prediction layer whose top tiles a phone goes through, if it still shows.
+export const stepped = () => (ui.phone && ui.stepping && ui.stepping.slide === viewer.page?.place?.slide && viewer.page.slide?.predictions?.find((p) => p.id === ui.stepping.layer && p.visible !== false)) || null;
 export const hasCells = () => (viewer.page?.slide?.detections ?? 0) > 0;
 /// What the detections on the slide are: a model's tiles are not cells.
 export const areTiles = () => hasCells() && !!viewer.page?.slide?.tiles;

@@ -119,8 +119,14 @@ try {
   await ben.page.mouse.move(705, 405);
   await pointer(ann.page, "Ben Boyd").waitFor();
   // Same window size and view, so the same place on screen.
-  const box = await pointer(ann.page, "Ben Boyd").boundingBox();
-  assert.ok(Math.hypot(box.x - 705, box.y - 405) < 6, JSON.stringify(box));
+  // The first of the two moves can arrive on its own, so wait for the second.
+  let box;
+  for (let i = 0; i < 50; i++) {
+    box = await pointer(ann.page, "Ben Boyd").boundingBox();
+    if (box && Math.hypot(box.x - 705, box.y - 405) < 6) break;
+    await ann.page.waitForTimeout(100);
+  }
+  assert.ok(box && Math.hypot(box.x - 705, box.y - 405) < 6, JSON.stringify(box));
   await ann.page.screenshot({ path: `${out}/here-pointer.png` });
   step("a pointer shows at the same place of the slide");
 
