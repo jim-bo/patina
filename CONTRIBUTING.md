@@ -32,11 +32,14 @@ start.
 ## Send a change
 
 - [README](README.md#development) has the build and test commands, and
-  [Testing](docs/testing.md) says what runs when.
-- Branch from `main`, and write "Closes #N" in the pull request. A bug fix comes
-  with a test that failed before it.
-- [CLAUDE.md](CLAUDE.md) has the rules for bugs, new methods, designs and medical
-  wording. They hold for people too.
+  [Testing](docs/testing.md) says what runs when. Run
+  `node scripts/test-plan.mjs` before pushing to see which CI checks your
+  branch will trigger.
+- Branch from `main`, and write "Closes #N" in the pull request (batching
+  related small fixes in the same crate/area into one pull request keeps CI
+  cheap). A bug fix comes with a test that failed before it.
+- [CLAUDE.md](CLAUDE.md) has the rules for bugs, grouping pull requests, new
+  methods, designs and medical wording. They hold for people too.
 
 ## Ask
 
