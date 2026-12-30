@@ -11,8 +11,9 @@ description: >
 runs:
   using: composite
   steps:
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       with:
+        toolchain: stable
         targets: wasm32-unknown-unknown
     - uses: actions/setup-node@v4
       with:
@@ -43,7 +44,7 @@ runs:
         path: crates/patina-app/dist
         key: web-viewer-${{ steps.wasm.outputs.hash }}
     # Compiled dependencies; only main's are kept, for every branch to use.
-    - uses: Swatinem/rust-cache@v2
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       if: steps.viewer.outputs.cache-hit != 'true'
       with:
         shared-key: view-only-web
