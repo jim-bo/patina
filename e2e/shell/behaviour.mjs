@@ -1401,7 +1401,7 @@ const BEHAVIOURS = [
       }
       await touch("touchEnd", [x - 66, y]);
       for (let k = 1; k <= 4; k++) await touch("touchMove", [x - 66 + 3 * k, y]);
-      await touch("touchEnd", ms + hold);
+      await touch("touchEnd");
       await t.still();
       const pinched = await view();
       check(pinched[2] > zoom * 1.1, `it zooms: ${zoom}, then ${pinched[2]}`);
@@ -1412,7 +1412,7 @@ const BEHAVIOURS = [
       for (let k = 1; k <= 10; k++) {
         await touch("touchMove", [a + 6 * k, b]);
       }
-      await touch("touchEnd", ms + hold);
+      await touch("touchEnd");
       await t.still();
       same(before, await shape(), "the outline after one finger from inside it");
       check((await view())[0] < pinched[0], "one finger moves the slide");
