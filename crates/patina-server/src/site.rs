@@ -1679,6 +1679,43 @@ mod tests {
         assert_eq!(site.check(), Vec::<String>::new());
     }
 
+    /// Some jobs give the number that failed, others a list saying which. The
+    /// page has to open with both.
+    #[test]
+    fn home_says_what_failed_in_every_kind_of_job() {
+        let site = Site::new(SiteConfig::default(), false).unwrap();
+        let line = |done: usize, total: usize, result: Value| {
+            let mut home = sample_home();
+            home["jobs"] = json!([{ "label": "Job", "state": "done", "done": done,
+                "total": total, "result": result }]);
+            let page = site
+                .render(
+                    "home.html",
+                    json!({ "user": { "login": "alice", "name": "Alice" }, "csrf": "x",
+                        "app": "/app/", "sections": ["work", "projects"], "home": home }),
+                )
+                .unwrap();
+            let rest = page.split_once("<li>Job <span class=\"muted\">").unwrap().1;
+            rest.split_once("</span>").unwrap().0.trim().to_owned()
+        };
+        // A PHI check and slide QC count the slides that failed.
+        let phi = |checked: usize, failed: usize| json!({ "checked": checked, "failed": failed });
+        assert_eq!(line(3, 3, phi(3, 0)), "done · 3/3");
+        assert_eq!(line(3, 3, phi(2, 1)), "done · 2/3 · 1 failed");
+        assert_eq!(line(3, 3, phi(0, 3)), "no slides checked · 3 failed");
+        let qc = json!({ "measured": 0, "failed": 2 });
+        assert_eq!(line(2, 2, qc), "no slides measured · 2 failed");
+        // An import lists the files that failed, and counts its progress in
+        // something else.
+        let import = json!({ "stored": 7, "failed": ["a.dcm: 503", "b.dcm: 503"] });
+        assert_eq!(line(9, 9, import), "done · 9/9 · 2 failed");
+        assert_eq!(
+            line(9, 9, json!({ "stored": 9, "failed": [] })),
+            "done · 9/9"
+        );
+        assert_eq!(line(4, 4, Value::Null), "done · 4/4");
+    }
+
     #[test]
     fn accent_must_be_a_colour() {
         let bad = SiteConfig {

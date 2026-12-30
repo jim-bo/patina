@@ -1844,7 +1844,12 @@ impl ProjectStore for Project {
             t.put(&r)?;
             Ok(r)
         })?;
-        self.registration(saved).await
+        stored.id = saved.id;
+        stored.revision = saved.revision;
+        stored.created_by = saved.details.created_by;
+        stored.created_at = saved.details.created_at;
+        stored.updated_at = saved.details.updated_at;
+        Ok(stored)
     }
 
     async fn delete_registration(&self, project: &ProjectId, id: &RegistrationId) -> Result<()> {
