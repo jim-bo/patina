@@ -9,6 +9,9 @@ use std::collections::HashMap;
 pub struct ShortNames {
     /// Every name once, sorted.
     names: Vec<String>,
+    /// Which part of the names, between marks such as "-", has the most
+    /// different values: the patient's number, or the slide's.
+    telling: Option<usize>,
     /// By name and the room it had, in points.
     cut: HashMap<(String, u32), String>,
 }
@@ -17,6 +20,7 @@ pub struct ShortNames {
 struct Cut<'a> {
     head: &'a [char],
     middle: &'a [char],
+    middle_at: usize,
     tail: &'a [char],
 }
 
@@ -32,6 +36,13 @@ impl Cut<'_> {
         out
     }
 
+    /// Whether it has `part` of a name of `n` characters in full.
+    fn shows(&self, part: &std::ops::Range<usize>, n: usize) -> bool {
+        part.end <= self.head.len()
+            || part.start >= n - self.tail.len()
+            || (self.middle_at <= part.start && part.end <= self.middle_at + self.middle.len())
+    }
+
     /// Whether `name` could have been cut to this, too.
     fn fits(&self, name: &str) -> bool {
         let of = |c: &[char]| c.iter().collect::<String>();
@@ -41,12 +52,29 @@ impl Cut<'_> {
     }
 }
 
+/// The parts of a name between the marks in it.
+fn parts(name: &str) -> impl Iterator<Item = &str> {
+    name.split(|c: char| !c.is_alphanumeric())
+}
+
 impl ShortNames {
     pub fn new<'a>(names: impl Iterator<Item = &'a str>) -> Self {
         let mut names: Vec<String> = names.map(str::to_owned).collect();
         names.sort_unstable();
         names.dedup();
+        let mut values: Vec<std::collections::HashSet<&str>> = Vec::new();
+        for n in &names {
+            for (i, part) in parts(n).enumerate() {
+                if i == values.len() {
+                    values.push(Default::default());
+                }
+                values[i].insert(part);
+            }
+        }
+        let most = values.iter().map(|v| v.len()).max().filter(|n| *n > 1);
+        let telling = most.and_then(|n| values.iter().position(|v| v.len() == n));
         Self {
+            telling,
             names,
             cut: HashMap::new(),
         }
@@ -54,7 +82,8 @@ impl ShortNames {
 
     /// `name`, or if it is wider than `max` what fits of it. What is left
     /// tells it from every other name in the list wherever the room allows
-    /// that, and otherwise from as many as possible.
+    /// that, and otherwise from as many as possible. It has the part in which
+    /// the names differ most in full, if that can be.
     pub fn fit(&mut self, name: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
         if width(name) <= max {
             return name.to_owned();
@@ -77,6 +106,7 @@ impl ShortNames {
                 let cut = Cut {
                     head: &chars[..head],
                     middle: &chars[middle.clone()],
+                    middle_at: middle.start,
                     tail: &chars[n - tail..],
                 };
                 (width(&cut.text()) <= max).then_some(cut)
@@ -94,6 +124,13 @@ impl ShortNames {
         if shared > 0 {
             cuts.extend((shared + 1..n).filter_map(|end| with_tail(0, shared..end)));
         }
+        if let Some(part) = self.telling_part(name) {
+            if part.start > 0 {
+                let ends = part.end..n;
+                cuts.extend(ends.filter_map(|end| with_tail(0, part.start..end)));
+            }
+            cuts.sort_by_key(|c| !c.shows(&part, n));
+        }
         let mut best: Option<(usize, String)> = None;
         for cut in cuts {
             let alike = self.alike(name, &cut);
@@ -105,6 +142,14 @@ impl ShortNames {
             }
         }
         best.map_or_else(|| "…".to_owned(), |(_, text)| text)
+    }
+
+    /// Where the part that differs most is in `name`, in characters.
+    fn telling_part(&self, name: &str) -> Option<std::ops::Range<usize>> {
+        let part = parts(name).nth(self.telling?)?;
+        let from = part.as_ptr() as usize - name.as_ptr() as usize;
+        let start = name[..from].chars().count();
+        Some(start..start + part.chars().count())
     }
 
     /// How many other names could be cut to this one.
@@ -142,7 +187,7 @@ mod tests {
 
     #[test]
     fn a_name_that_fits_is_left_alone_and_a_single_one_keeps_both_ends() {
-        let mut s = ShortNames::new(["short.tif", "exemplar-001-cycle-08.ome.tiff"].into_iter());
+        let mut s = ShortNames::new(["exemplar-001-cycle-08.ome.tiff"].into_iter());
         assert_eq!(s.fit("short.tif", 20.0, chars), "short.tif");
         let e = s.fit("exemplar-001-cycle-08.ome.tiff", 16.0, chars);
         assert_eq!(e, "exempla…ome.tiff");
@@ -167,6 +212,7 @@ mod tests {
                 let short = s.fit(n, room as f32, chars);
                 assert!(chars(&short) <= room as f32, "{short} in {room}");
                 let patient = &n[..12];
+                assert!(short.contains(&n[8..12]), "{short} is {n} in {room}");
                 let other = seen.insert(short.clone(), patient);
                 assert!(
                     other.is_none_or(|o| o == patient),
@@ -174,9 +220,6 @@ mod tests {
                 );
             }
         }
-        // The patient's number is what stays readable.
-        let short = s.fit("TCGA-B8-4143-01A-01-BS1", 18.0, chars);
-        assert!(short.contains("4143"), "{short}");
     }
 
     #[test]
