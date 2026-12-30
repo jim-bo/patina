@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use patina_core::{Channels, TileData, TileKey, TileSource};
+use patina_types::{Channels, TileData, TileKey, TileSource};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 

@@ -10,8 +10,8 @@
 //! The places are never those the result is checked at (see [`places`]), so
 //! the check stays independent.
 
-use patina_core::transform::{Affine, apply, invert};
-use patina_core::{PatinaError, TileSource, Transform, Vec2};
+use patina_types::transform::{Affine, apply, invert};
+use patina_types::{PatinaError, TileSource, Transform, Vec2};
 
 use crate::fit::{self, Model};
 use crate::preprocess::Modality;

@@ -15,7 +15,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 use crate::source::{ByteSource, FileSource};
 

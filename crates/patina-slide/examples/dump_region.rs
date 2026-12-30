@@ -11,7 +11,7 @@
 //! `-` for LEVEL and reading "LEVEL X Y W H OUT" lines on stdin.
 use std::io::BufRead;
 
-use patina_core::{TileData, TileKey, TileSource};
+use patina_types::{TileData, TileKey, TileSource};
 
 fn region(
     slide: &dyn TileSource,

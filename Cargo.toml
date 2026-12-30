@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/patina-types",
     "crates/patina-core",
     "crates/patina-stats",
     "crates/patina-api",
@@ -28,6 +29,7 @@ members = [
 # Patched copies of other people's crates: built, but not ours to lint.
 exclude = ["vendor"]
 default-members = [
+    "crates/patina-types",
     "crates/patina-core",
     "crates/patina-stats",
     "crates/patina-api",
@@ -62,6 +64,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+patina-types = { path = "crates/patina-types" }
 patina-core = { path = "crates/patina-core" }
 patina-stats = { path = "crates/patina-stats" }
 patina-slide = { path = "crates/patina-slide" }

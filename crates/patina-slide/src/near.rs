@@ -27,7 +27,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 use sha2::{Digest, Sha256};
 
 use crate::locations::{self, Kind, Resolved};

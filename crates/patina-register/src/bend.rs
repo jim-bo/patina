@@ -7,8 +7,8 @@
 //! resolution, and scales the field down to nothing where the bend does not
 //! help. A slide with a torn-off part is bent in that part only.
 
-use patina_core::DisplacementField;
-use patina_core::Vec2;
+use patina_types::DisplacementField;
+use patina_types::Vec2;
 
 use crate::validate::{SCALES, Shift, ValidateOptions};
 

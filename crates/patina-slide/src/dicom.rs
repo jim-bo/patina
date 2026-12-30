@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 
 use async_trait::async_trait;
-use patina_core::{
+use patina_types::{
     ChannelInfo, Channels, LevelInfo, PatinaError, PixelType, Result, SlideInfo, StainRecord, Tile,
     TileData, TileKey, TileSource,
 };
@@ -1743,7 +1743,7 @@ mod tests {
         // Tile (2, 1) is frame 5, cropped to 4 x 4 at the corner.
         let t = pollster::block_on(s.tile(TileKey::new(0, 2, 1))).unwrap();
         assert_eq!((t.width, t.height), (4, 4));
-        let patina_core::TileData::Rgba8(px) = t.data else {
+        let patina_types::TileData::Rgba8(px) = t.data else {
             panic!()
         };
         assert_eq!(&px[..4], &[200, 10, 200, 255]);
@@ -1827,7 +1827,7 @@ mod tests {
         {
             let t =
                 pollster::block_on(s.tile(TileKey::new(0, i as u64 % 2, i as u64 / 2))).unwrap();
-            let patina_core::TileData::Rgba8(px) = t.data else {
+            let patina_types::TileData::Rgba8(px) = t.data else {
                 panic!()
             };
             for c in 0..3 {

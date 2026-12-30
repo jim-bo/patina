@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 use crate::source::{ByteSource, FileSource};
 use crate::stream::HttpSource;

@@ -11,8 +11,8 @@ use std::io::BufRead;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use patina_core::Channels;
 use patina_slide::{ByteSource, HttpSource};
+use patina_types::Channels;
 
 /// Slides opened at once: few enough not to trouble a public server.
 const AT_ONCE: usize = 8;

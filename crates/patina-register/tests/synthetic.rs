@@ -4,11 +4,11 @@
 mod common;
 
 use common::{MemorySlide, Tissue};
-use patina_core::Vec2;
-use patina_core::analysis::{CANCELLED, Progress};
-use patina_core::project::RegistrationStatus;
-use patina_core::transform::{apply, similarity};
 use patina_register::{Method, Options, fit, register, register_with};
+use patina_types::RegistrationStatus;
+use patina_types::Vec2;
+use patina_types::progress::{CANCELLED, Progress};
+use patina_types::transform::{apply, similarity};
 
 const W: usize = 1400;
 const H: usize = 1100;
@@ -37,7 +37,7 @@ fn pair(non_rigid: bool) -> (MemorySlide, MemorySlide, Tissue) {
 }
 
 /// Errors (microns) at points inside the tissue.
-fn errors(t: &patina_core::Transform, non_rigid: bool) -> Vec<f64> {
+fn errors(t: &patina_types::Transform, non_rigid: bool) -> Vec<f64> {
     let mut out = Vec::new();
     for i in 3..12 {
         for j in 3..12 {
@@ -52,7 +52,7 @@ fn errors(t: &patina_core::Transform, non_rigid: bool) -> Vec<f64> {
 
 /// Errors (microns) of a fit to the bumped pair over the whole tissue, edges
 /// included, as the check samples it.
-fn errors_in_all_tissue(t: &patina_core::Transform) -> Vec<f64> {
+fn errors_in_all_tissue(t: &patina_types::Transform) -> Vec<f64> {
     let (w, h) = (W as f64, H as f64);
     let mut out = Vec::new();
     for i in 0..60 {
@@ -216,7 +216,7 @@ fn the_check_measures_a_shift_put_in_on_purpose() {
         .collect();
     let measured = |um: f64| {
         let px = um / MPP;
-        let t = patina_core::Transform::affine(similarity(1.0, 0.12, 60.0 + px, -35.0));
+        let t = patina_types::Transform::affine(similarity(1.0, 0.12, 60.0 + px, -35.0));
         check(
             &fixed,
             &moving,
@@ -288,7 +288,7 @@ fn landmark_fit_reports_residuals() {
 /// the check sees it.
 #[test]
 fn demo_slide_pair_registers_to_its_known_transform() {
-    use patina_core::SyntheticSource;
+    use patina_types::SyntheticSource;
     let fixed = SyntheticSource::demo();
     let moving = SyntheticSource::demo_moved();
     let run = |refine| {

@@ -18,7 +18,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use patina_core::{SlideInfo, TileData, TileKey, TileSource};
+use patina_types::{SlideInfo, TileData, TileKey, TileSource};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -201,10 +201,10 @@ fn check(path: &Path) -> Result<Summary, String> {
                 d.info.channels.count() as u32
             },
             sample: match d.info.channels.pixel_type() {
-                patina_core::PixelType::U8 => "8-bit",
-                patina_core::PixelType::U16 => "16-bit",
-                patina_core::PixelType::F32 => "float32",
-                patina_core::PixelType::U32 => "other",
+                patina_types::PixelType::U8 => "8-bit",
+                patina_types::PixelType::U16 => "16-bit",
+                patina_types::PixelType::F32 => "float32",
+                patina_types::PixelType::U32 => "other",
             },
             planes: Ok(0),
         },

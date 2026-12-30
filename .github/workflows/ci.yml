@@ -185,7 +185,7 @@ jobs:
         with:
           key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p patina-types -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
 
   # The HTML shell around the browser viewer (web-shell/, Svelte) compiles.
   web-shell:

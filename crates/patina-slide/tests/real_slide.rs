@@ -2,7 +2,7 @@
 //! OpenSlide's public `CMU-1-Small-Region.svs` and sets the variable; locally
 //! the test is skipped when the variable is unset.
 
-use patina_core::{TileData, TileKey};
+use patina_types::{TileData, TileKey};
 
 fn slide_path() -> Option<std::path::PathBuf> {
     match std::env::var_os("PATINA_TEST_SLIDE") {

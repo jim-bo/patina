@@ -66,11 +66,11 @@ export const RULES = [
 
 // The app's tests take the most computing, so they run only for changes in
 // these crates themselves, not in everything the app is built on.
-const APP_TRIGGERS = ["patina-app", "patina-core", "patina-api"];
+const APP_TRIGGERS = ["patina-app", "patina-core", "patina-types", "patina-api"];
 // Crates with a test job of their own; the `test` job has all the others.
 const OWN_JOB = ["patina-app", "patina-register"];
 // Crates the browser build compiles by name (ci.yml's `wasm` job).
-const WASM = ["patina-core", "patina-api", "patina-remote", "patina-app"];
+const WASM = ["patina-types", "patina-core", "patina-api", "patina-remote", "patina-app"];
 
 // How many machines share the app's tests. A fifth saves 20 seconds on a
 // quiet day, but GitHub runs 20 jobs at once, and when several pull requests

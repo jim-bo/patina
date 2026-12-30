@@ -5,7 +5,11 @@
 //! server, Phase 5) drive the same project browser and tools, so connecting
 //! to a server changes where data lives, not how the app feels.
 
+pub use patina_types::natural_cmp;
+pub use patina_types::transform::RegistrationStatus;
+
 use std::cmp::Ordering;
+
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -105,29 +109,6 @@ impl CheckResult {
     pub const ENOUGH: usize = 5;
     /// A failed alignment this close at the points was right after all.
     const RESCUED_UM: f64 = 30.0;
-}
-
-/// Whether a registration was checked, and held up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum RegistrationStatus {
-    /// Checked on tissue the fit did not choose: its error is known.
-    Verified,
-    /// Nothing independent supports a distance.
-    #[default]
-    NotVerified,
-    /// The slides could not be matched: a rough guess at best.
-    Failed,
-}
-
-impl RegistrationStatus {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Verified => "verified",
-            Self::NotVerified => "not_verified",
-            Self::Failed => "failed",
-        }
-    }
 }
 
 impl RegistrationRecord {
@@ -811,43 +792,6 @@ impl SlideQuery {
             o.then_with(|| natural_cmp(&a.name, &b.name))
         });
         out
-    }
-}
-
-/// Compare names so `slide-2` sorts before `slide-10`.
-pub fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (a.peek().copied(), b.peek().copied()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
-                let mut na = String::new();
-                while let Some(c) = a.peek().copied().filter(char::is_ascii_digit) {
-                    na.push(c);
-                    a.next();
-                }
-                let mut nb = String::new();
-                while let Some(c) = b.peek().copied().filter(char::is_ascii_digit) {
-                    nb.push(c);
-                    b.next();
-                }
-                let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
-                let o = ta.len().cmp(&tb.len()).then_with(|| ta.cmp(tb));
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }
-            (Some(x), Some(y)) => {
-                let o = x.to_lowercase().cmp(y.to_lowercase());
-                if o != Ordering::Equal {
-                    return o;
-                }
-                a.next();
-                b.next();
-            }
-        }
     }
 }
 

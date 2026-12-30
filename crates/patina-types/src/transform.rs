@@ -337,3 +337,26 @@ mod tests {
         assert_eq!(serde_json::from_str::<Transform>(&s).unwrap(), t);
     }
 }
+
+/// Whether a registration was checked, and held up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RegistrationStatus {
+    /// Checked on tissue the fit did not choose: its error is known.
+    Verified,
+    /// Nothing independent supports a distance.
+    #[default]
+    NotVerified,
+    /// The slides could not be matched: a rough guess at best.
+    Failed,
+}
+
+impl RegistrationStatus {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Verified => "verified",
+            Self::NotVerified => "not_verified",
+            Self::Failed => "failed",
+        }
+    }
+}

@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use patina_core::{CachedSource, PatinaError, TileSource, Transform, Vec2};
+use patina_types::{CachedSource, PatinaError, TileSource, Transform, Vec2};
 
 use crate::preprocess::{Modality, Prepared};
 use crate::validate::{self, Check, read_raw};
