@@ -293,7 +293,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 280px), 288px); }
   @media (max-width: 1000px) { .both:not(.phone, .flips) .tasktabs button { padding: 8px 7px; } .both:not(.phone) .tasktabs svg { display: none; } .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 190px), 288px); } }
   /* Between the two cards. */
-  .both:not(.phone) .stage-tip { width: max-content; max-width: max(240px, calc(100% - 640px)); white-space: normal; text-align: center; }
+  .canvas:not(.phone) .stage-tip { width: max-content; max-width: max(240px, calc(100% - 640px)); white-space: normal; text-align: center; }
 
   /* A guided tour: the card keeps its room, so the slides stay put from step
      to step. */

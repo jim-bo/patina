@@ -765,7 +765,7 @@
   // How to end an outline made corner by corner, which nothing else says.
   const corners = $derived(s?.corners ?? 0);
   const howToEnd = $derived(tool !== "polygon" ? "Press Esc or pick Move to stop."
-    : corners >= 3 ? "To finish, click the first corner, double-click or press Enter."
+    : corners >= 3 ? "To finish, click the first corner, double-click or press Enter. Undo takes back a corner."
     : "Click each corner, or drag around it. Press Esc or pick Move to stop.");
   const chosen = $derived((s?.selected ?? []).join());
   $effect(() => {
@@ -1034,7 +1034,7 @@
           <button class="wide" onclick={() => act("tools.move")}><Icon name="close" /><span>Stop: {toolName}<small>Selection mode: it selects, and draws nothing</small></span></button>
           <button class="wide other" onclick={() => act("tools.selection-mode")}>Draw instead</button>
         {:else if drawing}
-          <button class="wide" onclick={() => act("tools.move")}><Icon name={tool === "polygon" && corners >= 3 ? "check" : "close"} /><span>{tool === "polygon" && corners >= 3 ? "Finish" : "Stop drawing"}: {toolName}{#if tool === "polygon"}<small>{corners >= 3 ? "Closes the outline and keeps it" : "Tap each corner, or draw around it"}</small>{:else if tally}<small>{#if drawClass}Now: {drawClass}.{" "}{/if}{tally}</small>{/if}</span></button>
+          <button class="wide" onclick={() => act("tools.move")}><Icon name={tool === "polygon" && corners >= 3 ? "check" : "close"} /><span>{tool === "polygon" && corners >= 3 ? "Finish" : "Stop drawing"}: {toolName}{#if tool === "polygon"}<small>{corners >= 3 ? "Closes the outline and keeps it. Undo takes back a corner" : "Tap each corner, or draw around it"}</small>{:else if tally}<small>{#if drawClass}Now: {drawClass}.{" "}{/if}{tally}</small>{/if}</span></button>
         {:else}
           {#each tasks() as [id, n, icon]}
             <button aria-label={n} aria-pressed={now === id && ui.sheet} class={{ here: now === id }} onclick={() => setTask(id)}><Icon name={icon} />{#if id === "look" && !scanOnly && drawn().length}<em>{drawn().length}</em>{:else if id === "review" && toAnswer}<em>{toAnswer}</em>{/if}<span>{n}</span></button>

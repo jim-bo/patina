@@ -80,6 +80,7 @@
     {:else}
     {#if points > 1 && !isLocked(f)}
       {#if point}<div class="line"><p class="facts grow">One of these points is picked.</p><button class="quiet" onclick={() => act("objects.remove-point")}>Remove this point</button></div>
+      {:else if viewer.page?.slide?.tool === "points"}<p class="facts">To move or remove one point, {ui.phone ? "tap Stop drawing" : "press Esc"} first.</p>
       {:else}<p class="facts">Drag one point to move it. To remove it, {ui.phone ? "tap" : "click"} it first.</p>{/if}
     {/if}
     {#if isLocked(f)}<p class="facts">Locked: it can't be moved, changed or deleted.</p>{/if}

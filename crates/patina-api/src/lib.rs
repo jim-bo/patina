@@ -422,12 +422,19 @@ pub trait Viewer {
         false
     }
 
-    /// Pick one point of the selected set of points by itself, or none.
+    /// Pick one point of the selected set of points by itself, or none. One
+    /// past the last says that the point picked was removed.
     fn pick_point(&mut self, _point: Option<usize>) {}
 
     /// The point picked by itself: its set and which one it is.
     fn picked_point(&self) -> Option<(String, usize)> {
         None
+    }
+
+    /// Whether the last thing done to the selected set of points was to
+    /// remove the one picked. A second press of Delete must not take the rest.
+    fn picked_point_went(&self) -> bool {
+        false
     }
 
     /// Selection mode: the drawing tools select the annotations inside the

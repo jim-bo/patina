@@ -31,6 +31,19 @@ meanwhile = true
 see = ["Removed 1 of 3 points"]
 expect = { annotations = 1 }
 
+# Pressed twice, it doesn't take the rest.
+[[steps]]
+key = "Delete"
+meanwhile = true
+see = ["One point was removed. Pick another to remove it too."]
+expect = { annotations = 1 }
+
+[[steps]]
+key = "Escape"
+
+[[steps]]
+run = { command = "edit.select-all" }
+
 [[steps]]
 key = "Delete"
 meanwhile = true

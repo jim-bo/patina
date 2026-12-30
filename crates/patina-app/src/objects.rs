@@ -270,9 +270,13 @@ fn edit_points(
 }
 
 fn remove_point(v: &mut dyn Viewer, id: &str, index: usize) -> Result<Value, String> {
+    let picked = v.picked_point().is_some_and(|(of, _)| of == id);
     let left = edit_points(v, id, index, "Remove point", |p| {
         p.remove(index);
     })?;
+    if picked && left > 0 {
+        v.pick_point(Some(left));
+    }
     Ok(json!({ "id": id, "removed": 1, "points": left }))
 }
 
@@ -612,6 +616,11 @@ pub fn register(r: &mut Registry) {
                 {
                     return remove_point(v, &id, index);
                 }
+                // Delete pressed twice for one point.
+                if args["ids"].is_null() && v.picked_point_went() {
+                    v.notify("One point was removed. Pick another to remove it too. To delete the whole set, select it again first".into());
+                    return Ok(json!({ "deleted": 0 }));
+                }
                 let ids = ids_arg(args, v);
                 let force = args["force"].as_bool().unwrap_or(false);
                 let set = need_annotations(v)?;
@@ -641,6 +650,7 @@ pub fn register(r: &mut Registry) {
                 if let Some(s) = v.annotations_mut() {
                     s.select_all();
                 }
+                v.pick_point(None);
             },
         )
         .shortcut(cmd, Key::A)

@@ -1495,6 +1495,12 @@ const BEHAVIOURS = [
       const said = page.getByRole("status").filter({ hasText: "Removed 1 of 4 points" });
       await said.waitFor();
       same([points[0], points[2], points[3]], await now(), "what is left");
+      if (size !== PHONE) {
+        // Pressed twice, it doesn't take the rest.
+        await page.keyboard.press("Delete");
+        await page.getByRole("status").filter({ hasText: "One point was removed" }).waitFor();
+        same(3, (await now()).length, "points after a second Delete");
+      }
       await page.screenshot({ path: join(out, `one-point-${size.width}.png`) });
       await said.getByRole("button", { name: "Undo" }).click();
       await t.until("the point is back", async () => (await now()).length === 4);

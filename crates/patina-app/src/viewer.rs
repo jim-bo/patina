@@ -5101,6 +5101,10 @@ impl Viewer for State {
         Some((a.id.clone(), i))
     }
 
+    fn picked_point_went(&self) -> bool {
+        (self.slide.as_ref()).is_some_and(|s| self.draw.picked_point_went(&s.annotations))
+    }
+
     fn selection_mode(&self) -> bool {
         self.selection_mode
     }

@@ -159,6 +159,16 @@ impl Interaction {
         (there && set.selected_ids().len() == 1 && set.edits() == p.edits).then_some((a, p.index))
     }
 
+    /// Whether the point picked by itself was just removed from the set that
+    /// is still selected: its index is then one past the last.
+    pub fn picked_point_went(&self, set: &Annotations) -> bool {
+        self.point.as_ref().is_some_and(|p| {
+            set.edits() == p.edits
+                && set.selected_ids() == [p.id.as_str()]
+                && self.picked_point(set).is_none()
+        })
+    }
+
     /// How many corners the outline being clicked has, while there is one.
     pub fn corners(&self) -> Option<usize> {
         match &self.drawing {
@@ -1235,12 +1245,24 @@ fn draw_annotation(
     };
     let stroke = Stroke::new(if selected { 2.5 } else { 1.5 }, stroke_col);
     let map = |p: &Pt| to_screen(vp, screen, *p);
+    // Grey is faint on a stained section: a dark edge carries it there.
+    let faint = !selected && color == patina_core::annotation::NO_CLASS_COLOR;
+    let edge = Stroke::new(
+        stroke.width + 2.0,
+        Color32::from_black_alpha(190).gamma_multiply(opacity),
+    );
     match &a.shape {
         Shape::Line { a: p, b } => {
+            if faint {
+                painter.line_segment([map(p), map(b)], edge);
+            }
             painter.line_segment([map(p), map(b)], stroke);
         }
         Shape::Polyline(p) => {
             let pts: Vec<Pos2> = p.iter().map(map).collect();
+            if faint {
+                outline(painter, &pts, false, edge);
+            }
             outline(painter, &pts, false, stroke);
         }
         Shape::Points(p) => {
@@ -1268,6 +1290,9 @@ fn draw_annotation(
                         let bold = Stroke::new(stroke.width + 1.0, stroke.color);
                         painter.extend(egui::Shape::dashed_line(&pts, bold, 8.0, 5.0));
                     } else {
+                        if faint {
+                            outline(painter, &pts, true, edge);
+                        }
                         outline(painter, &pts, true, stroke);
                     }
                 }
