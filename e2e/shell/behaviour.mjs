@@ -1247,7 +1247,10 @@ const BEHAVIOURS = [
       const view = () => page.evaluate(() => window.patina.page().place.view);
       const before = await shape();
       const cdp = await page.context().newCDPSession(page);
-      const touch = (type, ...at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+      // Each touch is drawn before the next, or a slow computer takes in only
+      // the end of a pinch.
+      const drawn = () => page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+      const touch = (type, ...at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) }).then(drawn);
       // Where the middle of the outline is on screen.
       const middle = async () => {
         const [[cx, cy, zoom], [x0, y0, x1, y1]] = await page.evaluate(() => [window.patina.page().place.view, window.patina.page().parts.slide]);
@@ -1262,14 +1265,12 @@ const BEHAVIOURS = [
       await touch("touchStart", [x - 36, y], [x + 20, y]);
       for (let k = 1; k <= 10; k++) {
         await touch("touchMove", [x - 36 - 3 * k, y], [x + 20 + 4 * k, y]);
-        await page.waitForTimeout(20);
       }
       await touch("touchEnd", [x - 66, y]);
       for (let k = 1; k <= 4; k++) await touch("touchMove", [x - 66 + 3 * k, y]);
       await touch("touchEnd");
       await t.still();
       const pinched = await view();
-      // A slow computer takes in only the end of the pinch.
       check(pinched[2] > zoom * 1.1, `it zooms: ${zoom}, then ${pinched[2]}`);
       same(before, await shape(), "the outline after a pinch");
       // One finger, from inside.
@@ -1277,7 +1278,6 @@ const BEHAVIOURS = [
       await touch("touchStart", [a, b]);
       for (let k = 1; k <= 10; k++) {
         await touch("touchMove", [a + 6 * k, b]);
-        await page.waitForTimeout(20);
       }
       await touch("touchEnd");
       await t.still();
@@ -1671,11 +1671,190 @@ const BEHAVIOURS = [
       same("", await select.inputValue(), "nothing is chosen at first");
       check(await button.isDisabled(), "Classify cells stays disabled until a measurement is chosen");
       await select.selectOption("Nucleus: Area µm^2");
-      check(!(await button.isDisabled()), "Classify cells enables once a measurement is chosen");
+      // No number is offered as if it were a cut-off (#831).
+      const value = t.page.getByLabel("Threshold value");
+      same("", await value.inputValue(), "a threshold is set that nobody chose");
+      check(await button.isDisabled(), "Classify cells can be pressed with no threshold");
+      same("Set a threshold first", await button.getAttribute("title"), "why it is grey");
+      const { mean } = (await t.run("detections.summary")).measurements.find((m) => m.name === "Nucleus: Area µm^2");
+      const mine = String(Math.round(mean * 1.3));
+      await value.fill(mine);
       await button.click();
-      await t.page.getByText(/^\d+ (Positive|Negative), \d+ (Positive|Negative)\.$/).waitFor({ timeout: 10000 });
+      const said = t.page.getByText(new RegExp(`^Nucleus: Area µm², split at ${mine}: [\\d,]+ (Positive|Negative), [\\d,]+ (Positive|Negative)\\.$`));
+      await said.waitFor({ timeout: 10000 });
+      // The new classes are read a moment later. The number stays the one that made them (#827).
+      await t.page.getByRole("button", { name: /^Positive/ }).first().waitFor();
+      await t.page.waitForTimeout(1500);
+      same(mine, await value.inputValue(), "the threshold beside the result");
+      await t.page.getByLabel("Threshold slider").focus();
+      await t.page.keyboard.press("Home");
+      check((await value.inputValue()) !== mine, "the slider doesn't move the threshold");
+      check(await said.isVisible(), "the result no longer says what it was made with");
+      await select.selectOption({ index: 2 });
+      same("", await value.inputValue(), "another measurement has the threshold of the one before");
     },
   },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "VIEW-1",
+    title: `finding cells in view looks only where no panel covers the slide, on ${on}`,
+    size,
+    slide: "Multiplex",
+    async play(t) {
+      const { page } = t;
+      // Where it looks is all that counts here, so nothing runs.
+      let region = null;
+      await page.route(/\/analysis$/, (r) => {
+        if (r.request().method() !== "POST") return r.continue();
+        region = r.request().postDataJSON().region.bounds;
+        return r.fulfill({ contentType: "application/json", body: JSON.stringify({ id: "j1", kind: "detect", state: "cancelled", user: "me", label: "Cell detection", created: "2026-01-01T00:00:00Z" }) });
+      });
+      const looks = async (what) => {
+        await t.still();
+        const seen = await page.evaluate(() => {
+          const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+          const all = box("#patina"), sheet = box(".sheet"), left = box(".card.left"), right = box(".card.right");
+          return { all: [all.left, all.top, all.right, all.bottom], clear: [left?.right ?? all.left, all.top, right?.left ?? all.right, sheet?.top ?? all.bottom], view: window.patina.page().place.view };
+        });
+        region = null;
+        await t.button("In view").click();
+        await t.until("a run is asked for", async () => region);
+        const [cx, cy, z] = seen.view, [l, top, r, b] = seen.all;
+        const at = [(l + r) / 2 + (region[0] - cx) * z, (top + b) / 2 + (region[1] - cy) * z, (l + r) / 2 + (region[2] - cx) * z, (top + b) / 2 + (region[3] - cy) * z];
+        const [x0, y0, x1, y1] = seen.clear;
+        check(at[0] >= x0 - 1 && at[1] >= y0 - 1 && at[2] <= x1 + 1 && at[3] <= y1 + 1, `${what}: it looks in ${at.map(Math.round)}, and ${seen.clear.map(Math.round)} can be seen`);
+        check(at[2] - at[0] > (x1 - x0) * 0.8 && at[3] - at[1] > (y1 - y0) * 0.6, `${what}: it leaves out much of what can be seen: ${at.map(Math.round)} of ${seen.clear.map(Math.round)}`);
+      };
+      await t.task("Cells");
+      await page.evaluate(() => window.patina.act("view.set", { center: [20000, 15000], zoom: 0.4 }));
+      await looks("beside the panel");
+      if (size === PHONE) return;
+      const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 300, 300] });
+      await t.run("objects.select", { ids: [id] });
+      await page.locator(".card.right").waitFor();
+      await looks("between two panels");
+    },
+  })),
+  ...[["a laptop", { width: 1440, height: 900 }], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-3",
+    title: `a second cell detection shows its progress and Stop where the buttons are pressed, on ${on}`,
+    size,
+    wholeSlide: true,
+    slide: "Multiplex",
+    async play(t) {
+      const { page } = t;
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("there are cells", async () => (await page.evaluate(() => window.patina.page())).slide?.detections > 0, 60000);
+      await t.task("Cells");
+      await page.getByRole("heading", { name: "Find more cells" }).waitFor({ timeout: 15000 });
+      await page.waitForTimeout(1000);
+      const go = t.button("Whole slide");
+      await go.scrollIntoViewIfNeeded();
+      // All that the panel says about the run, and whether another can be started.
+      await page.evaluate(() => {
+        window.said = [];
+        const note = () => {
+          const now = [document.querySelector(".finding p")?.textContent ?? "", [...document.querySelectorAll("button")].find((b) => b.textContent === "In view").disabled];
+          if (JSON.stringify(now) !== JSON.stringify(window.said.at(-1))) window.said.push(now);
+        };
+        new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+      });
+      await go.click();
+      const inSight = (e) => e.evaluate((e) => {
+        const r = e.getBoundingClientRect(), p = e.closest(".scroll").getBoundingClientRect();
+        return r.top >= p.top - 1 && r.bottom <= p.bottom + 1 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      const line = page.getByText(/^Finding cells/), stop = t.button("Stop");
+      await line.waitFor({ timeout: 10000 });
+      check(await inSight(line), "the progress is out of sight");
+      check(await inSight(stop), "Stop is out of sight");
+      await page.screenshot({ path: join(out, `finding-${size.width}.png`) });
+      // It says so at once, and no other run can be started meanwhile (#830).
+      const before = await page.evaluate(() => window.said.length);
+      await stop.click();
+      await page.locator(".finding").waitFor({ state: "detached", timeout: 60000 });
+      const after = (await page.evaluate(() => window.said)).slice(before).filter(([text]) => text);
+      check(after.length && after.every(([text, waits]) => /^Stopping…/.test(text) && waits), `after Stop: ${JSON.stringify(after)}`);
+      check(!(await t.button("In view").isDisabled()), "no run can be started after one was stopped");
+    },
+  })),
+  {
+    rule: "MSG-3",
+    title: "a cell detection that is only starting doesn't say that it waits for another",
+    async play(t) {
+      const { page } = t;
+      // A server where the run is queued for as long as this wants.
+      let job = { id: "j1", kind: "detect", state: "queued", user: "me", label: "Cell detection", created: "2026-01-01T00:00:00Z" };
+      const give = (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(job) });
+      await page.route(/\/analysis$/, (r) => (r.request().method() === "POST" ? give(r) : r.continue()));
+      await page.route(/\/jobs\/j1(\/cancel)?$/, (r) => {
+        // Only once it is asked to: Stop is gone as soon as the run has ended.
+        if (r.request().method() !== "GET") job = { ...job, state: "cancelled" };
+        return give(r);
+      });
+      await t.task("Cells");
+      await t.button("In view").click();
+      const line = page.locator(".finding p");
+      await line.waitFor();
+      same("Starting…", await line.innerText(), "a run that was just asked for");
+      job.ahead = 0;
+      await page.waitForTimeout(2000);
+      same("Starting…", await line.innerText(), "a run that is next");
+      job.ahead = 1;
+      await page.getByText("Waiting for another run on the server to end", { exact: true }).waitFor();
+      await t.button("Stop").click();
+      await line.waitFor({ state: "detached" });
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
+    title: `the cells in an outline say when part of it was never searched, and what the run was warned of, on ${on}`,
+    size,
+    slide: "H&E",
+    async play(t) {
+      const { page } = t;
+      const slide = String(t.project.slides["H&E"]);
+      await t.run("project.set-metadata", { slides: [slide], pairs: { Stain: "H&E" } });
+      const detect = async (args) => {
+        const { cells_rev } = await page.evaluate(() => window.patina.page().slide);
+        await t.run("analysis.detect", { detector: "nuclei-threshold", params: { max_area_um2: 100000 }, ...args });
+        await t.until("the cells are there", async () => { const s = await page.evaluate(() => window.patina.page().slide); return s.detections > 0 && s.cells_rev !== cells_rev; }, 60000);
+      };
+      await detect({ rect: [20000, 15000, 1500, 2000] });
+      const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 3000, 2000] });
+      await t.run("objects.select", { ids: [id] });
+      const count = page.locator(".details .big");
+      await count.waitFor();
+      // Beside it nobody looked: that is not the same as no cells.
+      const other = await t.run("objects.add", { rectangle: [30000, 20000, 1000, 1000] });
+      await t.run("objects.select", { ids: [other.id] });
+      await page.getByText("Cells have not been looked for in this outline yet.").waitFor();
+      check(!(await count.count()), "it gives a number for tissue that was never searched");
+      await t.run("objects.select", { ids: [id] });
+      await count.waitFor();
+      await page.getByText("Cells were looked for in only about 50% of this outline.").waitFor();
+      check(!(await page.locator(".details").getByText(/too coarse/).count()), "a slide with fine pixels is warned about");
+      const some = await count.innerText();
+      await page.screenshot({ path: join(out, `searched-in-part-${size.width}.png`) });
+      // The rest is one step away, and then nothing is missing.
+      await page.getByRole("button", { name: "Find cells in all of it…" }).click();
+      const go = t.button("In the selected area");
+      await go.waitFor();
+      await t.until("the button is in sight", () => go.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+      await t.run("project.update-slide", { slide, pixel_size: 2 });
+      await detect({ annotation: id });
+      if (size === PHONE) await page.getByRole("button", { name: "Close panel" }).click();
+      await t.until("the count is of all of it", async () => (await count.innerText()) !== some);
+      check(!(await page.getByText(/^Cells were looked for in only/).count()), "it still says that part was not searched");
+      // What the run was warned of stands beside the number, also after coming back.
+      await t.reload();
+      await t.run("objects.select", { ids: [id] });
+      await count.waitFor({ timeout: 40000 });
+      await page.locator(".details").getByText(/^This slide is too coarse for this method: 2 µm per pixel/).waitFor();
+      await page.screenshot({ path: join(out, `count-with-caution-${size.width}.png`) });
+      await t.task("Cells");
+      await page.locator(".scroll").getByText(/^This slide is too coarse for this method: 2 µm per pixel/).first().waitFor();
+    },
+  })),
   {
     rule: "CTRL-2",
     title: "plot menus say which compartment each measurement is for and repeat no entry",
@@ -1753,7 +1932,8 @@ const BEHAVIOURS = [
       await t.button("Whole slide").click();
       await t.page.getByText(/^Finding cells/).waitFor({ timeout: 10000 });
       await t.button("Stop").click();
-      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
+      // It says "Stopping…" until the server is free again.
+      await t.page.locator(".finding").waitFor({ state: "detached", timeout: 60000 });
       same(0, (await t.look()).cells, "stopped, but cells were added");
     },
   },
@@ -1771,28 +1951,24 @@ const BEHAVIOURS = [
       await api("POST", `/jobs/${other}/cancel`);
       await t.page.getByText(/^Finding cells/).waitFor({ timeout: 10000 });
       await t.button("Stop").click();
-      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
+      // It says "Stopping…" until the server is free again.
+      await t.page.locator(".finding").waitFor({ state: "detached", timeout: 60000 });
     },
   },
   {
     rule: "MSG-4",
     title: "an error stays until it is closed",
-    wholeSlide: true,
     async play(t) {
-      // Asking for a second detection while one runs is refused.
       await t.task("Cells");
-      await t.button("Whole slide").click();
-      await t.page.getByText(/^Finding cells/).waitFor();
-      await t.button("Whole slide").click();
+      // The server says no.
+      await t.page.route(/\/analysis$/, (r) => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"the disk is full"}' }) : r.continue()));
+      await t.button("In view").click();
       const error = t.page.getByRole("alert");
       await error.waitFor({ timeout: 10000 });
       await t.page.waitForTimeout(14000);
       check(await error.isVisible(), "the error went by itself");
       await t.button("Close message").click();
       await error.waitFor({ state: "detached", timeout: 5000 });
-      // The server takes one run at a time, so the next behaviour would wait for this one.
-      await t.button("Stop").click();
-      await t.page.getByText(/^Finding cells/).waitFor({ state: "detached", timeout: 30000 });
     },
   },
   {
@@ -2027,8 +2203,9 @@ async function tools(page, slide, also) {
     throw new Error(`not so after ${timeout / 1000} s: ${what}`);
   };
   const still = () => page.evaluate(() => window.patina.call("wait"));
+  // The viewer's program takes long to start on a slow computer.
   const opened = async () => {
-    await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 40000);
+    await until("the slide is open", () => page.evaluate((id) => String(window.patina?.page?.()?.place?.slide) === id, String(slides[slide])), 60000);
     await still();
   };
   await opened();

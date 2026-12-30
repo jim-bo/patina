@@ -50,6 +50,8 @@ mod features;
 mod guide;
 mod history;
 #[cfg(not(target_arch = "wasm32"))]
+mod method_batch;
+#[cfg(not(target_arch = "wasm32"))]
 mod methods;
 pub use history::cells as count_cells;
 #[cfg(not(target_arch = "wasm32"))]
@@ -10455,7 +10457,13 @@ impl ViewerApp {
             let d = response.drag_delta();
             vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
         }
-        if response.hovered() {
+        let held = (tools.pan && !overview_dragging)
+            .then(|| still_held(&ctx, &response))
+            .flatten();
+        if let Some(d) = held {
+            vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
+        }
+        if response.hovered() || held.is_some() {
             let (scroll, pinch, pointer, source) = ctx.input(|i| {
                 (
                     i.smooth_scroll_delta(),
@@ -13468,6 +13476,26 @@ fn corners(r: Rect) -> [f64; 4] {
     [r.min.x, r.min.y, r.max.x, r.max.y].map(f64::round)
 }
 
+/// How far a finger that began on `r` moved, where egui has let go of it: a
+/// finger held still for a while is a long press to egui, also while another
+/// one moves, and after it nothing is hovered or dragged until it is lifted.
+fn still_held(ctx: &egui::Context, r: &egui::Response) -> Option<egui::Vec2> {
+    let (touched, began, moved) = ctx.input(|i| {
+        let p = &i.pointer;
+        (
+            i.any_touches() && p.primary_down(),
+            p.press_origin(),
+            p.delta(),
+        )
+    });
+    (touched
+        && !r.hovered()
+        && r.contains_pointer()
+        && ctx.dragged_id().is_none()
+        && began.is_some_and(|p| ctx.layer_id_at(p) == Some(r.layer_id)))
+    .then_some(moved)
+}
+
 /// What drove the last scroll event this frame (a wheel, a trackpad, its
 /// momentum), if there was one. Scrolling with Command or Control held is
 /// zoom, which egui reports as such, so it is left out.
@@ -14938,6 +14966,8 @@ impl State {
                 self.close_catalog();
                 self.nav.work = false;
                 self.nav.home = true;
+                // The cards count what was added to a project since.
+                self.refresh_library();
             }
             Place::Work => {
                 self.close_catalog();

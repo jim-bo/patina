@@ -12,6 +12,7 @@ export const FIND = {
     "Find public pathology slides and CT, MRI or PET scans on this site, by words such as an organ, a stain, a disease or a case. " +
     "Without dataset it searches the examples (picked slides and scans, many with published outlines or cells) and the data catalog's datasets, and gives everything when there is no query. " +
     "With dataset (an id from the first answer) it lists that dataset's slides, a page at a time. " +
+    "Datasets under desktop_app_only don't open on this site: their link says why and how to get them. " +
     "Open one with open_slide or, where that tool is not offered, by going to its link: the viewer there has tools to move, zoom, change channels, compare and read what is shown.",
   inputSchema: {
     type: "object",
@@ -117,6 +118,19 @@ function best(items, query, text) {
 
 const SOME = "Nothing has every word; these have the most of them.";
 
+/// A dataset whose slides open only in the desktop app, and its page here.
+const elsewhere = (d) => ({
+  dataset: d.id,
+  title: d.title,
+  slides: d.slides,
+  bytes: d.bytes,
+  organs: d.organs,
+  stains: d.stains,
+  licence: d.licence,
+  opens: d.needs === "download" ? "only in the Patina desktop app, after a download" : "only in the Patina desktop app",
+  link: `${location.origin}/app/#/catalog/${encodeURIComponent(d.id)}`,
+});
+
 export async function findSlides({ query, dataset, limit = 20, offset = 0 } = {}) {
   limit = Math.min(MOST, Math.max(1, Math.trunc(limit) || 20));
   offset = Math.max(0, Math.trunc(offset) || 0);
@@ -124,6 +138,8 @@ export async function findSlides({ query, dataset, limit = 20, offset = 0 } = {}
   const catalog = await once("catalog", () => read("/catalog-data/datasets.json")).catch(() => ({ page: 60, datasets: [] }));
   if (dataset) {
     const d = catalog.datasets.find((d) => d.id === dataset);
+    const away = !d && catalog.elsewhere?.find((d) => d.id === dataset);
+    if (away) return { ...elsewhere(away), description: away.description, citation: away.citation, homepage: away.homepage };
     if (!d) throw new Error(`there is no dataset ${dataset}; find_slides without dataset lists them`);
     const rows = await once(`slides ${dataset}`, async () => {
       const r = await fetch(`/catalog-data/${encodeURIComponent(dataset)}/all.tsv`);
@@ -149,15 +165,20 @@ export async function findSlides({ query, dataset, limit = 20, offset = 0 } = {}
     };
   }
   const picked = best(await examples(), query, (e) => `${e.kind} ${e.name} ${e.description}`);
-  const sets = best(catalog.datasets, query, (d) => [d.id, d.title, d.description, ...d.organs, ...d.stains, ...d.modalities, ...d.contents].join(" "));
+  const words = (d) => [d.id, d.title, d.description, ...d.organs, ...d.stains, ...d.modalities, ...d.contents].join(" ");
+  const sets = best(catalog.datasets, query, words);
+  const away = best(catalog.elsewhere ?? [], query, words);
   // One list may hold every word where the other holds some.
   const shown = (list) => (list.all || !(picked.all || sets.all) ? list.found : []);
   const datasets = shown(sets);
   return {
-    ...(!picked.all && !sets.all && { note: picked.found.length || sets.found.length ? SOME : "Nothing here has any of these words." }),
+    ...(!picked.all && !sets.all && { note: picked.found.length || sets.found.length || away.found.length ? SOME : "Nothing here has any of these words." }),
     examples: shown(picked).slice(0, MOST).map(({ open, ...e }) => ({ ...e, link: link(e) })),
     datasets: datasets.slice(offset, offset + limit).map((d) => ({ dataset: d.id, title: d.title, slides: d.slides, organs: d.organs, stains: d.stains, contents: d.contents, licence: d.licence })),
     datasets_total: datasets.length,
+    // These can't be opened here; with no query there is only their number.
+    ...(query && shown(away).length && { desktop_app_only: shown(away).slice(0, limit).map(elsewhere) }),
+    desktop_app_only_total: shown(away).length,
   };
 }
 

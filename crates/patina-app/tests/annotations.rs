@@ -412,6 +412,59 @@ fn fingers_move_the_slide_not_the_outline_under_them() {
     assert_eq!(h.state().viewport().unwrap(), view);
 }
 
+/// #953: with one finger held still, a pinch stopped after 0.8 seconds.
+#[test]
+fn a_pinch_goes_on_while_one_finger_stays_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    let x = |v: f32| egui::vec2(v, 0.0);
+    let zoom = |h: &Harness<'_, ViewerApp>| h.state().viewport().unwrap().zoom;
+    let before = zoom(&h);
+    touch(&mut h, 0, Start, c);
+    touch(&mut h, 1, Start, c + x(40.0));
+    // Longer than a long press takes, with nothing moving at first.
+    h.run_steps(60);
+    for k in 1..=10 {
+        touch(&mut h, 1, Move, c + x(40.0 + 8.0 * k as f32));
+    }
+    let wide = zoom(&h);
+    assert!((wide / before - 3.0).abs() < 0.1, "{before}, then {wide}");
+    // The finger that was still takes the slide along when it moves.
+    let view = h.state().viewport().unwrap().center;
+    touch(&mut h, 0, Move, c + x(4.0));
+    touch(&mut h, 1, Move, c + x(124.0));
+    assert!(h.state().viewport().unwrap().center.x < view.x);
+    touch(&mut h, 1, End, c + x(124.0));
+    touch(&mut h, 0, End, c + x(4.0));
+}
+
+/// #955: after a finger was held still for a second, the slide stayed where it
+/// was.
+#[test]
+fn the_slide_follows_a_finger_that_was_held_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    let zoom = h.state().viewport().unwrap().zoom * 3.0;
+    h.state_mut()
+        .automate(Cmd::Run("view.set".into(), json!({ "zoom": zoom })));
+    settle(&mut h);
+    let mut moved = |hold: usize| {
+        let before = h.state().viewport().unwrap().center.x;
+        touch(&mut h, 0, Start, c);
+        h.run_steps(hold);
+        for k in 1..=10 {
+            touch(&mut h, 0, Move, c - egui::vec2(8.0 * k as f32, 0.0));
+        }
+        touch(&mut h, 0, End, c - egui::vec2(80.0, 0.0));
+        (h.state().viewport().unwrap().center.x - before) * zoom
+    };
+    let (at_once, held) = (moved(0), moved(60));
+    assert!(at_once > 40.0, "{at_once}");
+    assert!((held - 80.0).abs() < 1.0, "{held}");
+}
+
 /// #886: zoomed in inside a selected outline, a mouse moves the slide as a
 /// finger does. Nothing would show the outline moving.
 #[test]

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geo::{Area, MultiPolygon, Rect};
+use geo::{Area, BooleanOps, MultiPolygon, Rect};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -88,19 +88,88 @@ pub(crate) fn searched(runs: &[Value], drawn: &[Annotation]) -> (MultiPolygon<f6
     for r in runs {
         let parent = r["parent"].as_str();
         let within = parent.and_then(|id| drawn.iter().find(|a| a.id == id && a.shape.is_area()));
+        let bounds = box_of(r);
         if let Some(a) = within {
-            out.extend(a.shape.to_multi_polygon());
+            let now = a.shape.to_multi_polygon();
+            // It may have been moved or made larger since the run.
+            out.extend(match (now, &bounds) {
+                (Some(now), Some(b)) => Some(now.intersection(b)),
+                (now, _) => now,
+            });
             continue;
         }
         outlined = false;
-        let b: Option<[f64; 4]> = serde_json::from_value(r["region"].clone()).ok();
-        if let (Some([x0, y0, x1, y1]), None) = (b, parent) {
-            out.push(MultiPolygon::from(
-                Rect::new((x0, y0), (x1, y1)).to_polygon(),
-            ));
+        if parent.is_none() {
+            out.extend(bounds);
         }
     }
     (union_all(&out), outlined)
+}
+
+/// The box a run looked in, or that its outline fitted in.
+fn box_of(run: &Value) -> Option<MultiPolygon<f64>> {
+    let [x0, y0, x1, y1]: [f64; 4] = serde_json::from_value(run["region"].clone()).ok()?;
+    Some(MultiPolygon::from(
+        Rect::new((x0, y0), (x1, y1)).to_polygon(),
+    ))
+}
+
+/// How much of an outline the cells on the slide were looked for in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Looked {
+    All,
+    /// This share of it, more than 0 and less than 1.
+    Part(f64),
+    Nowhere,
+    /// Perhaps not in all of it: an outline that was searched has been
+    /// deleted since, and only the box around it is known.
+    Unsure,
+}
+
+/// How much of the outline `area`, on a slide of `size` pixels, was looked in
+/// for cells. `None` where that isn't known: cells that came from elsewhere,
+/// or a run that doesn't say where it looked.
+pub fn looked_in(
+    dets: &Detections,
+    drawn: &[Annotation],
+    area: &Annotation,
+    size: [f64; 2],
+) -> Option<Looked> {
+    if !area.shape.is_area() || dets.runs.is_empty() {
+        return None;
+    }
+    let says = |r: &Value| r["catalogLayer"].is_null() && box_of(r).is_some();
+    let ours = || crate::analysis::runs_behind(dets, |_| true);
+    if !dets.runs.iter().all(says) || ours().iter().any(|(r, _)| r.is_none()) {
+        return None;
+    }
+    let slide = Rect::new((0.0, 0.0), (size[0], size[1])).to_polygon();
+    let area = area.shape.to_multi_polygon()?;
+    let area = area.intersection(&MultiPolygon::from(slide));
+    let whole = area.unsigned_area();
+    if whole <= 0.0 {
+        return None;
+    }
+    let missed = |by: &MultiPolygon<f64>| difference(&area, by).unsigned_area() / whole;
+    let (known, _) = searched(&dets.runs, drawn);
+    let left = missed(&known);
+    if left <= MISSED {
+        return Some(Looked::All);
+    }
+    // The outlines that are gone reached no farther than their boxes.
+    let gone = |r: &&Value| {
+        let parent = r["parent"].as_str();
+        parent.is_some_and(|id| !drawn.iter().any(|a| a.id == id && a.shape.is_area()))
+    };
+    let mut most: Vec<_> = dets.runs.iter().filter(gone).filter_map(box_of).collect();
+    most.push(known);
+    if (missed(&union_all(&most)) - left).abs() > MISSED {
+        return Some(Looked::Unsure);
+    }
+    Some(match 1.0 - left {
+        share if share <= MISSED => Looked::Nowhere,
+        share => Looked::Part(share),
+    })
 }
 
 fn region(area: &MultiPolygon<f64>) -> Option<Region> {
@@ -340,13 +409,49 @@ fn numbers_of(
 }
 
 /// The numbers of one slide.
-struct Numbered {
-    patient: String,
-    slide: String,
-    found_by: String,
-    checked: String,
-    /// Each with its column and unit.
-    values: Vec<(String, &'static str, Option<f64>)>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Numbered {
+    pub patient: String,
+    /// The slide's id.
+    pub slide: String,
+    pub found_by: String,
+    pub checked: String,
+    pub values: Vec<Entry>,
+}
+
+/// One value in a row of measured numbers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    pub column: String,
+    /// The unit, empty for a number without one. `None` where it is text.
+    pub unit: Option<String>,
+    pub value: String,
+}
+
+fn entry((column, unit, value): (String, &'static str, Option<f64>)) -> Entry {
+    Entry {
+        column,
+        unit: Some(unit.into()),
+        value: value.map(number).unwrap_or_default(),
+    }
+}
+
+/// The table of what an outside method said about slides, as in [`table`]:
+/// `asked` are the slides it was asked about, by id.
+pub fn method_table(
+    old: Option<&Table>,
+    asked: &BTreeSet<String>,
+    numbers: Vec<Numbered>,
+    named: (String, String),
+    (method, version): (&str, &str),
+) -> Table {
+    let from = "Given by an outside method that was run in Patina, as the method wrote them";
+    let heads = ["Numbers by", "Checked by a person"];
+    let mut t = joined(old, asked, numbers, named, heads, from);
+    if let Some(m) = &mut t.measured {
+        (m.by, m.version) = (method.into(), version.into());
+    }
+    t
 }
 
 /// A table of measured numbers, with the slides that were measured now
@@ -356,9 +461,10 @@ fn joined(
     asked: &BTreeSet<String>,
     measured: Vec<Numbered>,
     (id, name): (String, String),
+    [by, checked]: [&str; 2],
     from: &str,
 ) -> Table {
-    let mut headers = [SLIDE, BY, CHECKED].map(str::to_owned).to_vec();
+    let mut headers = [SLIDE, by, checked].map(str::to_owned).to_vec();
     let mut units: BTreeMap<String, String> = BTreeMap::new();
     let mut lines: Vec<Line> = Vec::new();
     if let Some(t) = old {
@@ -377,15 +483,17 @@ fn joined(
     for m in measured {
         let mut v = BTreeMap::from([
             (SLIDE.to_owned(), m.slide),
-            (BY.to_owned(), m.found_by),
-            (CHECKED.to_owned(), m.checked),
+            (by.to_owned(), m.found_by),
+            (checked.to_owned(), m.checked),
         ]);
-        for (name, unit, value) in m.values {
-            if !headers.contains(&name) {
-                headers.push(name.clone());
+        for e in m.values {
+            if !headers.contains(&e.column) {
+                headers.push(e.column.clone());
             }
-            units.insert(name.clone(), unit.to_owned());
-            v.insert(name, value.map(number).unwrap_or_default());
+            if let Some(unit) = e.unit {
+                units.insert(e.column.clone(), unit);
+            }
+            v.insert(e.column, e.value);
         }
         lines.push((m.patient, v));
     }
@@ -411,8 +519,8 @@ fn joined(
             by: "Patina".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             scan_column: SLIDE.into(),
-            outlines_column: BY.into(),
-            checked_column: CHECKED.into(),
+            outlines_column: by.into(),
+            checked_column: checked.into(),
             units,
             groups: None,
         }),
@@ -436,10 +544,17 @@ fn distances_table(
         slide: slide.clone(),
         found_by: r.found_by.clone(),
         checked: r.checked.clone(),
-        values: numbers_of(r, &known),
+        values: numbers_of(r, &known).into_iter().map(entry).collect(),
     });
     let from = "Measured by Patina on the project's slides, between the centres of cells";
-    joined(old, asked, numbered.collect(), distances_name(s), from)
+    joined(
+        old,
+        asked,
+        numbered.collect(),
+        distances_name(s),
+        [BY, CHECKED],
+        from,
+    )
 }
 
 /// The id and name of the table that cells grouped this way go in.
@@ -507,11 +622,11 @@ fn groups_table(
             slide: a.slide.clone(),
             found_by: a.found_by.clone(),
             checked: a.checked.into(),
-            values,
+            values: values.into_iter().map(entry).collect(),
         }
     });
     let from = "Measured by Patina on the project's slides: cells in groups by the classes of the cells nearest to them. The percent beside a class is its share among those";
-    let mut t = joined(old, asked, numbered.collect(), named, from);
+    let mut t = joined(old, asked, numbered.collect(), named, [BY, CHECKED], from);
     if let Some(m) = &mut t.measured {
         m.groups = Some(serde_json::to_value(&model).map_err(|e| e.to_string())?);
     }
@@ -998,6 +1113,55 @@ mod tests {
             assert_eq!((c.counts.cells, c.counts.area), (1, Some(960_000.0)));
             hole.reverse();
         }
+    }
+
+    #[test]
+    fn says_how_much_of_an_outline_was_looked_in() {
+        let here = outline("b", "", [0.0, 0.0, 1000.0, 1000.0]);
+        let run = |region: [f64; 4], parent: Option<&str>| json!({ "model": "Net", "region": region, "parent": parent });
+        let looked = |runs: &[Value], drawn: &[Annotation]| {
+            let mut d = cells(&[(100.0, 100.0, "")], runs[0].clone());
+            d.runs = runs.to_vec();
+            looked_in(&d, drawn, &here, [4000.0, 4000.0])
+        };
+        let half = run([0.0, 0.0, 500.0, 1000.0], None);
+        assert_eq!(looked(&[whole()], &[]), Some(Looked::All));
+        assert_eq!(
+            looked(std::slice::from_ref(&half), &[]),
+            Some(Looked::Part(0.5))
+        );
+        let other = run([500.0, 0.0, 1000.0, 1000.0], None);
+        assert_eq!(looked(&[half.clone(), other], &[]), Some(Looked::All));
+        let far = run([2000.0, 0.0, 3000.0, 1000.0], None);
+        let mut d = cells(&[(2100.0, 100.0, "")], far);
+        assert_eq!(
+            looked_in(&d, &[], &here, [4000.0, 4000.0]),
+            Some(Looked::Nowhere)
+        );
+        // What lies off the slide holds no tissue.
+        d.runs = vec![run([0.0, 0.0, 500.0, 1000.0], None)];
+        d.remove_where(|_, _| true);
+        assert_eq!(
+            looked_in(&d, &[], &here, [500.0, 1000.0]),
+            Some(Looked::All)
+        );
+        // The outline itself was searched, and made larger afterwards.
+        let of = run([0.0, 0.0, 500.0, 1000.0], Some("b"));
+        assert_eq!(
+            looked(&[of], std::slice::from_ref(&here)),
+            Some(Looked::Part(0.5))
+        );
+        // In one that has been deleted, only its box is known.
+        let gone = run([0.0, 0.0, 1000.0, 1000.0], Some("gone"));
+        assert_eq!(looked(&[gone], &[]), Some(Looked::Unsure));
+        // Nobody knows where these were looked for.
+        let mut published = whole();
+        published["catalogLayer"] = json!("x/cells");
+        assert_eq!(looked(&[published], &[]), None);
+        assert_eq!(looked(&[json!({ "model": "Net" })], &[]), None);
+        let mut imported = whole();
+        imported["ids"] = json!([]);
+        assert_eq!(looked(&[imported], &[]), None);
     }
 
     #[test]

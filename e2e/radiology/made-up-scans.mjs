@@ -136,6 +136,8 @@ async function run(size, options) {
     for (const k of all) {
       await page.keyboard.press(k);
       await page.waitForTimeout(150);
+      // Until it is drawn: a slow computer takes longer.
+      await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
     }
   };
   // A busy machine draws a key press late: wait for the slice it leads to.

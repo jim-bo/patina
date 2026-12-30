@@ -154,6 +154,7 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `pixel X Y` | Raw values at level-0 pixel X Y, one per channel, as JSON |
 | `layer overview\|scale-bar\|slide-panel\|adjust-panel on\|off` | Show or hide a part of the UI |
 | `run COMMAND-ID [JSON]` | Run a registered command, such as `view.zoom-in`, with optional JSON arguments: `run objects.add {"rectangle": [0, 0, 500, 300], "class": "Tumor"}`. The reply carries the command's result |
+| `capture window` | The whole window as base64 PNG in the JSON reply, as it is now: also while something runs, when `screenshot` would wait for its end |
 | `capture [X0 Y0 X1 Y1]` | The canvas as base64 PNG in the JSON reply; with a region, fit it first and restore the view after |
 | `key NAME [ctrl\|shift\|alt\|cmd]...` | Press a key, such as `key Plus` or `key O cmd` |
 | `click X Y`, `drag X0 Y0 X1 Y1`, `scroll X Y DY` | Pointer input in window points |

@@ -13,7 +13,7 @@ modalities = ["brightfield"]
 stains = ["H&E", "IHC"]
 slides = 4212
 size_bytes = 517445102994
-description = "Sections of breast cancer resection specimens from 1,153 patients. Each patient has one H&E section and one to four IHC sections (ER, PGR, HER2, Ki-67), so the set gives real pairs for registration across stains. Published at about 0.9 µm per pixel (10x); some files do not say so, and then Patina shows no scale. The slides have to be downloaded to open, one case at a time if you like."
+description = "Sections of breast cancer resection specimens from 1,153 patients. Each patient has one H&E section and one to four IHC sections: ER, PR (PGR in the file names), HER2 or Ki-67, so the set gives real pairs for registration across stains. Published at about 0.9 µm per pixel (10x); some files do not say so, and then Patina shows no scale. The slides have to be downloaded to open, one case at a time if you like."
 organs = ["breast"]
 contents = ["slides"]
 

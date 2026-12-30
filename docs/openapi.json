@@ -21461,6 +21461,14 @@
               "null"
             ],
             "description": "What the jobs started together share, such as those of one run over\nmany slides."
+          },
+          "ahead": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many others must end before it can start, while it is queued. Not\ngiven in lists.",
+            "minimum": 0
           }
         }
       },
