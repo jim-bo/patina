@@ -1,5 +1,5 @@
 series	case	slide	dataset	stain	organ	size	url
-region-1	Region 1	Tissue microarray, region 1	Tissue microarray	DAPI	pancreas	6015128621	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region1{transcripts.parquet=_transcripts.parquet,morphology.ome.tif}
-region-2	Region 2	Tissue microarray, region 2	Tissue microarray	DAPI	pancreas	6343689168	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region2_{transcripts.parquet,morphology.ome.tif}
-region-3	Region 3	Tissue microarray, region 3	Tissue microarray	DAPI	pancreas	5492235510	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region3_{transcripts.parquet,morphology.ome.tif}
-region-4	Region 4	Tissue microarray, region 4	Tissue microarray	DAPI	pancreas	2609823309	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region4_{transcripts.parquet,morphology.ome.tif}
+region-1		Tissue microarray, region 1	Tissue microarray	DAPI	pancreas	6015128621	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region1{transcripts.parquet=_transcripts.parquet,morphology.ome.tif}
+region-2		Tissue microarray, region 2	Tissue microarray	DAPI	pancreas	6343689168	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region2_{transcripts.parquet,morphology.ome.tif}
+region-3		Tissue microarray, region 3	Tissue microarray	DAPI	pancreas	5492235510	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region3_{transcripts.parquet,morphology.ome.tif}
+region-4		Tissue microarray, region 4	Tissue microarray	DAPI	pancreas	2609823309	https://ndownloader.figshare.com/files/58758010#0037970/0037970_region4_{transcripts.parquet,morphology.ome.tif}

@@ -9,7 +9,6 @@ use crate::common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
@@ -228,16 +227,24 @@ fn damaged_slide(path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
-fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
-    // Slides at the address of a store, but on this disk: `loc://demo/...`.
-    static STORE: Once = Once::new();
-    STORE.call_once(|| {
-        let text = format!(
-            "[[storage]]\nname = \"demo\"\nkind = \"posix\"\nroot = {:?}\n",
-            repo("guides/slides").canonicalize().unwrap()
-        );
+/// The bundled slides at the address of a store: `loc://demo/...` for the
+/// catalog's behaviours, `loc://codes/...` for names. The stores are the whole
+/// program's, so tests that run together share one set of them.
+pub(crate) fn guide_slides_as_stores() {
+    static STORES: std::sync::Once = std::sync::Once::new();
+    STORES.call_once(|| {
+        let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
+        let slides = std::fs::canonicalize(slides).unwrap();
+        let store =
+            |name| format!("[[storage]]\nname = \"{name}\"\nkind = \"posix\"\nroot = {slides:?}\n");
+        let text = store("demo") + &store("codes");
         patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
     });
+}
+
+fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
+    // Slides at the address of a store, but on this disk: `loc://demo/...`.
+    guide_slides_as_stores();
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
         // A tiny cell detector, so that no real model is needed.
@@ -689,6 +696,7 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    clinical_catalog_slide_offers_a_project
     file_opens_by_itself
     file_is_added_when_asked
     file_that_fails_leaves_the_slide_open

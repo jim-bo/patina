@@ -1,2 +1,2 @@
 series	case	slide	dataset	stain	organ	size	url
-slide	Several patients	Slide with 16 samples	Before and after treatment	DAPI	skin	13048807931	https://zenodo.org/api/records/23335611/files/{experiment.xenium=experiment.xenium/content,cells.parquet=cells.parquet/content,cell_feature_matrix.h5=cell_feature_matrix.h5/content,morphology.ome.tif=morphology.ome.tif/content}
+slide		Slide with 16 samples	Before and after treatment	DAPI	skin	13048807931	https://zenodo.org/api/records/23335611/files/{experiment.xenium=experiment.xenium/content,cells.parquet=cells.parquet/content,cell_feature_matrix.h5=cell_feature_matrix.h5/content,morphology.ome.tif=morphology.ome.tif/content}

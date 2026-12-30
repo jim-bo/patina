@@ -623,6 +623,7 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
                         repeats: 1,
                     }),
                     ItemValue::Binary(_) => {}
+                    ItemValue::Text(v) if kind == "date" && no_date(&item.location, v) => {}
                     ItemValue::Text(v) | ItemValue::Number(v) => {
                         if !blank(v) || item.location.starts_with("image/") {
                             push(Finding {
@@ -675,6 +676,26 @@ pub fn evaluate(items: &[Item], rules: &Rules) -> (Vec<Finding>, Counts) {
     }
     out.sort_by_key(|f| std::cmp::Reverse(f.severity));
     (out, counts)
+}
+
+/// Whether a date is only the zero of computer time, 1 January 1970 at
+/// midnight, which software writes when it has no date. It takes the time as
+/// well as the day, and a date of birth is never one: patients were born then.
+fn no_date(location: &str, v: &str) -> bool {
+    let location = location.to_lowercase();
+    let birth = ["birth", "dob", "(0010,"];
+    if birth.iter().any(|b| location.contains(b)) {
+        return false;
+    }
+    let v = v.trim();
+    let v = v.strip_suffix('Z').unwrap_or(v);
+    let v = v.strip_suffix("+00:00").unwrap_or(v);
+    let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
+    let (time, fraction) = v.split_once('.').unwrap_or((v, ""));
+    let plain = |c: char| c.is_ascii_digit() || matches!(c, ':' | '-' | ' ' | 'T');
+    v.chars().all(|c| plain(c) || c == '.')
+        && digits(time) == "19700101000000"
+        && fraction.chars().all(|c| c == '0')
 }
 
 /// Empty, or a placeholder that carries nothing.
@@ -826,6 +847,41 @@ mod tests {
             group_key("dicom/file[0]/(0010,0020)"),
             "dicom/file[*]/(0010,0020)"
         );
+    }
+
+    /// Issue 989: software writes the zero of computer time when it has no
+    /// date. A date of birth on that day is a patient's all the same.
+    #[test]
+    fn the_zero_of_computer_time_is_no_scan_date() {
+        let rules = Rules::default_rules();
+        let found = |loc: &str, v: &str| evaluate(&[item(loc, v)], &rules).0.len();
+        let scanned = "tiff/ifd[0]/tag 306";
+        for v in [
+            "1970:01:01 00:00:00",
+            "1970-01-01T00:00:00Z",
+            "1970-01-01 00:00:00.000",
+            "1970-01-01T00:00:00+00:00",
+            "19700101000000",
+        ] {
+            assert_eq!(found(scanned, v), 0, "{v}");
+        }
+        for v in [
+            "1970:01:01",
+            "1970:01:01 00:00:01",
+            "1970-01-01T00:00:00+05:00",
+            "1970:01:02 00:00:00",
+            "2024:03:05 09:15:00",
+        ] {
+            assert_eq!(found(scanned, v), 1, "{v}");
+        }
+        for born in [
+            "dicom/file[0]/(0010,0030)",
+            "tiff/ifd[0]/tag 65449/kv/BirthDate",
+            "tiff/ifd[0]/tag 65449/kv/Patient DOB Date",
+        ] {
+            assert_eq!(found(born, "19700101"), 1, "{born}");
+            assert_eq!(found(born, "1970-01-01 00:00:00"), 1, "{born}");
+        }
     }
 
     #[test]

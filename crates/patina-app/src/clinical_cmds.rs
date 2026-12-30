@@ -177,13 +177,16 @@ mod import {
         let ctx = project(v)?;
         let slides = slides(&ctx)?;
         let dry = args["dry_run"] == true;
-        if !dry
-            && v.by_person()
-            && args.get("tables").is_none()
-            && !published_for(&slides).is_empty()
-        {
+        // A slide opened from the catalog is by itself in the library, which
+        // doesn't know its case or its study: a project does.
+        let library = ctx.1 == crate::project::LIBRARY_ID;
+        let known = !published_for(&slides).is_empty();
+        if !dry && v.by_person() && args.get("tables").is_none() && (known || library) {
             v.request_project_dialog("published-clinical");
             return Ok(Value::Null);
+        }
+        if library && !known {
+            return Err("patient data is kept in a project, and none is open: make one with project.new, add the slides with catalog.add-to-project, then call this again. A slide that is open over a project joins it with catalog.add-open".into());
         }
         let (out, new) = published::add_published(&slides, &str_list(&args["tables"]))?;
         if dry {
@@ -194,6 +197,9 @@ mod import {
             return Err(why.unwrap_or("nothing was added").to_owned());
         }
         store(v, &ctx, "Add published patient data".into(), &new)?;
+        if v.by_person() {
+            v.notify("Published patient data added. It is under Patients in the project.".into());
+        }
         changed(v, json!({ "tables": out }))
     }
 }

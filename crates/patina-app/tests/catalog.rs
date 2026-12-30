@@ -1578,10 +1578,7 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
 fn a_catalog_slide_goes_by_the_catalogs_name() {
     use egui_kittest::kittest::Queryable;
     const NAME: &str = "CASE-0042-DX1";
-    let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
-    let slides = std::fs::canonicalize(slides).unwrap();
-    let text = format!("[[storage]]\nname = \"codes\"\nkind = \"posix\"\nroot = {slides:?}\n");
-    patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    crate::behaviour::guide_slides_as_stores();
     let url = "loc://codes/pancreas-he.ome.tif";
     let config = temp_dir("names");
     std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
@@ -1631,6 +1628,14 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     settle(&mut h);
     let list = run(&mut h, "project.list-slides", json!({}));
     assert_eq!(list["slides"][0]["name"], NAME, "{list}");
+    // Issue 1011: and has the case the catalog gives it.
+    let case = |h: &mut Harness<'_, ViewerApp>| {
+        let slide = run(h, "project.slide", json!({ "slide": NAME }));
+        let all = slide["metadata"].as_array().unwrap().clone();
+        let case = all.into_iter().find(|kv| kv["key"] == "Case");
+        case.unwrap_or_else(|| panic!("{slide}"))["value"].clone()
+    };
+    assert_eq!(case(&mut h), NAME);
     drop(h);
     // And among the slides opened last, the next time.
     let mut h = start();
@@ -1638,6 +1643,22 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     settle(&mut h);
     assert!(h.query_all_by_label_contains(NAME).next().is_some());
     assert!(!code(&h), "nor on Home");
+    // Issue 990: patient data needs a project, and one made for it has the
+    // case too. This dataset published no table, so nothing is fetched.
+    run(&mut h, "catalog.slides", json!({ "id": "camelyon16" }));
+    run(&mut h, "catalog.open", json!({ "url": url }));
+    settle(&mut h);
+    let state = h.state_mut();
+    let asked = state.invoke("clinical.add-published", &json!({}), Source::User);
+    asked.unwrap();
+    settle(&mut h);
+    h.get_by_label_contains(&format!("Patient data is kept in a project, and {NAME} is"));
+    h.get_by_label("Make the project").click();
+    settle(&mut h);
+    let info = run(&mut h, "project.info", json!({}));
+    let title = "CAMELYON16: lymph node metastases in breast cancer";
+    assert_eq!(info["name"], title, "{info}");
+    assert_eq!(case(&mut h), NAME);
 }
 
 /// A link from a web page shows a dataset's page and does nothing else. One

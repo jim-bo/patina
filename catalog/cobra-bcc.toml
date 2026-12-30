@@ -26,6 +26,5 @@ anonymous = true
 [[files]]
 match = "{name}.tif"
 role = "slide"
-case = "{name}"
 slide = "{name}"
 stain = "H&E"

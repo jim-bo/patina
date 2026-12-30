@@ -43,6 +43,8 @@ mod anatomy;
 mod asks;
 mod cell_sets;
 mod cells_elsewhere;
+#[cfg(not(target_arch = "wasm32"))]
+mod clinical_project;
 mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod features;
@@ -1113,6 +1115,9 @@ pub(crate) struct State {
     library: Option<crate::project::Library>,
     /// The name being typed for a new project in the library.
     new_project: Option<String>,
+    /// Making a project to keep patient data in.
+    #[cfg(not(target_arch = "wasm32"))]
+    clinical_project: Option<clinical_project::ClinicalProject>,
     /// Detectors from the registry.
     detectors: Vec<Arc<dyn Detector>>,
     /// The detection running in the background.
@@ -2589,6 +2594,7 @@ impl State {
         let uri = slide.ok_or("the open slide has no address")?;
         let called = self.open_slide_name();
         self.project_in_front();
+        self.add_as_listed(&uri)?;
         self.add_and_open(uri, called)?;
         self.notice = Some(Notice::news(format!("Added to {name}.")));
         Ok(self.project_json())
@@ -7439,6 +7445,8 @@ impl ViewerApp {
                     .unwrap_or_default(),
                 library: None,
                 new_project: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                clinical_project: None,
                 config_dir: options.config_dir.clone(),
                 servers: crate::servers::Servers::load(
                     options.config_dir.as_deref(),
@@ -13074,6 +13082,7 @@ impl ViewerApp {
         if add {
             p.ui.add_dialog = Some(crate::project::AddDialog {
                 paths: std::mem::take(&mut f.chosen),
+                scan_files: 0,
                 dataset: match &p.query.filter.scope {
                     patina_core::Scope::Dataset(d) => d.clone(),
                     _ => String::new(),
@@ -13126,16 +13135,15 @@ impl ViewerApp {
                 {
                     // A folder picked inside an OME-Zarr image adds the image.
                     let dir = enclosing_zarr(&dir);
-                    let paths =
+                    let found =
                         crate::project::expand_slide_paths(&[dir.to_string_lossy().into_owned()]);
-                    if paths.is_empty() {
-                        self.state.notice = Some(Notice::error(format!(
-                            "No slide files found in {}",
-                            dir.display()
-                        )));
+                    if found.slides.is_empty() {
+                        let place = dir.display().to_string();
+                        self.state.notice = Some(Notice::error(found.why_none(&place)));
                     } else if let Some(p) = &mut self.state.project {
                         p.ui.add_dialog = Some(crate::project::AddDialog {
-                            paths,
+                            paths: found.slides,
+                            scan_files: found.scan_files,
                             dataset: match &p.query.filter.scope {
                                 patina_core::Scope::Dataset(d) => d.clone(),
                                 _ => String::new(),
@@ -13197,6 +13205,7 @@ impl ViewerApp {
                 if let (false, Some(p)) = (paths.is_empty(), &mut self.state.project) {
                     p.ui.add_dialog = Some(crate::project::AddDialog {
                         paths,
+                        scan_files: 0,
                         dataset: match &p.query.filter.scope {
                             patina_core::Scope::Dataset(d) => d.clone(),
                             _ => String::new(),
@@ -13245,6 +13254,7 @@ impl ViewerApp {
                     p.ui.cell_count.get_or_insert_default();
                 }
             }
+            "published-clinical" if self.state.ask_clinical_project() => {}
             "published-clinical" => self.plan_clinical(ClinicalDialog::new(None)),
             "import-qupath" => {
                 if let Some(qp) = rfd::FileDialog::new()
@@ -14435,6 +14445,8 @@ impl eframe::App for ViewerApp {
         self.settings_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.clinical_project_dialog(&ctx);
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();

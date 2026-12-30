@@ -861,6 +861,12 @@ pub struct Published {
     /// published by anyone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub measured: bool,
+    /// The scan or slide it was measured on, by its key or id, and the
+    /// column of `values` that gives its name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image_column: String,
     /// Column and value, without the empty ones. Of several rows, those that
     /// are the same in all.
     pub values: Vec<(String, String)>,
@@ -873,7 +879,7 @@ pub struct Published {
 }
 
 impl Published {
-    fn of(t: &Table, sample: &str, rows: &[&Row]) -> Published {
+    fn of(t: &Table, sample: &str, rows: &[&Row], patient: &Patient) -> Published {
         let mut out = Published {
             table: t.name.clone(),
             origin: t.origin.clone(),
@@ -884,6 +890,8 @@ impl Published {
                 .unwrap_or_default(),
             sample: sample.to_owned(),
             measured: t.measured.is_some(),
+            image: String::new(),
+            image_column: String::new(),
             values: Vec::new(),
             columns: Vec::new(),
             rows: Vec::new(),
@@ -897,6 +905,12 @@ impl Published {
             if rows.iter().any(|r| r.values[i] != *first) {
                 differ.push(i);
                 out.columns.push(h);
+            } else if t.measured.as_ref().is_some_and(|m| m.scan_column == h) {
+                // The table keeps the id, because a name can change.
+                let name = patient.name_of(first.trim()).to_owned();
+                out.image = first.trim().to_owned();
+                out.image_column.clone_from(&h);
+                out.values.push((h, name));
             } else if !first.trim().is_empty() {
                 out.values.push((h, first.clone()));
             }
@@ -944,7 +958,11 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
                 None => groups.push((sample, vec![r])),
             }
         }
-        out.extend(groups.iter().map(|(s, rows)| Published::of(t, s, rows)));
+        out.extend(
+            groups
+                .iter()
+                .map(|(s, rows)| Published::of(t, s, rows, patient)),
+        );
     }
     out
 }
@@ -960,6 +978,7 @@ mod tests {
             study: String::new(),
             slides: vec![id.into()],
             scans: Vec::new(),
+            names: Default::default(),
             values: values
                 .iter()
                 .map(|(f, v)| Value {
@@ -1268,8 +1287,26 @@ mod tests {
             measured: Some(measured),
             ..table(Level::Patient, vec![row("", &["", "", "3"])])
         };
-        let sized = Published::of(&sized, "", &[&sized.rows[0]]);
+        let sized = Published::of(&sized, "", &[&sized.rows[0]], &p);
         assert_eq!(sized.values, [("Result (mm²)".into(), "3".into())]);
+
+        // Issue 965: a person knows a slide by its name, not by its id.
+        let on = Table {
+            measured: Some(crate::clinical::Measured {
+                scan_column: "Method".into(),
+                ..Default::default()
+            }),
+            ..table(Level::Patient, vec![row("", &["2", "", "3"])])
+        };
+        let named = Patient {
+            slides: vec!["2".into()],
+            names: [("2".to_owned(), "CRC-02.svs".to_owned())].into(),
+            ..person("P1", &[])
+        };
+        let shown = published(std::slice::from_ref(&on), &named).remove(0);
+        assert_eq!(shown.values[0], ("Method".into(), "CRC-02.svs".into()));
+        assert_eq!((&*shown.image, &*shown.image_column), ("2", "Method"));
+        assert_eq!(on.rows[0].values[0], "2", "the table keeps the id");
 
         // Samples stay apart, and so does each measured scan.
         let rows = vec![row("A", &["IHC", "", ""]), row("B", &["IHC", "", ""])];
