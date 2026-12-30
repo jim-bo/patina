@@ -228,6 +228,8 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .notes .pin { min-width: 20px; height: 20px; border-radius: 10px; background: #5fd38d; color: #111; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 5px; }
   .notes .narration { color: var(--soft); font-size: 13px; } .notes .narration small { font-variant-numeric: tabular-nums; }
   .notes .reply { display: grid; gap: 2px; font-size: 13px; padding-left: 10px; border-left: 2px solid var(--line); } .notes .at { color: var(--acc); font-weight: 600; } .notes .badge.new { background: #6ea8fe; color: #0b1626; } .notes .resolved { opacity: .75; } .notes .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .anns .shutlock { flex: none; padding: 7px 9px; color: var(--soft); }
+  .canvas.phone .dock .wide small { display: block; color: var(--soft); white-space: normal; }
   .anns small.new, .slides small.new, .strip small.new { color: #6ea8fe; font-weight: 600; }
   .notes .link, .notes button.link { justify-self: start; color: var(--acc); font-size: 13px; padding: 0; background: none; }
   .notes textarea { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; color: var(--text); width: 100%; font: inherit; }
