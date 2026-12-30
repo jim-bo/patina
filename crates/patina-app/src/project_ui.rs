@@ -94,7 +94,7 @@ pub fn browser(
             ui.vertical_centered(|ui| {
                 ui.label(format!("This {} has no slides yet.", p.words().container));
                 ui.label(if cfg!(target_arch = "wasm32") {
-                    "Slides are added in the Mac app."
+                    "Slides are added in the desktop app."
                 } else {
                     "Drop slide files or folders here, or use File > Add slides…."
                 });

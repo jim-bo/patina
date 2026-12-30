@@ -430,6 +430,8 @@ fn add_buttons(ui: &mut Ui, p: &Session, pending: &mut Vec<Edit>) {
             button(ui, "Add published patient data…", "clinical.add-published");
         }
         button(ui, "Count cells on slides…", "clinical.count-cells");
+    } else {
+        ui.weak("Patient data is added in the desktop app.");
     }
 }
 

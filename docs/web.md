@@ -105,7 +105,7 @@ command through `window.patina`. `/app/` is the shell wherever the build
 has one (`scripts/build-web.sh` makes both); the classic version, drawn
 wholly in egui, is `/app/classic.html`, linked from the account menu, and
 `/app/shell/` still works. In the classic version, menu items and buttons for
-what a browser can't do are grey and say **Needs the Mac app**: opening and
+what a browser can't do are grey and say **Needs the desktop app**: opening and
 saving files on your computer, adding slides, the slide library, guided demos
 and registration. On a view-only site such as patina.bio nobody
 signs in, and only Look, Cells and Compare are offered (see [A view-only

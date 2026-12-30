@@ -30,7 +30,7 @@ Public data is not checked for PHI unless you tick **Scan for PHI as they
 load**. Agents can search and load from the catalog over MCP.";
 
 /// The pages are about the whole app, so in a browser this comes before them.
-const ONLY_IN_APP: &str = "Only the Mac app has the Data catalog, the slide \
+const ONLY_IN_APP: &str = "Only the desktop app has the Data catalog, the slide \
 library, guided demos, registration and figures, and opens or saves files on \
 your computer. The menus show what works here; the rest is grey.";
 

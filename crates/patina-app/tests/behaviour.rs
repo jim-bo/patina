@@ -866,6 +866,31 @@ fn everything_find_anything_offers_shows_something() {
     assert!(tried.len() > 100, "only tried {tried:?}");
 }
 
+/// Found by an agent's try-out of #1005: from another tab, Find anything
+/// removed the slide picked in Slides without a word, and signed off the PHI
+/// review of a slide that wasn't on screen.
+#[test]
+fn find_anything_names_what_it_removes_and_signs_off_only_what_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(Start::Nothing, LAPTOP, false, dir.path());
+    run(&mut h, "project.new", json!({ "name": "Lymph nodes" }));
+    let added = json!({ "paths": ["patina:demo", "patina:demo-multiplex"] });
+    let ids = run(&mut h, "project.add-slides", added)["ids"].clone();
+    let picked = json!({ "slides": [ids[0]] });
+    run(&mut h, "project.select", picked);
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    let found = h.state().found_by_search();
+    let sign_off = found.iter().find(|(id, _)| *id == "review.sign-off");
+    let why = sign_off.unwrap().1.as_deref();
+    assert_eq!(why, Some("Go to the slide first (Viewer)"));
+    assert!(h.state_mut().run_found("project.remove-slides"));
+    h.run_steps(3);
+    let said = h.state().notice().unwrap().to_owned();
+    assert!(said.contains("Demo slide"), "{said}");
+    assert_eq!(run(&mut h, "project.list-slides", json!({}))["count"], 1);
+}
+
 /// MSG-5: the card about tiles that can't be read keeps its place while they
 /// are tried again, so a click on it lands (issue 376).
 #[test]

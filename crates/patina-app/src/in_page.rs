@@ -114,7 +114,6 @@ pub fn not_in_classic(id: &str) -> Option<&'static str> {
             | "project.export"
             | "project.import-csv"
             | "project.import-qupath"
-            | "project.new"
             | "project.open"
             | "project.relink"
             | "registration.check-mode"
@@ -126,7 +125,7 @@ pub fn not_in_classic(id: &str) -> Option<&'static str> {
             | "spatial.export"
             | "spatial.export-groups"
     );
-    left_out.then_some(NEEDS_APP)
+    left_out.then_some("Needs the desktop app")
 }
 
 /// Why this build can't do what a button asks for: nothing on the desktop,

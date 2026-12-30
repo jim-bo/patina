@@ -2089,6 +2089,15 @@ impl State {
         c.disabled_reason(self)
     }
 
+    /// Why Find anything can't run a command now. It can be opened anywhere,
+    /// so what decides on a slide needs that slide on screen.
+    fn why_not_found(&self, c: &patina_api::Command) -> Option<String> {
+        let decides = c.id == "review.sign-off" || c.id.starts_with("review.mark-");
+        let seen = self.current_place() == crate::nav::Place::Viewer;
+        self.command_disabled_reason(c)
+            .or_else(|| (decides && !seen).then(|| "Go to the slide first (Viewer)".into()))
+    }
+
     /// Why a drawing tool can't be picked now: they draw on slides, and only
     /// a scan is open.
     fn why_no_tool(&self, id: &str) -> Option<String> {
@@ -8408,9 +8417,8 @@ impl ViewerApp {
             return;
         };
         let st = &self.state;
-        let (run, close) = crate::palette::window(ctx, &mut p, &self.registry, &|c| {
-            st.command_disabled_reason(c)
-        });
+        let (run, close) =
+            crate::palette::window(ctx, &mut p, &self.registry, &|c| st.why_not_found(c));
         if !close {
             self.state.palette = Some(p);
         }
@@ -8434,12 +8442,21 @@ impl ViewerApp {
             (s, open)
         };
         let (before, was_on) = (seen(self), self.command_on(id));
+        let step = self.state.undo_step();
         self.state.notice = None;
         self.invoke_ui(id, &Value::Object(Default::default()));
         if self.state.notice.is_some() {
             return true;
         }
         let label = self.registry.get(id).map_or(id, |c| c.label);
+        // What it changed may be on another tab: name it, with Undo beside.
+        if id.starts_with("project.")
+            && self.state.undo_step() != step
+            && let Some(did) = self.state.label_of_undo()
+        {
+            self.state.say_did(format!("Done: {did}"));
+            return true;
+        }
         // "…" opens a window, or asks for a file.
         if label.ends_with('…') || seen(self) != before {
             return false;
@@ -8448,6 +8465,7 @@ impl ViewerApp {
             Some(on) if was_on != Some(on) => {
                 format!("“{label}” is now {}.", if on { "on" } else { "off" })
             }
+            _ if STATE_TELLS.contains(&id) => format!("{label}: there was nothing to do."),
             _ => format!(
                 "Ran “{label}”. If nothing looks different, it had nothing to change or is still working."
             ),
@@ -11478,7 +11496,7 @@ impl ViewerApp {
     pub fn found_by_search(&self) -> Vec<(&'static str, Option<String>)> {
         let all = self.registry.commands().iter();
         all.filter(|c| crate::palette::runnable(c))
-            .map(|c| (c.id, self.state.command_disabled_reason(c)))
+            .map(|c| (c.id, self.state.why_not_found(c)))
             .collect()
     }
 
@@ -13422,10 +13440,13 @@ impl ViewerApp {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn project_dialog(&mut self, _kind: &str) {
-        self.state.notice = Some(Notice::error(
-            "Projects are not available in the browser yet",
-        ));
+    fn project_dialog(&mut self, kind: &str) {
+        // Home has the field for a new project's name.
+        if kind == "new" {
+            self.invoke_ui("go.home", &serde_json::json!({}));
+            return;
+        }
+        self.state.notice = Some(Notice::error("This is not available in the browser yet"));
     }
 
     /// Show what a file of patient data would add, to import it from there.
@@ -13652,6 +13673,18 @@ fn draw_rgb_histogram(ui: &mut egui::Ui, h: &[Vec<u32>; 3]) {
         painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5, c)));
     }
 }
+
+/// Commands whose every effect is in [`State::state_json`]: when that is as
+/// it was, there was nothing for them to do.
+const STATE_TELLS: &[&str] = &[
+    "analysis.cancel",
+    "compare.link-off",
+    "detections.clear",
+    "edit.delete",
+    "edit.select-all",
+    "selection.clear",
+    "series.close",
+];
 
 /// Undo and Redo in a menu: with the change they are about, or why they
 /// can't run. `None` for other commands.
