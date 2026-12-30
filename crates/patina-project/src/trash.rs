@@ -13,8 +13,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::{
-    LocalStore, Within, count_classes, dataset_row, db, now, parse_id, put_clinical, put_scans,
-    set_pairs, tally_of,
+    LocalStore, Within, dataset_row, db, now, parse_id, put_clinical, put_scans, set_pairs,
+    tally_of,
 };
 
 /// The larger parts of a removed slide, beside its entry in the trash.
@@ -61,7 +61,7 @@ fn if_free(c: &Connection, table: &str, id: &str) -> Result<Option<i64>> {
 
 /// How many annotations of each class there are, as a slide's row has it.
 fn counts_of(features: &Value) -> Result<String> {
-    json_text(&count_classes(features))
+    json_text(&patina_core::geojson::class_counts(features))
 }
 
 fn has_shapes(features: &Value) -> bool {

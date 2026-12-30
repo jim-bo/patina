@@ -518,7 +518,7 @@ pub struct Crumb {
 }
 
 /// "Add to" the open project, beside the breadcrumb of a slide that was
-/// opened from the Data catalog by itself.
+/// opened by itself.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn add_to_project(ui: &mut Ui, project: &str, pending: &mut Vec<Edit>) {
     ui.add_space(8.0);

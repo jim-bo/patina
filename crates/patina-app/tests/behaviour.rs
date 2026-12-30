@@ -672,6 +672,9 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    file_opens_by_itself
+    file_is_added_when_asked
+    file_that_fails_leaves_the_slide_open
     compare_click_fills_an_empty_pane
     compare_ends_with_another_patients_slide
     count_goes_by_the_class_picked

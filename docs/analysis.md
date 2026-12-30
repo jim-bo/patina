@@ -250,7 +250,9 @@ Running the same model again over the same region replaces the detections inside
 replaces them, the cells from before are [kept as a set](#several-sets-of-cells-on-a-slide).
 **Clear cells** above the measurement table takes every cell off the slide.
 Undo takes back finding, measuring and clearing cells, with their classes and
-measurements, until the slide closes; it keeps the last three times.
+measurements, until the slide closes; it keeps the last three times. Cells
+that someone else saved while a run went on a server stay when you undo it. If
+they changed the cells after the run, Patina says that it can't be undone.
 Detections are kept apart from annotations, as QuPath does, so drawing a
 million of them stays fast: outlines when
 fewer than 10,000 are on screen, otherwise a smooth density map (shaded by

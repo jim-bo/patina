@@ -118,6 +118,9 @@ pub struct OpenEntry {
     /// unsaved run; saving ours replaces them (the newest run wins) and
     /// says so.
     pub detections_replaced: bool,
+    /// The window has been among those on this slide since it was opened
+    /// ([`crate::here`]).
+    pub was_here: bool,
 }
 
 /// View options and drafts of the browser's text fields.
@@ -278,6 +281,9 @@ pub struct Session {
     pub visible: Vec<usize>,
     pub query: SlideQuery,
     pub selection: Vec<SlideId>,
+    /// The slides' names as they fit under their pictures; made when first
+    /// drawn after the slides were read.
+    short_names: Option<crate::short_names::ShortNames>,
     /// Show the browser instead of the slide.
     pub browser: bool,
     pub open: Option<OpenEntry>,
@@ -421,6 +427,7 @@ impl Session {
             visible: Vec::new(),
             query: SlideQuery::default(),
             selection: Vec::new(),
+            short_names: None,
             browser: true,
             open: None,
             ui: BrowserUi::default(),
@@ -460,6 +467,14 @@ impl Session {
         self.dirty = false;
         let r = block_on(read_listing(self.store.clone(), self.id.clone()));
         self.apply_listing(r);
+    }
+
+    /// `name` cut to `max` points, still unlike the other slides' names.
+    pub fn short_name(&mut self, name: &str, max: f32, width: impl Fn(&str) -> f32) -> String {
+        let all = self.short_names.get_or_insert_with(|| {
+            crate::short_names::ShortNames::new(self.slides.iter().map(|s| &*s.name))
+        });
+        all.fit(name, max, width)
     }
 
     /// Read the trash for its window, the newest first.
@@ -517,6 +532,7 @@ impl Session {
             };
             *s = r;
         }
+        self.short_names = None;
         self.ui.patients.stale();
         self.apply_query();
         true
@@ -537,6 +553,7 @@ impl Session {
                     self.info = p;
                 }
                 self.slides = l.slides;
+                self.short_names = None;
                 self.ui.patients.stale();
                 self.datasets = l.datasets;
                 self.tags = l.tags;
@@ -954,6 +971,15 @@ pub fn remember_slide(dir: &std::path::Path, path: &str) -> Vec<String> {
     push_front(dir, "recent-slides.json", path)
 }
 
+/// What a recent slide is called: its name in the library, else its file's.
+pub fn recent_name(library: Option<&Library>, path: &str) -> String {
+    let known = library.and_then(|l| l.recent.get(path));
+    let file = || std::path::Path::new(path).file_name();
+    known.cloned().unwrap_or_else(|| {
+        file().map_or_else(|| path.to_owned(), |n| n.to_string_lossy().into_owned())
+    })
+}
+
 fn read_list(dir: &std::path::Path, file: &str) -> Vec<String> {
     std::fs::read_to_string(dir.join(file))
         .ok()
@@ -999,6 +1025,8 @@ pub struct Library {
     pub projects: Vec<LibraryProject>,
     /// How many slides the library holds.
     pub slides: usize,
+    /// Names of the slides opened last, by where they are.
+    pub recent: HashMap<String, String>,
     /// My work: the library projects' cases with a PHI check or a review
     /// tag, with the person at the desk as their only reviewer.
     pub work: patina_core::work::MyWork,
@@ -1038,6 +1066,7 @@ impl Library {
             store: Arc::new(store),
             projects: Vec::new(),
             slides: 0,
+            recent: HashMap::new(),
             work: Default::default(),
         };
         lib.refresh();
@@ -1061,6 +1090,11 @@ impl Library {
             })
             .collect();
         self.refresh_work();
+    }
+
+    /// Look up what the slides at `uris` are called.
+    pub fn name_recent(&mut self, uris: &[String]) {
+        self.recent = self.store.names_at(uris).unwrap_or_default();
     }
 
     /// Rebuild My work from the library projects' slides.
@@ -1153,6 +1187,7 @@ impl Library {
         Err("the slide library is not available in the browser".into())
     }
     pub fn refresh(&mut self) {}
+    pub fn name_recent(&mut self, _uris: &[String]) {}
     pub fn resolve(&self, _target: &str) -> Result<(String, Option<serde_json::Value>), String> {
         Err("the slide library is not available in the browser".into())
     }
@@ -1338,6 +1373,10 @@ pub struct Changed {
     /// For detections: the saved set's fingerprint, `None` once deleted.
     pub fingerprint: Option<String>,
 }
+
+/// [`Changed::what`] when nobody could tell this window what was saved for a
+/// while: look whether the cells are still those shown.
+pub const CHECK_CELLS: &str = "check-detections";
 
 /// Notes waiting for live sync to look.
 static CHANGED: std::sync::Mutex<Vec<Changed>> = std::sync::Mutex::new(Vec::new());
