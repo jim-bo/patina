@@ -815,7 +815,7 @@
     <!-- Nothing is known of the image yet: not even that it has no annotations.
          Cells and Review are there at once: they say what is left today, and
          a note can be begun meanwhile. -->
-    <p class="empty pad" role="status">Loading what is on this {scanOnly ? "scan" : "slide"}…</p>
+    <div class="pad"><p class="empty" role="status">Loading what is on this {scanOnly ? "scan" : "slide"}…</p></div>
   {:else if now === "look"}
     {#each sections as [id, name, count, toggle] (id)}
       <div class="sec">
