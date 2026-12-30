@@ -676,7 +676,7 @@ const BEHAVIOURS = [
       }
       // A slide with nothing to decide doesn't speak of it.
       await t.strip("H&E").click();
-      await t.until("the H&E slide is open", async () => (await t.look()).open === "H&E");
+      await t.until("the H&E slide is open", () => page.evaluate((id) => String(window.patina?.page?.().place?.slide) === id, String(slides["H&E"])), 20000);
       same(0, await why.count(), "buttons about patient information on a slide that isn't marked");
     },
   })),
