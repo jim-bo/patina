@@ -521,7 +521,7 @@ fn read_geojson(text: &str) -> Result<Vec<LayerShape>, String> {
 /// nor which shapes are the square tiles QuPath cut from an outline and saved
 /// beside it. So a ring ends where the next point is far off while the ring is
 /// nearly back at its start, and tiles, all squares of one size with cut ones
-/// at the edge, are left out, and so are specks of a few cells. scripts/make-tumour-outline-tables.py reads
+/// at the edge, are left out, and so are slivers. scripts/make-tumour-outline-tables.py reads
 /// every file the same way and lists only those whose rings cover what their
 /// tiles do.
 pub fn read_outline_csv(text: &str) -> Result<Vec<LayerShape>, String> {
@@ -591,12 +591,20 @@ pub fn read_outline_csv(text: &str) -> Result<Vec<LayerShape>, String> {
 /// left over from cutting it: they are left out.
 const SPECK: f64 = 16_000.0;
 
+/// So are those smaller than this part of the largest ring of their shape.
+const LEFTOVER: f64 = 0.01;
+
+/// The area of a ring, closed or not.
 fn area(ring: &[[f64; 2]]) -> f64 {
+    let closing: f64 = match (ring.last(), ring.first()) {
+        (Some(a), Some(b)) => a[0] * b[1] - b[0] * a[1],
+        _ => 0.0,
+    };
     let twice: f64 = ring
         .windows(2)
         .map(|w| w[0][0] * w[1][1] - w[1][0] * w[0][1])
         .sum();
-    twice.abs() / 2.0
+    (twice + closing).abs() / 2.0
 }
 
 /// How many different points there are, up to five.
@@ -630,7 +638,9 @@ fn rings(s: &[[f64; 2]]) -> Vec<Vec<[f64; 2]>> {
         }
     }
     out.push(s[from..].to_vec());
-    out.retain(|r| distinct(r) >= 3);
+    // Cutting an outline leaves slivers, which would be listed as tumours.
+    let most = out.iter().map(|r| area(r)).fold(0.0, f64::max);
+    out.retain(|r| distinct(r) >= 3 && area(r) >= LEFTOVER * most);
     for r in &mut out {
         r.dedup();
         if r.first() != r.last() {

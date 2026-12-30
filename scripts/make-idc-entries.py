@@ -643,7 +643,7 @@ from = "https://zenodo.org/records/10614928/files/"
 format = "asap-xml"
 licence = "CC-BY-NC-4.0"
 description = {json.dumps(text)}
-method = "Drawn by hand in QuPath by three trained researchers"
+method = "Drawn by hand by three trained researchers, by eye on H&E without immunostains"
 citation = "van Rijthoven et al., Communications Medicine 2024, doi:10.1038/s43856-023-00421-7; data doi:10.5281/zenodo.10614928"
 """
 
@@ -669,7 +669,7 @@ from = "https://zenodo.org/records/5320076/files/"
 format = "outline-csv"
 licence = "CC-BY-4.0"
 description = {json.dumps(text)}
-method = "Drawn by hand in QuPath by trained observers"
+method = "Drawn roughly by hand by trained observers, to show where the tumour is, not to measure it"
 citation = "Loeffler and Kather 2021, Manual tumor annotations in TCGA, doi:10.5281/zenodo.5320076"
 """
 

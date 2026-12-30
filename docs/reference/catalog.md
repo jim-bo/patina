@@ -416,7 +416,7 @@ on Zenodo. Both are small, so they come with the slides:
 
 | Layer | Slides | What it holds |
 | --- | --- | --- |
-| `tumour-outlines` | 10,094 in 24 studies | Areas of invasive tumour, outlined roughly by trained observers to pick tissue for models (Loeffler and Kather 2021, CC BY 4.0) |
+| `tumour-outlines` | 10,096 in 24 studies | Areas of invasive tumour, outlined roughly by trained observers to pick tissue for models (Loeffler and Kather 2021, CC BY 4.0) |
 | `lymphoid-structures` | 923 in TCGA-BLCA, KIRC and LUSC | Tertiary lymphoid structures, germinal centres and lymph nodes, looked for on the whole slide, with examples of other tissue (van Rijthoven et al. 2024, CC BY-NC 4.0) |
 
 - **Where they come from:** the layer's `from` is what comes before each
@@ -426,8 +426,8 @@ on Zenodo. Both are small, so they come with the slides:
   doesn't ask Zenodo for each.
 - **The tumour files** (`format = "outline-csv"`) hold only points. Some also hold
   the square tiles QuPath cut from an outline, and join its rings without saying
-  where one ends. Patina leaves out the tiles and specks of a few cells, and
-  splits the rings where the next point is far off. On files that have both, the
+  where one ends. Patina leaves out the tiles, specks of a few cells and slivers under 1% of the
+  outline they were cut from, and splits the rings where the next point is far off. On files that have both, the
   rings cover what the tiles do within 5% for 98 in 100; the other 67 slides are
   not listed. Neither are 373 empty files.
 - **A slide with no outline** was not necessarily free of tumour.

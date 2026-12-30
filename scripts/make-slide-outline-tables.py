@@ -30,6 +30,8 @@ STUDIES = ("BLCA BRCA CESC CRC ESCA GBM HNSC KIRC KIRP LGG LIHC LUAD LUSC OV PAA
            "STAD THCA THYM UCEC").split()
 # Pieces of fewer pixels are left over from cutting an outline.
 SPECK = 16_000
+# So are those smaller than this part of the largest ring of their shape.
+LEFTOVER = 0.01
 TABLES = Path(__file__).resolve().parent.parent / "catalog" / "tables"
 
 
@@ -50,7 +52,8 @@ def rings(shape):
                 and len(set(shape[start:k + 1])) >= 3:
             out.append(shape[start:k + 1])
             start = k + 1
-    return [r for r in [*out, shape[start:]] if len(set(r)) >= 3]
+    out = [r for r in [*out, shape[start:]] if len(set(r)) >= 3]
+    return [r for r in out if area(r) >= LEFTOVER * max(map(area, out))]
 
 
 def holds(ring, point):
