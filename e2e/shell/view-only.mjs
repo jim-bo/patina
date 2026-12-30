@@ -903,9 +903,9 @@ try {
       await context.addCookies([await sessionCookie()]);
       const fits = async (where) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${where} scrolls sideways${tag}`);
       await page.goto(`${siteOrigin}/`);
-      const mine = page.getByRole("banner").getByRole("link", { name: "My projects" });
-      await mine.waitFor({ timeout: 30000 });
-      check((await mine.getAttribute("href")) === "/app/#/projects", "the front page does not lead to one's projects");
+      const toMine = page.getByRole("banner").getByRole("link", { name: "My projects" });
+      await toMine.waitFor({ timeout: 30000 });
+      check((await toMine.getAttribute("href")) === "/app/#/projects", "the front page does not lead to one's projects");
       await page.goto(`${siteOrigin}/app/`);
       await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 30000 });
       check(!(await page.getByRole("link", { name: "Sign in" }).count()), "Sign in shows to someone signed in");
