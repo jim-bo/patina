@@ -170,6 +170,10 @@ pub struct PhiStatus {
     /// its review say: what slide lists show. Only a server's list has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing: Option<crate::phi_standing::PhiStanding>,
+    /// What kinds of thing its check found, in words and without any value,
+    /// for a slide that nobody has signed off. Only a server's list has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<String>,
 }
 
 /// A request to register slides.

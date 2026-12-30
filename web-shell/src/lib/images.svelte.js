@@ -209,10 +209,12 @@ export async function loadImages(project) {
     if (mine !== asked) return;
     // The site's own list is of patients with an H&E slide.
     const known = new Set(scans.filter((x) => x.slide != null).map((x) => String(x.slide)));
-    const phi = new Map(standings.map((s) => [s.slide, s.standing]));
+    const phi = new Map(standings.map((s) => [s.slide, s]));
     const slides = found.map((s) => ({
       ...s,
-      phi: phi.get(s.id) ?? null,
+      phi: phi.get(s.id)?.standing ?? null,
+      /// What kinds of thing its PHI check found, in words.
+      phiFound: phi.get(s.id)?.found ?? [],
       kind: "slide",
       key: String(s.id),
       label: stainOf(s, known.has(String(s.id)) ? "H&E" : null),

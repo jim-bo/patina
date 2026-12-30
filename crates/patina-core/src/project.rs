@@ -683,6 +683,9 @@ pub enum Scope {
     Dataset(DatasetId),
     /// Slides in no dataset.
     Unsorted,
+    /// Slides that name no case, so they are of none of the project's
+    /// patients.
+    NoPatient,
     /// Slides with this tag.
     Tag(String),
 }
@@ -716,6 +719,7 @@ impl SlideFilter {
             Scope::All => true,
             Scope::Dataset(d) => s.datasets.contains(d),
             Scope::Unsorted => s.datasets.is_empty(),
+            Scope::NoPatient => crate::clinical::case_of(s).is_none(),
             Scope::Tag(t) => s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)),
         };
         in_scope

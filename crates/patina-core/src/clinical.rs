@@ -569,6 +569,10 @@ pub struct Patient {
     /// for ([`crate::measured::attach`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub measured: Vec<Measurement>,
+    /// How many measurements were left out of `measured`, by field, because
+    /// only those that a person checked were asked for.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unchecked: BTreeMap<String, usize>,
     /// In a search across projects ([`across`]): those the patient is in,
     /// first the one that `slides` and `scans` are of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -586,6 +590,12 @@ pub struct Place {
 /// A patient's or sample's name, as compared.
 pub fn same(id: &str) -> String {
     id.trim().to_lowercase()
+}
+
+/// The patient a slide or scan is of, where it says so.
+pub fn case_of(image: &Slide) -> Option<&str> {
+    let case = image.value(CASE_KEY).map(str::trim);
+    case.filter(|c| !c.is_empty())
 }
 
 /// Studies that share their patients: the same TCGA patient can be in a
@@ -721,7 +731,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
     let mut members: Vec<Vec<&Slide>> = Vec::new();
     let mut at: HashMap<(&str, String), usize> = HashMap::new();
     for s in slides {
-        let Some(case) = s.value(CASE_KEY).map(str::trim).filter(|c| !c.is_empty()) else {
+        let Some(case) = case_of(s) else {
             continue;
         };
         let i = *at.entry((study_of(s), same(case))).or_insert_with(|| {
@@ -734,6 +744,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
                 values: Vec::new(),
                 samples: Vec::new(),
                 measured: Vec::new(),
+                unchecked: BTreeMap::new(),
                 projects: Vec::new(),
             });
             members.push(Vec::new());

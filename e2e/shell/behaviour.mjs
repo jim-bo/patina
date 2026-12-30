@@ -669,6 +669,76 @@ const BEHAVIOURS = [
     },
   })),
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-2",
+    title: `a slide marked for patient information says why, and where that is decided, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t, { id, slides } = t.project;
+      // The server's own tests check a slide for real; here its answer is given.
+      await page.route(/\/api\/v1\/projects\/[^/]+\/phi$/, async (r) => {
+        const got = await r.fetch().catch(() => null), all = await got?.json().catch(() => null);
+        if (!all) return;
+        for (const s of all) if (s.slide === slides.Multiplex) Object.assign(s, { standing: "flagged", found: ["a date, in the file's metadata", "ink on the slide could not be ruled out: look over all of it"] });
+          // Others here may have marked this one.
+          else if (s.slide === slides["H&E"]) s.standing = "not_checked";
+        await r.fulfill({ response: got, json: all }).catch(() => {});
+      });
+      await page.goto(`${origin}/app/#/projects/${id}/slides/${slides.Multiplex}`);
+      await page.reload();
+      if (size === PHONE) await t.task("Look");
+      const why = page.getByRole("button", { name: /Patient information \(PHI\): why, and where to decide/ });
+      await why.waitFor({ timeout: 20000 });
+      await page.screenshot({ path: join(out, `phi-look-${size.width}.png`) });
+      await why.click();
+      const block = page.getByRole("region", { name: "Patient information (PHI)" });
+      await block.getByText("A date, in the file's metadata").waitFor();
+      await block.getByText("Ink on the slide could not be ruled out: look over all of it").waitFor();
+      await block.getByText("Open the slide in the Mac app: its decision sheet", { exact: false }).waitFor();
+      same([], await controls(page, "Review"), "these break CTRL-3 or CTRL-4");
+      await page.screenshot({ path: join(out, `phi-why-${size.width}.png`) });
+      if (size === PHONE) return;
+      await t.task("Look");
+      for (const word of ["PHI", "patient"]) {
+        await page.keyboard.press("Control+k");
+        await page.getByRole("textbox", { name: "Find anything" }).fill(word);
+        await page.getByRole("option", { name: /^Patient information \(PHI\)/ }).click();
+        await block.waitFor();
+        await t.task("Look");
+      }
+      // A slide with nothing to decide doesn't speak of it.
+      await t.strip("H&E").click();
+      await t.until("the H&E slide is open", () => page.evaluate((id) => String(window.patina?.page?.().place?.slide) === id, String(slides["H&E"])), 20000);
+      same(0, await why.count(), "buttons about patient information on a slide that isn't marked");
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-3",
+    title: `a slide that is still loading says so until all of it is there, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t, { id, slides } = t.project;
+      const said = page.getByRole("status").filter({ hasText: /^Still loading: / });
+      await page.goto(`${origin}/app/#/projects/${id}/slides/${slides["H&E"]}`);
+      await t.until("the H&E slide is open", () => page.evaluate((id) => String(window.patina?.page?.().place?.slide) === id, String(slides["H&E"])), 20000);
+      await t.still();
+      same(0, await said.count(), "words about loading on a slide that is all there");
+      // Closer in, the sharper tiles are slow: what is there is a blur.
+      let held = [], hold = true;
+      await page.route(/\/tiles?[/?]/, async (r) => {
+        if (hold) await new Promise((go) => held.push(go));
+        await r.continue().catch(() => {});
+      });
+      await page.evaluate(() => window.patina.act("view.set", { center: [30200, 20200], zoom: 0.8 }));
+      await said.waitFor({ timeout: 20000 });
+      await page.screenshot({ path: join(out, `still-loading-${size.width}.png`) });
+      check(await page.evaluate(() => !!window.patina.page().slide.still_loading), "programs are not told");
+      hold = false;
+      held.forEach((go) => go());
+      await said.waitFor({ state: "detached", timeout: 20000 });
+      await page.screenshot({ path: join(out, `loaded-${size.width}.png`) });
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "MSG-5",
     title: `Work says when an automatic step failed, not that it runs, on ${on}`,
     size,

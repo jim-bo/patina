@@ -8,7 +8,9 @@
   import { ui, act, drawn, selectedIds, pick, featureName, featureClass, isLocked, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
   import Notes from "./Notes.svelte";
+  import PhiWhy from "./PhiWhy.svelte";
   import SlideCheck from "./SlideCheck.svelte";
+  import { toDecide } from "../lib/phi.js";
   import { checks, isBlind, waits } from "../lib/checks.svelte.js";
   import { route } from "../lib/router.svelte.js";
 
@@ -30,6 +32,7 @@
   // selected, that is the first or the last.
   const step = (d) => list.length && pick(list[i < 0 ? (d < 0 ? list.length - 1 : 0) : (i + d + list.length) % list.length], { close: true });
 
+  const slide = $derived(ui.slides.find((s) => String(s.id) === String(route.slide)));
   let status = $state(null);
   const refresh = () => run("review.status").then((s) => (status = s)).catch(() => (status = null));
   $effect(() => {
@@ -44,6 +47,7 @@
   }
 </script>
 <div class="review">
+  {#if toDecide(slide)}<PhiWhy {slide} />{/if}
   {#if checks.error}<p class="error" role="alert">What workflows ask about this slide could not be read: {checks.error}</p>{/if}
   {#each asked as c (route.slide + c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
   {#if blind && asked.length < checks.list.length}<p class="facts">Another check of this slide is shown once you have judged its areas.</p>{/if}

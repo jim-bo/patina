@@ -38,6 +38,8 @@
   import ColorBy from "../parts/ColorBy.svelte";
   import Channels from "../parts/Channels.svelte";
   import Details from "../parts/Details.svelte";
+  import PhiChip from "../parts/PhiChip.svelte";
+  import { toDecide } from "../lib/phi.js";
   import Slides from "../parts/Slides.svelte";
   import Compare from "../parts/Compare.svelte";
   import Explore from "../parts/Explore.svelte";
@@ -742,6 +744,7 @@
     if (!e.target.closest?.(".where, .slidemenu")) slideMenu = false;
   };
 
+  const slideNow = $derived(ui.slides.find((x) => String(x.id) === String(route.slide)));
   const sections = $derived([
     ...(mine.here ? [["find", "Findings", `${mine.list.length}`, null]] : []),
     ...(agentMarks.list.length ? [["agent", "Drawn by an agent", `${agentMarks.list.length}`, null]] : []),
@@ -817,6 +820,7 @@
          a note can be begun meanwhile. -->
     <div class="pad"><p class="empty" role="status">Loading what is on this {scanOnly ? "scan" : "slide"}…</p></div>
   {:else if now === "look"}
+    {#if toDecide(slideNow)}<button class="tophi" onclick={() => setTask("review")}><PhiChip standing={slideNow.phi} />Patient information (PHI): why, and where to decide</button>{/if}
     {#each sections as [id, name, count, toggle] (id)}
       <div class="sec">
         <div class="sechead">
@@ -910,6 +914,8 @@
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}
       <div class="busy" role="status">Opening {slideName || (scanOnly ? "scan" : "slide")}…</div>
+    {:else if s?.still_loading && route.slide && !missing}
+      <div class="busy" role="status">{s.still_loading}</div>
     {/if}
     {#if missing}
       <!-- Over the canvas, which may still hold the slide before. -->

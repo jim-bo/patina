@@ -17,7 +17,7 @@
   import { isMultiplex } from "../lib/multiplexqc.svelte.js";
   import * as o from "../lib/organise.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
-  import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
+  import { pts, filtering as choosing, clearFilters, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
   import { newFrom, newWords } from "../lib/news.svelte.js";
   import { finishedBy, independent, loadReading } from "../lib/reading.svelte.js";
@@ -109,8 +109,17 @@
     if (ready && org.project === id && ((scope.kind === "dataset" && !dataset) || (scope.kind === "tag" && !tag))) scope = ALL;
   });
   const go2 = (to) => ([scope, ticked, listed] = [to, [], false]);
-  const scopeName = $derived(dataset?.name ?? (tag && tagWords(tag.name)) ?? (scope.kind === "unsorted" ? "Unsorted" : "All slides"));
+  const scopeName = $derived(dataset?.name ?? (tag && tagWords(tag.name)) ?? ({ unsorted: "Unsorted", nopatient: "Without a patient" }[scope.kind] ?? "All slides"));
   const unsorted = $derived(ui.slides.filter((s) => o.inScope(s, { kind: "unsorted" })).length);
+  // What no patient's count or row has: images that name none.
+  const NOBODY = { kind: "nopatient" };
+  const alone = $derived({ slides: ui.slides.filter((s) => !s.case).length, scans: images.scans.filter((s) => !s.patient).length });
+  function showAlone() {
+    clearFilters();
+    filter = "";
+    go2(NOBODY);
+    go(href.tab(id, "images"));
+  }
   const chosen = $derived(ui.slides.filter((s) => ticked.includes(s.id)));
   // On a public site, the scans that came with the slides can go again.
   const goes = (i) => i.kind === "slide" || (mine && !!i.of);
@@ -166,7 +175,7 @@
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     return images.patients
-      .map((p) => (scope.kind === "all" ? p : { ...p, scans: [], slides: p.slides.filter((s) => o.inScope(s, scope)) }))
+      .map((p) => (scope.kind === "all" ? p : { ...p, scans: scope.kind === "nopatient" ? p.scans.filter((s) => !s.patient) : [], slides: p.slides.filter((s) => o.inScope(s, scope)) }))
       .map((p) => (fits ? { ...p, scans: p.scans.filter((s) => fits.has(s.key)), slides: p.slides.filter((s) => fits.has(s.key)) } : p))
       .map((p) => (!q || p.name?.toLowerCase().includes(q) ? p : { ...p, scans: p.scans.filter((s) => has(s, q)), slides: p.slides.filter((s) => has(s, q)) }))
       .filter((p) => p.scans.length + p.slides.length);
@@ -188,6 +197,12 @@
   const filtering = $derived(!!filter.trim() || scope.kind !== "all" || !!fits);
   // Many patients come a page at a time.
   const MOST = 60;
+  // The last of them can be the images without a patient.
+  const moreOf = (all, most) => {
+    const next = all.slice(most, most + MOST), named = next.filter((p) => p.name).length;
+    const patients = named && `${named} more of ${all.filter((p) => p.name).length} patients`;
+    return "Show " + [patients, named < next.length && "the images without a patient"].filter(Boolean).join(", and ");
+  };
   let most = $state(MOST);
   $effect(() => {
     void [id, filter, scope, fits];
@@ -277,6 +292,7 @@
       <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} />
     {:else}
       <PatientFilter />
+      {#if alone.slides + alone.scans}<p class="offered">{[alone.slides && how(alone.slides, "slide"), alone.scans && how(alone.scans, "scan")].filter(Boolean).join(" and ")} {alone.slides + alone.scans === 1 ? "has no patient and is" : "have no patient and are"} not counted here. <button onclick={showAlone}>{alone.slides + alone.scans === 1 ? "Show it" : "Show them"}</button></p>{/if}
       <Measured />
       {#if offered && canOrganise}<p class="offered">Data was also published for other patients of this project. <button onclick={() => (dataAt = "published")}>Add published data…</button></p>{/if}
       {#if tab === "patients"}<PatientTable project={id} />{:else if pts.sum}<PatientSummary project={id} />{/if}
@@ -288,7 +304,7 @@
     <nav class={["side", { listed }]} aria-label="Datasets and tags">
       <button class="show" aria-expanded={listed} onclick={() => (listed = !listed)}><span class="grow">Show: {scopeName}</span><Icon name={listed ? "up" : "down"} /></button>
       <div class="lists">
-        <ul>{@render place(ALL, "All slides", ui.slides.length)}</ul>
+        <ul>{@render place(ALL, "All slides", ui.slides.length)}{#if scope.kind === "nopatient" || (known && alone.slides + alone.scans)}{@render place(NOBODY, "Without a patient", alone.slides + alone.scans)}{/if}</ul>
         <h2>Datasets</h2>
         <ul>
           {#each org.datasets as d (d.id)}{@render place({ kind: "dataset", id: d.id }, d.name, d.slide_count)}{/each}
@@ -311,6 +327,10 @@
       <button class="ghost" onclick={() => renameThing(kind, thing)}>Rename {kind}</button>
       <button class="ghost" title="Its slides stay in the project" disabled={org.busy} onclick={() => o.deleteThing(kind, thing)}>Delete {kind}</button>
     </div>
+  {/if}
+
+  {#if scope.kind === "nopatient"}
+    <div class="bar here"><strong class="grow">Without a patient</strong><button class="ghost" onclick={() => go2(ALL)}>Show all images</button></div>
   {/if}
 
   <div class="bar" hidden={mine && ready && !total}>
@@ -357,7 +377,7 @@
   {:else if canOrganise && !total}
     <p class="muted">No slides yet. Add them in the Mac app, which can open files on your computer and on this server.</p>
   {:else if filtering && !count}
-    <p class="muted">{fits ? "No images of these patients here." : "No slides here."} {fits ? "Drop a filter above to see more." : filter.trim() ? "Change the filter, or show all slides." : "Tick slides under All slides to put them here."}</p>
+    <p class="muted">{fits ? "No images of these patients here." : "No slides here."} {fits ? "Drop a filter above to see more." : filter.trim() ? "Change the filter, or show all slides." : scope.kind === "nopatient" ? "Every slide and scan has a patient." : "Tick slides under All slides to put them here."}</p>
   {:else if !scans}
     <ul class="grid">
       {#each shown.flatMap((p) => p.slides) as s (s.key)}{@render tile(s)}{/each}
@@ -374,7 +394,7 @@
         </ul>
       </section>
     {/each}
-    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>Show {Math.min(MOST, shown.length - most)} more of {shown.length} patients</button></p>{/if}
+    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>{moreOf(shown, most)}</button></p>{/if}
   {/if}
 
   {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's case, values or pixel size, use the Mac app.</p>{/if}

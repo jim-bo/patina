@@ -906,6 +906,12 @@ pub fn answers_pair(answers: &BTreeMap<String, Answer>) -> (String, String) {
     )
 }
 
+fn stored_report(slide: &Slide) -> Option<StoredReport> {
+    let mut pairs = slide.metadata.iter();
+    let kv = pairs.find(|kv| kv.source == SOURCE_PHI && kv.key == KEY_PHI_REPORT)?;
+    serde_json::from_str(&kv.value).ok()
+}
+
 /// Build the sheet for `slide` from its stored PHI report and answers.
 /// `features` is the slide's annotations as a GeoJSON FeatureCollection:
 /// `Candidate` boxes imported from an outside detector become marks too.
@@ -921,11 +927,7 @@ pub fn build_under(
     features: &Value,
     rules: Option<&crate::phi_rules::Current>,
 ) -> Sheet {
-    let report: Option<StoredReport> = slide
-        .metadata
-        .iter()
-        .find(|kv| kv.source == SOURCE_PHI && kv.key == KEY_PHI_REPORT)
-        .and_then(|kv| serde_json::from_str(&kv.value).ok());
+    let report = stored_report(slide);
     let given = answers(slide);
     let from = answers_from(slide);
     let copy = copy_origin(slide);
@@ -1364,6 +1366,61 @@ pub fn reason(kind: &str) -> &'static str {
         }
         _ => "The PHI check's rules treat this field as possibly identifying.",
     }
+}
+
+/// What kinds of thing the slide's PHI check found and where, in short words
+/// ("a date, in the file's metadata"), for places that show no decision
+/// sheet. Never a value, not even masked, nor a field's name or a site's own
+/// pattern.
+pub fn found(slide: &Slide) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for f in stored_report(slide).iter().flat_map(|r| &r.findings) {
+        let what = match f.kind.as_str() {
+            "date" => "a date",
+            "accession" => "what looks like an accession number",
+            "mrn" => "what looks like a medical record number",
+            "ssn" => "what looks like a social security number",
+            "phone" => "what looks like a phone number",
+            "email" => "what looks like an e-mail address",
+            "patient" | "person" | "name" => "a field for a person's name",
+            "identifier" | "specimen" | "study" | "procedure" => "a field for an identifier",
+            "device" => "a serial number of a device",
+            "place" => "a place or institution",
+            "unclassified" => "a field that no rule knows",
+            "unreadable" => "a field that could not be read",
+            k if k.ends_with("-field") || k == "field" || k == "original-metadata" => {
+                "free text from the scanner"
+            }
+            _ => "something that may identify a person",
+        };
+        let part = f.location.strip_prefix("image/");
+        let said = match part.map(|p| p.split_once('/').unwrap_or((p, ""))) {
+            Some(("overview", "")) => {
+                "ink on the slide could not be ruled out: look over all of it".to_owned()
+            }
+            Some(("overview", at)) if at.starts_with("ink") => "a pen mark on the slide".to_owned(),
+            Some(("overview", _)) => "possible writing on the slide".to_owned(),
+            Some((image, at)) => {
+                let image = match image {
+                    "label" => "the label image",
+                    "macro" => "the macro image",
+                    _ => "another image in the file",
+                };
+                match at {
+                    "" => format!("{image}, which may show writing"),
+                    at if at.starts_with("barcode") => format!("a barcode on {image}"),
+                    _ => format!("writing on {image}"),
+                }
+            }
+            None if f.location == "name" => format!("{what}, in the file name"),
+            None if f.location.starts_with("path/") => format!("{what}, in a folder name"),
+            None => format!("{what}, in the file's metadata"),
+        };
+        if !out.contains(&said) {
+            out.push(said);
+        }
+    }
+    out
 }
 
 /// Set `answer` for `key`, checking that the item exists and takes it.
@@ -2096,6 +2153,35 @@ mod tests {
             {"type": "Feature", "id": "a7", "properties": {"name": "dark ink (pilot_detect)", "classification": {"name": "Candidate"}}},
             {"type": "Feature", "id": "a8", "properties": {"classification": {"name": "Redact"}}},
         ]})
+    }
+
+    #[test]
+    fn what_was_found_is_said_without_its_values() {
+        let mut r = report();
+        let more = json!([
+            {"location": "name", "kind": "accession", "severity": "high", "excerpt": "S2*-0****"},
+            {"location": "tiff/ifd[1]/tag 306", "kind": "date", "severity": "high"},
+            {"location": "path/2", "kind": "site:Ward names", "severity": "high"},
+            {"location": "image/overview", "kind": "overview-unread", "severity": "medium"},
+        ]);
+        let list = r["findings"].as_array_mut().unwrap();
+        list.extend(more.as_array().unwrap().iter().cloned());
+        assert_eq!(
+            found(&slide(r, &[])),
+            [
+                "a date, in the file's metadata",
+                "a field that no rule knows, in the file's metadata",
+                "writing on the label image",
+                "a barcode on the label image",
+                "the macro image, which may show writing",
+                "possible writing on the slide",
+                "a pen mark on the slide",
+                "what looks like an accession number, in the file name",
+                "something that may identify a person, in a folder name",
+                "ink on the slide could not be ruled out: look over all of it",
+            ]
+        );
+        assert!(found(&Slide::default()).is_empty());
     }
 
     #[test]

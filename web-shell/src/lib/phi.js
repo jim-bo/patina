@@ -14,3 +14,6 @@ export const PHI = {
   deidentified: { chip: "de-identified", tone: "quiet", says: "Signed off as de-identified" },
   nothing_found: { chip: "checked", tone: "quiet", says: "The PHI check found nothing, and nobody has signed the slide off" },
 };
+/// Whether someone has to look at the slide for patient information: this page
+/// can say why, and the decision itself is made in the Mac app.
+export const toDecide = (slide) => ["contains_phi", "flagged", "blackouts_unchecked"].includes(slide?.phi) || (!["original", "deidentified"].includes(slide?.phi) && !!slide?.tags?.some((t) => t.toLowerCase() === "needs-review"));
