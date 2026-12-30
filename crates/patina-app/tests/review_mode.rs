@@ -1048,7 +1048,23 @@ fn another_task_keeps_the_reviewed_slide_open() {
         press(&mut h, task);
         assert_eq!(open_slide(&h), ids["s2"], "{task} keeps the slide");
         assert_eq!(position(&mut h)["active"], false, "{task}");
+        if task != "Compare" {
+            run(
+                &mut h,
+                "view.set",
+                json!({ "center": [120, 90], "zoom": 3.0 }),
+            );
+            h.run_steps(3);
+        }
+        let place = |h: &Harness<'_, ViewerApp>| {
+            let s = h.state().state_json();
+            (s["center"].clone(), s["zoom"].clone())
+        };
+        let was = place(&h);
         press(&mut h, "Review");
+        if task != "Compare" {
+            assert_eq!(place(&h), was, "back from {task}, the view stays");
+        }
         let p = position(&mut h);
         assert_eq!(p["active"], true, "back from {task}: {p}");
         assert_eq!(p["current"]["case"], "B", "back from {task}: {p}");

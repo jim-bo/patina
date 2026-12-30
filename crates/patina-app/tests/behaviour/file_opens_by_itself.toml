@@ -8,6 +8,19 @@ drop = "../../guides/slides/demo-slide-1.svs"
 expect = { "open" = "demo-slide-1.svs", "project.library" = true, "place" = "viewer" }
 see = ["Add to My study", "demo-slide-1.svs"]
 
+# Home and Work open over it, and stay.
+[[steps]]
+click = "Home"
+expect = { "place" = "home" }
+
+[[steps]]
+click = "Work"
+expect = { "place" = "work" }
+
+[[steps]]
+click = "Viewer"
+expect = { "place" = "viewer", "open" = "demo-slide-1.svs" }
+
 [[steps]]
 click = "Projects"
 expect = { "place" = "projects", "project.name" = "My study", "slides" = ["Demo multiplex", "Demo slide"] }

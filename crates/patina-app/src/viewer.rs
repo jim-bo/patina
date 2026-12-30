@@ -14816,6 +14816,11 @@ impl State {
         if let Some(why) = self.place_blocked(p) {
             return Err(why.into());
         }
+        if p != Place::Viewer {
+            // Before the place is noted, or this would count as opening
+            // something, which leaves Home and Work.
+            self.project_in_front();
+        }
         match p {
             Place::Home => {
                 self.close_catalog();
@@ -14828,7 +14833,6 @@ impl State {
                 self.nav.work = true;
             }
             Place::Projects => {
-                self.project_in_front();
                 self.close_catalog();
                 self.nav.home = false;
                 self.nav.work = false;

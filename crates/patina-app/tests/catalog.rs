@@ -1611,6 +1611,14 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     );
     let compare = run(&mut h, "compare.state", json!({}));
     assert_eq!(compare["panes"][0]["name"], NAME, "{compare}");
+    // On Home, which stays, over the slide.
+    run(&mut h, "go.home", json!({}));
+    settle(&mut h);
+    assert_eq!(run(&mut h, "go.where", json!({}))["place"], "home");
+    h.get_by_label(&format!("Continue with {NAME}"));
+    assert!(!code(&h), "nor on Home over the slide");
+    run(&mut h, "go.viewer", json!({}));
+    settle(&mut h);
     // Added to the project it keeps the name.
     run(&mut h, "catalog.add-open", json!({}));
     settle(&mut h);

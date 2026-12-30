@@ -850,6 +850,9 @@ impl State {
             .as_ref()
             .zip(id)
             .and_then(|(p, id)| p.slide(&id));
+        // Open by itself, behind the project that Home and Projects show.
+        let behind = self.aside.as_ref().filter(|_| w == OnCanvas::Pane(0));
+        let listed = listed.or_else(|| behind.and_then(|p| p.slide(&p.open.as_ref()?.slide)));
         Some(listed.map_or(own, |s| &s.name).clone())
     }
 
