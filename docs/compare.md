@@ -1,6 +1,6 @@
 # Comparing slides: panes, registration, overlays and the lens
 
-Phase 7 lets you look at several slides at once and line them up: an H&E
+Compare lets you look at several slides at once and line them up: an H&E
 beside its IHC or multiplex section, two channel sets of one image, or a
 re-scan. Panes move together through a link; a registration says exactly how
 one slide's pixels map onto another's; a registered slide can be drawn over

@@ -10199,8 +10199,10 @@ impl ViewerApp {
                             .desired_width(360.0),
                     )
                     .labelled_by(l.id);
+                // Enter takes the keyboard away from the field.
+                let left = r.lost_focus();
                 r.request_focus();
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if left && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

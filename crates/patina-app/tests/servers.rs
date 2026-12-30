@@ -1899,6 +1899,22 @@ fn open_from_server_suggests_the_server_in_use() {
     assert_eq!(address(&mut h), lab.server.url);
 }
 
+/// Enter in the address field is the Open button.
+#[test]
+fn open_from_server_takes_enter() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    run(&mut h, "file.open-url", json!({}));
+    h.run_steps(3);
+    h.event(egui::Event::Text("nowhere.invalid/slides/x".into()));
+    h.run_steps(2);
+    assert!(h.query_by_label("Open").is_some());
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let field = "Server or slide URL, from patina-server:";
+    assert!(h.query_all_by_label(field).next().is_none());
+}
+
 /// UNDO-1 on a server, whichever way it keeps its records.
 #[test]
 fn project_changes_on_a_server_can_be_undone() {

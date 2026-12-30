@@ -1253,6 +1253,18 @@ pub fn agent_looked<H: NotesHost + ?Sized>(h: &mut H, command: &str, args: &Valu
 
 pub struct NotesCommands;
 
+/// What to fit in the view to show where a note points. A point has no size
+/// of its own, so the tissue around it comes with it.
+fn to_show(a: &Anchor, mpp: Option<f64>) -> [f64; 4] {
+    const AROUND_UM: f64 = 150.0;
+    let [x0, y0, x1, y1] = a.rect();
+    if !matches!(a, Anchor::Point { .. }) {
+        return [x0, y0, x1, y1];
+    }
+    let r = mpp.filter(|m| *m > 0.0).map_or(300.0, |m| AROUND_UM / m);
+    [x0 - r, y0 - r, x1 + r, y1 + r]
+}
+
 const ANCHOR: &str = "Where on the image: \"view\" (what you are looking at now), \"selection\" (the selected annotations), {\"region\": [x0, y0, x1, y1]}, {\"point\": [x, y]}, {\"polygon\": [[x, y], ...]} or {\"annotations\": [id, ...]}. Level-0 slide pixels.";
 
 impl Extension for NotesCommands {
@@ -1782,7 +1794,7 @@ fn note_card(
             if let Some(a) = &note.anchor
                 && ui.small_button("Show").clicked()
             {
-                pending.push(("view.set", json!({ "region": a.rect() })));
+                pending.push(("view.set", json!({ "region": to_show(a, around.mpp) })));
             }
         });
         return;
@@ -1884,7 +1896,7 @@ fn note_card(
                         .on_hover_text("Fit this place in the view")
                         .clicked()
                     {
-                        pending.push(("view.set", json!({ "region": a.rect() })));
+                        pending.push(("view.set", json!({ "region": to_show(a, around.mpp) })));
                     }
                 });
             }

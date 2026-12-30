@@ -1693,8 +1693,15 @@ impl State {
             let check = checks.iter().find(|c| c.links(&r.fixed, &r.moving));
             r.measure_at(check, self.slide_um(&r.fixed));
         }
+        let new = self.compare.registrations != list;
         self.compare.registrations = list;
         self.compare.check_points = checks;
+        // Panes that move together through one line up by it now, not at the
+        // next pan.
+        if new && self.compare.link == LinkMode::Registered {
+            self.compare.last.clear();
+            self.sync_panes(0);
+        }
         // Keep the overlay on its registration's latest transform.
         if let Some(ov) = &mut self.compare.overlay
             && let SlideMap::Path(path) = &mut ov.map
@@ -3249,22 +3256,24 @@ fn outcome(pair: &str, reg: &patina_register::Registration) -> Notice {
     } else {
         ""
     };
-    let text = match (reg.status, reg.error, reg.error_before_warp) {
-        (RegistrationStatus::Failed, ..) => format!(
+    let text = match (reg.status, reg.error) {
+        (RegistrationStatus::Failed, _) => format!(
             "Registration failed: could not match {pair}. The result is a rough guess \
              only: see it in Compare > Check registrations…, and place landmarks to register them"
         ),
-        (_, Some(e), _) if e <= reg.resolution * 1.001 => format!(
+        (_, Some(e)) if e <= reg.resolution * 1.001 => format!(
             "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue, the \
              finest this check can measure ({places} matched)"
         ),
-        (_, Some(e), _) => format!(
+        (_, Some(e)) => format!(
             "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue{}, \
              by a self-check that matched {places}",
             reg.error_p90
                 .map_or_else(String::new, |p| format!(" and {p:.2} in 90% of it"))
         ),
-        (_, None, Some(_)) => bent_notice(pair),
+        // The places counted were matched before the warp, so they say
+        // nothing about it.
+        _ if reg.transform.kind() == "warp" => bent_notice(pair),
         _ => format!(
             "Registered {pair}, not verified: only {places} could be matched to check it. \
              Compare > Check registrations… shows how well they fit"
@@ -3570,10 +3579,10 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn the_end_of_a_registration_is_said() {
-        let end = |status: &str, error: Option<f64>, before_warp: Option<f64>| {
+        let end_of = |method: &str, status: &str, error: Option<f64>, before_warp: Option<f64>| {
             let reg: patina_register::Registration = serde_json::from_value(json!({
-                "method": if before_warp.is_some() { "non_rigid" } else { "similarity" },
-                "transform": if before_warp.is_some() {
+                "method": method,
+                "transform": if method == "non_rigid" {
                     json!({"kind": "warp", "affine": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], "field": {
                         "cols": 1, "rows": 1, "origin": [0.0, 0.0], "spacing": [1.0, 1.0],
                         "dx": [0.0], "dy": [0.0],
@@ -3592,6 +3601,10 @@ mod tests {
             .unwrap();
             outcome("HER2 onto H&E", &reg)
         };
+        let end = |status: &str, error: Option<f64>, before_warp: Option<f64>| {
+            let method = before_warp.map_or("similarity", |_| "non_rigid");
+            end_of(method, status, error, before_warp)
+        };
         let good = end("verified", Some(3.0), None);
         assert_eq!(good.kind, Kind::News);
         assert!(
@@ -3605,6 +3618,11 @@ mod tests {
                 end("not_verified", None, Some(3.0)),
                 Kind::Check,
                 "Not verified",
+            ),
+            (
+                end_of("non_rigid", "not_verified", None, None),
+                Kind::Check,
+                "warped it",
             ),
             (end("failed", None, None), Kind::Error, "failed"),
         ] {

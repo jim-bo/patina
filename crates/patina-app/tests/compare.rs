@@ -1002,3 +1002,42 @@ fn both_panes_follow_fingers_after_one_was_held_still() {
     }
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Registering slides that already move together lines them up through the
+/// new result at once, not at the next pan.
+#[test]
+fn linked_panes_follow_a_new_registration_at_once() {
+    let dir = temp_dir("compare-follow");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (fixed, moving) = two_panes(&mut h, &dir);
+    let mark = |h: &mut Harness<'_, ViewerApp>, f: [f64; 2], m: [f64; 2]| {
+        let args = json!({"fixed": fixed, "moving": moving, "fixed_px": f, "moving_px": m});
+        run(h, "registration.add-landmark", args);
+        settle(h);
+    };
+    let agree = |h: &mut Harness<'_, ViewerApp>| {
+        let s = run(h, "compare.state", json!({}));
+        let (left, right) = (centre(&s, 0), centre(&s, 1));
+        let args = json!({"from": fixed, "to": moving, "point_px": [left.x, left.y]});
+        let at = run(h, "compare.map-point", args)["point_px"].clone();
+        let (x, y) = (at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
+        assert!(
+            (x - right.x).hypot(y - right.y) < 1.0,
+            "the right pane is at {right:?}, not {at}"
+        );
+        left
+    };
+    mark(&mut h, [20_000.0, 15_000.0], [21_000.0, 15_500.0]);
+    run(&mut h, "compare.link", json!({"mode": "registered"}));
+    run(
+        &mut h,
+        "view.set",
+        json!({"center": [22_000, 16_000], "zoom": 0.5}),
+    );
+    settle(&mut h);
+    let before = agree(&mut h);
+    mark(&mut h, [24_000.0, 18_000.0], [25_600.0, 18_900.0]);
+    let after = agree(&mut h);
+    assert!((before.x - after.x).hypot(before.y - after.y) < 1.0);
+}
