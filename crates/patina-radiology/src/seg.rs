@@ -167,7 +167,7 @@ pub struct Placed {
 pub(crate) enum Edges {
     /// A mask's pixels, traced when asked for.
     Mask {
-        seg: Segmentation,
+        seg: Box<Segmentation>,
         /// The frame that has a structure on a slice.
         frames: BTreeMap<(usize, u16), usize>,
         /// Of the scan: what frames are turned into.
@@ -658,7 +658,7 @@ impl Segmentation {
             unplaced,
             edges: Edges::Mask {
                 frames: at.into_iter().map(|(k, (_, f, _))| (k, f)).collect(),
-                seg: self,
+                seg: Box::new(self),
                 grids: places
                     .into_iter()
                     .map(|(position, _)| Grid {

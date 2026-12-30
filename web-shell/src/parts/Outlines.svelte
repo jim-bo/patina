@@ -71,12 +71,12 @@
     <button class="add" onclick={again}><Icon name="undo" size={15} />Try again</button>
   {:else}<p class="facts" role="status">Loading the outlines…</p>{/if}
 {/snippet}
-{#snippet from(o)}{o.by ?? o.set} (<a href="https://doi.org/{o.doi}" target="_blank" rel="noopener">source</a>, {o.licence}).{o.note ? ` ${o.note}` : ""}{/snippet}
+{#snippet from(o)}{o.by ? `Published by ${o.by}` : `From ${o.set}`} (<a href="https://doi.org/{o.doi}" target="_blank" rel="noopener">source</a>, {o.licence}).{o.note ? ` ${o.note}` : ""}{/snippet}
 
 {#each people as { source, mask: m, ...o }, i (source)}
   <div class="published">
     {#if published}
-      {#if !same(people[i - 1], o)}<p class="facts">{made(o)}. Published by {@render from(o)}</p>{/if}
+      {#if !same(people[i - 1], o)}<p class="facts">{made(o)}. {@render from(o)}</p>{/if}
     {:else}
       {@const title = m.title || "Untitled"}
       <div class="line">
@@ -96,7 +96,7 @@
   {#each software as { source, mask: m, ...o }, i (source)}
     {@const on = asked.includes(source)}
     <div class="published">
-      {#if !same(software[i - 1], o)}<p class="facts">Published by {@render from(o)}</p>{/if}
+      {#if !same(software[i - 1], o)}<p class="facts">{@render from(o)}</p>{/if}
       <div class="line"><span>{o.title}</span><Eye {on} label={o.title} flip={() => ask(source, !on)} /></div>
       {#if on}{@render state(source, m, o.title)}{/if}
     </div>

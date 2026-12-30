@@ -45,10 +45,13 @@ async function run(size, options) {
   }, null, 90000);
   const people = await masks();
   check(people.length && people.every((m) => m.status === "ready"), `${size}: what people drew shows by itself (${people.length})`);
-  if (size === "phone" && !(await page.locator(".published").first().isVisible())) await page.getByRole("button", { name: /scan|panel|outlines|more/i }).last().click();
+  if (size === "phone") {
+    await page.getByRole("button", { name: "Look", exact: true }).tap();
+    await page.locator(".published").first().waitFor({ timeout: 5000 });
+  }
   await page.screenshot({ path: `e2e-out/published-outlines-${size}.png` });
   const says = (await page.locator(".published").allInnerTexts()).join(" ");
-  check(/Drawn by hand\. Published by CPTAC-CCRCC-Tumor-Annotations/.test(says), `${size}: it says who drew them`);
+  check(/Drawn by hand\. From CPTAC-CCRCC-Tumor-Annotations/.test(says), `${size}: it says who drew them`);
   const part = "Organs (MOOSE v3.2.2)";
   check(/Made by software/.test(await page.locator("body").innerText()) && says.includes(part), `${size}: what software made is listed apart`);
 

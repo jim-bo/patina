@@ -35,7 +35,7 @@ licence = "CC BY 4.0"
 id = "bamf_aimi_annotations"
 name = "BAMF AI annotations"
 note = "AI drew these, then a person corrected them: a radiologist or a medical student."
-software_note = "An AI model drew these, and nobody has corrected them."
+software_note = "Drawn by AI models."
 doi = "10.5281/zenodo.8345959"
 licence = "CC BY 4.0"
 
@@ -75,7 +75,7 @@ licence = "CC BY 4.0"
 [[set]]
 id = "cptac_cmb_ct_seg"
 name = "CPTAC-CMB-CT-Seg"
-note = "TotalSegmentator and MOOSE outlined normal anatomy. Nobody has checked these outlines."
+note = "TotalSegmentator and MOOSE outlined normal anatomy."
 doi = "10.5281/zenodo.23825858"
 licence = "CC BY 4.0"
 
@@ -163,7 +163,7 @@ licence = "CC BY 4.0"
 [[set]]
 id = "nnu_net_bpr_annotations"
 name = "nnU-Net-BPR-Annotations"
-note = "Three versions of one network outlined the same organs. Nobody has checked these outlines."
+note = "Three versions of one network outlined the same organs."
 doi = "10.5281/zenodo.7473970"
 licence = "CC BY 4.0"
 
