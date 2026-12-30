@@ -291,6 +291,7 @@ fn a_run_from_the_catalog_keeps_its_name_there() {
     let from = "https://example.org/{cells.parquet}\nPatient 1, before\n";
     std::fs::write(run_dir.join("patina-run.txt"), from).unwrap();
     run(&mut h, "file.open-xenium", json!({ "path": run_dir }));
-    h.get_by_label("Patient 1, before");
+    // In the title and in Slide details.
+    assert_eq!(h.query_all_by_label("Patient 1, before").count(), 2);
     assert_eq!(cells(&mut h), 4);
 }

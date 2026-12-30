@@ -1,0 +1,17 @@
+name = "StarDist for fluorescence"
+task = "Nuclei on fluorescence"
+groups = ["fluorescence"]
+origin = "port"
+model = "stardist-fluo"
+manual = "docs/analysis.md#models"
+
+[intended]
+text = "Nuclei in fluorescence images of a nuclear marker. The authors name no cancer or tissue"
+url = "https://github.com/stardist/stardist#pretrained-models-for-2d"
+
+[[port]]
+against = "StarDist in Python"
+on = "The model's own test image, away from its edges"
+score = "Every nucleus matches (F1 1.000)"
+date = "2026-12"
+source = "docs/analysis.md#does-it-match-stardist-in-python"

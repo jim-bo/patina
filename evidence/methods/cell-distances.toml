@@ -1,0 +1,17 @@
+name = "Distances between cells"
+task = "Nearest cells, bands and curves against chance"
+groups = []
+origin = "own"
+licence = "Patina's own code"
+note = "Standard statistics, checked against other programs"
+manual = "docs/spatial.md"
+
+[intended]
+text = "Describing how classes of cells lie in one section. No pathologist has checked what a distance means"
+
+[[port]]
+against = "SciPy, squidpy, shapely and spatstat"
+on = "1,260 made-up cells and a public slide of 150,174"
+score = "Distances within 0.001 µm; Ripley's K within 0.1%"
+date = "2026-12"
+source = "docs/spatial.md#checked-against-other-programs"

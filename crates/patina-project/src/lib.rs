@@ -808,6 +808,21 @@ impl LocalStore {
             .map(|n| n as usize)
     }
 
+    /// What the slides at `uris` are called, for those the store has.
+    pub fn names_at(&self, uris: &[String]) -> Result<std::collections::HashMap<String, String>> {
+        self.with(|c| {
+            let mut out = std::collections::HashMap::new();
+            for uri in uris {
+                if let Some(id) = self.slide_by_uri(c, uri)? {
+                    let name =
+                        c.query_row("SELECT name FROM slide WHERE id = ?1", [id], |r| r.get(0))?;
+                    out.insert(uri.clone(), name);
+                }
+            }
+            Ok(out)
+        })
+    }
+
     /// What `project` reaches.
     fn within(&self, project: &ProjectId) -> Result<Within> {
         if self.library && project == LIBRARY_ID {
@@ -1338,19 +1353,6 @@ pub fn new_uuid() -> String {
     )
 }
 
-/// Annotation counts by class name from a GeoJSON `FeatureCollection`.
-fn count_classes(features: &Value) -> BTreeMap<String, usize> {
-    let mut m = BTreeMap::new();
-    for f in features["features"].as_array().into_iter().flatten() {
-        let class = f["properties"]["classification"]["name"]
-            .as_str()
-            .unwrap_or("")
-            .to_owned();
-        *m.entry(class).or_insert(0) += 1;
-    }
-    m
-}
-
 /// Store a table of patients or samples, in place of the one with its id.
 fn put_clinical(c: &Connection, project: i64, table: &Table) -> rusqlite::Result<()> {
     let json = serde_json::to_string(table)
@@ -1468,7 +1470,8 @@ impl ProjectStore for LocalStore {
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         let actor = self.actor();
         let t = now();
-        let counts = serde_json::to_string(&count_classes(&features)).unwrap_or_default();
+        let counts = serde_json::to_string(&patina_core::geojson::class_counts(&features))
+            .unwrap_or_default();
         let json = features.to_string();
         let classes: Vec<(String, String)> = features["features"]
             .as_array()

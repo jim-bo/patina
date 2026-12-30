@@ -13421,7 +13421,7 @@
           "projects"
         ],
         "summary": "Who is on this slide now, and where they look and point: a WebSocket",
-        "description": "Send `{view: [x0, y0, x1, y1], pointer: [x, y], following: id}` in level-0 pixels, each optional, whenever it changes. You get `{you: id, windows: [...]}` with everyone else's. Nothing is stored. For people only.",
+        "description": "Send `{view: [x0, y0, x1, y1], pointer: [x, y], following: id}` in level-0 pixels, each optional, whenever it changes. You get `{you: id, windows: [...]}` with everyone else's, and `{changed: {what: \"detections\", fingerprint}}` when the slide's cells were saved. Nothing is stored. For people only.",
         "operationId": "connect",
         "parameters": [
           {
@@ -24889,7 +24889,7 @@
           },
           "annotation_counts": {
             "type": "object",
-            "description": "Annotation counts by class (`\"\"` for unclassified), as last saved.",
+            "description": "Annotation counts by class (`\"\"` for unclassified), as last saved.\nCounted points are counted one by one.",
             "additionalProperties": {
               "type": "integer",
               "minimum": 0

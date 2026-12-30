@@ -1,0 +1,17 @@
+name = "Cellpose-SAM"
+task = "Whole cells or nuclei, any stain"
+groups = ["cells-he", "fluorescence"]
+origin = "port"
+model = "cellpose-sam"
+manual = "docs/analysis.md#models"
+
+[intended]
+text = "Cells and nuclei in any microscopy image, whatever the channel order or object size. The authors name no cancer or tissue"
+url = "https://github.com/MouseLand/cellpose"
+
+[[port]]
+against = "Cellpose 4.2 in Python"
+on = "One image from the Cellpose gallery, read in two ways"
+score = "The same 100 and 103 cells, F1 1.000"
+date = "2026-12"
+source = "docs/analysis.md#does-it-match-stardist-in-python"

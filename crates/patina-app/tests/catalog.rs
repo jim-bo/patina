@@ -1564,3 +1564,71 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
     assert_eq!(*starts.lock().unwrap(), [0, have], "carried on, not again");
     assert!(!part.exists());
 }
+
+/// #702: a catalog slide's file is often named by a code. It is shown under
+/// the catalog's name for it wherever its name shows.
+#[test]
+fn a_catalog_slide_goes_by_the_catalogs_name() {
+    use egui_kittest::kittest::Queryable;
+    const NAME: &str = "CASE-0042-DX1";
+    let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
+    let slides = std::fs::canonicalize(slides).unwrap();
+    let text = format!("[[storage]]\nname = \"codes\"\nkind = \"posix\"\nroot = {slides:?}\n");
+    patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    let url = "loc://codes/pancreas-he.ome.tif";
+    let config = temp_dir("names");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    let lock = format!(
+        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/a.tif\t{url}\t100\tmd5:00\t{NAME}\t{NAME}\tslide\tnormal\tH&E\tCC0-1.0\tstream\n"
+    );
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        lock,
+    )
+    .unwrap();
+    let start = || {
+        let mut h = harness(StartOptions {
+            config_dir: Some(config.clone()),
+            ..Default::default()
+        });
+        settle(&mut h);
+        h
+    };
+    let mut h = start();
+    run(&mut h, "project.new", json!({ "name": "My study" }));
+    run(&mut h, "catalog.slides", json!({ "id": "camelyon16" }));
+    run(&mut h, "catalog.open", json!({ "url": url }));
+    settle(&mut h);
+    assert!(h.query_all_by_label_contains(NAME).next().is_some());
+    let code = |h: &Harness<'_, ViewerApp>| {
+        h.query_all_by_label_contains("pancreas-he.ome.tif")
+            .next()
+            .is_some()
+    };
+    assert!(
+        !code(&h),
+        "nor the file's name in the title or Slide details"
+    );
+    let compare = run(&mut h, "compare.state", json!({}));
+    assert_eq!(compare["panes"][0]["name"], NAME, "{compare}");
+    // On Home, which stays, over the slide.
+    run(&mut h, "go.home", json!({}));
+    settle(&mut h);
+    assert_eq!(run(&mut h, "go.where", json!({}))["place"], "home");
+    h.get_by_label(&format!("Continue with {NAME}"));
+    assert!(!code(&h), "nor on Home over the slide");
+    run(&mut h, "go.viewer", json!({}));
+    settle(&mut h);
+    // Added to the project it keeps the name.
+    run(&mut h, "catalog.add-open", json!({}));
+    settle(&mut h);
+    let list = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(list["slides"][0]["name"], NAME, "{list}");
+    drop(h);
+    // And among the slides opened last, the next time.
+    let mut h = start();
+    run(&mut h, "go.home", json!({}));
+    settle(&mut h);
+    assert!(h.query_all_by_label_contains(NAME).next().is_some());
+    assert!(!code(&h), "nor on Home");
+}

@@ -469,6 +469,23 @@ pub fn is_locked(f: &Value) -> bool {
         .any(|k| f["properties"][k].as_bool() == Some(true))
 }
 
+/// How much of each class (`""` for none) a GeoJSON `FeatureCollection` of
+/// annotations holds: every shape is one, and a set of counted points is as
+/// many as it has points.
+pub fn class_counts(features: &Value) -> std::collections::BTreeMap<String, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for f in features["features"].as_array().into_iter().flatten() {
+        let class = f["properties"]["classification"]["name"].as_str();
+        let g = &f["geometry"];
+        let n = match (g["type"].as_str(), g["coordinates"].as_array()) {
+            (Some("MultiPoint"), Some(points)) => points.len(),
+            _ => 1,
+        };
+        *out.entry(class.unwrap_or("").to_owned()).or_insert(0) += n;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -610,5 +627,20 @@ mod tests {
         assert_eq!(parse(&g).unwrap().0.len(), 1);
         assert!(parse(&json!({ "foo": 1 })).is_err());
         assert!(parse(&json!({ "type": "LineString", "coordinates": [[1, 2]] })).is_err());
+    }
+
+    #[test]
+    fn counted_points_are_counted_one_by_one() {
+        let shape = |kind: &str, at: Value, class: Option<&str>| {
+            json!({ "type": "Feature", "geometry": { "type": kind, "coordinates": at },
+                "properties": { "classification": class.map(|c| json!({ "name": c })) } })
+        };
+        let all = json!({ "type": "FeatureCollection", "features": [
+            shape("MultiPoint", json!([[1, 1], [2, 2], [3, 3]]), Some("Tumor")),
+            shape("Point", json!([4, 4]), Some("Tumor")),
+            shape("Polygon", json!([[[0, 0], [9, 0], [9, 9], [0, 0]]]), None),
+        ] });
+        let counts: Vec<_> = super::class_counts(&all).into_iter().collect();
+        assert_eq!(counts, [(String::new(), 1), ("Tumor".to_owned(), 4)]);
     }
 }

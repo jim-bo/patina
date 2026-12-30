@@ -908,6 +908,9 @@ impl Server {
         if let Some(others) = &self.viewers.others {
             others.changed(p, s, &note);
         }
+        if note["what"] == "detections" {
+            self.here.cells_saved(p, s, &note).await;
+        }
         self.notify_here(p, s, note).await;
     }
 

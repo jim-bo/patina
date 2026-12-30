@@ -1,5 +1,6 @@
 // Several people on one slide: faces of who is here, where they point,
-// following one of them, and keeping one's own view to oneself.
+// following one of them, and keeping one's own view to oneself. Cells that
+// one of them finds show for the others.
 //
 //   (cd crates/patina-app && trunk build --release)
 //   (cd web-shell && npm ci && npm run build)
@@ -154,6 +155,20 @@ try {
   assert.equal(await ann.page.getByRole("button", { name: "Follow Ben Boyd" }).count(), 0);
   assert.equal(await pointer(ann.page, "Ben Boyd").count(), 0);
   step("someone keeps their view to themselves");
+
+  // ---- cells found by one show for all (#814) ----
+  const cells = (p) => p.evaluate(() => window.patina.page().slide?.detections ?? 0);
+  assert.equal(await cells(ann.page), 0);
+  let had = 0;
+  for (const x of [20000, 30000]) {
+    await ben.call("POST", `/projects/${id}/slides/${slide}/analysis`, { kind: "detect", detector: "nuclei-threshold", rect: [x, 15000, 1500, 1000] });
+    for (const p of [ann.page, eve.page]) await p.waitForFunction((had) => window.patina.page().slide?.detections > had, had, { timeout: 30000 });
+    had = await cells(ann.page);
+    assert.equal(await cells(eve.page), had);
+  }
+  await says(ann.page, "Cells changed elsewhere are shown");
+  await ann.page.screenshot({ path: `${out}/here-cells.png` });
+  step("cells found elsewhere show in open windows");
 
   // ---- on a phone, and leaving ----
   await faces(eve.page, "Ann Archer and Ben Boyd").click();

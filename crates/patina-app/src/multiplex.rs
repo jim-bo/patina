@@ -320,6 +320,7 @@ fn register(r: &mut Registry) {
             let on = v.layer_visible(Layer::GatingPanel);
             v.set_layer_visible(Layer::GatingPanel, !on);
         })
+        .needs_slide()
         .describe(
             "Show or hide the multiplex gating panel: marker thresholds, phenotypes and counts.",
         ),
