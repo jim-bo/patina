@@ -54,9 +54,11 @@ impl StudyDoc {
     }
 
     /// One more instance (or with `more` 0, the same number) of a series, and
-    /// what its file says of the series and the study.
-    fn add(&mut self, p: &Parsed, more: i64) {
-        self.study = p.study.clone();
+    /// what its file says of the series and the study. `replaced` is what the
+    /// older copy of the file said.
+    fn add(&mut self, p: &Parsed, more: i64, replaced: Option<&Parsed>) {
+        let was = replaced.map(|r| &r.study);
+        self.study = p.study.clone().joined(&self.study, was);
         let uid = &p.series.series_instance_uid;
         let at = self
             .series
@@ -69,7 +71,7 @@ impl StudyDoc {
         let instances = self.series[at].instances + more;
         self.series[at] = SeriesRow {
             instances,
-            ..p.series.clone()
+            ..(p.series.clone()).joined(&self.series[at], replaced.map(|r| &r.series))
         };
     }
 
@@ -150,7 +152,10 @@ impl Archive {
                 file: t.file("dicom", bytes).await?,
             };
             let mut more = 1;
+            let mut replaced = None;
             if let Some(w) = &was {
+                let old = self.docs.read_file(&w.file).await.ok();
+                replaced = old.and_then(|b| read(&b).ok());
                 t.drop_file(w.file.clone());
                 if (&w.study, &w.series) == (&new.study, &new.series) {
                     more = 0;
@@ -165,7 +170,7 @@ impl Archive {
                 study: p.study.clone(),
                 series: Vec::new(),
             });
-            study.add(p, more);
+            study.add(p, more, replaced.as_ref());
             study.save(&mut t)?;
             t.put(&new)?;
             Ok(match was {

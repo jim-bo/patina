@@ -99,6 +99,54 @@ fn store_find_retrieve_delete() {
     assert!(left.is_empty(), "{left:?}");
 }
 
+/// Issue 919: a mask written without its patient took the study's away.
+#[test]
+fn a_file_without_a_patient_leaves_the_study_its_own() {
+    let src = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let store = NativeStore::open(root.path()).unwrap();
+    let named = Phantom {
+        slices: 2,
+        ..Phantom::default()
+    };
+    let nameless = Phantom {
+        slices: 1,
+        series_uid: "1.2.826.0.1.3680043.10.1234.2".into(),
+        nameless: true,
+        ..Phantom::default()
+    };
+    // Whichever comes first, the study has what any of its files says.
+    let mut files = files(&src.path().join("nameless"), &nameless);
+    files.extend(self::files(&src.path().join("named"), &named));
+    files.push(files[0].clone());
+    *files[3].last_mut().unwrap() ^= 1;
+    for f in &files {
+        store.store(f).unwrap();
+    }
+    let st = store.studies().unwrap().remove(0);
+    assert_eq!((st.series, st.instances), (2, 3));
+    assert_eq!(st.patient_id, "PHANTOM-001");
+    assert_eq!(st.patient_name, "Phantom^Test");
+    assert_eq!(st.patient_birth_date, "19700101");
+    assert_eq!(st.study_date, "20261221");
+    assert_eq!(st.study_description, "Phantom study");
+    let series = store.series(&st.study_instance_uid).unwrap();
+    assert_eq!(series[0].modality, "CT");
+
+    // The same files again with the patient taken out do clear the study.
+    let bare = Phantom {
+        nameless: true,
+        ..named
+    };
+    for f in self::files(&src.path().join("bare"), &bare) {
+        assert_eq!(store.store(&f).unwrap().outcome, Outcome::Replaced);
+    }
+    let st = store.studies().unwrap().remove(0);
+    assert_eq!((st.series, st.instances), (2, 3));
+    assert_eq!(st.patient_id, "");
+    assert_eq!(st.patient_name, "");
+}
+
 #[test]
 fn refuses_what_is_not_dicom() {
     let root = tempfile::tempdir().unwrap();

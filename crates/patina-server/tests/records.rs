@@ -2093,6 +2093,8 @@ async fn several_servers_share_one_dicom_archive(servers: [patina_server::docs::
                 series_uid: format!("1.2.826.0.1.3680043.10.1234.{n}"),
                 description: format!("Series {n}"),
                 series_number: n,
+                // Issue 919: one series doesn't say whose it is.
+                nameless: n == 2,
                 ..Phantom::default()
             };
             let made = write_phantom(&dir.path().join(n.to_string()), &p).unwrap();
@@ -2115,6 +2117,7 @@ async fn several_servers_share_one_dicom_archive(servers: [patina_server::docs::
         });
         assert_eq!(y.store(&fa[0]).unwrap().outcome, Outcome::Unchanged);
         let study = &folder.studies().unwrap()[0].study_instance_uid;
+        assert_eq!(x.study(study).unwrap().patient_id, "PHANTOM-001");
         let same = || {
             assert_eq!(x.studies().unwrap(), folder.studies().unwrap());
             assert_eq!(y.study(study).unwrap(), folder.study(study).unwrap());

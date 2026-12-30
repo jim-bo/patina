@@ -15,7 +15,7 @@ use patina_core::project::{
 };
 
 use crate::loader::block_on;
-use crate::project::{expand_slide_paths, slide_json};
+use crate::project::{SlideFiles, expand_slide_paths, scans_left_out, slide_json};
 
 pub struct ProjectCommands;
 
@@ -140,6 +140,7 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         v.request_project_dialog("add-slides");
         return Ok(Value::Null);
     }
+    let paths_said = paths.join(", ");
     if v.project().is_none() {
         // Nothing open: slides go into the library.
         v.open_library()?;
@@ -148,13 +149,17 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let (store, p) = &ctx;
     // A server project's paths are on the server, which
     // checks them; local ones are expanded here.
-    let files = if v.project_access().is_some() {
-        paths
+    let found = if v.project_access().is_some() {
+        SlideFiles {
+            slides: paths,
+            scan_files: 0,
+        }
     } else {
         expand_slide_paths(&paths)
     };
+    let files = &found.slides;
     if files.is_empty() {
-        return Err("no slide files found there".into());
+        return Err(found.why_none(&paths_said));
     }
     // Slides already in the project before this call, so only slides
     // joining it are said to bring annotations.
@@ -162,7 +167,7 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .map(|l| l.into_iter().map(|s| s.id).collect())
         .unwrap_or_default();
     let mut ids = Vec::new();
-    for f in &files {
+    for f in files {
         let name = std::path::Path::new(f)
             .file_name()
             .map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned());
@@ -200,13 +205,21 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .cloned()
         .collect();
     let came_with = came_with(&ctx, &joined);
-    if let Some(n) = came_with_notice(&came_with) {
-        v.notify(n);
+    let notes = [
+        came_with_notice(&came_with),
+        scans_left_out(found.scan_files),
+    ];
+    let notes: Vec<String> = notes.into_iter().flatten().collect();
+    if !notes.is_empty() {
+        v.notify(notes.join(" "));
     }
     let mut out =
         json!({ "added": joined.len(), "existing": ids.len() - joined.len(), "ids": ids });
     if !came_with.is_empty() {
         out["came_with"] = json!(came_with);
+    }
+    if found.scan_files > 0 {
+        out["scan_files_left_out"] = json!(found.scan_files);
     }
     changed(v, out)
 }
@@ -759,7 +772,7 @@ impl Extension for ProjectCommands {
                 },
             )
             .requires(Permission::Organise)
-            .describe("Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Without a path, a person picks the folder."),
+            .describe("Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Files of scans (CT, MRI, PET) stay out, and the reply counts them. Without a path, a person picks the folder."),
         );
         r.add(
             Command::with_args(

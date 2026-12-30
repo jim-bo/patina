@@ -558,6 +558,9 @@ pub struct Patient {
     /// The keys of the patient's scans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scans: Vec<String>,
+    /// What the slides and scans are called, by their ids and keys.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
     pub values: Vec<Value>,
     /// The samples that have slides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -683,6 +686,9 @@ fn join(mut one: Patient, other: Patient, shared: bool) -> Patient {
     };
     add(&mut one.slides, other.slides);
     add(&mut one.scans, other.scans);
+    if shared {
+        one.names.extend(other.names);
+    }
     merge(&mut one.values, other.values);
     for s in other.samples {
         let i = match one.samples.iter().position(|x| same(&x.id) == same(&s.id)) {
@@ -724,6 +730,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
                 study: study_of(s).to_owned(),
                 slides: Vec::new(),
                 scans: Vec::new(),
+                names: BTreeMap::new(),
                 values: Vec::new(),
                 samples: Vec::new(),
                 measured: Vec::new(),
@@ -736,6 +743,9 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
             out[i].scans.push(s.id.clone());
         } else {
             out[i].slides.push(s.id.clone());
+        }
+        if !s.name.trim().is_empty() {
+            out[i].names.insert(s.id.clone(), s.name.clone());
         }
         members[i].push(s);
     }
@@ -827,6 +837,12 @@ fn passes(v: &Value, c: &KvCondition) -> bool {
 }
 
 impl Patient {
+    /// What one of the slides or scans is called: its id or key where it has
+    /// no name.
+    pub fn name_of<'a>(&'a self, image: &'a str) -> &'a str {
+        self.names.get(image).map_or(image, String::as_str)
+    }
+
     /// Whether the patient, or one of the samples, passes every condition.
     /// A field nobody stated passes none, `!=` included: not stated is not
     /// "no".

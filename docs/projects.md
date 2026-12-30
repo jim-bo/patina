@@ -201,6 +201,8 @@ it. Channel settings apply only to slides with the same number of channels.
   folders are skipped). An OME-Zarr image counts as one slide, whether its
   folder is named `.zarr` or just holds Zarr metadata (`.zattrs` or
   `zarr.json`); picking a folder or file inside one adds the whole image.
+  Files of CT, MRI and PET scans in the folder stay out, and Patina says how
+  many: open them with File > Open folder.
   Pick a dataset or name a new one and add tags in the same step. Dropping
   files or folders on the browser adds them too. With nothing open, slides
   are added to the library. A file the library already knows is the same
@@ -220,7 +222,9 @@ it. Channel settings apply only to slides with the same number of channels.
   file again replaces the table.
 - **Published patient data:** File > Add published patient data… reads the
   tables that a catalog study published about its patients, now for TCGA and
-  SurGen, and shows their licence and what can't be compared. See
+  SurGen, and shows their licence and what can't be compared. Patient data is
+  kept in a project: for a slide that is open by itself, Patina offers to make
+  one with it. See
   [Patient and sample data](reference/clinical.md).
 - **QuPath projects:** File > Import QuPath project… reads `project.qpproj`
   and adds its images with their names, descriptions, metadata and tags. If

@@ -24,6 +24,8 @@
   const sampleOf = (slide) => one.samples?.find((s) => s.slides.map(String).includes(slide.key))?.id;
   // Where they stand among the patients last listed.
   const at = $derived((pts.list ?? []).findIndex((p) => p.id === id && p.study === study));
+  // What a table was measured on, if this patient has it.
+  const onImage = (t) => t.image && [...scans, ...slides].find((i) => i.key === t.image);
   const safe = (url) => (/^https?:\/\//.test(url ?? "") ? url : null);
 </script>
 
@@ -77,7 +79,7 @@
     {#each all as t, k (k)}
       <details>
         <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{t.rows?.length ? many(t.rows.length, "row") : many(t.values.length, "value")}</small></summary>
-        <table><tbody>{#each t.values as [column, value], n (n)}<tr><th scope="row">{column}</th><td>{value}</td></tr>{/each}</tbody></table>
+        <table><tbody>{#each t.values as [column, value], n (n)}{@const on = column === t.image_column && onImage(t)}<tr><th scope="row">{column}</th><td>{#if on}<a href={linkTo(project, on)}>{value}</a>{:else}{value}{/if}</td></tr>{/each}</tbody></table>
         {#if t.columns?.length}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <div class="rows" tabindex="0" role="region" aria-label="{t.table}, row by row"><table><thead><tr>{#each t.columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead><tbody>{#each t.rows as r, n (n)}<tr>{#each r as v, i (i)}<td>{v}</td>{/each}</tr>{/each}</tbody></table></div>
