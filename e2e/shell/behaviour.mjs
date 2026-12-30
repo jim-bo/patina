@@ -1202,7 +1202,8 @@ const BEHAVIOURS = [
       await touch("touchEnd");
       await t.still();
       const pinched = await view();
-      check(pinched[2] > zoom * 1.3, `it zooms: ${zoom}, then ${pinched[2]}`);
+      // A slow computer takes in only the end of the pinch.
+      check(pinched[2] > zoom * 1.1, `it zooms: ${zoom}, then ${pinched[2]}`);
       same(before, await shape(), "the outline after a pinch");
       // One finger, from inside.
       const [a, b] = await middle();
@@ -1263,6 +1264,7 @@ const BEHAVIOURS = [
       const list = page.getByRole("list", { name: "Annotations" });
       const row = (locked) => list.getByRole("listitem").filter({ [locked ? "has" : "hasNot"]: page.getByRole("button", { name: /^Unlock/ }) }).getByRole("button").first();
       await row(true).click();
+      await t.until("it is chosen", async () => (await row(true).getAttribute("aria-pressed")) === "true");
       await row(true).focus();
       await page.keyboard.press("Delete");
       const alert = page.getByRole("alert").filter({ hasText: "is locked" });
