@@ -386,8 +386,8 @@ fail until that file has a rule that runs the crate's tests. They find
 files named by a relative path in the Rust code (`include_str!`,
 `CARGO_MANIFEST_DIR`), not paths put together some other way.
 
-A pull request that changes `crates/patina-app`, `crates/patina-core` or
-`crates/patina-api` also gets the **app tests** job: all of patina-app's
+A pull request that changes `crates/patina-app`, `crates/patina-core`,
+`crates/patina-types` or `crates/patina-api` also gets the **app tests** job: all of patina-app's
 tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
 Most test files compile into one program (`tests/app.rs`, alongside a few
 process-isolated binaries in `Cargo.toml`), and four machines share the
