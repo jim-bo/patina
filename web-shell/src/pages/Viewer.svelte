@@ -884,7 +884,7 @@
     {#if unreviewed}<p class="sr-only">Unreviewed model output is drawn on the slide: {unreviewed}</p>{/if}
     {#if route.slide && !opening && !missing}<AreaBox /><Pointers />{/if}
     {#if viewer.status === "loading"}
-      <div class="loading" role="status"><span>{still && previewed ? "Preview. " : ""}Loading the viewer…{#if loadedPart != null}{" "}{loadedPart}%{/if}</span></div>
+      <div class="loading" role="status"><span>{still && previewed ? "Preview. You can move and zoom once the viewer has loaded" : "Loading the viewer"}{loadedPart == null ? "…" : `: ${loadedPart}%`}</span></div>
     {:else if viewer.status === "failed"}
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}

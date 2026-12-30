@@ -442,7 +442,7 @@ const BEHAVIOURS = [
       await page.route(/_bg\.wasm/, async (r) => { await held; await r.continue(); });
       await page.goto(`${page.url().split("?")[0]}${view}`);
       await page.reload();
-      await page.getByText("Preview. Loading the viewer").waitFor({ timeout: 20000 });
+      await page.getByText("Preview. You can move and zoom once the viewer has loaded").waitFor({ timeout: 20000 });
       check(!(await page.getByText("No annotations on this slide").isVisible()), "it says there are no annotations");
       if (size !== PHONE) await page.getByText("Loading what is on this slide").waitFor();
       await t.until("the preview's tiles are there", () => page.locator(".still img").evaluateAll((all) => all.length > 1 && all.every((i) => i.complete && i.naturalWidth)));
