@@ -130,6 +130,11 @@ files = ${q(files)}
 sources = "catalog"
 allowed_prefixes = ${q(prefixes)}
 
+[phi]
+# Slides come from the public catalog; keep in-process background checks off
+# so CPU throttling between requests can never stall a server job.
+check_on_add = false
+
 [limits]
 max_request_mb = ${d ? 32 : 8}
 max_features_per_slide = 20000
