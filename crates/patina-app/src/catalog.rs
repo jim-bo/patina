@@ -1644,16 +1644,13 @@ impl CatalogPanel {
                 if (out.added > 0 || out.existing > 0)
                     && (!layers.is_empty() || patina_catalog::has_views(&entry))
                 {
-                    let listed = crate::loader::block_on(
-                        patina_core::project::ProjectStore::list_slides(store.as_ref(), &pid),
-                    )
-                    .map_err(|e| e.to_string())?;
-                    let on: Vec<(String, String)> = listed
+                    let on: Vec<(String, String)> = out
+                        .ids
                         .iter()
-                        .filter_map(|s| {
+                        .filter_map(|(url, id)| {
                             rows.iter()
-                                .find(|r| r.url == s.uri)
-                                .map(|r| (s.id.clone(), r.slide.clone()))
+                                .find(|r| r.url == *url)
+                                .map(|r| (id.clone(), r.slide.clone()))
                         })
                         .collect();
                     if let Some(v) =
@@ -3843,6 +3840,7 @@ mod tests {
                 "s3://b/one.tif: forbidden".into(),
                 "s3://b/two.tif: forbidden".into(),
             ],
+            ..Default::default()
         };
         for phi_check in [false, true] {
             let err = server_add_outcome("Lab", false, &out, phi_check, "").unwrap_err();
@@ -3861,6 +3859,7 @@ mod tests {
             existing: 1,
             failed: 1,
             errors: vec!["s3://b/bad.tif: cannot open".into()],
+            ..Default::default()
         };
         let err = server_add_outcome("Lab", false, &out, true, "").unwrap_err();
         assert!(err.contains("1 already there"), "{err}");
@@ -3875,6 +3874,7 @@ mod tests {
             existing: 0,
             failed: 1,
             errors: vec!["s3://b/bad.tif: timeout".into()],
+            ..Default::default()
         };
         let without = server_add_outcome("Lab", false, &out, false, "").unwrap();
         assert!(without.contains("1 added"), "{without}");
@@ -3897,6 +3897,7 @@ mod tests {
             existing: 2,
             failed: 0,
             errors: vec![],
+            ..Default::default()
         };
         let ok = server_add_outcome("Lab", false, &out, true, "").unwrap();
         assert!(ok.contains("0 added, 2 already there"), "{ok}");

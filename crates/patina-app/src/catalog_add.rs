@@ -206,6 +206,9 @@ pub struct Registered {
     pub failed: u64,
     /// `path: error` for each slide that could not be added.
     pub errors: Vec<String>,
+    /// Each slide in the project now, new or not: its address in the lock
+    /// file and its id. The server lists a slide by its own address.
+    pub ids: Vec<(String, String)>,
 }
 
 /// Register `rows` (streamable slides of `lock`) in server project `pid`:
@@ -234,6 +237,8 @@ pub fn register_rows(
             if let Some(e) = s["error"].as_str() {
                 out.errors
                     .push(format!("{}: {e}", s["path"].as_str().unwrap_or("")));
+            } else if let (Some(path), Some(id)) = (s["path"].as_str(), s["id"].as_str()) {
+                out.ids.push((path.to_owned(), id.to_owned()));
             }
         }
         done += n;

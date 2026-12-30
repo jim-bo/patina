@@ -2062,9 +2062,14 @@ fn a_project_the_catalog_added_to_opens_from_its_outcome() {
     let lab = lab(PermissionLevel::ReadAnnotate);
     let locks = lab.config.path().join("catalog-locks");
     std::fs::create_dir_all(&locks).unwrap();
+    // A tumour contour and an exclusion, already fetched.
+    let contours = crate::catalog::ASAP;
+    let files = lab.config.path().join("catalog-files/camelyon16");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("A.xml"), contours).unwrap();
     std::fs::write(
         locks.join("camelyon16@2016.1.lock.tsv"),
-        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/a.tif\tloc://codes/pancreas-he.ome.tif\t100\tmd5:00\tA\tA\tslide\tnormal\tH&E\tCC0-1.0\tstream\n",
+        format!("# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/a.tif\tloc://codes/pancreas-he.ome.tif\t100\tmd5:00\tA\tA\tslide\tnormal\tH&E\tCC0-1.0\tstream\nannotations/A.xml\ts3://patina-no-such-bucket/A.xml\t{}\t\tA\tA\tannotation\tnormal\t\tCC0-1.0\tdownload\n", contours.len()),
     )
     .unwrap();
     let mut h = harness(StartOptions {
@@ -2103,6 +2108,11 @@ fn a_project_the_catalog_added_to_opens_from_its_outcome() {
     let open = format!("Open {NAME}");
     let said = add(&mut h, "A project on Lab server");
     assert!(said.contains("1 added"), "{said}");
+    // #1073: with the ticked layer.
+    assert!(
+        said.contains("with Tumour contours on 1 slides (2 shapes)"),
+        "{said}"
+    );
     look(&mut h, "catalog-open-project");
     h.get_by_label(&open);
     let said = add(&mut h, "Slide library on this computer");
