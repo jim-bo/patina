@@ -20,7 +20,8 @@ static ON_OPEN: OnceLock<OnOpen> = OnceLock::new();
 const DELEGATE_CLASS: &CStr = c"WinitApplicationDelegate";
 
 /// Call `on_open` with the paths of files the person opens in Patina from
-/// Finder or the Dock: AppKit sends them to the application delegate as
+/// Finder or the Dock, and with the `patina://` links they follow in a
+/// browser, whole: AppKit sends them to the application delegate as
 /// `application:openURLs:`, which winit's delegate does not implement, so
 /// this adds that method to it.
 ///
@@ -65,7 +66,13 @@ extern "C-unwind" fn open_urls(
 ) {
     let paths: Vec<PathBuf> = urls
         .iter()
-        .filter_map(|u| u.path())
+        .filter_map(|u| {
+            if u.isFileURL() {
+                u.path()
+            } else {
+                u.absoluteString()
+            }
+        })
         .map(|p| PathBuf::from(p.to_string()))
         .collect();
     if let Some(f) = ON_OPEN.get()

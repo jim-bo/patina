@@ -724,6 +724,8 @@ try {
     check(await page.getByText(/inside large zip files/).isVisible(), "a dataset to download does not say why");
     check(await page.getByText(/about 123 MB each. All 4,212 take 517 GB/).isVisible(), "a dataset to download does not say how large it is");
     check((await page.getByRole("button", { name: "Send this page" }).isVisible()) === phone, "sending the page is not for phones alone");
+    const inApp = page.locator('a[href="patina://catalog/zipped"]');
+    check((await inApp.isVisible()) !== phone, "the link that opens the desktop app is not for computers alone");
     check((await page.getByText(/could not be read/).count()) === 0, "a dataset to download asks for a slide list");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "a dataset to download scrolls sideways");
     await shot(page, phone ? "catalog-download-phone" : "catalog-download");
