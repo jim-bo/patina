@@ -358,6 +358,16 @@ impl Detections {
         }
     }
 
+    /// Put the classes `before` names first, in that order, so that a set
+    /// read again (or swapped in by Undo or a cell-set switch) gives each
+    /// class the colour it already had while the slide stays open.
+    pub fn keep_class_order(&mut self, before: &[String]) {
+        let new = std::mem::replace(&mut self.seen_classes, before.to_vec());
+        for c in new {
+            self.remember_class(Some(&c));
+        }
+    }
+
     pub fn selected(&self) -> Option<usize> {
         self.selected
     }
@@ -661,6 +671,7 @@ impl Detections {
         other.cells_rev = other.cells_rev.max(self.cells_rev) + 1;
         // Ids stay unique, whichever of the two made the last.
         other.next_id = other.next_id.max(self.next_id);
+        other.keep_class_order(&self.seen_classes);
         std::mem::replace(self, other)
     }
 
@@ -2258,10 +2269,40 @@ mod tests {
         );
 
         // Binary round-trip produces a deterministic sorted list of live classes.
-        let decoded = Detections::decode(&d.encode()).unwrap();
+        let mut decoded = Detections::decode(&d.encode()).unwrap();
         assert_eq!(
             decoded.seen_classes(),
             ["A cells", "B cells", "Macrophages"]
+        );
+
+        // keep_class_order puts earlier classes first and appends new ones.
+        decoded.append(&[], vec![cell(Some("C cells"))]);
+        decoded.keep_class_order(d.seen_classes());
+        assert_eq!(
+            decoded.seen_classes(),
+            [
+                "Epithelial cells",
+                "Macrophages",
+                "A cells",
+                "B cells",
+                "C cells"
+            ]
+        );
+
+        // Exchanging a set (Undo/Redo, Clear, cell-set switch) keeps the open
+        // slide's class order intact.
+        let mut replacement = Detections::new();
+        replacement.append(&[], vec![cell(Some("0 cells")), cell(Some("Macrophages"))]);
+        let _prev = d.exchange(replacement);
+        assert_eq!(
+            d.seen_classes(),
+            [
+                "Epithelial cells",
+                "Macrophages",
+                "A cells",
+                "B cells",
+                "0 cells"
+            ]
         );
 
         // Clearing resets the list.
