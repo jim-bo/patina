@@ -1,8 +1,8 @@
 //! Fetching the tables of patients and samples that studies publish
 //! ([`patina_core::clinical_import::Published`]), and reading spreadsheets.
 //!
-//! Patina keeps no copy of these tables: each is read from its publisher
-//! when a person adds it to a project.
+//! Each table is read from its publisher when a person adds it to a project.
+//! The few that can't be are read from copies in `catalog/clinical/copies/`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
@@ -30,12 +30,26 @@ const AT_ONCE: usize = 400;
 pub fn fetch(p: &Published, cases: &[String]) -> Result<Csv, String> {
     match p.format {
         Format::Parquet => parts(&p.urls(), |url| parquet(get(url)?)),
+        Format::Csv if !p.copy.is_empty() => copied(&p.copy),
         Format::Csv => parse(&text_of(&get(&p.url)?)),
         Format::Xlsx => sheet(&get(&p.url)?, &p.sheet, p.header_row, p.first_row),
         Format::Gdc => gdc(&p.url, p.level, cases),
         Format::GeneralCommons => general_commons(&p.url, &p.study, cases),
     }
     .map_err(|e| format!("{}: {e}", p.name))
+}
+
+/// A table of `catalog/clinical/copies/`, unpacked.
+fn copied(name: &str) -> Result<Csv, String> {
+    let (_, gz) = crate::compiled::COPIES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .ok_or_else(|| format!("no copy {name}"))?;
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(*gz)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    parse(&text)
 }
 
 /// Read a person's own file: a spreadsheet (its first sheet unless one is
@@ -1006,22 +1020,23 @@ mod tests {
         assert_eq!(relapsed.count(), 8);
     }
 
-    /// The same for the HTAN images on Synapse, whose patients are in the
-    /// General Commons.
+    /// The same for the HTAN images on Synapse and at the General Commons,
+    /// whose patients are in the General Commons.
     #[test]
     #[ignore = "reads from the publishers"]
-    fn the_htan_images_on_synapse_have_their_patients() {
+    fn the_htan_images_have_their_patients_from_the_general_commons() {
         use patina_core::clinical::patients;
         let mut slides = Vec::new();
-        for id in ["htan-commons-ohsu", "htan-commons-visium"] {
-            for study in &published_table(id).datasets {
+        let ids = ["duke", "image-study", "images", "ohsu", "visium"];
+        for id in ids.map(|id| format!("htan-commons-{id}")) {
+            for study in &published_table(&id).datasets {
                 slides.extend(slides_of(study));
             }
         }
         let (told, tables) = add_published(&slides, &[]).unwrap();
-        assert_eq!((told.len(), tables.len()), (2, 2), "{told:#?}");
+        assert_eq!((told.len(), tables.len()), (5, 5), "{told:#?}");
         let matched: Vec<_> = told.iter().map(|t| &t["plan"]["matched"]).collect();
-        assert_eq!(matched, [11, 119], "every patient");
+        assert_eq!(matched, [765, 311, 85, 33, 119]);
         for c in told
             .iter()
             .flat_map(|t| t["plan"]["columns"].as_array().unwrap())
@@ -1055,6 +1070,72 @@ mod tests {
         // One of the two sources says this patient is dead and one alive.
         assert_eq!(with("htan-em-overviews", "vital-status"), 0);
         assert_eq!(with("htan-em-stacks", "diagnosis"), 11);
+        // Its two lists disagree on most of these.
+        assert_eq!(with("htan-duke-cores", "diagnosis"), 0);
+    }
+
+    /// The tables copied into the repository: every patient and slide of these
+    /// images is found, and each slide has its own specimen's words.
+    #[test]
+    fn the_copied_htan_tables_have_every_patient_and_slide() {
+        use patina_core::clinical::{Patient, patients};
+        let copies: Vec<_> = published().iter().filter(|p| !p.copy.is_empty()).collect();
+        assert_eq!(copies.len(), 4);
+        let mut slides = Vec::new();
+        for study in &published_table("htan-portal-patients").datasets {
+            slides.extend(slides_of(study));
+        }
+        let mut tables = Vec::new();
+        for p in copies {
+            let (plan, table) = p.read(fetch(p, &[]).unwrap(), &slides).unwrap();
+            assert_eq!(plan.matched, plan.patients, "{}", p.id);
+            for c in &plan.columns {
+                println!(
+                    "{} {} {} {} {:?}",
+                    p.id, c.column.field, c.fits, c.unfit, c.unfit_values
+                );
+                assert_eq!(c.unfit, 0, "{} {:?}", p.id, c.unfit_values);
+            }
+            tables.push(table);
+        }
+        let all = patients(&tables, &slides);
+        // A patient counts once for each set of images: 179 + 6 + 56 + 50 + 65.
+        assert_eq!((slides.len(), all.len()), (1546, 356));
+        let said = |v: &[patina_core::clinical::Value], field: &str| {
+            v.iter()
+                .find(|v| v.field == field)
+                .and_then(|v| v.value.clone())
+        };
+        for f in clinical::fields() {
+            let mut n: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
+            for p in &all {
+                let of = n.entry(&p.study).or_default();
+                of.0 += usize::from(said(&p.values, &f.id).is_some());
+                let samples = p.samples.iter();
+                let samples = samples.filter(|s| said(&s.values, &f.id).is_some());
+                of.1.extend(samples.flat_map(|s| &s.slides).map(|s| &**s));
+            }
+            let n = n.iter().map(|(study, n)| (study, n.0, n.1.len()));
+            println!("{:<16} patients, slides: {:?}", f.id, n.collect::<Vec<_>>());
+        }
+        let of = |id: &str| -> &Patient { all.iter().find(|p| p.id == id).unwrap() };
+        // Had no age, diagnosis or stage before.
+        let p = of("HTA3_80200");
+        assert_eq!(said(&p.values, "stage").as_deref(), Some("IA"));
+        // Placeholders are no age.
+        assert_eq!(said(&of("HTA11_10711").values, "age"), None);
+        assert_eq!(said(&of("HTA5_1043").values, "age"), None);
+        // The specimen the portal calls Premalignant was graded normal.
+        let p = of("HTA3_0001");
+        let s = p
+            .samples
+            .iter()
+            .find(|s| s.id.ends_with("00897BX"))
+            .unwrap();
+        assert_eq!(said(&s.values, "diagnosis").as_deref(), Some("normal"));
+        assert_eq!(said(&s.values, "sample-type"), None);
+        // Biopsies of one patient, listed as five patients before.
+        assert!(!all.iter().any(|p| p.id.starts_with("HTA3_50412_")));
     }
 
     /// The slides of a study's table that name their patient.
@@ -1066,9 +1147,12 @@ mod tests {
         );
         let text = std::fs::read_to_string(list).unwrap();
         let mut lines = text.lines().filter(|l| !l.starts_with('#'));
-        let mut names = lines.next().unwrap().split('\t');
-        let case = names.position(|n| n == "case").unwrap();
+        let names = lines.next().unwrap().split('\t');
+        let names: Vec<&str> = names.collect();
+        let at = |c: &str| names.iter().position(|n| *n == c);
+        let (case, name) = (at("case").unwrap(), at("slide").unwrap());
         let slide = |l: &str| Slide {
+            name: l.split('\t').nth(name).unwrap().to_owned(),
             id: l.split('\t').next().unwrap().to_owned(),
             metadata: vec![KeyValue {
                 source: format!("catalog:{study}"),

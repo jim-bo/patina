@@ -33,6 +33,9 @@ const HIDDEN: &[&str] = &[
     "series_uid",
     "bucket",
     "url",
+    "file",
+    "md5",
+    "action",
 ];
 
 /// One slide and its fields.
@@ -86,7 +89,7 @@ pub fn slide_rows<'a>(entry: &Entry, lock: &'a Lock) -> Vec<SlideRow<'a>> {
         .map(|t| {
             t.rows
                 .iter()
-                .map(|r| (format!("{}/", t.get(r, "series")), r))
+                .map(|r| (crate::table::row_key(entry, t, r), r))
                 .collect()
         })
         .unwrap_or_default();
@@ -282,7 +285,7 @@ pub fn slide_facets(rows: &[SlideRow<'_>]) -> Vec<(String, Vec<(String, usize)>)
     let mut order: Vec<&str> = Vec::new();
     for r in rows {
         for (k, _) in &r.fields {
-            if ["case", "slide", "size", "width", "height", "images"].contains(&k.as_str()) {
+            if ["case", "slide", "size", "width", "height", "mpp", "images"].contains(&k.as_str()) {
                 continue;
             }
             if !by.contains_key(k.as_str()) {
@@ -420,6 +423,13 @@ mod tests {
             rows.iter()
                 .any(|r| r.get("organ") == Some("head of pancreas"))
         );
+
+        // Issue 985: its files are found by name too.
+        let e = id("htan-hms-he");
+        let lock = crate::table::resolve_table(&e).unwrap();
+        let rows = slide_rows(&e, &lock);
+        let q = SlideQuery::parse("organ:colon");
+        assert_eq!(rows.iter().filter(|r| q.matches(r)).count(), 47);
 
         let e = id("cgci-htmcp-lc");
         let lock = crate::table::resolve_table(&e).unwrap();

@@ -99,7 +99,7 @@ export const loadSummary = () =>
       ask(project, "/summary", { ...who(), ...measured(), by: pts.by, x: pts.x, y: pts.y }),
       filtering() && project !== ALL ? ask(project, "/find", { ...who(), limit: 1_000_000 }) : null,
     ]);
-    const fits = found && { images: new Set(found.shown.flatMap((p) => [...p.slides, ...(p.scans ?? [])])) };
+    const fits = found && { images: new Set(found.shown.flatMap((p, i) => [...(found.fitting?.[i] ?? p.slides), ...(p.scans ?? [])])) };
     return { sum, fits, ...(project === ALL && { numbers: sum.projects.measured }) };
   });
 

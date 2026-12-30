@@ -12,7 +12,7 @@ use patina_core::{PatinaError, Result};
 
 pub use crate::hf::{Access, Account, Place, Token};
 use crate::stream::{Fetcher, HttpFetcher};
-use crate::{hf, synapse};
+use crate::{crdc, hf, synapse};
 
 /// A place where a person has an account of their own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -135,21 +135,41 @@ impl Site {
 
 /// Range reads of one file, asking for a new address before the last one
 /// runs out.
-pub(crate) struct AccountFetcher {
-    site: Site,
+pub(crate) struct SignedFetcher {
     url: String,
-    /// Whose token to use; `None`: that of the person using this program.
-    account: Option<Account>,
+    locate: Locate,
+    ask_again: Duration,
+    /// Keep using an address that still works when no new one is to be had.
+    /// Not for files a person needs access to: it may have been taken back.
+    keep_last: bool,
     at: Mutex<Option<(Instant, Arc<HttpFetcher>)>>,
     etag: Mutex<Option<String>>,
 }
 
-impl AccountFetcher {
-    pub(crate) fn new(site: Site, url: &str, account: Option<Account>) -> Self {
+type Locate = Box<dyn Fn(&str) -> Result<Place> + Send + Sync>;
+
+impl SignedFetcher {
+    /// For a file read with an account: `account`'s token, or without one
+    /// that of the person using this program.
+    pub(crate) fn account(site: Site, url: &str, account: Option<Account>) -> Self {
+        let locate: Locate = Box::new(move |url| match &account {
+            Some(account) => site.locate_as(url, account()),
+            None => site.locate(url),
+        });
+        Self::new(url, locate, site.ask_again(), false)
+    }
+
+    /// For an open file of the Cancer Research Data Commons.
+    pub(crate) fn crdc(url: &str) -> Self {
+        Self::new(url, Box::new(crdc::locate), crdc::ASK_AGAIN, true)
+    }
+
+    fn new(url: &str, locate: Locate, ask_again: Duration, keep_last: bool) -> Self {
         Self {
-            site,
             url: url.to_owned(),
-            account,
+            locate,
+            ask_again,
+            keep_last,
             at: Mutex::new(None),
             etag: Mutex::new(None),
         }
@@ -162,14 +182,20 @@ impl AccountFetcher {
             .lock()
             .map_err(|_| PatinaError::Backend("stream lock poisoned".into()))?;
         if let Some((since, f)) = &*at
-            && since.elapsed() < self.site.ask_again()
+            && since.elapsed() < self.ask_again
             && spent.is_none_or(|s| !Arc::ptr_eq(s, f))
         {
             return Ok(f.clone());
         }
-        let place = match &self.account {
-            Some(account) => self.site.locate_as(&self.url, account())?,
-            None => self.site.locate(&self.url)?,
+        let place = match ((self.locate)(&self.url), &mut *at) {
+            (Ok(p), _) => p,
+            (Err(_), Some((since, f)))
+                if self.keep_last && spent.is_none_or(|s| !Arc::ptr_eq(s, f)) =>
+            {
+                *since = Instant::now();
+                return Ok(f.clone());
+            }
+            (Err(e), _) => return Err(e),
         };
         let etag = self.etag.lock().ok().and_then(|e| e.clone());
         let f = Arc::new(
@@ -191,7 +217,7 @@ fn ran_out(e: &PatinaError) -> bool {
         .any(|c| e.contains(c))
 }
 
-impl Fetcher for AccountFetcher {
+impl Fetcher for SignedFetcher {
     fn head(&self) -> Result<(u64, Option<String>)> {
         let (len, etag) = self.fetcher(None)?.head()?;
         if let Ok(mut e) = self.etag.lock() {
@@ -208,5 +234,36 @@ impl Fetcher for AccountFetcher {
             Err(e) if ran_out(&e) => self.fetcher(Some(&f))?.range(start, end),
             r => r,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_that_still_works_outlives_a_service_that_is_down() {
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+        let up = Arc::new(AtomicBool::new(true));
+        let fetcher = |keep_last| {
+            let up = up.clone();
+            let locate: Locate = Box::new(move |_| {
+                up.load(Relaxed)
+                    .then(|| Place {
+                        address: "https://example.org/a".into(),
+                        authorization: None,
+                    })
+                    .ok_or_else(|| PatinaError::Backend("down".into()))
+            });
+            // Every read is time for a new address.
+            SignedFetcher::new("a", locate, Duration::ZERO, keep_last)
+        };
+        let (open, gated) = (fetcher(true), fetcher(false));
+        let first = open.fetcher(None).unwrap();
+        gated.fetcher(None).unwrap();
+        up.store(false, Relaxed);
+        assert!(Arc::ptr_eq(&open.fetcher(None).unwrap(), &first));
+        assert!(open.fetcher(Some(&first)).is_err(), "it was refused");
+        assert!(gated.fetcher(None).is_err(), "access may be gone");
     }
 }

@@ -15749,6 +15749,7 @@
           "clinical"
         ],
         "summary": "Find patients by the shared fields",
+        "description": "With `filters`, `fitting` has for each patient shown the ids of the slides to look at: where a field is stated for samples, those of the samples that fit. `slides` has all of the patient's.",
         "operationId": "find",
         "parameters": [
           {
@@ -23452,6 +23453,13 @@
           },
           "origin": {
             "$ref": "#/components/schemas/Origin"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to know before trusting the table, where Patina knows it."
           },
           "sample": {
             "type": "string",
