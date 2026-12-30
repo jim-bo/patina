@@ -7,8 +7,8 @@ How it works today: [the datasets](../../docs/datasets.md),
 Work: [#649](https://github.com/jim-bo/patina/pull/649),
 [#653](https://github.com/jim-bo/patina/pull/653),
 [#659](https://github.com/jim-bo/patina/pull/659),
-[#664](https://github.com/jim-bo/patina/pull/664), and the General Commons
-images on 2026-12-30.
+[#664](https://github.com/jim-bo/patina/pull/664),
+[#994](https://github.com/jim-bo/patina/pull/994) (the General Commons images).
 
 ## What there is
 
