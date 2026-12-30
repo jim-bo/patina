@@ -1,0 +1,32 @@
+name = "Outcome from slides"
+task = "Predicting one outcome for a patient"
+groups = ["slides-he"]
+origin = "own"
+licence = "Patina's own code; the encoder has its own licence"
+note = "Attention pooling, a published design, on embeddings from an encoder you choose"
+manual = "docs/slide-prediction.md"
+
+[intended]
+text = "Research on one yes-or-no outcome at a time, trained on your own patients"
+
+[[port]]
+against = "PyTorch"
+on = "Made-up slides, in Patina's tests"
+score = "The model and its training give the same numbers"
+date = "2026-12"
+source = "docs/slide-prediction.md#how-it-is-checked"
+
+[[test]]
+set = "Microsatellite instability, trained on TCGA, tested on 105 CPTAC patients"
+setting = "colorectal"
+answer = "lab"
+short = "AUROC 0.95, specificity 19%"
+score = "AUROC 0.95 (0.90 to 0.99). At the cut-off, sensitivity 100% and specificity 19%"
+fresh = "yes"
+why = "Opened once, with settings chosen before the run"
+date = "2026-12"
+source = "docs/slide-prediction.md#a-study-on-real-slides"
+
+[[fails]]
+what = "The cut-off did not hold on patients from elsewhere"
+source = "docs/slide-prediction.md#a-study-on-real-slides"

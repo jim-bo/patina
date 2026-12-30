@@ -1,0 +1,51 @@
+name = "KongNet"
+task = "Nuclei and their types on H&E"
+groups = ["cells-he"]
+origin = "port"
+model = "kongnet-he"
+manual = "docs/analysis.md#the-types-kongnet-gives"
+
+[intended]
+text = "Five types of nuclei on H&E at 0.25 µm per pixel, in the 19 tissues of PanNuke"
+url = "https://huggingface.co/TIACentre/KongNet_pretrained_weights"
+
+[[port]]
+against = "PyTorch and TIAToolbox 2"
+on = "Eight tiles"
+score = "The same 239 nuclei, with the same types"
+date = "2026-12"
+source = "docs/analysis.md#does-kongnet-match-the-original"
+
+[[test]]
+set = "PanNuke fold 3, 2,722 images"
+url = "https://arxiv.org/abs/2003.10778"
+setting = "mixed"
+answer = "people"
+short = "78% found, 87% right type"
+score = "78% of the labelled nuclei found; right type for 87% of those"
+fresh = "unknown"
+why = "The model did not learn from these images, but PanNuke is split by image, so the same patient may be on both sides"
+date = "2026-12"
+source = "docs/analysis.md#the-types-kongnet-gives"
+
+[[test]]
+set = "PUMA, 205 images"
+url = "https://zenodo.org/records/15050523"
+setting = "melanoma"
+answer = "people"
+short = "79% found, 69% right type"
+score = "79% of the labelled nuclei found; right type for 69% of those"
+fresh = "yes"
+why = "From another laboratory, and no setting was chosen on it. Its first outlines came from a network trained on PanNuke, which may favour this one"
+date = "2026-12"
+source = "docs/analysis.md#the-types-kongnet-gives"
+
+[[fails]]
+what = "Whole tumour glands called Connective in a bile duct tumour; the authors' own network does the same"
+source = "docs/analysis.md#the-types-kongnet-gives"
+[[fails]]
+what = "Dead cells are mostly missed"
+source = "docs/analysis.md#the-types-kongnet-gives"
+[[fails]]
+what = "Normal epidermis is called Neoplastic more often than Epithelial"
+source = "docs/analysis.md#the-types-kongnet-gives"

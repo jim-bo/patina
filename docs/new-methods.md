@@ -12,10 +12,12 @@ A method is anything that works out a result from a slide or a scan: finding cel
 | 4. Many at once | It runs on a server or a cluster, for a whole folder or project. |
 | 5. Workflow | It is a step in a [workflow](workflows.md), in which a person checks the results. |
 | 6. Numbers | What it measures can go into the tables of [patients and samples](reference/clinical.md), to compare and export. |
-| 7. Proof | It is tested against a reference, and the manual says how close it comes and where it fails. |
+| 7. Proof | It is tested against a reference, and the manual says how close it comes and where it fails. It has [a record](https://github.com/jim-bo/patina/blob/main/evidence/README.md), which puts it on the page [How well each method works](evidence.md). |
 | 8. Teaching | It has a page in the manual and [guided demos](guided-demos.md): one where it goes well, one where it goes wrong or is refused. |
 
 A method can arrive in several pull requests. The one that adds it also adds a column to the table below, and each later one updates it. Where a row makes no sense for a method, say why instead of leaving it empty.
+
+**Write the record even when nothing is tested yet.** It then says "Not tested", which tells people more than silence does. Later tests, good or bad, are added to it.
 
 **Say where it runs, too.** The pull request that adds a method gives it a row in [Which processors and graphics cards each method runs on](where-methods-run.md): the processor, NVIDIA GPUs and Mac GPUs, each tested, untried or not possible.
 

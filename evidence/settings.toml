@@ -1,0 +1,28 @@
+# What the grids of docs/evidence.md have as rows: the kinds of tissue or people
+# a method can be tested on. A test names one of these. Add one when a test
+# needs it; the page lists those that no method was tested on.
+
+[slides]
+breast = "Breast cancer"
+colorectal = "Colorectal cancer"
+lung = "Lung cancer"
+prostate = "Prostate cancer"
+melanoma = "Melanoma"
+kidney = "Kidney cancer"
+bladder = "Bladder cancer"
+ovary = "Ovarian cancer"
+endometrium = "Endometrial cancer"
+stomach = "Stomach cancer"
+pancreas = "Pancreatic cancer"
+liver = "Liver and bile duct cancer"
+head-and-neck = "Head and neck cancer"
+thyroid = "Thyroid cancer"
+brain = "Brain tumours"
+lymphoma = "Lymphoma"
+mixed = "Several cancers or tissues together"
+organs = "Organs (not a cancer set)"
+
+[scans]
+adults = "Adults"
+children = "Under 18"
+mixed = "All ages together"

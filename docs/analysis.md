@@ -9,7 +9,8 @@ and per-channel intensity, with the same measurement names QuPath uses. It
 works on brightfield H&E and on fluorescence or multiplex images, runs in
 the background with progress and cancel, and keeps the results with the
 project. Everything is a registry command, so scripts and AI agents (MCP) can
-do all of it.
+do all of it. [How well each method works](evidence.md) sets these methods
+side by side, with the cancers and tissues each was tested on.
 
 ## Models
 
