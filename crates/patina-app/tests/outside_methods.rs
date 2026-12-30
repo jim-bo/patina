@@ -628,9 +628,11 @@ fn a_run_ends_when_every_slide_fails_in_the_same_way() {
 #[test]
 fn a_stopped_run_goes_on_where_it_ended() {
     let dir = tempfile::tempdir().unwrap();
-    // The first slide is quick, the others take until they are let go.
-    let script =
-        format!("[ -e first ] && while [ ! -e go ]; do sleep 0.05; done\ntouch first\n{SCRIPT}");
+    // The first slide is quick, the others signal that they have started
+    // and wait until they are let go.
+    let script = format!(
+        "[ -e first ] && {{ touch running; while [ ! -e go ]; do sleep 0.05; done; }}\ntouch first\n{SCRIPT}"
+    );
     let mut h = app(dir.path(), &script);
     let more = ["b.tif", "c.tif"].map(|n| blank(dir.path(), n, 512));
     run(&mut h, "project.add-slides", json!({ "paths": more }));
@@ -638,11 +640,12 @@ fn a_stopped_run_goes_on_where_it_ended() {
     sign_off(&mut h);
     switch_on_and_allow(&mut h);
     let all = json!({ "id": "lab.test", "all": true });
+    let running = dir.path().join("method/running");
     let until = |h: &mut App, n: u64| {
         for _ in 0..2000 {
             h.step();
             let st = run(h, "method.status", json!({}));
-            if st["slides"]["done"] == n && st["message"] == "" && !st["slide"].is_null() {
+            if st["slides"]["done"] == n && running.exists() && !st["slide"].is_null() {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -656,6 +659,7 @@ fn a_stopped_run_goes_on_where_it_ended() {
     h.get_by_label("Stop").click();
     h.run_steps(2);
     settle(&mut h);
+    let _ = std::fs::remove_file(&running);
     let st = run(&mut h, "method.status", json!({}));
     assert_eq!(st["state"], "cancelled", "{st}");
     assert_eq!(st["slides"]["done"], 1, "{st}");
@@ -682,10 +686,44 @@ fn a_stopped_run_goes_on_where_it_ended() {
     let st = run(&mut h, "method.status", json!({}));
     assert_eq!(st["stopped"], "Outside methods were switched off.", "{st}");
     assert_eq!(st["slides"]["done"], 2, "{st}");
+    assert_eq!(st["slides"]["failed"], 0, "{st}");
     assert_eq!(st["slides"]["from_an_earlier_run"], 1, "{st}");
     assert_eq!(st["slides"]["waiting"], 1, "{st}");
     let undo = run(&mut h, "state.get", json!({}))["undo"].clone();
     assert_eq!(undo, "Run Test method on 1 slide", "it takes back one");
+}
+
+/// Switching outside methods off while a slide is opening leaves it waiting
+/// rather than counting it as failed (#1052, #1059).
+#[test]
+fn switching_methods_off_while_opening_leaves_slide_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path(), SCRIPT);
+    let more = ["b.tif", "c.tif"].map(|n| blank(dir.path(), n, 512));
+    run(&mut h, "project.add-slides", json!({ "paths": more }));
+    checked(&mut h);
+    sign_off(&mut h);
+    switch_on_and_allow(&mut h);
+    run(
+        &mut h,
+        "method.run",
+        json!({ "id": "lab.test", "all": true }),
+    );
+    // One step picks the first slide and starts opening it in the background.
+    h.step();
+    // Switch outside methods off immediately, before the opened slide starts.
+    Consent::load(&dir.path().join("config/outside-methods.json"))
+        .unwrap()
+        .set_enabled(false)
+        .unwrap();
+    settle(&mut h);
+    let st = run(&mut h, "method.status", json!({}));
+    assert_eq!(st["stopped"], "Outside methods were switched off.", "{st}");
+    assert_eq!(st["slides"]["failed"], 0, "{st}");
+    let done = st["slides"]["done"].as_u64().unwrap();
+    let waiting = st["slides"]["waiting"].as_u64().unwrap();
+    assert_eq!(done + waiting, 3, "{st}");
+    assert!(waiting >= 2, "{st}");
 }
 
 /// `methods/lymph-node-metastasis` on `test_065.tif` of CAMELYON16.
