@@ -1446,6 +1446,7 @@ impl State {
     /// Open a slide of the project in the first pane, whoever the slides
     /// beside it are of.
     fn open_in_first_pane(&mut self, slide: &str) -> Result<(), String> {
+        self.stop_drawing();
         self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
@@ -1824,6 +1825,7 @@ impl State {
     }
 
     fn open_source(&mut self, source: Arc<dyn TileSource>) {
+        self.stop_drawing();
         self.close_slide_behind();
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
@@ -2697,6 +2699,7 @@ impl State {
     /// Save and close the project and its slide, nothing more: opening
     /// another project does this, and review mode carries on through it.
     fn close_project_quietly(&mut self) {
+        self.stop_drawing();
         self.review = None;
         let behind = self.close_slide_behind();
         self.project_autosave(f64::INFINITY, true);
@@ -3558,7 +3561,12 @@ impl State {
                             } else {
                                 format!("Measure {}", history::cells(s.detections.len()))
                             };
+                            let lost = history::classes_lost(&before, &s.detections);
                             self.remember_swapped(label, before);
+                            // Those kept as a set have their classes there.
+                            if job.status.result["kept"].is_null() {
+                                self.say_classes_lost(lost);
+                            }
                         }
                         self.hidden.remove(&Layer::Detections);
                         if let Some(name) = job.status.result["kept"]["name"].as_str() {
@@ -4350,8 +4358,11 @@ impl State {
                     let s = self.slide.as_ref().expect("checked");
                     if n > 0 || s.detections.len() != done.before.len() {
                         let label = format!("Find {}", history::cells(n));
+                        let lost = history::classes_lost(&done.before, &s.detections);
+                        let lost = if done.kept.is_empty() { lost } else { 0 };
                         let cells = Some((done.before, s.detections.marks()));
                         self.remember_sets(label, done.kept, cells);
+                        self.say_classes_lost(lost);
                     }
                     self.notice = Some(match done.unsaved {
                         None => Notice::news(news),
@@ -5114,12 +5125,27 @@ impl Viewer for State {
     }
 
     fn set_tool(&mut self, tool: Tool) {
+        self.stop_drawing();
         self.tool = tool;
-        self.draw.cancel();
     }
 
     fn cancel_drawing(&mut self) -> bool {
-        self.draw.cancel()
+        self.stop_drawing()
+    }
+
+    fn pick_point(&mut self, point: Option<usize>) {
+        let Some(s) = &self.slide else { return };
+        let of = s.annotations.primary().map(|a| a.id.as_str());
+        self.draw.pick_point(&s.annotations, of.zip(point));
+    }
+
+    fn picked_point(&self) -> Option<(String, usize)> {
+        let (a, i) = self.draw.picked_point(&self.slide.as_ref()?.annotations)?;
+        Some((a.id.clone(), i))
+    }
+
+    fn picked_point_went(&self) -> bool {
+        (self.slide.as_ref()).is_some_and(|s| self.draw.picked_point_went(&s.annotations))
     }
 
     fn selection_mode(&self) -> bool {
@@ -5127,8 +5153,8 @@ impl Viewer for State {
     }
 
     fn set_selection_mode(&mut self, on: bool) {
+        self.stop_drawing();
         self.selection_mode = on;
-        self.draw.cancel();
     }
 
     fn wand(
@@ -7953,8 +7979,11 @@ impl ViewerApp {
         let finding = (id == "notes.review")
             .then(|| self.state.finding_now(args["id"].as_str()?))
             .flatten();
-        let counted = (id == "objects.set-class" && source == Source::User)
-            .then(|| crate::objects::class_change(self.state.annotations()?, args))
+        let counted = (source == Source::User)
+            .then(|| {
+                let picked = self.state.picked_point();
+                crate::objects::change_to_points(self.state.annotations()?, picked, id, args)
+            })
             .flatten()
             .map(|said| (said, self.state.undo_step()));
         let result = c.call(&mut self.state, args);
@@ -8052,6 +8081,8 @@ impl ViewerApp {
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog_add(&mut self, req: crate::catalog::AddRequest) {
         use crate::catalog::AddTarget;
+        // What an earlier add wrote to is not what this one's outcome is about.
+        self.state.catalog.browse.opened_project = None;
         let server = match &req.target {
             AddTarget::Here => self
                 .state
@@ -10494,6 +10525,11 @@ impl ViewerApp {
             }
             out
         };
+        // From here on someone works on what is under the pointer, so a card
+        // that opens doesn't fit the slide again.
+        if !tools.edits.is_empty() || st.draw.under_way() {
+            s.auto_fit = None;
+        }
         if let Some(why) = tools.said {
             st.notice = Some(Notice::news(why));
         }
@@ -11245,7 +11281,7 @@ impl ViewerApp {
                     }),
                 })
             });
-            serde_json::json!({
+            let mut slide = serde_json::json!({
                 "tool": s.tool.name(),
                 // The drawing tools select instead of draw.
                 "selecting": s.selection_mode,
@@ -11323,7 +11359,13 @@ impl ViewerApp {
                     Some(patina_api::SlideScroll::Move) => "move",
                 },
                 "display": display,
-            })
+            });
+            // The corners of the outline being clicked.
+            slide["corners"] = s.draw.corners().into();
+            // The point picked by itself, counted from 1.
+            let point = s.draw.picked_point(&sl.annotations);
+            slide["point"] = point.map(|(_, i)| i + 1).into();
+            slide
         });
         // The other slides on the canvas, each with a display of its own.
         let panes: Vec<_> = s
@@ -11389,6 +11431,7 @@ impl ViewerApp {
                 "series": s.series_rect.map(corners),
                 // The slice's details, written on the scan.
                 "details": (s.series.as_ref()).and_then(|v| v.details).map(|r| corners(to_rect(r))),
+                "heading": (s.series.as_ref()).and_then(|v| v.heading).map(|r| corners(to_rect(r))),
                 "names": (s.series.as_ref()).map(|v| v.names.iter().map(|r| corners(to_rect(*r))).collect::<Vec<_>>()),
                 "notice": (s.series.as_ref()).and_then(|v| v.notice).map(|r| corners(to_rect(r))),
                 "slide": (s.slide.is_some() && !s.slide_covered()).then(|| corners(s.screen)),
@@ -14478,6 +14521,13 @@ impl eframe::App for ViewerApp {
             }
             if let Some(req) = self.state.catalog.browse.want_add_to.take() {
                 self.catalog_add(req);
+            }
+            if let Some((server, project)) = self.state.catalog.browse.want_open_project.take() {
+                self.state.catalog.open = false;
+                self.invoke_ui(
+                    "server.open-project",
+                    &serde_json::json!({ "server": server, "project": project }),
+                );
             }
             if let Some(url) = self.state.catalog.browse.want_projects.take()
                 && let Err(e) = self.state.servers.refresh(&url)

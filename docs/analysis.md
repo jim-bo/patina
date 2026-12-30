@@ -274,7 +274,7 @@ money (at most about $1).
 3. **Detect cells.** A note at the bottom left shows progress with a Cancel button; you can keep
    panning. Cancelling leaves the detections as they were.
 
-Running the same model again over the same region replaces the detections inside it. When another model
+Running the same model again over the same region replaces the detections inside it. If some of them had a class, a message says how many, and its **Undo** brings them back: the new ones have no class until you classify them. When another model
 replaces them, the cells from before are [kept as a set](#several-sets-of-cells-on-a-slide).
 **Clear cells** above the measurement table takes every cell off the slide.
 Undo takes back finding, measuring and clearing cells, with their classes and

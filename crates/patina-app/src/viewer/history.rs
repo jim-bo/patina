@@ -40,6 +40,9 @@ const LAYER_BYTES: usize = 256 << 20;
 /// the mouse is down, are one step: a slider moved, a colour picked.
 const SAME: f64 = 1.0;
 
+/// What Undo takes back while an outline is being clicked.
+const CORNER: &str = "last corner";
+
 struct Step {
     step: u64,
     label: String,
@@ -169,6 +172,51 @@ impl State {
         steps.iter().rposition(|s| self.reachable(s))
     }
 
+    /// Whether Undo and Redo are about the corners of an outline that a person
+    /// is clicking. An agent's leave those alone.
+    fn on_corners(&self) -> bool {
+        self.draw.corners().is_some() && self.actor != crate::Source::Agent
+    }
+
+    /// Put away the shape being drawn; false when there is none. An outline
+    /// that was clicked and has corners enough is kept, and a message says so.
+    pub(super) fn stop_drawing(&mut self) -> bool {
+        let clicked = self.draw.corners().is_some();
+        if !clicked || self.selection_mode {
+            return self.draw.cancel();
+        }
+        let what = self.tool.name();
+        if let Some(args) = self.draw.stop() {
+            // It is the person's, also where an agent's command ended it.
+            let actor = std::mem::replace(&mut self.actor, crate::Source::User);
+            let result = crate::objects::add(self, &args);
+            match &result {
+                Ok(_) => self.say_did(format!("Kept the {what} you were drawing")),
+                Err(e) => {
+                    self.notice = Some(crate::toasts::Notice::error(format!(
+                        "The {what} was not kept: {e}"
+                    )));
+                }
+            }
+            let time = crate::actions::now_rfc3339();
+            self.log
+                .push(self.actor, "objects.add", &args, &result, time);
+            self.actor = actor;
+        }
+        true
+    }
+
+    /// Say that finding cells took the classes of `n` of those it replaced.
+    pub(super) fn say_classes_lost(&mut self, n: usize) {
+        if n > 0 {
+            let had = if n == 1 { "a class" } else { "classes" };
+            self.say_did(format!(
+                "Finding cells replaced {} that had {had}. The new ones have none until you classify them again",
+                cells(n)
+            ));
+        }
+    }
+
     fn next_undo(&self) -> Option<(u64, Next)> {
         let steps = &self.history.done;
         let shapes = self.slide.as_ref().and_then(|s| s.annotations.undo_step());
@@ -198,6 +246,10 @@ impl State {
 
     /// The step that Undo takes back next.
     pub(super) fn undo_step(&self) -> Option<u64> {
+        // No message is about a corner, so none offers Undo meanwhile.
+        if self.on_corners() {
+            return None;
+        }
         Some(self.next_undo()?.0)
     }
 
@@ -216,6 +268,9 @@ impl State {
     }
 
     pub(super) fn label_of_undo(&self) -> Option<String> {
+        if self.on_corners() {
+            return Some(CORNER.to_owned());
+        }
         let a = || self.slide.as_ref()?.annotations.undo_label();
         match self.next_undo()?.1 {
             Next::Shapes => a().map(str::to_owned),
@@ -224,6 +279,9 @@ impl State {
     }
 
     pub(super) fn label_of_redo(&self) -> Option<String> {
+        if self.on_corners() {
+            return self.draw.corner_undone().then(|| CORNER.to_owned());
+        }
         let a = || self.slide.as_ref()?.annotations.redo_label();
         match self.next_redo()?.1 {
             Next::Shapes => a().map(str::to_owned),
@@ -613,6 +671,9 @@ impl State {
 
     /// Undo the last change, or with `again` redo the last one undone.
     pub(super) fn go_back(&mut self, again: bool) -> Result<Option<String>, String> {
+        if self.on_corners() {
+            return Ok(self.draw.step_corner(again).then(|| CORNER.to_owned()));
+        }
         let next = if again {
             self.next_redo()
         } else {
@@ -1043,6 +1104,26 @@ fn keep_swapped(steps: &mut Vec<Step>) {
 pub fn cells(n: usize) -> String {
     let word = if n == 1 { "cell" } else { "cells" };
     format!("{} {word}", crate::annotate::thousands(n))
+}
+
+/// How many cells with a class a run took away, where it brought cells
+/// without one. A detector that gives types brings classes of its own.
+pub(super) fn classes_lost(before: &Detections, after: &Detections) -> usize {
+    let ids = |d: &Detections| -> std::collections::HashSet<u64> {
+        d.items().iter().map(|c| c.id).collect()
+    };
+    let classed = |c: &&patina_core::Detection| c.class.as_deref().is_some_and(|c| !c.is_empty());
+    let (had, has) = (ids(before), ids(after));
+    let mut new = after
+        .items()
+        .iter()
+        .filter(|c| !had.contains(&c.id))
+        .peekable();
+    if new.peek().is_none() || new.any(|c| classed(&c)) {
+        return 0;
+    }
+    let gone = before.items().iter().filter(|c| !has.contains(&c.id));
+    gone.filter(classed).count()
 }
 
 /// The decision on a finding before a command ran.

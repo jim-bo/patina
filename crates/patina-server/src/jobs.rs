@@ -227,6 +227,7 @@ impl Job {
             user: self.spec.user.clone(),
             project: self.spec.project.clone(),
             slide: self.spec.slide.clone(),
+            slide_name: None,
             label: self.spec.label.clone(),
             detector: self.spec.detector.clone(),
             region: self.spec.region.clone(),

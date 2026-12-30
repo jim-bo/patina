@@ -96,7 +96,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
 .big { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; } .big small { font-size: 13px; } .big .warn { color: #ffd479; margin-left: 6px; }
 .bars { display: grid; gap: 6px; } .bars li { display: grid; grid-template-columns: 96px 1fr 34px; gap: 8px; align-items: center; font-size: 13px; } .bars i { height: 8px; background: var(--raise); border-radius: 3px; overflow: hidden; } .bars b { display: block; height: 100%; } .bars small { text-align: right; }
 .slides { display: grid; gap: 4px; } .slides li { display: flex; align-items: center; border-radius: 9px; } .slides li.now { background: var(--acc-bg); } .slides li > button:first-child { display: flex; align-items: center; gap: 11px; flex: 1; padding: 6px; text-align: left; border-radius: 9px; } .slides li:not(.now) > button:first-child:hover { background: var(--raise); }
-.slides img, .strip img { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; flex: none; } .slides span, .strip span { display: grid; } .slides strong, .strip strong { font-weight: 600; overflow-wrap: anywhere; }
+.slides img, .strip img { width: 54px; height: 54px; object-fit: contain; border-radius: 6px; flex: none; } .slides span, .strip span { display: grid; } .slides strong, .strip strong { font-weight: 600; overflow-wrap: anywhere; }
 .compare { display: grid; gap: 10px; } .compare label { display: grid; gap: 5px; color: var(--soft); font-size: 13px; } select { background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; color: var(--text); width: 100%; font-size: 14px; } .compare .seg { margin: 0; } .compare .seg button { flex: 1 1 auto; padding: 5px 6px; } .compare label.check { display: flex; }
 .axes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .axes label { display: grid; gap: 4px; color: var(--soft); font-size: 13px; }
 .plot { position: relative; background: #0a0b0c; border-radius: 8px; overflow: hidden; margin-bottom: 10px; } .plot canvas { width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; } .plot i { position: absolute; border: 1.5px solid #fff; background: #ffffff1c; pointer-events: none; }
@@ -294,7 +294,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 280px), 288px); }
   @media (max-width: 1000px) { .both:not(.phone, .flips) .tasktabs button { padding: 8px 7px; } .both:not(.phone) .tasktabs svg { display: none; } .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 190px), 288px); } }
   /* Between the two cards. */
-  .both:not(.phone) .stage-tip { width: max-content; max-width: max(240px, calc(100% - 640px)); white-space: normal; text-align: center; }
+  .canvas:not(.phone) .stage-tip { width: max-content; max-width: max(240px, calc(100% - 640px)); white-space: normal; text-align: center; }
 
   /* A guided tour: the card keeps its room, so the slides stay put from step
      to step. */
