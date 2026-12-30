@@ -2,7 +2,7 @@
 //! show as cases to review, and Continue opens the next slide with its
 //! decision sheet. See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

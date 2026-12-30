@@ -194,40 +194,87 @@ export function plan(files, crates) {
   };
 }
 
-/** ci.yml's matrix for the app's tests: a share and its cargo arguments each. */
-export function appShares(p, crates, times, machines = APP_MACHINES) {
+/** Modules listed in `crates/patina-app/tests/app.rs`. */
+export function appModules(source = readFileSync(`${ROOT}/crates/patina-app/tests/app.rs`, "utf8")) {
+  return [...source.matchAll(/^\s*mod\s+(\w+)\s*;/gm)].map((m) => m[1]).filter((m) => m !== "common");
+}
+
+/** ci.yml's matrix for the app's tests: a share, its compile args, standalone bins, and module filters. */
+export function appShares(p, crates, times, machines = APP_MACHINES, modules = appModules()) {
   if (!p.jobs.app) return [];
   const { programs } = crates.find((c) => c.name === "patina-app");
-  return share(programs, times, machines).map((s, i, all) => ({
-    share: `${i + 1} of ${all.length}`,
-    id: i + 1,
-    unit: s.programs.includes("unit"),
-    args: s.programs.map((n) => (n === "unit" ? "--lib --bins" : `--test ${n}`)).join(" "),
-  }));
+  const standalone = programs.filter((n) => n !== "app");
+  const modSet = new Set(modules);
+  return share([...modules, ...standalone], times, machines).map((s, i, all) => {
+    const mods = s.programs.filter((n) => modSet.has(n));
+    const bins = s.programs.filter((n) => n !== "unit" && !modSet.has(n));
+    const unit = s.programs.includes("unit");
+    const compile = [
+      ...(unit ? ["--lib --bins"] : []),
+      ...(mods.length ? ["--test app"] : []),
+      ...bins.map((n) => `--test ${n}`),
+    ];
+    const filter = [
+      ...mods.map((n) => `${n}::`),
+      ...(i === 0 ? ["every_test_file_is_listed"] : []),
+    ];
+    return {
+      share: `${i + 1} of ${all.length}`,
+      id: i + 1,
+      unit,
+      args: compile.join(" "),
+      bins: bins.map((n) => `--test ${n}`).join(" "),
+      filter: filter.join(" "),
+    };
+  });
 }
 
 /**
  * full.yml's matrix for macOS, where every crate's tests run: the app's
- * programs on two machines, registration's, and all the others. Each names
- * patina-app, so that every dependency gets the features the cache on main
- * was built with; `--test` and `--lib` still decide what is compiled.
- * Registration's machine also runs one short app program (WITH_REGISTER):
- * with none, cargo builds the crates under every derive macro with other
- * debug settings, misses the cache for all that use them, and takes 11
- * minutes instead of 3.
+ * modules and standalone binaries on two machines, registration's, and all the
+ * others. Each names patina-app, so that every dependency gets the features
+ * the cache on main was built with; `--test` and `--lib` still decide what is
+ * compiled. Registration's machine also runs one short app program
+ * (WITH_REGISTER): with none, cargo builds the crates under every derive macro
+ * with other debug settings, misses the cache for all that use them, and takes
+ * 11 minutes instead of 3.
  */
-const WITH_REGISTER = "mac";
+const WITH_REGISTER = "headless";
 
-export function macShares(crates, times) {
+export function macShares(crates, times, modules = appModules()) {
   const programs = (name) => crates.find((c) => c.name === name).programs;
   // Two crates can have a program of the same name; cargo then runs both.
   const tests = (list) => [...new Set(list)].map((n) => `--test ${n}`).join(" ");
-  const app = share(programs("patina-app").filter((n) => n !== WITH_REGISTER), times, 2, []);
+  const standalone = programs("patina-app").filter((n) => n !== "app" && n !== WITH_REGISTER);
+  const modSet = new Set(modules);
+  const app = share([...modules, ...standalone], times, 2, []);
   const others = crates.filter((c) => !OWN_JOB.includes(c.name)).flatMap((c) => c.programs);
   return [
-    ...app.map((s, i) => ({ name: `app ${i + 1} of ${app.length}`, args: `-p patina-app ${tests(s.programs)}` })),
-    { name: "registration", args: `-p patina-app -p patina-register ${tests([...programs("patina-register"), WITH_REGISTER])}` },
-    { name: "other crates", args: `--workspace --lib --bins ${tests(others)}` },
+    ...app.map((s, i) => {
+      const mods = s.programs.filter((n) => modSet.has(n));
+      const bins = s.programs.filter((n) => !modSet.has(n));
+      const compile = [
+        ...(mods.length ? ["--test app"] : []),
+        ...bins.map((n) => `--test ${n}`),
+      ];
+      const filter = [
+        ...mods.map((n) => `${n}::`),
+        ...(i === 0 ? ["every_test_file_is_listed"] : []),
+      ];
+      return {
+        name: `app ${i + 1} of ${app.length}`,
+        args: `-p patina-app ${compile.join(" ")}`,
+        bins: bins.map((n) => `--test ${n}`).join(" "),
+        filter: filter.join(" "),
+      };
+    }),
+    {
+      name: "registration",
+      args: `-p patina-app -p patina-register ${tests([...programs("patina-register"), WITH_REGISTER])}`,
+      bins: "",
+      filter: "",
+    },
+    { name: "other crates", args: `--workspace --lib --bins ${tests(others)}`, bins: "", filter: "" },
   ];
 }
 
@@ -277,6 +324,7 @@ export const readTimes = () => JSON.parse(readFileSync(TIMES, "utf8"));
 /** Replaces the times of the programs in `logs`; the slowest log counts. */
 function relearn(logs, crates) {
   const { programs } = crates.find((c) => c.name === "patina-app");
+  const known = [...appModules(), ...programs.filter((n) => n !== "app")];
   const learned = {};
   for (const file of logs) {
     for (const [name, s] of Object.entries(learn(readFileSync(file, "utf8"), "patina-app", programs))) {
@@ -284,11 +332,11 @@ function relearn(logs, crates) {
     }
   }
   const all = { ...readTimes(), ...learned };
-  // Programs that no longer exist go.
-  const kept = Object.entries(all).filter(([name]) => name === "unit" || programs.includes(name));
+  // Entries that no longer exist go.
+  const kept = Object.entries(all).filter(([name]) => name === "unit" || known.includes(name));
   const sorted = Object.fromEntries(kept.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)));
   writeFileSync(TIMES, `${JSON.stringify(sorted, null, 2)}\n`);
-  console.log(`${Object.keys(learned).length} of ${programs.length + 1} times are new`);
+  console.log(`${Object.keys(learned).length} of ${known.length + 1} times are new`);
 }
 
 function main(args) {

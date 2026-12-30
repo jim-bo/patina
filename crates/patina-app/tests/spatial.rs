@@ -2,7 +2,7 @@
 //! agent and by a person, undone, and measured the same way on every slide
 //! of the project. The numbers are checked in `patina-core/tests/spatial.rs`.
 
-mod common;
+use crate::common;
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;

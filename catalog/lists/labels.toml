@@ -85,6 +85,42 @@ term = "Necrosis"
 code = "C36184"
 
 [[labels]]
+id = "tertiary-lymphoid-structure"
+label = "Tertiary lymphoid structure"
+kind = "region"
+color = "2f6fde"
+system = "NCI Thesaurus"
+term = "Tertiary Lymphoid Structure"
+code = "C176410"
+
+[[labels]]
+id = "germinal-centre"
+label = "Germinal centre"
+kind = "region"
+color = "e0a000"
+system = "NCI Thesaurus"
+term = "Germinal Center"
+code = "C13337"
+
+[[labels]]
+id = "lymph-node"
+label = "Lymph node"
+kind = "region"
+color = "7a3fc0"
+system = "NCI Thesaurus"
+term = "Lymph Node"
+code = "C12745"
+
+[[labels]]
+id = "inflammation"
+label = "Inflammation"
+kind = "region"
+color = "3f9e4d"
+system = "NCI Thesaurus"
+term = "Inflammation"
+code = "C3137"
+
+[[labels]]
 id = "epidermis"
 label = "Epidermis"
 kind = "region"

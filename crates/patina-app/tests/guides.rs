@@ -5,7 +5,7 @@
 //!
 //! `PATINA_GUIDE_SHOTS=dir` keeps a picture of every step.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};

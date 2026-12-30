@@ -3,7 +3,7 @@
 //! detections saved with a project. Uses the tiny fixed-weight model from
 //! `crates/patina-analysis/tests/fixtures`, so no real weights are needed.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};

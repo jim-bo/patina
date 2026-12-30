@@ -66,6 +66,22 @@ export async function siteScan(key) {
   return (await siteStudies()).flatMap(siteScans).find((s) => s.key === key) ?? null;
 }
 
+const lists = new Map();
+/// The outlines others published for a scan of the Imaging Data Commons
+/// (`idc:<series>`, also `idc-nc:` and `idc-2:`), those people made first. None
+/// for another scan, or where there is no list.
+export function outlinesOn(key) {
+  const series = /^idc(?:-nc|-2)?:([0-9a-f-]{36})$/.exec(key ?? "")?.[1];
+  if (!series) return Promise.resolve([]);
+  if (!lists.has(series)) {
+    const read = api(`/catalog/outlines/${series}`).then((r) => r.outlines ?? []);
+    lists.set(series, read);
+    // Asked for again next time.
+    read.catch(() => lists.delete(series));
+  }
+  return lists.get(series);
+}
+
 const MODALITY = { MR: "MRI", PT: "PET", US: "Ultrasound", CR: "X-ray", DX: "X-ray", MG: "Mammogram" };
 /// What a study holds besides images: masks, contours, reports, saved views.
 const NOT_IMAGES = ["SEG", "RTSTRUCT", "RTPLAN", "RTDOSE", "RTRECORD", "REG", "SR", "PR", "KO", "ANN", "DOC", "FID", "M3D"];

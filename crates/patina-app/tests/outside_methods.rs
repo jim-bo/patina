@@ -4,7 +4,7 @@
 //! script, so the test needs nothing installed. See `docs/outside-methods.md`.
 #![cfg(unix)]
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 

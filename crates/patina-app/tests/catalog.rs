@@ -6,7 +6,7 @@
 //! bucket and streams one slide into the viewer; `PATINA_SCREENSHOT_DIR`
 //! saves what the window and the slide look like.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};
@@ -1123,8 +1123,12 @@ fn plan_then_add_without_a_phi_check() {
         run(h, "catalog.plan", a)
     };
     let p = plan(&mut h, Value::Null);
-    assert_eq!((&p["layers"], &p["fetch_bytes"]), (&json!([]), &json!(0)));
+    // Unasked, only the outlines come, which are small.
+    assert_eq!(p["layers"].as_array().map(Vec::len), Some(1), "{p}");
+    assert_eq!(p["layers"][0]["id"], "tumour-outlines", "{p}");
+    assert!(p["fetch_bytes"].as_u64().unwrap() < 1_000_000, "{p}");
     let p = plan(&mut h, json!(["nuclei"]));
+    assert_eq!(p["layers"][0]["id"], "nuclei", "{p}");
     assert_eq!(p["layers"][0]["slides"], 1, "{p}");
     assert!(p["fetch_bytes"].as_u64().unwrap() > 1_000_000, "{p}");
     // Leave the layer out: nothing to fetch.

@@ -128,8 +128,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      # Own cache key: [profile.dev] changed, and rust-cache does not save over
+      # an exact key hit.
       - uses: Swatinem/rust-cache@v2
         with:
+          key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --features patina-server/firestore,patina-server/postgres -- -D warnings
@@ -171,8 +174,11 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
           components: clippy
+      # Own cache key: [profile.dev] changed, and rust-cache does not save over
+      # an exact key hit.
       - uses: Swatinem/rust-cache@v2
         with:
+          key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
 
@@ -356,7 +362,18 @@ jobs:
       - if: needs.changes.outputs.cloud == 'namespace'
         run: scripts/source-times.sh save
       - name: Test the app
-        run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-fail-fast
+        run: |
+          status=0
+          if [ -n "${{ matrix.filter }}" ]; then
+            cargo test --profile ci -p patina-app --test app --no-fail-fast -- ${{ matrix.filter }} || status=1
+          fi
+          if [ -n "${{ matrix.bins }}" ]; then
+            cargo test --profile ci -p patina-app ${{ matrix.bins }} --no-fail-fast || status=1
+          fi
+          if [ "${{ matrix.unit }}" = "true" ]; then
+            cargo test --profile ci -p patina-app --lib --bins --no-fail-fast || status=1
+          fi
+          exit $status
       - name: Documentation examples
         if: matrix.unit && !cancelled()
         run: cargo test --profile ci -p patina-app --doc

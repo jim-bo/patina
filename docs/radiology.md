@@ -165,14 +165,23 @@ licence. A click on a structure goes to the slice that shows most of it, the eye
 colour along the slices it is on. A name with no room beside its outline, on
 these or on findings, is left to the list.
 
-- **In the desktop app** they come with a scan opened from the Data catalog.
-  12,065 of the catalog's scans have outlines that people drew or corrected, from
-  32 published sets: lung nodules, prostates, lymph nodes, livers, kidneys,
-  tumours on CT, MRI and PET, and organs at risk in radiotherapy. Their
-  rows say *outlined*, and `outlines:>0` in the dataset's filter finds them. The
-  outlines are read from the Imaging Data Commons each time, so they need a
-  network connection.
-- **On patina.bio** the kidney CT has them.
+27,718 of the catalog's scans have outlines, from 45 published sets. They are
+read from the Imaging Data Commons each time, so they need a network connection.
+
+- **People drew or corrected** those on 18,566 scans: lung nodules, prostates,
+  lymph nodes, livers, kidneys, brain and breast tumours, tumours on CT, MRI and
+  PET, and organs at risk in radiotherapy. They show when the scan opens.
+- **Only software made** the others, such as whole-body anatomy on CT. Nobody drew
+  or corrected them, and one file can outline a hundred structures, so they are
+  listed apart, under **Made by software**, and each is read when you turn it on.
+  Its lines are dashed and its name ends in "(software)", so that a picture tells
+  them from a person's too.
+
+They come with a scan opened from the desktop's Data catalog, where rows say
+*outlined* and `outlines:>0` in the dataset's filter finds them, and with a scan
+of the Imaging Data Commons opened in the browser, on patina.bio too. The site
+leaves out those that may not be used commercially. In a project read
+independently the browser doesn't show them.
 
 They are the publisher's work, and so is the label of how they were made. Patina
 draws them where the file puts them, changes nothing and measures nothing from
@@ -188,9 +197,15 @@ where something is, with a point (a small ring) or a short line.
 rules out commercial use), so an agent can do it too. Its slices must be the
 scan's own: outlines made on another scan, in another orientation, on a scan
 that gives no pixel size or doesn't say where its slices are or which way they
-face, or with shades instead of edges (a fractional segmentation) are refused with the reason.
-Published ones that only a program made are left out of the desktop's list for
-now.
+face are refused with the reason. So is a map of a probability or a share (a
+fractional segmentation), unless each of its pixels is all in or all out.
+
+Two published sets name no scan that was published with them: the brain tumours of
+ReMIND and the vertebrae and lesions of Spinal-Multiple-Myeloma-SEG. They go on
+the scan of the same study that their publisher names, and only if both share a
+frame of reference (`listed: true` in the command). Where such a mask lies on
+another grid than the scan's, each pixel of the scan takes what the nearest pixel
+of the mask says, so an edge can be a little off.
 
 ### Outlines stored with your own scans
 
@@ -333,6 +348,9 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   picture, and measures on one of two CT series with the same name, at both sizes.
 - `node e2e/radiology/same-exam.mjs` goes between the CTs and PETs of a patient with
   two examinations, and outlines a finding on the PET of its own, at both sizes.
+- `node e2e/radiology/published-outlines.mjs` opens a public kidney CT and checks that
+  what radiologists outlined shows, and what only software made waits to be turned
+  on, at both sizes.
 - `node e2e/radiology/one-patient.mjs` picks scans and slides of two patients in
   side by side and opens a link that names both, at both sizes.
 - `node e2e/radiology/finding-tools.mjs` changes the shape while drawing, on a scan and on a slide,

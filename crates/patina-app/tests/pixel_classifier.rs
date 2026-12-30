@@ -5,7 +5,7 @@
 //! and applies it; each half comes back as an annotation of its class with
 //! its area. See `docs/pixel-classifier.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

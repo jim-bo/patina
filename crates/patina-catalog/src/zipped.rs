@@ -8,6 +8,7 @@
 
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::fetch::{FetchError, Watch, download_agent};
 
@@ -28,6 +29,9 @@ pub(crate) struct Member {
 
 /// The longest end-of-archive record, with its comment.
 const TAIL: u64 = 65_557 + 20;
+/// An archive up to this size is had whole, once, when a file of it is asked
+/// for: hundreds of slides' outlines then take one request, not three each.
+const MOST_KEPT: u64 = 32 << 20;
 /// More table than any archive in the catalog has, by far.
 const MOST_TABLE: u64 = 64 << 20;
 
@@ -40,6 +44,35 @@ pub(crate) fn split(url: &str) -> Option<(&str, &str)> {
 fn le(b: &[u8], at: usize, n: usize) -> Option<u64> {
     let b = b.get(at..at.checked_add(n)?)?;
     Some(b.iter().rev().fold(0, |v, &x| v << 8 | u64::from(x)))
+}
+
+/// The archive a file was last taken from: all of it if it is small, or what is
+/// in it, so that the next file of it asks for no more than that file.
+#[derive(Clone)]
+enum Kept {
+    Whole(Arc<Vec<u8>>),
+    Table(Arc<Vec<Member>>),
+}
+static KEPT: Mutex<Option<(String, Kept)>> = Mutex::new(None);
+
+/// Get the archive at `zip` whole if it is small and not here yet. Others who
+/// want a file of it meanwhile wait for it.
+fn keep(zip: &str) -> Result<Kept, FetchError> {
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((url, k)) = &*kept
+        && url == zip
+    {
+        return Ok(k.clone());
+    }
+    *kept = None;
+    let (_, len) = range(zip, 0, 1)?;
+    let got = if len <= MOST_KEPT {
+        Kept::Whole(Arc::new(range(zip, 0, len)?.0))
+    } else {
+        Kept::Table(Arc::new(members(zip)?))
+    };
+    *kept = Some((zip.to_owned(), got.clone()));
+    Ok(got)
 }
 
 /// Bytes `from..to` of `url`, and how long the whole is. A connection that is
@@ -192,13 +225,25 @@ pub(crate) fn find<'a>(
 pub(crate) fn open_member(zip: &str, m: &Member) -> Result<impl Read + use<>, FetchError> {
     // Its own header repeats the name, with extra fields of another length.
     let (head, _) = range(zip, m.offset, m.offset + 30)?;
-    let skip = (head.starts_with(b"PK\x03\x04"))
-        .then(|| Some(30 + le(&head, 26, 2)? + le(&head, 28, 2)?))
+    let from = m.offset + header_len(&head, zip, m)?;
+    checked(Steady::part(zip, from, from + m.packed), zip, m)
+}
+
+/// How long a file's own header is, from its first 30 bytes.
+fn header_len(head: &[u8], zip: &str, m: &Member) -> Result<u64, FetchError> {
+    (head.starts_with(b"PK\x03\x04"))
+        .then(|| Some(30 + le(head, 26, 2)? + le(head, 28, 2)?))
         .flatten()
-        .ok_or_else(|| FetchError::File(format!("{zip}: {} is damaged", m.name)))?;
-    let from = m.offset + skip;
-    let body = Steady::part(zip, from, from + m.packed);
-    let body: Box<dyn Read> = match m.method {
+        .ok_or_else(|| FetchError::File(format!("{zip}: {} is damaged", m.name)))
+}
+
+/// `body`, the packed bytes of `m`, unpacked and checked.
+fn checked<'a>(
+    body: impl Read + 'a,
+    zip: &str,
+    m: &Member,
+) -> Result<Checked<Box<dyn Read + 'a>>, FetchError> {
+    let body: Box<dyn Read + 'a> = match m.method {
         0 => Box::new(body),
         8 => Box::new(flate2::read::DeflateDecoder::new(body)),
         n => {
@@ -317,10 +362,35 @@ impl Read for Steady {
     }
 }
 
+/// Unpack `member` of an archive that is here whole.
+fn unpack_from(bytes: &[u8], zip: &str, member: &str, to: &Path) -> Result<(), FetchError> {
+    let bad = || FetchError::File(format!("{zip}: not a zip archive Patina can read"));
+    let tail = &bytes[bytes.len().saturating_sub(TAIL as usize)..];
+    let (at, size) = table_place(tail).ok_or_else(bad)?;
+    let part = |from: u64, n: u64| {
+        let from = usize::try_from(from).ok()?;
+        bytes.get(from..from.checked_add(usize::try_from(n).ok()?)?)
+    };
+    let all = part(at, size).and_then(parse_table).ok_or_else(bad)?;
+    let m = find(zip, &all, member)?;
+    let head = part(m.offset, 30).ok_or_else(bad)?;
+    let from = m.offset + header_len(head, zip, m)?;
+    let packed = part(from, m.packed).ok_or_else(bad)?;
+    let mut body = checked(std::io::Cursor::new(packed), zip, m)?;
+    let disk = |e: std::io::Error| FetchError::Disk(format!("{}: {e}", to.display()));
+    let mut got = Vec::new();
+    body.read_to_end(&mut got)
+        .map_err(|e| FetchError::File(format!("{zip}: {member}: {e}")))?;
+    std::fs::write(to, got).map_err(disk)
+}
+
 /// Unpack `member` of the archive at `zip` into the file `to`, which is
 /// started afresh: a packed file cannot be taken up in the middle.
 pub(crate) fn unpack(zip: &str, member: &str, to: &Path, w: Watch<'_>) -> Result<(), FetchError> {
-    let all = members(zip)?;
+    let all = match keep(zip)? {
+        Kept::Whole(bytes) => return unpack_from(&bytes, zip, member, to),
+        Kept::Table(all) => all,
+    };
     let mut body = open_member(zip, find(zip, &all, member)?)?;
     let disk = |e: std::io::Error| FetchError::Disk(format!("{}: {e}", to.display()));
     let mut out = std::fs::File::create(to).map_err(disk)?;

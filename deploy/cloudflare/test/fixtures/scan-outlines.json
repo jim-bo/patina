@@ -1,0 +1,24 @@
+{
+ "scan": "36ec2728-7fe5-4a28-a033-f2303d252553",
+ "outlines": [
+  {
+   "source": "idc:9e4799f2-e97a-4df2-a7b2-ddfb01112d5e",
+   "set": "BAMF AI annotations",
+   "made": "drawn with software help",
+   "software": false,
+   "note": "AI drew these, then a person corrected them: a radiologist or a medical student.",
+   "doi": "10.5281/zenodo.8345959",
+   "licence": "CC BY 4.0"
+  },
+  {
+   "source": "idc:79d6ceae-3b35-4f03-b546-0409cea6f778",
+   "set": "BAMF AI annotations",
+   "made": "made by software",
+   "software": true,
+   "title": "Kidneys, tumour and cysts",
+   "note": "Drawn by AI models.",
+   "doi": "10.5281/zenodo.8345959",
+   "licence": "CC BY 4.0"
+  }
+ ]
+}

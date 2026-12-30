@@ -1,186 +1,142 @@
 //! Outlines other people published for the catalog's scans: which masks and
 //! radiotherapy contours (DICOM Segmentation and RT Structure Set series in
-//! the Imaging Data Commons) belong to which scan, and what their publisher says about them. The list is
-//! `catalog/tables/scan-outlines.tsv`, written by
-//! `scripts/make-idc-entries.py outlines`; it holds ones people drew or
-//! corrected, not ones only a program made.
+//! the Imaging Data Commons) belong to which scan, and what their publisher
+//! says about them. Some people drew or corrected; others only a program
+//! made, and are kept apart. The list is `catalog/tables/scan-outlines.tsv`,
+//! written by `scripts/make-idc-entries.py outlines`; the sets it names are
+//! in `catalog/lists/outline-sets.toml`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
-use crate::table::SlideTable;
+use serde::{Deserialize, Serialize};
 
-const TABLE: &str = "scan-outlines.tsv";
+const SETS: &str = include_str!("../../../catalog/lists/outline-sets.toml");
 
-/// Said of the sets the National Cancer Institute had annotated.
-const FEW: &str = "Radiologists marked at most 5 lesions on a scan and 2 in one organ, so a lesion with no outline can still be one. A seed point only marks where a lesion is.";
-
-/// A set's name, and what to know before trusting it.
-const SETS: &[(&str, &str, &str)] = &[
-    (
-        "4d_lung",
-        "4D-Lung",
-        "One radiation oncologist outlined the targets and organs at risk on all ten respiratory phases.",
-    ),
-    ("adrenal_acc_ki67_seg", "Adrenal-ACC-Ki67-Seg", ""),
-    (
-        "advanced_mri_breast_lesions",
-        "Advanced-MRI-Breast-Lesions",
-        "",
-    ),
-    (
-        "bamf_aimi_annotations",
-        "BAMF AI annotations",
-        "AI drew these, then a person corrected them: a radiologist or a medical student.",
-    ),
-    ("c4kc_kits", "C4KC-KiTS", ""),
-    (
-        "cc_tumor_heterogeneity",
-        "CC-Tumor-Heterogeneity",
-        "The names of the outlines were changed when the scans were de-identified. The publisher says the smaller outline is the tumour and the larger one the uterus.",
-    ),
-    (
-        "colorectal_liver_metastases",
-        "Colorectal-Liver-Metastases",
-        "",
-    ),
-    (
-        "cptac_ccrcc_tumor_annotations",
-        "CPTAC-CCRCC-Tumor-Annotations",
-        FEW,
-    ),
-    (
-        "cptac_pda_tumor_annotations",
-        "CPTAC-PDA-Tumor-Annotations",
-        FEW,
-    ),
-    (
-        "cptac_ucec_tumor_annotations",
-        "CPTAC-UCEC-Tumor-Annotations",
-        FEW,
-    ),
-    ("ct_lymph_nodes", "CT Lymph Nodes", ""),
-    (
-        "dicom_lidc_idri_nodules",
-        "LIDC-IDRI nodules",
-        "Several radiologists outlined the same nodules, so one nodule can have several outlines.",
-    ),
-    ("eay131_tumor_annotations", "EAY131-Tumor-Annotations", FEW),
-    (
-        "fdg_pet_ct_lesions",
-        "FDG-PET-CT-Lesions",
-        "Half the studies are of people with no lesion, so nothing outlined is a result.",
-    ),
-    ("hcc_tace_seg", "HCC-TACE-Seg", ""),
-    ("lctsc", "LCTSC", ""),
-    (
-        "mediastinal_lymph_node_seg",
-        "Mediastinal-Lymph-Node-SEG",
-        "On many of these scans only some of the enlarged lymph nodes are outlined.",
-    ),
-    (
-        "nsclc_radiomics",
-        "NSCLC-Radiomics",
-        "A radiation oncologist outlined the primary tumour (gross tumour volume, GTV-1).",
-    ),
-    (
-        "nsclc_radiomics_interobserver1",
-        "NSCLC-Radiomics-Interobserver1",
-        "Five radiation oncologists outlined the same tumour, by hand (vis) and by correcting a program's outline (auto).",
-    ),
-    ("pancreas_ct_seg", "Pancreas-CT", ""),
-    ("pancreatic_ct_cbct_seg", "Pancreatic-CT-CBCT-SEG", ""),
-    (
-        "pediatric_ct_seg",
-        "Pediatric-CT-SEG",
-        "Most of these scans were resampled to 2 mm slices, which can cause artefacts in the first and last ones.",
-    ),
-    (
-        "prostate_anatomical_edge_cases",
-        "Prostate-Anatomical-Edge-Cases",
-        "Outlines used for radiotherapy planning, mostly of unusual anatomy.",
-    ),
-    (
-        "prostate_mri_us_biopsy_dicom_annotations",
-        "Prostate-MRI-US-Biopsy",
-        "",
-    ),
-    ("psma_pet_ct_lesions", "PSMA-PET-CT-Lesions", ""),
-    (
-        "qin_prostate_repeatability",
-        "QIN-PROSTATE-Repeatability",
-        "",
-    ),
-    ("rcc_aid", "RCC-AID", ""),
-    ("rider_lung_ct", "RIDER Lung CT", ""),
-    ("rider_lungct_seg", "RIDER-LungCT-Seg", ""),
-    (
-        "soft_tissue_sarcoma",
-        "Soft-tissue-Sarcoma",
-        "Drawn on the fat-suppressed T2-weighted MRI series and copied to the patient's other series by rigid registration, so an edge can be a little off.",
-    ),
-    ("spine_mets_ct_seg", "Spine-Mets-CT-SEG", ""),
-    (
-        "vestibular_schwannoma_seg",
-        "Vestibular-Schwannoma-SEG",
-        "The treating neurosurgeon and physicist agreed on these to plan treatment.",
-    ),
-];
+/// Who published a set, and what to know before trusting it.
+#[derive(Debug, Deserialize)]
+struct Set {
+    id: String,
+    name: String,
+    #[serde(default)]
+    note: String,
+    /// Instead of `note`, for the files only a program made.
+    #[serde(default)]
+    software_note: String,
+    doi: String,
+    licence: String,
+}
 
 /// One published file of outlines on a scan.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScanOutline {
     /// Where it is read: `idc:` or, for what may not be used commercially,
     /// `idc-nc:`, then its CRDC series UUID.
     pub source: String,
     /// The set it is from, as its publisher calls it.
     pub set: String,
-    /// How it was made, by the file's own label; empty if it has none.
+    /// How it was made; empty if nobody says.
     pub made: String,
+    /// Only a program made it: nobody drew or corrected it.
+    pub software: bool,
+    /// What it outlines, for one only a program made.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
     /// What to know before trusting it; often nothing.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub note: String,
     pub doi: String,
     pub licence: String,
 }
 
-fn table() -> SlideTable {
-    crate::table::read_table(TABLE).expect("a table built in from the catalog folder")
+/// A row of the table.
+struct Row {
+    series: String,
+    /// Which of the sets it is of.
+    set: usize,
+    made: String,
+    title: String,
 }
 
-/// The file's label for how a mask was made, in words.
+struct Table {
+    sets: Vec<Set>,
+    /// By the scan's CRDC series UUID, what people made first.
+    of: BTreeMap<String, Vec<Row>>,
+}
+
+/// The table, read once: it is long, and every scan opened is looked up.
+fn table() -> &'static Table {
+    static TABLE: OnceLock<Table> = OnceLock::new();
+    TABLE.get_or_init(|| read().expect("a list built in from the catalog folder"))
+}
+
+fn read() -> Result<Table, String> {
+    #[derive(Deserialize)]
+    struct Sets {
+        set: Vec<Set>,
+    }
+    let Sets { set: sets } = toml::from_str(SETS).map_err(|e| e.to_string())?;
+    let text = crate::table::builtin_text("scan-outlines.tsv").ok_or("no table")??;
+    let mut lines = text.lines().filter(|l| !l.starts_with('#'));
+    if lines.next() != Some("scan\tseries\tset\tmade\ttitle") {
+        return Err("scan-outlines.tsv has other columns".into());
+    }
+    let mut of: BTreeMap<String, Vec<Row>> = BTreeMap::new();
+    for l in lines {
+        let [scan, series, set, made, title] = l.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(format!("scan-outlines.tsv: {l}"));
+        };
+        let i = (sets.iter().position(|s| s.id == set))
+            .ok_or_else(|| format!("outline-sets.toml doesn't describe {set}"))?;
+        of.entry(scan.to_owned()).or_default().push(Row {
+            series: series.to_owned(),
+            set: i,
+            made: made.to_owned(),
+            title: title.to_owned(),
+        });
+    }
+    Ok(Table { sets, of })
+}
+
+/// How an outline was made, in words.
 fn made(label: &str) -> &'static str {
     match label {
         "manual" => "drawn by hand",
         "semiautomatic" => "drawn with software help",
+        "automatic" => "made by software",
         "unstated" => "",
         _ => "drawn partly by hand, partly by software",
     }
 }
 
-/// The outlines published for a scan, by the scan's CRDC series UUID.
+/// The outlines published for a scan, by the scan's CRDC series UUID: first
+/// those people drew or corrected.
 pub fn of_scan(scan: &str) -> Vec<ScanOutline> {
     let t = table();
-    t.rows
-        .iter()
-        .filter(|r| t.get(r, "scan") == scan)
+    let rows = t.of.get(scan).map(Vec::as_slice).unwrap_or_default();
+    rows.iter()
         .map(|r| {
-            let set = t.get(r, "set");
-            let (name, note) = SETS
-                .iter()
-                .find(|s| s.0 == set)
-                .map_or((set, ""), |s| (s.1, s.2));
-            let licence = t.get(r, "licence");
-            let bucket = if licence.starts_with("CC BY-NC") {
+            let set = &t.sets[r.set];
+            let software = r.made == "automatic";
+            let bucket = if set.licence.starts_with("CC BY-NC") {
                 "idc-nc"
             } else {
                 "idc"
             };
+            let note = if software && !set.software_note.is_empty() {
+                &set.software_note
+            } else {
+                &set.note
+            };
             ScanOutline {
-                source: format!("{bucket}:{}", t.get(r, "series")),
-                set: name.to_owned(),
-                made: made(t.get(r, "made")).to_owned(),
-                note: note.to_owned(),
-                doi: t.get(r, "doi").to_owned(),
-                licence: licence.to_owned(),
+                source: format!("{bucket}:{}", r.series),
+                set: set.name.clone(),
+                made: made(&r.made).to_owned(),
+                software,
+                title: r.title.clone(),
+                note: note.clone(),
+                doi: set.doi.clone(),
+                licence: set.licence.clone(),
             }
         })
         .collect()
@@ -188,37 +144,21 @@ pub fn of_scan(scan: &str) -> Vec<ScanOutline> {
 
 /// How many files of outlines each scan has, by its CRDC series UUID.
 pub fn counts() -> &'static BTreeMap<String, usize> {
-    static COUNTS: std::sync::OnceLock<BTreeMap<String, usize>> = std::sync::OnceLock::new();
+    static COUNTS: OnceLock<BTreeMap<String, usize>> = OnceLock::new();
     COUNTS.get_or_init(|| {
-        let t = table();
-        let mut n = BTreeMap::new();
-        for r in &t.rows {
-            *n.entry(t.get(r, "scan").to_owned()).or_default() += 1;
-        }
-        n
+        let all = table().of.iter();
+        all.map(|(scan, rows)| (scan.clone(), rows.len())).collect()
     })
-}
-
-/// The sets the table names that this file does not describe.
-#[doc(hidden)]
-pub fn undescribed() -> BTreeSet<String> {
-    let t = table();
-    let known: BTreeSet<&str> = SETS.iter().map(|s| s.0).collect();
-    t.rows
-        .iter()
-        .map(|r| t.get(r, "set"))
-        .filter(|s| !known.contains(s))
-        .map(str::to_owned)
-        .collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     #[test]
     fn a_scan_has_its_own_masks() {
-        assert!(undescribed().is_empty(), "{:?}", undescribed());
         let (scan, n) = counts().iter().max_by_key(|(_, n)| **n).unwrap();
         let masks = of_scan(scan);
         assert_eq!(masks.len(), *n);
@@ -230,17 +170,43 @@ mod tests {
 
     #[test]
     fn each_file_is_read_from_its_own_bucket() {
-        let t = table();
         let of = |set: &str| {
-            let row = t.rows.iter().find(|r| t.get(r, "set") == set).unwrap();
-            of_scan(t.get(row, "scan")).remove(0)
+            let t = table();
+            let is = |r: &Row| t.sets[r.set].id == set;
+            let (scan, i) = (t.of.iter())
+                .find_map(|(scan, rows)| Some((scan, rows.iter().position(is)?)))
+                .unwrap();
+            of_scan(scan).remove(i)
         };
         let o = of("nsclc_radiomics");
         assert!(o.source.starts_with("idc-nc:"), "{o:?}");
         assert_eq!(o.licence, "CC BY-NC 3.0");
         let o = of("eay131_tumor_annotations");
         assert!(o.source.starts_with("idc:"), "{o:?}");
-        assert_eq!(o.made, "", "the file has no label");
+    }
+
+    #[test]
+    fn what_only_software_made_is_told_apart_and_comes_last() {
+        let all: Vec<_> = table().of.keys().map(|s| of_scan(s)).collect();
+        assert!(all.iter().all(|o| o.is_sorted_by_key(|o| o.software)));
+        assert!((all.iter().flatten()).all(|o| o.software != o.title.is_empty()));
+        // The same set can hold both, and says so of each.
+        let both = all.iter().find(|o| {
+            let bamf = || o.iter().filter(|o| o.set == "BAMF AI annotations");
+            bamf().any(|o| o.software) && bamf().any(|o| !o.software)
+        });
+        let both = both.expect("a scan with an AI mask and its correction");
+        assert_ne!(both[0].note, both.last().unwrap().note);
+    }
+
+    /// patina.bio answers the same from lists of its own
+    /// (deploy/cloudflare/test/catalog.test.js).
+    #[test]
+    fn the_site_and_the_apps_say_the_same() {
+        let text = include_str!("../../../deploy/cloudflare/test/fixtures/scan-outlines.json");
+        let want: serde_json::Value = serde_json::from_str(text).unwrap();
+        let of = of_scan(want["scan"].as_str().unwrap());
+        assert_eq!(serde_json::to_value(of).unwrap(), want["outlines"]);
     }
 
     #[test]

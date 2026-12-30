@@ -13,7 +13,7 @@ import { RENDERER, versions } from "../src/renderer.js";
 import { IDLE_MS, USD_PER_SECOND } from "../tiles/cost.js";
 import { imageId, missing, version } from "../scripts/warm-catalog.mjs";
 import { sign } from "../scripts/r2.mjs";
-import { isRun } from "../src/catalog.js";
+import { forgetLists, isRun, scanOutlines } from "../src/catalog.js";
 import { features } from "../src/outlines.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -294,6 +294,22 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
 });
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("the outlines published for a scan are those the apps list", async () => {
+  const out = mkdtempSync(join(tmpdir(), "lists-"));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const env = { ASSETS: { fetch: async (r) => new Response(readFileSync(join(out, new URL(r.url).pathname.replace("/catalog-data/", ""))), { headers: { "content-type": "application/json" } }) } };
+  forgetLists();
+  // The same file is held to `of_scan` in crates/patina-catalog/src/outlines.rs.
+  const { scan, outlines } = JSON.parse(file("fixtures/scan-outlines.json"));
+  assert.deepEqual(await scanOutlines(env, scan), { outlines });
+  assert.deepEqual(await scanOutlines(env, "00000000-0000-4000-8000-000000000000"), { outlines: [] });
+  // What may not be used commercially is left out here.
+  const sets = JSON.parse(readFileSync(join(out, "outlines/sets.json"), "utf8"));
+  assert.ok(Object.values(sets).every((s) => /^CC(0| BY) /.test(s.licence)) && !sets.nsclc_radiomics);
+  forgetLists();
+  rmSync(out, { recursive: true });
+});
 
 test("published outlines become the features the apps make of them", () => {
   const out = mkdtempSync(join(tmpdir(), "lists-"));

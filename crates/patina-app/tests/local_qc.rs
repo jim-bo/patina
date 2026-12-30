@@ -5,7 +5,7 @@
 //! the answer goes stale when the slide is measured again. No server.
 //! See `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
