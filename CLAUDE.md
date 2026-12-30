@@ -91,3 +91,28 @@ the notes agents post.
 The guides live in `crates/patina-app/claude-code/`, because `patina claude-code
 install` gives them to other people's agents too; `.claude/skills` links to them.
 Keep names of private places and people out of them.
+
+## Group pull requests to keep CI cheap
+
+Every pull request runs the checks its files can affect
+(`scripts/test-plan.mjs`), and every push to `main` runs everything. Grouping
+work thoughtfully saves machine time without skipping tests:
+
+1. **One bug, one issue; batch related fixes in one pull request.** Keep filing
+   a separate issue per bug, but group 5–10 related fixes in the same crate or
+   area into one themed pull request (`Closes #A`, `Closes #B`, …) rather than
+   opening one pull request per small fix.
+2. **Don't mix blast-radius tiers.** Keep docs-only, `web-shell/` and
+   `deploy/cloudflare/` changes separate from Rust pull requests, and keep root
+   `Cargo.toml`, `Cargo.lock`, `.github/`, `scripts/test-plan.mjs` or
+   `patina-types` ("everything") changes separate from routine bug fixes.
+3. **Check what will run before pushing.** Run `node scripts/test-plan.mjs`
+   locally to see which CI jobs a branch triggers before opening a pull request.
+4. **Push once per review round.** `test-plan.mjs` diffs the whole branch
+   against `main`, so even a two-line doc commit on an open Rust pull request
+   re-runs the Rust suite. Collect code, doc and `docs/openapi.json` fixes
+   locally and push them together.
+5. **Merge in tight bursts.** When several pull requests are ready, merge them
+   back-to-back within a minute so `ci.yml`'s concurrency cancels intermediate
+   full `main` runs.
+
