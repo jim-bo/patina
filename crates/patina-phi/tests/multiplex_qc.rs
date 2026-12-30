@@ -91,3 +91,24 @@ fn planted_faults_are_found_where_they_are() {
     // The ordinary slide QC says that it needs these settings.
     assert!(qc::check_path(&path, &Default::default()).is_err());
 }
+
+/// #894: tissue far out of focus has no fine texture, and was taken for glass.
+#[test]
+fn tissue_far_out_of_focus_is_flagged_not_left_out() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("far.ome.tif");
+    synth::multiplex_far_slide(&path).unwrap();
+    let slide = patina_slide::open(&path).unwrap();
+    let r = on(slide.as_ref(), &Settings::default());
+    let s = &r.summary;
+    assert_eq!(s.areas, 20, "{s:?}");
+    let at = |v: f64| (v / s.side).round() as i64 - 1;
+    let mut blurred: Vec<(i64, i64)> = s
+        .sample
+        .iter()
+        .filter(|p| p.found.iter().any(|f| f.fault == "blur"))
+        .map(|p| (at(p.x), at(p.y)))
+        .collect();
+    blurred.sort_unstable();
+    assert_eq!(blurred, [(0, 2), (0, 3), (1, 1), (1, 2), (1, 3)], "{s:?}");
+}
