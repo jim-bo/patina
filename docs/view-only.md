@@ -758,8 +758,8 @@ it runs. With `"detection"` in its settings people can
 machine of its own that is there for about a minute. Who may sign in is in a settings file kept outside the repository; to
 change it, edit the file and run the script again.
 
-In the page, a visitor gets a **Sign in** button. Someone signed in has **My
-projects** on Home, where they make one. They tick slides in the data catalog,
+A visitor gets a **Sign in** button, on the front page and in the app, and on an
+open image in its menu. Someone signed in has **My projects** on Home, where they make one. They tick slides in the data catalog,
 which remembers the project they came from, or pick *Add to my project* on an
 open one. They organise their projects as on any server: names, datasets, tags,
 and removing slides, with a trash. Where a slide's patient has scans, the slide

@@ -362,6 +362,7 @@ try {
     await card.waitFor({ timeout: 30000 });
     const link = await card.getAttribute("href");
     check(link === `/app/#/projects/${pid}/slides/${M}`, `the front page links to ${link}`);
+    check(!(await page.getByRole("link", { name: "Sign in" }).count()), "a site without accounts offers Sign in on its front page");
     await context.close();
   }
 
@@ -878,6 +879,17 @@ try {
     const to = new URL(await signIn.getAttribute("href"), siteOrigin);
     check(to.pathname.endsWith("/auth/oidc/auth0/authorize") && to.searchParams.get("next") === "/app/#/catalog/made-up", `Sign in goes to ${to}`);
     check(!(await visitor.page.getByRole("checkbox", { name: /^Tick/ }).count()), "a visitor can tick slides");
+    // The front page has it too, at any size, and nothing covers it.
+    for (const width of [1280, 320]) {
+      const front = await freshPage({ width, height: 800 });
+      await front.page.goto(`${siteOrigin}/`);
+      const enter = front.page.getByRole("banner").getByRole("link", { name: "Sign in" });
+      await enter.click({ trial: true, timeout: 30000 });
+      const there = new URL(await enter.getAttribute("href"), siteOrigin);
+      check(there.pathname.endsWith("/auth/oidc/auth0/authorize") && there.searchParams.get("next") === "/app/", `the front page's Sign in goes to ${there}`);
+      check(await front.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `the front page scrolls sideways at ${width}`);
+      await front.context.close();
+    }
     await saysViewOnly(visitor.page, "the catalog", /Sign in to make your own projects/, "Sign in");
     await visitor.page.getByRole("link", { name: "Home", exact: true }).click();
     await visitor.page.getByRole("heading", { name: "My projects" }).waitFor({ timeout: 10000 });
@@ -890,6 +902,10 @@ try {
       const { page, context, errors } = await freshPage(viewport);
       await context.addCookies([await sessionCookie()]);
       const fits = async (where) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${where} scrolls sideways${tag}`);
+      await page.goto(`${siteOrigin}/`);
+      const mine = page.getByRole("banner").getByRole("link", { name: "My projects" });
+      await mine.waitFor({ timeout: 30000 });
+      check((await mine.getAttribute("href")) === "/app/#/projects", "the front page does not lead to one's projects");
       await page.goto(`${siteOrigin}/app/`);
       await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 30000 });
       check(!(await page.getByRole("link", { name: "Sign in" }).count()), "Sign in shows to someone signed in");

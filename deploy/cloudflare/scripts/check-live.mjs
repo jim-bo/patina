@@ -4,7 +4,8 @@
 //   node scripts/check-live.mjs https://patina.bio [--tiles]
 //
 // Compares the live /app/ page with public/app/index.html, which names this
-// build's files. --tiles also asks for a full-resolution tile at a random
+// build's files, and asks that a site set up for accounts (ACCOUNTS_ORIGIN in
+// wrangler.jsonc) lets people sign in, from its front page too. --tiles also asks for a full-resolution tile at a random
 // place of a published slide, so most likely one the tile server must make.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,6 +16,8 @@ const built = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "app
 const get = (path) => fetch(site + path, { headers: { "cache-control": "no-cache" }, signal: AbortSignal.timeout(60_000) });
 const getJson = async (path) => (await get(path)).json();
 const start = Date.now();
+/** What came, for the log: which answer it was and where it was made. */
+const about = (r, text) => `${r.status}, ${text.length} characters, ${[...r.headers].filter(([k]) => k.startsWith("cf-") || k === "age").map(([k, v]) => `${k}: ${v}`).join(", ")}`;
 
 async function until(what, check) {
   const deadline = Date.now() + 120_000;
@@ -28,7 +31,9 @@ async function until(what, check) {
     if (!why) return console.log(`${what}: yes, after ${Math.round((Date.now() - start) / 1000)} s`);
     if (Date.now() > deadline) {
       console.log(`::error::${what}: no (${why})`);
-      process.exit(1);
+      // The other questions are still asked, so that one failure hides none.
+      process.exitCode = 1;
+      return;
     }
     console.log(`${what}: not yet (${why})`);
     await new Promise((r) => setTimeout(r, 3000));
@@ -40,9 +45,20 @@ async function until(what, check) {
 for (const page of ["index.html", "classic.html"]) {
   const names = readFileSync(join(built, page), "utf8").match(/[\w./-]+-[\w-]{8,}\.(js|css)/g) ?? [];
   await until(`this build's /app/${page} is live`, async () => {
-    const live = await (await get(`/app/${page === "index.html" ? "" : page}`)).text();
+    const r = await get(`/app/${page === "index.html" ? "" : page}`);
+    const live = await r.text();
     const missing = names.filter((n) => !live.includes(n));
-    return missing.length ? `no ${missing[0]}` : null;
+    return missing.length ? `no ${missing[0]}; ${about(r, live)}` : null;
+  });
+}
+
+if (/^\s*"ACCOUNTS_ORIGIN":\s*"http/m.test(readFileSync(join(built, "..", "..", "wrangler.jsonc"), "utf8"))) {
+  await until("people can sign in", async () => {
+    const { sign_in_url } = await getJson("/api/v1/server");
+    if (!sign_in_url) return "/api/v1/server has no sign_in_url: is the Worker's secret ACCOUNTS_SECRET set?";
+    const r = await fetch(site + sign_in_url, { redirect: "manual", signal: AbortSignal.timeout(60_000) });
+    if (!(r.status >= 300 && r.status < 400)) return `${sign_in_url} answers ${r.status}`;
+    return (await (await get("/")).text()).includes('id="sign-in"') ? null : "the front page has no place for Sign in";
   });
 }
 
