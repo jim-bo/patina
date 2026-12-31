@@ -1,8 +1,11 @@
 # Visium HD: cells and genes on the H&E
 
-Proposed 2026-12-30, updated 2026-12-31, **not agreed**. Nothing is built. It is the
-next platform after [Xenium](../../docs/xenium.md), and it would end the line "Visium
-is on hold" in the [spatial transcriptomics plan](../spatial-transcriptomics.md).
+**Being built.** Designed 2026-12-30, agreed 2026-12-31. Owned by the collaborator track
+(reviewed and integrated by Claude); Step 0 is done, #1134 merged in
+[#1148](https://github.com/jim-bo/patina/pull/1148), and Step 1 is in review in
+[#1160](https://github.com/jim-bo/patina/pull/1160). It is the next platform after
+[Xenium](../../docs/xenium.md), and ends the line "Visium is on hold" in the
+[spatial transcriptomics plan](../spatial-transcriptomics.md).
 
 **Why.** Patina reads Xenium only. Of the other platforms that outline cells, Visium HD
 fits best with what Patina does: it is made on an H&E section, so the picture is
@@ -78,14 +81,15 @@ and verified on the real CRC 4.0.1 run (2026-12-31):
   squares come in a later step, as a map, because 2 µm squares are ~10.6 million
   objects on a 6.5 × 6.5 mm capture area (3,250 × 3,250) and ~30.25 million on an
   11 × 11 mm capture area (5,500 × 5,500), and look like noise one by one.
-- **Fix single-level tiled RGB OME-TIFF loading first (#1134).** `patina_slide::open`
-  currently hands every tiled RGB OME-TIFF to `wsi-rs`, which exposes no overview
-  levels when the file has none — causing the desktop app to exceed 13 GB RAM and get
-  killed on the 11 GB CRC `.btf`. `OmeTiffSlide` already builds 9 levels in ~350 MB
-  RAM (though building the smallest tile took ~95 s in debug, so first-view progress
-  or faster overview generation is needed too). Step 1 includes fixing #1134 (do not
-  hand level-less tiled RGB OME-TIFFs to `wsi-rs` when `OmeTiffSlide` must synthesise
-  levels) and adding `"btf"` to `supported_extensions()`.
+- **Fix single-level tiled RGB OME-TIFF loading first (#1134, merged in
+  [#1148](https://github.com/jim-bo/patina/pull/1148)).** `patina_slide::open`
+  previously handed every tiled RGB OME-TIFF to `wsi-rs`, which exposes no overview
+  levels when the file has none — causing a debug build to exceed 13 GB RAM and get
+  killed on the 11 GB CRC `.btf`. `OmeTiffSlide` already kept RAM around ~350 MB, but
+  building the smallest tile took ~95 s in a **release** build. `#1148` keeps
+  level-less tiled RGB OME-TIFFs on `OmeTiffSlide`, adds `"btf"` to
+  `supported_extensions()`, and speeds up overview generation (4.6 s and 0.35 GB RAM on
+  the 11 GB CRC `.btf`; follow-up for zoomed-out speckling tracked in `#1162`).
 - **Reuse the Xenium path, not a copy of it.** The gene list, **Colour by**, several
   genes at once, zoomed-out averages, and compact delta/varint count storage in
   `patina_core::genes::Genes` are shared. What is new is:
@@ -139,7 +143,7 @@ and verified on the real CRC 4.0.1 run (2026-12-31):
 | Step | Done when |
 | --- | --- |
 | 0. Pre-flight check on one real H&E `.btf` | **Done (CRC 4.0.1, 2026-12-31):** confirmed tiled 512 × 512 uncompressed RGB OME-TIFF without pyramid levels (11 GB, 75,250 × 48,740 px; OME-XML 0.2738 µm/px vs 96 dpi `XResolution`), 220,704 Polygon outlines (98 MB) vs 220,703 counted cells, `cell_id` ↔ `cellid_…` match, and filed #1134 |
-| 1. Fix #1134 and open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | #1134 is fixed so the 11 GB CRC `.btf` opens zoomed out with bounded memory; the public CRC run (220,704 outlines / 220,703 counted cells) opens in Patina with outlines aligned on H&E, counts of four genes match `filtered_feature_cell_matrix.h5`, unmatched outlines show "no counts", and peak import RAM / open time are measured |
+| 1. Fix #1134 and open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | **In review ([#1148](https://github.com/jim-bo/patina/pull/1148) merged, [#1160](https://github.com/jim-bo/patina/pull/1160) open):** 11 GB CRC `.btf` opens in 4.6 s / 0.35 GB RAM; the real CRC 4.0.1 run (220,704 outlines / 220,703 counted cells, 18,132 genes) opens aligned on H&E (~40 s / 2.4 GB peak RAM in debug), counts match `filtered_feature_cell_matrix.h5`, counted `0` cells draw outline-only on H&E, and unmatched outlines stay grey (`no counts`) |
 | 2. The runs in the [data catalog](../../docs/datasets.md) | Every openly downloadable human cancer Visium HD run with cells is listed, with what was left out and why (avoiding downloading the 7.5 GB `.cloupe` file where possible) |
 | 3. A few runs in the browser and on a phone | As step 7 for Xenium |
 | 4. Squares of 8 and 16 µm as a map by a gene | Not agreed |
@@ -148,10 +152,7 @@ Each step comes with a behaviour file and a tryout by an agent that did not buil
 
 ## Open questions
 
-- **Real `.h5` matrix and Space Ranger 4.1 runs:** Step 0 verified the `.btf`,
-  GeoJSON, and clustering IDs on the 4.0.1 CRC run; Step 1 will verify reading
-  `filtered_feature_cell_matrix.h5` directly (peak RAM and speed on ~18k genes) and
-  check a 4.1.0 11 mm run.
+- **Space Ranger 4.1 runs:** Step 1 verified the `.btf`, GeoJSON, and `filtered_feature_cell_matrix.h5` (18,132 genes) on the 4.0.1 CRC run; a 4.1.0 11 mm run remains to be tried.
 - **Catalog archive size (Step 2):** `segmented_outputs.tar.gz` is 9.5 GB compressed
   largely because of `cloupe.cloupe` (7.5 GB unpacked); Step 2 should decide whether
   catalog fetch extracts only the needed files on the fly or downloads individual
