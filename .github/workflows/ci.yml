@@ -130,12 +130,13 @@ jobs:
       CMAKE: cmake-must-not-be-needed
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           components: rustfmt, clippy
       # Own cache key: [profile.dev] changed, and rust-cache does not save over
       # an exact key hit.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -160,7 +161,7 @@ jobs:
       # Fails if a dependency's licence is not on the list in deny.toml.
       # The prebuilt binary, not cargo-deny-action: that action pulls a
       # Docker Hub image, and Docker Hub refuses busy runners (429).
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-deny
       - run: cargo deny check licenses
@@ -175,13 +176,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
           components: clippy
       # Own cache key: [profile.dev] changed, and rust-cache does not save over
       # an exact key hit.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -214,14 +216,16 @@ jobs:
     runs-on: ${{ fromJSON(needs.changes.outputs.machines).test }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
       # Own cache key: the ci profile's artifacts differ from dev's, and
       # rust-cache does not save over an exact key hit.
       - uses: ./.github/actions/namespace-cache
         if: needs.changes.outputs.cloud == 'namespace'
         with:
           main-key: v0-rust-ci-profile-core-test-Linux-x64
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile-core
@@ -262,7 +266,7 @@ jobs:
           echo "PATINA_TEST_POSTGRES=postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       # nextest runs every test in its own process and tests of all crates
       # side by side; `cargo test` runs one crate's file at a time.
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: nextest
       # The ci profile (Cargo.toml) optimises dependencies; see there.
@@ -313,12 +317,14 @@ jobs:
         --config profile.ci.package.patina-slide.opt-level=2
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ci-profile
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: nextest
       - name: Compile the tests
@@ -346,12 +352,14 @@ jobs:
     runs-on: ${{ fromJSON(needs.changes.outputs.machines)[format('app{0}', matrix.id)] }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
       - uses: ./.github/actions/namespace-cache
         if: needs.changes.outputs.cloud == 'namespace'
         with:
           main-key: v0-rust-full-tests-Linux-x64
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.changes.outputs.cloud == 'github'
         with:
           shared-key: full-tests
