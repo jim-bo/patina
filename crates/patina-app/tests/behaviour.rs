@@ -793,6 +793,7 @@ behaviours! {
     message_tile_error_goes_with_the_slide
     scan_has_no_slide_tools
     scan_zoom_keys_work
+    visium_hd_run_opens_and_colours_by_gene
 }
 
 /// Every file is played, and names a rule of the manual.

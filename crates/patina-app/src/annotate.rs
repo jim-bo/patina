@@ -2004,19 +2004,16 @@ fn detection_card(
     });
 }
 
-/// The offer to add the cells of the Xenium run that the image is of.
+/// The offer to add the cells of the Xenium or Visium HD run that the image is of.
 fn xenium_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
-    let Some(dir) = &layers.coloring.offer else {
+    let Some(offer) = &layers.coloring.offer else {
         return;
     };
     card(ui, |ui| {
-        ui.strong("Xenium run");
-        card_note(
-            ui,
-            "This image has cells and gene counts beside it, from the Xenium software.",
-        );
+        ui.strong(offer.title);
+        card_note(ui, offer.note);
         if ui.button("Add its cells and genes").clicked() {
-            run.push(("file.open-xenium", json!({ "path": dir })));
+            run.push((offer.command, offer.args.clone()));
         }
     });
 }

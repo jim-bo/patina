@@ -315,7 +315,7 @@ pub fn genes_look(
 /// The look of a cell at this place of the scale; grey without a value.
 /// The more there is, the less the image shows through.
 fn measured_look(place: Option<f32>) -> ([u8; 3], f32) {
-    place.map_or((UNTYPED_COLOR, 0.15), |t| {
+    place.map_or(([134, 138, 148], 0.48), |t| {
         (crate::explore_ui::viridis(t), 0.35 + 0.5 * t)
     })
 }
@@ -1503,7 +1503,15 @@ pub fn panel(ui: &mut egui::Ui, slide: &str, dets: &Detections, state: &mut Tabl
                         );
                         for (k, &c) in cols.iter().enumerate() {
                             let v = f64::from(dets.value(i, c));
-                            cell(ui, &fmt(v, decimals[k]), widths[k], false, true);
+                            let col_name = &dets.columns()[c];
+                            if !v.is_finite()
+                                && (patina_core::genes::is_counts(col_name)
+                                    || col_name == "Transcripts")
+                            {
+                                cell_weak(ui, "no counts", widths[k], true);
+                            } else {
+                                cell(ui, &fmt(v, decimals[k]), widths[k], false, true);
+                            }
                         }
                     });
                 }
@@ -1555,6 +1563,26 @@ fn cell(ui: &mut egui::Ui, text: &str, w: f32, strong: bool, right: bool) -> egu
                 ui.add_space(8.0);
             }
             ui.add(egui::Label::new(t).truncate())
+        },
+    )
+    .inner
+}
+
+fn cell_weak(ui: &mut egui::Ui, text: &str, w: f32, right: bool) -> egui::Response {
+    let layout = if right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(
+        egui::vec2(w, ui.text_style_height(&egui::TextStyle::Body)),
+        layout,
+        |ui| {
+            ui.set_min_width(w);
+            if right {
+                ui.add_space(8.0);
+            }
+            ui.add(egui::Label::new(egui::RichText::new(text).weak()).truncate())
         },
     )
     .inner

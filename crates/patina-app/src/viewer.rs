@@ -1262,15 +1262,24 @@ pub(crate) struct State {
     alignments: alignments::Alignments,
     #[cfg(not(target_arch = "wasm32"))]
     guides: guide::Guides,
-    /// The cells of a Xenium run on their way to its image.
+    /// The cells of a Xenium or Visium HD run on their way to its image.
     #[cfg(not(target_arch = "wasm32"))]
     xenium: Option<crate::genes::Reading>,
     /// Ask for a Xenium run's folder in the next frame.
     #[cfg(not(target_arch = "wasm32"))]
     ask_xenium: bool,
+    /// Ask for a Visium HD run's folder in the next frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    ask_visium_hd: bool,
     /// The Xenium run that the open slide is of, looked up once a slide.
     #[cfg(not(target_arch = "wasm32"))]
     xenium_run: Option<(crate::trident::Key, Option<patina_analysis::xenium::Folder>)>,
+    /// The Visium HD run beside the open H&E slide, looked up once a slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    visium_hd_run: Option<(
+        crate::trident::Key,
+        Option<patina_analysis::visium_hd::Folder>,
+    )>,
     /// The transcripts shown as points.
     #[cfg(not(target_arch = "wasm32"))]
     transcripts: crate::transcripts::Shown,
@@ -2460,6 +2469,34 @@ impl State {
         #[cfg(not(target_arch = "wasm32"))]
         if patina_analysis::xenium::is_run(std::path::Path::new(target)) {
             if let Err(e) = self.open_xenium_run(std::path::Path::new(target), false) {
+                self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
+            }
+            return;
+        }
+        // The folder of a Space Ranger 4+ (or older) Visium HD run.
+        #[cfg(not(target_arch = "wasm32"))]
+        if patina_analysis::visium_hd::is_older_run(std::path::Path::new(target)) {
+            let p = std::path::Path::new(target);
+            match patina_analysis::visium_hd::older_run_image(p) {
+                patina_analysis::visium_hd::ImageLookup::One(img) => {
+                    self.open_target(&img.to_string_lossy());
+                    if self.notice.as_ref().is_none_or(|n| n.kind != Kind::Error) {
+                        self.notice = Some(Notice::news(
+                            "This Visium HD run has no cells (needs Space Ranger 4 or later). Opened the H&E image alone.",
+                        ));
+                    }
+                }
+                _ => {
+                    self.notice = Some(Notice::error(
+                        "This Visium HD run has no cells (needs Space Ranger 4 or later), and no single full-size H&E image was found beside it.",
+                    ));
+                }
+            }
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if patina_analysis::visium_hd::is_run(std::path::Path::new(target)) {
+            if let Err(e) = self.open_visium_hd_run(std::path::Path::new(target), None, false) {
                 self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
             }
             return;
@@ -4194,7 +4231,7 @@ impl State {
     fn open_xenium_run(&mut self, path: &std::path::Path, again: bool) -> Result<Value, String> {
         use patina_analysis::xenium::{Folder, TAG};
         if self.xenium.is_some() {
-            return Err("another Xenium run is still being read".into());
+            return Err("another spatial run is still being read".into());
         }
         let mut run = Folder::around(path).ok_or_else(|| {
             format!(
@@ -4225,14 +4262,157 @@ impl State {
         }
         let source = s.source.clone();
         run.set_pixel(source.info().microns_per_pixel);
-        let job = crate::loader::Job::spawn(&self.ctx, move || run.read());
+        let job = crate::loader::Job::spawn(&self.ctx, move || {
+            run.read().map(crate::genes::SpatialCells::Xenium)
+        });
         self.xenium = Some(crate::genes::Reading {
+            task: "xenium",
+            label: "Xenium",
             source,
             started: std::time::Instant::now(),
             job,
         });
         self.notice = Some(Notice::progress("Reading the cells of the Xenium run…"));
         Ok(serde_json::json!({ "image": name, "state": "running" }))
+    }
+
+    /// Open the full-size H&E image of a Space Ranger 4+ Visium HD run, unless
+    /// it is already open, and start reading Space Ranger's cells and gene
+    /// counts in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_visium_hd_run(
+        &mut self,
+        path: &std::path::Path,
+        explicit_image: Option<&std::path::Path>,
+        again: bool,
+    ) -> Result<Value, String> {
+        use patina_analysis::visium_hd::{Folder, ImageLookup, TAG};
+        if self.xenium.is_some() {
+            return Err("another spatial run is still being read".into());
+        }
+        if patina_analysis::visium_hd::is_older_run(path) {
+            let fallback = explicit_image
+                .map(std::path::Path::to_path_buf)
+                .or_else(|| match patina_analysis::visium_hd::older_run_image(path) {
+                    ImageLookup::One(p) => Some(p),
+                    _ => None,
+                });
+            if let Some(img) = fallback {
+                self.open_target(&img.to_string_lossy());
+                self.take_error()?;
+                return Err(
+                    "this Visium HD run has no cells: Space Ranger 4 or later is needed for cell outlines (opened the H&E image alone)".into(),
+                );
+            }
+            return Err(
+                "this Visium HD run has no cells: Space Ranger 4 or later is needed for cell outlines".into(),
+            );
+        }
+        let mut run = Folder::open(path)?;
+        let image = match explicit_image {
+            Some(p) => {
+                if !p.exists() {
+                    return Err(format!("H&E image not found: {}", p.display()));
+                }
+                p.to_path_buf()
+            }
+            None => match run.image() {
+                ImageLookup::One(p) => p,
+                ImageLookup::None => {
+                    return Err(format!(
+                        "no full-size H&E image was found beside {} — pass image or choose it with File > Open Visium HD run…",
+                        run.dir().display()
+                    ));
+                }
+                ImageLookup::Multiple(paths) => {
+                    let names: Vec<String> = paths
+                        .iter()
+                        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                        .collect();
+                    return Err(format!(
+                        "more than one slide image was found beside {} ({}) — pass image to choose the matching full-size H&E",
+                        run.dir().display(),
+                        names.join(", ")
+                    ));
+                }
+            },
+        };
+        let full = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
+        let shown = |s: &Self| {
+            let uri = s.slide.as_ref().and_then(|s| s.uri.clone());
+            uri.is_some_and(|u| full(std::path::Path::new(&u)) == full(&image))
+        };
+        if !shown(self) {
+            self.open_target(&image.to_string_lossy());
+            self.take_error()?;
+        }
+        let name = image.to_string_lossy().into_owned();
+        let s = self.slide.as_ref().ok_or("the image did not open")?;
+        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        if there && !again {
+            return Ok(
+                serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
+            );
+        }
+        if !self.may_annotate() {
+            return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
+        }
+        let source = s.source.clone();
+        let info = source.info();
+        let level0 = info.levels.first().ok_or("the image has no levels")?;
+        // Strict pixel-size priority: OME-XML / trusted scanner metadata first,
+        // then scalefactors_json.json; never plain-TIFF XResolution alone
+        // (neither OmeTiffSlide's "TIFF" nor wsi-rs's "generic-tiff").
+        let plain_tiff = info.vendor.as_deref().is_some_and(|v| {
+            v.eq_ignore_ascii_case("tiff") || v.eq_ignore_ascii_case("generic-tiff")
+        });
+        let trusted_mpp = (!plain_tiff).then_some(info.microns_per_pixel).flatten();
+        run.set_image(level0.width, level0.height, trusted_mpp);
+        // Propagate scalefactors_json.json pixel size to the open slide when the
+        // image itself lacks OME-XML/scanner MPP, so scale bar, areas, and
+        // densities per mm² all follow the same priority order.
+        if trusted_mpp.is_none()
+            && let Some(sf_mpp) = run.pixel_size_um()
+            && let Some(s) = self.slide.as_mut()
+        {
+            s.info.microns_per_pixel = Some(f64::from(sf_mpp));
+        }
+        let job = crate::loader::Job::spawn(&self.ctx, move || {
+            run.read().map(crate::genes::SpatialCells::VisiumHd)
+        });
+        self.xenium = Some(crate::genes::Reading {
+            task: "visium-hd",
+            label: "Visium HD",
+            source,
+            started: std::time::Instant::now(),
+            job,
+        });
+        self.notice = Some(Notice::progress("Reading the cells of the Visium HD run…"));
+        Ok(serde_json::json!({ "image": name, "state": "running" }))
+    }
+
+    /// Whether the bottom-left status pill ("Saving…", "Saved", loading, etc.)
+    /// is currently visible above the scale bar, so legends lift clear of it.
+    fn status_shown(&self, now: f64) -> bool {
+        let Some(s) = &self.slide else { return false };
+        let sync = self.sync_status();
+        let kind = sync
+            .as_ref()
+            .and_then(|v| v["state"].as_str().map(str::to_owned));
+        let saved = self.saved_at.filter(|t| now - t < 4.0);
+        let row = self.still_loading().is_some()
+            || saved.is_some()
+            || matches!(
+                kind.as_deref(),
+                Some("conflict" | "offline" | "refused" | "saving")
+            )
+            || self.analysis.is_some()
+            || (s.detections.is_empty() && self.detections_loading())
+            || self.measurements_loading()
+            || self.readout.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = row || self.compare.job.is_some();
+        row || s.first_error.is_some()
     }
 
     /// The Xenium run the open slide is of.
@@ -4251,6 +4431,18 @@ impl State {
         self.xenium_run.as_ref()?.1.as_ref()
     }
 
+    /// The Space Ranger 4+ Visium HD run beside the open H&E slide, if any.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn visium_hd_run_of_slide(&mut self) -> Option<&patina_analysis::visium_hd::Folder> {
+        let key = self.slide_key()?;
+        if self.visium_hd_run.as_ref().map(|r| &r.0) != Some(&key) {
+            let path = std::path::Path::new(&key.0);
+            let run = patina_analysis::visium_hd::Folder::around(path).filter(|r| r.is_image(path));
+            self.visium_hd_run = Some((key, run));
+        }
+        self.visium_hd_run.as_ref()?.1.as_ref()
+    }
+
     /// Are the cells of its Xenium run on the open slide?
     #[cfg(not(target_arch = "wasm32"))]
     fn has_xenium_cells(&self) -> bool {
@@ -4259,13 +4451,47 @@ impl State {
         runs.is_some_and(|r| r.iter().any(|r| r["catalogLayer"] == tag))
     }
 
-    /// The folder of the Xenium run the open slide is of, while its cells
-    /// are not on the slide and may be added.
+    /// Are the cells of its Visium HD run on the open slide?
     #[cfg(not(target_arch = "wasm32"))]
-    fn xenium_offer(&mut self) -> Option<String> {
-        let dir = self.run_of_slide()?.dir().to_string_lossy().into_owned();
-        let there = self.has_xenium_cells();
-        (!there && self.xenium.is_none() && self.may_annotate()).then_some(dir)
+    fn has_visium_hd_cells(&self) -> bool {
+        let runs = self.slide.as_ref().map(|s| &s.detections.runs);
+        let tag = patina_analysis::visium_hd::TAG;
+        runs.is_some_and(|r| r.iter().any(|r| r["catalogLayer"] == tag))
+    }
+
+    /// Offer to add the cells of a Xenium or Visium HD run beside the open
+    /// slide, while its cells are not yet on the slide and may be added.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn xenium_offer(&mut self) -> Option<crate::genes::RunOffer> {
+        if self.xenium.is_some() || !self.may_annotate() {
+            return None;
+        }
+        if !self.has_xenium_cells()
+            && let Some(dir) = self
+                .run_of_slide()
+                .map(|r| r.dir().to_string_lossy().into_owned())
+        {
+            return Some(crate::genes::RunOffer {
+                title: "Xenium run",
+                note: "This image has cells and gene counts beside it, from the Xenium software.",
+                command: "file.open-xenium",
+                args: serde_json::json!({ "path": dir }),
+            });
+        }
+        if !self.has_visium_hd_cells()
+            && let Some(dir) = self
+                .visium_hd_run_of_slide()
+                .map(|r| r.dir().to_string_lossy().into_owned())
+            && let Some(slide) = self.slide_key().map(|k| k.0)
+        {
+            return Some(crate::genes::RunOffer {
+                title: "Visium HD run",
+                note: "This image has cells and gene counts beside it, from Space Ranger.",
+                command: "file.open-visium-hd",
+                args: serde_json::json!({ "path": dir, "image": slide }),
+            });
+        }
+        None
     }
 
     /// Take in the transcripts that have been read.
@@ -4283,7 +4509,7 @@ impl State {
         self.transcripts = shown;
     }
 
-    /// Put a Xenium run's cells on its image once they are read.
+    /// Put a Xenium or Visium HD run's cells on its image once they are read.
     #[cfg(not(target_arch = "wasm32"))]
     fn poll_xenium(&mut self) {
         let Some(run) = &mut self.xenium else { return };
@@ -4298,7 +4524,8 @@ impl State {
         self.last_analysis = match (result, self.slide.as_mut().filter(same)) {
             (Ok(cells), Some(s)) => {
                 let before = s.detections.clone();
-                let left_out = cells.without_outline;
+                let left_out = cells.without_outline();
+                let uncounted = cells.uncounted_outlines();
                 let time = actions::now_rfc3339().unwrap_or_default();
                 let n = cells.add_to(&mut s.detections, &time);
                 let genes = s
@@ -4306,11 +4533,20 @@ impl State {
                     .genes()
                     .map_or(0, |g| g.features().iter().filter(|f| f.is_gene()).count());
                 self.remember_swapped(format!("Add {}", history::cells(n)), before);
-                let mut text = format!(
-                    "Added {} with counts of {} genes. Choose a gene under \"Colour by\"",
-                    history::cells(n),
-                    annotate::thousands(genes)
-                );
+                let mut text = if uncounted > 0 {
+                    format!(
+                        "Added {} ({} with no counts) with counts of {} genes. Choose a gene under \"Colour by\"",
+                        history::cells(n),
+                        annotate::thousands(uncounted),
+                        annotate::thousands(genes)
+                    )
+                } else {
+                    format!(
+                        "Added {} with counts of {} genes. Choose a gene under \"Colour by\"",
+                        history::cells(n),
+                        annotate::thousands(genes)
+                    )
+                };
                 if left_out > 0 {
                     text += &format!(". {} without an outline left out", history::cells(left_out));
                 }
@@ -4319,19 +4555,24 @@ impl State {
                 }
                 self.notice = Some(Notice::news(text));
                 self.hidden.remove(&Layer::Detections);
-                serde_json::json!({
-                    "state": "done", "task": "xenium", "cells": n, "genes": genes,
+                let mut status = serde_json::json!({
+                    "state": "done", "task": run.task, "cells": n, "genes": genes,
                     "cells_without_outline": left_out, "seconds": secs,
-                })
+                });
+                if run.task == "visium-hd" || uncounted > 0 {
+                    status["outlines_without_counts"] = serde_json::json!(uncounted);
+                }
+                status
             }
             (Ok(_), None) => {
-                serde_json::json!({ "state": "dropped", "task": "xenium", "seconds": secs })
+                serde_json::json!({ "state": "dropped", "task": run.task, "seconds": secs })
             }
             (Err(e), _) => {
                 self.notice = Some(Notice::error(format!(
-                    "Could not read the Xenium run's cells: {e}"
+                    "Could not read the {} run's cells: {e}",
+                    run.label
                 )));
-                serde_json::json!({ "state": "failed", "task": "xenium", "error": e, "seconds": secs })
+                serde_json::json!({ "state": "failed", "task": run.task, "error": e, "seconds": secs })
             }
         };
     }
@@ -5778,6 +6019,21 @@ impl Viewer for State {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_visium_hd(&mut self, args: &Value) -> Result<Value, String> {
+        match args["path"].as_str() {
+            Some(p) => self.open_visium_hd_run(
+                std::path::Path::new(p),
+                args["image"].as_str().map(std::path::Path::new),
+                args["again"] == true,
+            ),
+            None => {
+                self.ask_visium_hd = true;
+                Ok(Value::Null)
+            }
+        }
+    }
+
     fn gene_counts(&mut self, f: usize) -> Result<Vec<u8>, String> {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let open = p.open.as_ref().ok_or("no slide open")?;
@@ -5787,6 +6043,11 @@ impl Viewer for State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn transcripts(&mut self, args: &Value) -> Result<Value, String> {
+        if self.has_visium_hd_cells() && self.run_of_slide().is_none() {
+            return Err(
+                "Visium HD captures transcripts on squares, not as single transcript points".into(),
+            );
+        }
         let names = |k: &str| -> Option<Vec<String>> {
             let all = args[k].as_array()?.iter();
             Some(all.filter_map(|g| g.as_str().map(str::to_owned)).collect())
@@ -6640,7 +6901,7 @@ impl Viewer for State {
         if let Some(x) = &self.xenium {
             return serde_json::json!({
                 "state": "running",
-                "task": "xenium",
+                "task": x.task,
                 "seconds": x.started.elapsed().as_secs_f64(),
             });
         }
@@ -7624,7 +7885,11 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 ask_xenium: false,
                 #[cfg(not(target_arch = "wasm32"))]
+                ask_visium_hd: false,
+                #[cfg(not(target_arch = "wasm32"))]
                 xenium_run: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                visium_hd_run: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 transcripts: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
@@ -10975,6 +11240,7 @@ impl ViewerApp {
         if let Some(y) = compare::header_bottom(st, &painter, screen_e) {
             below.min.y = below.min.y.max(y - 6.0);
         }
+        let status_up = st.status_shown(ctx.input(|i| i.time));
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -11030,7 +11296,14 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::Detections)
             && let Some((by, _)) = s.detections.colored_by()
         {
-            crate::genes::legend(&painter, by, &st.color_afar, to_erect(clear), maps);
+            crate::genes::legend(
+                &painter,
+                by,
+                &st.color_afar,
+                to_erect(clear),
+                maps,
+                status_up,
+            );
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
@@ -14552,6 +14825,31 @@ impl eframe::App for ViewerApp {
         {
             let path = serde_json::json!({ "path": path.to_string_lossy() });
             self.pending.push(("file.open-xenium", path));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.state.ask_visium_hd)
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open the output folder of a Visium HD run")
+                .pick_folder()
+        {
+            let mut args = serde_json::json!({ "path": path.to_string_lossy() });
+            let needs_image = patina_analysis::visium_hd::Folder::open(&path)
+                .ok()
+                .is_some_and(|f| {
+                    !matches!(f.image(), patina_analysis::visium_hd::ImageLookup::One(_))
+                });
+            if needs_image {
+                if let Some(image) = rfd::FileDialog::new()
+                    .set_title("Choose the full-size H&E image for this Visium HD run")
+                    .set_directory(&path)
+                    .pick_file()
+                {
+                    args["image"] = serde_json::json!(image.to_string_lossy());
+                    self.pending.push(("file.open-visium-hd", args));
+                }
+            } else {
+                self.pending.push(("file.open-visium-hd", args));
+            }
         }
         #[cfg(not(target_arch = "wasm32"))]
         if std::mem::take(&mut self.state.trident.ask)
