@@ -50,7 +50,7 @@ export const RULES = [
   { match: /^workflows\//, needs: ["patina-core", "patina-app"] },
   { match: /^cohorts\//, needs: ["patina-cohort"] },
   { match: /^methods\//, needs: ["patina-methods"] },
-  { match: /^guides\//, needs: ["patina-app", "patina-server", "worker"] },
+  { match: /^guides\//, needs: ["patina-app", "patina-phi", "patina-server", "worker"] },
   { match: /^packaging\/icons\//, needs: ["patina-app"] },
   { match: /^scripts\/make-ome-fixtures\.py$/, needs: ["patina-slide"] },
   { match: /^deploy\/cloudflare\/test\/fixtures\//, needs: ["patina-catalog", "worker"] },
