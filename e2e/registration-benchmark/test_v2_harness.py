@@ -360,6 +360,112 @@ class MetricsV2Tests(unittest.TestCase):
         self.assertNotIn('0 ver. wrong', svg)
         self.assertNotIn('not_verified', svg)
 
+    def test_acrobat_load_val_pairs_and_landmark_only_csv_export(self):
+        import csv
+        import json
+        import tempfile
+        import run_acrobat
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta_csv = os.path.join(tmp, 'df_acrobat_meta.csv')
+            with open(meta_csv, 'w', newline='') as f:
+                w = csv.writer(f)
+                w.writerow(['anon_id', 'stain', 'filename', 'mpp_lvl_0', 'vendor', 'model', 'set'])
+                w.writerow(['1', 'HE', '1_HE_val.tif', '0.91', 'hamamatsu', 'C12000-22', 'val'])
+                w.writerow(['1', 'ER', '1_ER_val.tif', '0.92', 'hamamatsu', 'C12000-22', 'val'])
+                w.writerow(['0', 'HE', '0_HE_val.tif', '0.90', 'hamamatsu', 'C13220', 'val'])
+                w.writerow(['0', 'KI67', '0_KI67_val.tif', '0.92', 'hamamatsu', 'C13220', 'val'])
+                w.writerow(['5', 'HE', '5_HE_train.tif', '0.91', 'hamamatsu', 'C13220', 'train'])
+
+            pairs = run_acrobat.load_val_pairs(tmp)
+            self.assertEqual([p['id'] for p in pairs], ['ACROBAT-000', 'ACROBAT-001'])
+            self.assertEqual(pairs[0]['stain_moving'], 'KI67')
+            self.assertEqual(pairs[0]['organ'], 'breast')
+            self.assertEqual(pairs[0]['cancer'], 'primary breast cancer')
+            self.assertAlmostEqual(pairs[0]['mpp_he'], 0.90)
+            self.assertAlmostEqual(pairs[0]['mpp_ihc'], 0.92)
+
+            # Save a Patina affine transform for case 0 (shift +10 px in x, -5 px in y); leave case 1 missing (refused).
+            tf_dir = os.path.join(tmp, 'transforms', 'acrobat-patina-non_rigid')
+            os.makedirs(tf_dir)
+            with open(os.path.join(tf_dir, 'ACROBAT-000.json'), 'w') as f:
+                json.dump({'kind': 'affine', 'matrix': [1.0, 0.0, 10.0, 0.0, 1.0, -5.0]}, f)
+
+            pts_csv = os.path.join(tmp, 'points.csv')
+            with open(pts_csv, 'w', newline='') as f:
+                w = csv.writer(f)
+                w.writerow(['point_id', 'anon_id', 'ihc_x', 'ihc_y', 'mpp_ihc_10X', 'mpp_he_10X'])
+                # Case 0: ihc_x=92.0 um / 0.92 = 100 px -> +10 = 110 px * 0.90 = 99.0 um
+                #         ihc_y=184.0 um / 0.92 = 200 px -> -5 = 195 px * 0.90 = 175.5 um
+                w.writerow(['p0', '0', '92.0', '184.0', '0.92', '0.90'])
+                # Case 1: missing transform -> falls back to (ihc_x, ihc_y)
+                w.writerow(['p1', '1', '500.0', '600.0', '0.92', '0.91'])
+
+            out_csv = os.path.join(tmp, 'pred.csv')
+            summary = run_acrobat.export_landmark_csv(
+                'patina-non_rigid', pts_csv, out_csv, transforms_root=os.path.join(tmp, 'transforms')
+            )
+            self.assertEqual(summary['transformed_cases'], 1)
+            self.assertEqual(summary['fallback_cases'], 1)
+
+            with open(out_csv, newline='') as f:
+                rows = list(csv.reader(f))
+            # Strictly landmark positions only
+            self.assertEqual(rows[0], ['point_id', 'he_x', 'he_y'])
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(rows[1][0], 'p0')
+            self.assertAlmostEqual(float(rows[1][1]), 99.0, places=4)
+            self.assertAlmostEqual(float(rows[1][2]), 175.5, places=4)
+            self.assertEqual(summary['fallback_case_ids'], ['ACROBAT-001'])
+            self.assertEqual(rows[2][0], 'p1')
+            self.assertAlmostEqual(float(rows[2][1]), 500.0 / 0.92 * 0.91, places=4)
+            self.assertAlmostEqual(float(rows[2][2]), 600.0 / 0.92 * 0.91, places=4)
+
+            import report_acrobat
+            v = report_acrobat.validate_prediction_csv(pts_csv, out_csv)
+            self.assertTrue(v['valid'])
+            self.assertEqual(v['n_points'], 2)
+
+            # Reject bad headers, duplicates, empty values, or missing point_ids
+            bad_csv = os.path.join(tmp, 'bad.csv')
+            with open(bad_csv, 'w', newline='') as f:
+                csv.writer(f).writerows([['point_id', 'he_x', 'he_y'], ['p0', '1.0', '2.0'], ['p0', '1.0', '2.0']])
+            with self.assertRaises(ValueError):
+                report_acrobat.validate_prediction_csv(pts_csv, bad_csv)
+
+            # Grand Challenge metrics.json parsing & >=15 patient rule
+            gc_path = os.path.join(tmp, 'metrics.json')
+            gc_raw = {'medianp90s': 72.0, 'meanp90s': 85.0, 'meanofmeans': 50.0}
+            recs = []
+            for i in range(20):
+                gc_raw[f'p90-{i}'] = 60.0 if i < 15 else 150.0
+                recs.append(dict(
+                    id=f'ACROBAT-{i:03d}',
+                    anon_id=i,
+                    stain_moving='ER' if i < 16 else 'HER2',
+                    scanner_model='C13220',
+                    status='verified' if i in (0, 16) else 'not_verified',
+                    warp_kept=(i == 1),
+                    reg_seconds=30.0,
+                    seconds=31.0,
+                    peak_rss_mb=300.0,
+                    fold_pct=0.0,
+                    area_p95_pct=1.0,
+                    max_shear_p95=0.05,
+                ))
+            with open(gc_path, 'w') as f:
+                json.dump(gc_raw, f)
+            gc = report_acrobat.parse_gc_metrics(gc_path)
+            self.assertEqual(len(gc['per_case_p90']), 20)
+            summary_all = report_acrobat.summarize_group(recs, gc['per_case_p90'])
+            self.assertFalse(summary_all['too_few_so_far'])
+            self.assertEqual(summary_all['usable_n'], 15)
+            # Case 16 was verified with p90=150 > 100 um -> 1/2 verified beyond usable
+            self.assertEqual(summary_all['verified_beyond_usable'], 1)
+            md = report_acrobat.build_acrobat_report({'Patina non-rigid': recs}, {'Patina non-rigid': gc})
+            self.assertIn('| Patina non-rigid | ER | 16 | ok |', md)
+            self.assertIn('| Patina non-rigid | HER2 | 4 | too few so far |', md)
+
 
 if __name__ == '__main__':
     unittest.main()

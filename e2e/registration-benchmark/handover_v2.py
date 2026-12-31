@@ -82,7 +82,7 @@ KIND_TO_SETTING = {
         stain_moving='H&E',
         tissue='Mixed (GTEx, CPTAC)',
         usable_limit_um=USABLE_LIMIT_SYNTHETIC_UM,
-        trust_note='Rigid verifies one half while the other is far off; non-rigid leaves p90 tails of 20–75 µm and is unverified.',
+        trust_note='Rigid verifies one half while the other is far off; non-rigid leaves p90 tails of 5 to 75 µm (over 25 µm in 2 of 5) and is unverified.',
     ),
     'other stain': dict(
         setting_id='syn-other-stain',
@@ -181,7 +181,7 @@ UNTESTED_GAP_SETTINGS = [
         human_error_um=67.0,
         usable_limit_um=100.0,
         used_to_tune_patina='no',
-        tuning_note='Not yet run; awaiting owner go-ahead. Grand Challenge evaluator (active per July 2026 update) takes a single CSV (point_id, he_x, he_y) and returns per-case p90.',
+        tuning_note='Approved first real run (`valid.zip` from SND 2022-190-1). Grand Challenge evaluator (active per July 2026 update) takes a single CSV (point_id, he_x, he_y) and returns per-case p90.',
         n_pairs=0,
         n_patients=0,
         trust_note='Not yet tested; 100 µm p90 limit (above 67.0 µm human p90 floor) is usable for region-level tumour/margin/ROI transfer, not single-cell matching.',
@@ -845,7 +845,7 @@ def render_figure_svg(settings_rows, pairs_rows):
 
     # Section 1: Planned real sections (headed by organ & cancer; ACROBAT first)
     add(f'<rect x="18" y="{real_sec_y}" width="{width - 36}" height="24" rx="4" fill="#f3f6fb"/>')
-    add(f'<text x="26" y="{real_sec_y + 16}" font-size="12" fill="#1e3a5f" font-weight="650">REAL SECTIONS (PLANNED — NOT YET RUN; AWAITING OWNER GO-AHEAD)</text>')
+    add(f'<text x="26" y="{real_sec_y + 16}" font-size="12" fill="#1e3a5f" font-weight="650">REAL SECTIONS (ACROBAT APPROVED FIRST RUN; HYRECO WAITS)</text>')
 
     y = real_rows_y
     for s in real_rows:

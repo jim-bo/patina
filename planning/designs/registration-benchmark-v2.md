@@ -34,10 +34,10 @@ these 40 synthetic pairs, Patina's rigid step verified 9 of 39 pairs whose
 6 of 39 with median over 25 µm), whereas the final non-rigid result had 0
 verified over 25 µm (0 of 28 kept warps state an error). Where it works: plain
 copies, smooth bends, stain shift, and blur stay under 5 µm median. Where it
-doesn't: torn slides leave 10% of the tissue 20–75 µm off, and kept warps give
-no stated error. What to do: inspect torn or unverified warps by eye; all
-synthetic rows have 5 patients ("too few so far") and real sections await the
-owner's go-ahead.*
+doesn't: torn slides leave 10% of the tissue 5 to 75 µm off (over 25 µm in 2 of
+5), and kept warps give no stated error. What to do: inspect torn or unverified
+warps by eye; all synthetic rows have 5 patients ("too few so far"), ACROBAT
+validation (`valid.zip`) is the first real run now approved, and HyReCo waits.*
 
 ## Reporting rules (organ, cancer, and sample size)
 
