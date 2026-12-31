@@ -29,6 +29,15 @@ Measured in the trial, in a browser without a graphics card.
 - **One viewer everywhere, phones included.** It loads in the background while
   the first pages show. This replaced separate phone pages.
 
+- **A still preview comes before the viewer** (2026-12-30). The viewer had grown
+  from 5.4 to 7.9 MB compressed, all of it needed before the first slide showed.
+  The shell now puts a slide's own tiles where the viewer will draw them, and
+  the viewer is built for size: 6.3 MB. On a first visit at 20 Mbit/s a slide
+  shows after about 1.8 s instead of 6.
+- **The viewer stays one file.** Loading rarely used parts on demand was looked at:
+  the commands and panels share the viewer's state, so splitting them off
+  means tools Rust doesn't have yet for the browser.
+
 ## Considered
 
 - **Leptos or Dioxus** would keep one language, but bring back a download before

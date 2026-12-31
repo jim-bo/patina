@@ -686,6 +686,10 @@ the same for the files Cloudflare serves without it. Change the two together:
 a test compares them. To show the viewer in a frame on a site of your own,
 take `X-Frame-Options` out and name that site in `frame-ancestors`.
 
+`public/_headers` also has browsers keep the viewer and the shell's scripts for a
+year, as their names change with their content. The Worker takes that back for a
+file that isn't there: Cloudflare would let browsers remember the absence as long.
+
 ### Setting it up, start to finish
 
 1. Cloudflare: add the domain, create the R2 bucket `patina-public`, and

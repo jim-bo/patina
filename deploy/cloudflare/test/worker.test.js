@@ -405,6 +405,16 @@ test("every answer carries the browser headers, files too", async () => {
   // The files the Worker never sees get the same from public/_headers.
   const file = readFileSync(new URL("../public/_headers", import.meta.url), "utf8").toLowerCase();
   for (const [name, value] of Object.entries(HEADERS)) assert.ok(file.includes(`  ${name}: ${value.toLowerCase()}`), `_headers: ${name}`);
+  // Browsers keep the viewer and the shell, whose files are named by content.
+  for (const path of ["/app/patina-*", "/app/shell/assets/*"]) assert.match(file, new RegExp(`^${path.replaceAll("*", "\\*")}\n  cache-control: public, max-age=31536000, immutable$`, "m"));
+});
+
+test("a missing file is not remembered, whatever public/_headers says of its name", async () => {
+  const kept = { "cache-control": "public, max-age=31536000, immutable" };
+  const at = async (status) => (await worker.fetch(new Request("https://site.test/app/patina-0123456789abcdef_bg.wasm"), { ...env, ASSETS: { fetch: async () => new Response(status === 304 ? null : "x", { status, headers: kept }) } }, ctx())).headers.get("cache-control");
+  assert.equal(await at(404), "no-store");
+  assert.equal(await at(200), kept["cache-control"]);
+  assert.equal(await at(304), kept["cache-control"]);
 });
 
 test("a tile is kept under one address, whatever else is added to it", async () => {

@@ -59,6 +59,7 @@
   import Finding from "../parts/Finding.svelte";
   import { askDetection, canDetect } from "../lib/detection.svelte.js";
   import Palette from "../parts/Palette.svelte";
+  import Still from "../parts/Still.svelte";
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
@@ -172,6 +173,27 @@
     });
     return () => (left = true);
   });
+
+  // Until the viewer draws the first image, a still of it is in its place
+  // (a preview). It goes once the viewer's own is sharp, soon after the
+  // image opens at the latest, or as soon as someone moves it.
+  let still = $state(true);
+  let previewed = $state(false);
+  $effect(() => {
+    if (!still || route.name !== "viewer" || opening || viewer.status !== "ready") return;
+    const until = performance.now() + 1500;
+    let going = true;
+    (async () => {
+      while (going && performance.now() < until) {
+        if (!(await window.patina.state().catch(() => null))?.tiles_loading) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (going) still = false;
+    })();
+    return () => (going = false);
+  });
+  const loadedPart = $derived(viewer.total && viewer.loaded ? Math.min(100, Math.round((100 * viewer.loaded) / viewer.total)) : null);
+  const lift = () => { if (!opening) still = false; };
 
   // Leaving the slide, or the page: what others did meanwhile is seen.
   $effect(() => {
@@ -792,7 +814,12 @@
 <svelte:window onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={ownMove} onwheelcapture={ownMove} />
 
 {#snippet body()}
-  {#if now === "look"}
+  {#if ["look", "annotate"].includes(now) && (viewer.status === "loading" || (still && opening))}
+    <!-- Nothing is known of the image yet: not even that it has no annotations.
+         Cells and Review are there at once: they say what is left today, and
+         a note can be begun meanwhile. -->
+    <div class="pad"><p class="empty" role="status">Loading what is on this {scanOnly ? "scan" : "slide"}…</p></div>
+  {:else if now === "look"}
     {#if toDecide(slideNow)}<button class="tophi" onclick={() => setTask("review")}><PhiChip standing={slideNow.phi} />Patient information (PHI): why, and where to decide</button>{/if}
     {#each sections as [id, name, count, toggle] (id)}
       <div class="sec">
@@ -834,7 +861,7 @@
             <h3>Find more cells</h3>
             <Detect {stage} {cover} />
           {/if}
-        {:else if s?.detections_loading}
+        {:else if s?.detections_loading || (!s && !canDetect())}
           <p class="empty" role="status">Loading the cells on this slide…</p>
         {:else if !canDetect()}
           <p class="empty">No cells on this slide.</p>
@@ -874,14 +901,15 @@
 <div class="vw" bind:this={root}>
   <div class={["app", "canvas", "both", { phone: ui.phone, flips, beside: both, touring: !!tour.guide && !tour.folded }]}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => crossing(e) || (!e.ctrlKey && notice(e, "scroll"))} ontouchstartcapture={touches} ontouchendcapture={touches} ontouchcancelcapture={touches} ontouchmovecapture={crossing} onpointerdowncapture={down} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
+    <div class="stage" inert={!!missing} bind:clientWidth={stage.w} bind:clientHeight={stage.h} onwheelcapture={(e) => (lift(), crossing(e)) || (!e.ctrlKey && notice(e, "scroll"))} ontouchstartcapture={touches} ontouchendcapture={touches} ontouchcancelcapture={touches} ontouchmovecapture={crossing} onpointerdowncapture={(e) => (lift(), down(e))} onpointermovecapture={move} ondragovercapture={(e) => e.dataTransfer.types.includes(SLIDE) && e.preventDefault()} ondropcapture={drop}>
       <canvas bind:this={canvas} onpointermove={mouse} onpointerleave={() => point(null)} id="patina" aria-label={scanOnly ? "Scan viewer" : both ? "Scan and slide viewer" : "Slide viewer"} tabindex="0"></canvas>
+      {#if still && !missing && viewer.status !== "failed" && route.name === "viewer"}<Still {stage} {pad} bind:shown={previewed} />{/if}
     </div>
     <!-- The canvas says it too, by the scale; this is for a screen reader. -->
     {#if unreviewed}<p class="sr-only">Unreviewed model output is drawn on the slide: {unreviewed}</p>{/if}
     {#if route.slide && !opening && !missing}<AreaBox /><Pointers />{/if}
     {#if viewer.status === "loading"}
-      <div class="loading" role="status">Loading the viewer… {(viewer.loaded / 1e6).toFixed(1)} MB</div>
+      <div class="loading" role="status"><span>{still && previewed ? "Preview. You can move and zoom once the viewer has loaded" : "Loading the viewer"}{loadedPart == null ? "…" : `: ${loadedPart}%`}</span></div>
     {:else if viewer.status === "failed"}
       <div class="loading error" role="alert">The viewer could not start: {viewer.error}</div>
     {:else if opening}

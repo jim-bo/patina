@@ -430,6 +430,37 @@ const BEHAVIOURS = [
       check(Math.abs(line - thumb) < 1, `the line is at ${line}, the handles at ${thumb}`);
     },
   },
+  ...[["a laptop", LAPTOP, ""], ["a phone", PHONE, ""], ["a laptop, from a link to a place", LAPTOP, "?view=20000,15000,0.06"]].map(([on, size, view]) => ({
+    rule: "MSG-3",
+    title: `while the viewer loads, a preview is where the slide will be, and nothing is said about it yet, on ${on}`,
+    size,
+    slide: "H&E",
+    async play(t) {
+      const { page } = t;
+      let go;
+      const held = new Promise((r) => (go = r));
+      await page.route(/_bg\.wasm/, async (r) => { await held; await r.continue(); });
+      await page.goto(`${page.url().split("?")[0]}${view}`);
+      await page.reload();
+      await page.getByText("Preview. You can move and zoom once the viewer has loaded").waitFor({ timeout: 20000 });
+      check(!(await page.getByText("No annotations on this slide").isVisible()), "it says there are no annotations");
+      if (size !== PHONE) await page.getByText("Loading what is on this slide").waitFor();
+      await t.until("the preview's tiles are there", () => page.locator(".still img").evaluateAll((all) => all.length > 1 && all.every((i) => i.complete && i.naturalWidth)));
+      await page.screenshot({ path: join(out, `preview-${size.width}${view && "-link"}.png`) });
+      const still = await page.locator(".still img").first().evaluate((i) => {
+        const r = i.getBoundingClientRect(), c = document.querySelector("#patina").getBoundingClientRect();
+        return [r.left - c.left, r.top - c.top, r.width, r.height];
+      });
+      go();
+      await t.until("the preview has gone", async () => !(await page.locator(".still").count()), 60000);
+      const drawn = await page.evaluate(() => {
+        const { place, slide } = window.patina.page(), c = document.querySelector("#patina").getBoundingClientRect();
+        const [x, y, z] = place.view, [w, h] = slide.size;
+        return [c.width / 2 - x * z, c.height / 2 - y * z, w * z, h * z];
+      });
+      check(still.every((v, i) => Math.abs(v - drawn[i]) < 3), `the preview was at ${still.map(Math.round)}, the slide is at ${drawn.map(Math.round)}`);
+    },
+  })),
   {
     rule: "MSG-3",
     title: "the Cells card says that the cells are loading, not that there are none",

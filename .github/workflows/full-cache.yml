@@ -96,5 +96,5 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         run: |
           rustup target add wasm32-unknown-unknown
-          cargo build --release --target wasm32-unknown-unknown -p patina-app
+          cargo build --profile web --target wasm32-unknown-unknown -p patina-app
       - *make-room

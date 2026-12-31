@@ -126,6 +126,13 @@ the other with a see-through slider, and shows it through a lens; making
 a registration, the PHI decision sheet, slide QC and figures are in the
 Patina app only, not in the browser build.
 
+While the viewer is on its way (about 6 MB, on a first visit), a still preview of the
+image is in its place: a slide's small picture, then a few of its own tiles
+at the place and size at which the viewer will draw them (`web-shell/src/parts/Still.svelte`).
+A public example scan has its card's picture, unless the link names a slice. The
+page says **Preview** and how far along the viewer is. The browser build has its own
+profile in `Cargo.toml` (`web`), made for size except where pixels are worked on.
+
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
 [web-shell/README.md](https://github.com/jim-bo/patina/blob/main/web-shell/README.md) for working on the shell and

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const PAGE = '<script src="/app/shell/assets/index-AAAAAAAA.js"></script><a id="sign-in"></a>';
+const PAGE = '<script src="/app/shell/assets/index-AAAAAAAA.js"></script><link href="/app/patina-0123456789abcdef_bg.wasm"><a id="sign-in"></a>';
 
 /** Runs the check on a site that `answer`s, and a Cloudflare that says `cloudflare`. */
 async function check(t, answer, cloudflare = {}) {
@@ -69,9 +69,11 @@ test("a site that answers is looked at itself", async (t) => {
     : url === "/sign-in" ? [302, { location: "/" }, ""]
     : url === "/catalog-data/datasets.json" ? json({ datasets: [{ id: "x" }] })
     : url === "/api/v1/projects/catalog.x.0/slides" ? json([{}])
+    : url.endsWith(".wasm") ? [200, { "cache-control": "public, max-age=31536000, immutable" }, ""]
     : [200, {}, PAGE]);
   assert.equal(code, 0, log);
   assert.match(log, /people can sign in: yes/);
   assert.match(log, /the data catalog is live: yes/);
+  assert.match(log, /browsers keep the viewer: yes/);
   assert.ok(!asked.some((u) => u.startsWith("/cf/")) && !log.includes("::warning::"));
 });
