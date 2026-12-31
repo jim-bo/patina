@@ -71,6 +71,15 @@ const VIRTUAL_CACHE_BYTES: usize = 256 << 20;
 static POOL: Pool = Pool::new(512 << 20, 16 << 20);
 /// Most that the averaged levels made by [`OmeTiffSlide::swept`] may hold.
 const SWEPT_BYTES: u64 = 128 << 20;
+/// Minimum uncompressed size of a stored plane before zoomed-out virtual
+/// levels (`scale >= 8`) switch from exact 2×2 box averaging to stratified
+/// sampling (#1162). Smaller files — including typical single-level
+/// fluorescence scans — stay on the exact average.
+const SAMPLED_LEVEL_MIN_BYTES: u64 = 128 << 20;
+/// Stratified rows read per `scale x scale` source cell on large uncompressed
+/// tiled levels, and maximum stratified columns averaged along each read row.
+const SAMPLE_ROWS_PER_CELL: usize = 4;
+const SAMPLE_MAX_COLS_PER_CELL: usize = 16;
 
 fn bad(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("OME-TIFF: {}", msg.into()))
@@ -952,10 +961,13 @@ impl OmeTiffSlide {
         Ok(out)
     }
 
-    /// Fast zoomed-out tile for uncompressed tiled levels (`scale >= 8`):
-    /// averages a 2x2 pixel block at the centre of each `scale x scale` source
+    /// Fast zoomed-out tile for large uncompressed tiled levels (`scale >= 8`):
+    /// averages a stratified grid of pixels across each `scale x scale` source
     /// cell directly from the uncompressed tile offsets, avoiding reading
-    /// gigabytes of level-0 tiles to draw one overview (#1134).
+    /// gigabytes of level-0 tiles to draw one overview (#1134, #1162).
+    ///
+    /// Stored planes smaller than [`SAMPLED_LEVEL_MIN_BYTES`] return `Ok(None)`
+    /// so they stay on the exact 2×2 box average.
     fn sampled_virtual_tile(
         &self,
         channel: usize,
@@ -965,6 +977,13 @@ impl OmeTiffSlide {
     ) -> Result<Option<Vec<u8>>> {
         let img = self.image(channel, base_level)?;
         if !(img.tiled && img.compression == 1 && img.predictor == 1) {
+            return Ok(None);
+        }
+        let plane_bytes = img
+            .width
+            .saturating_mul(img.height)
+            .saturating_mul((self.samples() * img.sample.bytes()) as u64);
+        if plane_bytes < SAMPLED_LEVEL_MIN_BYTES {
             return Ok(None);
         }
         let p = self.planes[channel];
@@ -988,7 +1007,9 @@ impl OmeTiffSlide {
     }
 
     /// Sample one uncompressed tiled plane at `scale` into `(x, y, w, h)` by
-    /// averaging a 2x2 block at the centre of each `scale x scale` source cell.
+    /// averaging [`SAMPLE_ROWS_PER_CELL`] stratified rows × up to
+    /// [`SAMPLE_MAX_COLS_PER_CELL`] stratified columns spread across each
+    /// `scale x scale` source cell.
     fn sampled_plane(
         &self,
         file: usize,
@@ -1008,146 +1029,199 @@ impl OmeTiffSlide {
             usize::from(sample)
         };
         let chunk_row = img.chunk_row_bytes();
+        let cols_per_cell = SAMPLE_MAX_COLS_PER_CELL.min(scale as usize).max(1);
 
-        let axis = |start: u64, count: u32, limit: u64, chunk: u64| {
-            let mut pts = Vec::with_capacity(count as usize);
-            let mut runs: Vec<(u64, std::ops::Range<usize>)> = Vec::new();
+        // Stratified sample coordinates along one axis, grouped by chunk index.
+        // Coordinates increase monotonically, so each chunk forms one group.
+        let axis_groups = |start: u64, count: u32, limit: u64, chunk: u64, per_cell: usize| {
+            let mut groups: Vec<(u64, Vec<(usize, usize)>)> = Vec::new();
             for o in 0..count as usize {
                 let b0 = (start + o as u64).saturating_mul(scale).min(limit - 1);
                 let b1 = (b0.saturating_add(scale)).min(limit);
-                let mid = b0 + (b1 - b0) / 2;
-                let s0 = mid.saturating_sub(1).max(b0).min(limit - 1);
-                let c = s0 / chunk;
-                let c_end = ((c + 1) * chunk).min(limit);
-                let s1 = (s0 + 1).min(b1.saturating_sub(1)).min(c_end - 1);
-                pts.push((c, (s0 - c * chunk) as usize, (s1 - c * chunk) as usize));
-                if let Some(last) = runs.last_mut().filter(|r| r.0 == c) {
-                    last.1.end = o + 1;
-                } else {
-                    runs.push((c, o..o + 1));
+                let span = (b1 - b0).max(1);
+                let n = per_cell.min(span as usize);
+                for k in 0..n {
+                    let p = (b0 + ((2 * k as u64 + 1) * span) / (2 * n as u64)).min(b1 - 1);
+                    let c = p / chunk;
+                    let local = (p - c * chunk) as usize;
+                    if let Some(last) = groups.last_mut().filter(|g| g.0 == c) {
+                        last.1.push((o, local));
+                    } else {
+                        groups.push((c, vec![(o, local)]));
+                    }
                 }
             }
-            (pts, runs)
+            groups
         };
 
-        let (xs, col_runs) = axis(x, w, img.width, img.chunk_width);
-        let (ys, row_runs) = axis(y, h, img.height, img.chunk_height);
+        let col_groups = axis_groups(x, w, img.width, img.chunk_width, cols_per_cell);
+        let row_groups = axis_groups(y, h, img.height, img.chunk_height, SAMPLE_ROWS_PER_CELL);
 
-        let process_row_run = |cy: u64, oy_range: &std::ops::Range<usize>| -> Result<Vec<u8>> {
-            let mut band = vec![0u8; oy_range.len() * out_row];
-            let rows_in_chunk = img.rows_in_chunk(cy) as usize;
-            let min_ly = ys[oy_range.start].1;
-            let max_ly = ys[oy_range.end - 1].2;
-            let read_whole_span = oy_range.len() * 4 >= rows_in_chunk;
-            for (cx, ox_range) in &col_runs {
+        type Band = (usize, Vec<f64>, Vec<u32>);
+        let w_usize = w as usize;
+        let process_chunk_row = |cy: u64, row_samples: &[(usize, usize)]| -> Result<Band> {
+            let oy_min = row_samples[0].0;
+            let oy_max = row_samples[row_samples.len() - 1].0;
+            let oy_len = oy_max - oy_min + 1;
+            let mut sum = vec![0.0f64; oy_len * w_usize * ns];
+            let mut wt = vec![0u32; oy_len * w_usize];
+            let min_ly = row_samples[0].1;
+            let max_ly = row_samples[row_samples.len() - 1].1;
+            let n_rows = row_samples.len();
+            let span_bytes = (max_ly - min_ly + 1) * chunk_row;
+            // On 4–16 KiB disk pages, row reads closer than ~16 KiB apart
+            // fault the same pages anyway; read the contiguous span once.
+            let read_whole_span = n_rows > 1 && span_bytes <= n_rows * 16_384;
+
+            let accumulate_row = |row_bytes: &[u8],
+                                  buf_x0: usize,
+                                  oy: usize,
+                                  col_samples: &[(usize, usize)],
+                                  sum: &mut [f64],
+                                  wt: &mut [u32]| {
+                let row_slot = (oy - oy_min) * w_usize;
+                if img.sample == SampleKind::U8 {
+                    for &(ox, lx) in col_samples {
+                        let src = (lx - buf_x0) * spp + first_sample;
+                        let dst = (row_slot + ox) * ns;
+                        for s in 0..ns {
+                            sum[dst + s] += f64::from(row_bytes[src + s]);
+                        }
+                        wt[row_slot + ox] += 1;
+                    }
+                } else {
+                    for &(ox, lx) in col_samples {
+                        let src = (lx - buf_x0) * spp + first_sample;
+                        let dst = (row_slot + ox) * ns;
+                        for s in 0..ns {
+                            sum[dst + s] += get(row_bytes, src + s, img.sample);
+                        }
+                        wt[row_slot + ox] += 1;
+                    }
+                }
+            };
+
+            for (cx, col_samples) in &col_groups {
                 let idx = img.chunk_index(*cx, cy, sample);
                 let byte_count = img.byte_counts[idx];
                 if byte_count == 0 {
                     continue;
                 }
                 let base_off = img.offsets[idx];
-                let min_lx = xs[ox_range.start].1;
-                let max_lx = xs[ox_range.end - 1].2;
+                let min_lx = col_samples[0].1;
+                let max_lx = col_samples[col_samples.len() - 1].1;
                 let span_x_start = min_lx * spp * size;
                 let span_x_len = (max_lx - min_lx + 1) * spp * size;
 
-                let write_row = |buf: &[u8],
-                                 buf_row0: usize,
-                                 buf_x0: usize,
-                                 oy: usize,
-                                 ly0: usize,
-                                 ly1: usize,
-                                 band: &mut [u8]| {
-                    let r0 = (ly0 - buf_row0) * chunk_row;
-                    let r1 = (ly1 - buf_row0) * chunk_row;
-                    let dst_row = (oy - oy_range.start) * out_row;
-                    for ox in ox_range.clone() {
-                        let (_, lx0, lx1) = xs[ox];
-                        let x0 = (lx0 - buf_x0) * spp;
-                        let x1 = (lx1 - buf_x0) * spp;
-                        for s in 0..ns {
-                            let fs = first_sample + s;
-                            let v = 0.25
-                                * (get(&buf[r0..], x0 + fs, img.sample)
-                                    + get(&buf[r0..], x1 + fs, img.sample)
-                                    + get(&buf[r1..], x0 + fs, img.sample)
-                                    + get(&buf[r1..], x1 + fs, img.sample));
-                            put(&mut band[dst_row..], ox * ns + s, img.sample, v);
-                        }
-                    }
-                };
-
                 if read_whole_span {
                     let rel = (min_ly * chunk_row) as u64;
-                    let len = (max_ly - min_ly + 1) * chunk_row;
-                    if rel + len as u64 > byte_count {
+                    if rel + span_bytes as u64 > byte_count {
                         continue;
                     }
-                    let mut data = tiff.read_at(base_off + rel, len)?;
+                    let mut data = tiff.read_at(base_off + rel, span_bytes)?;
                     if !tiff.little_endian() && size > 1 {
                         for chunk in data.chunks_exact_mut(size) {
                             chunk.reverse();
                         }
                     }
-                    for oy in oy_range.clone() {
-                        let (_, ly0, ly1) = ys[oy];
-                        write_row(&data, min_ly, 0, oy, ly0, ly1, &mut band);
+                    for &(oy, ly) in row_samples {
+                        let r = (ly - min_ly) * chunk_row;
+                        accumulate_row(
+                            &data[r..r + chunk_row],
+                            0,
+                            oy,
+                            col_samples,
+                            &mut sum,
+                            &mut wt,
+                        );
                     }
                 } else {
-                    for oy in oy_range.clone() {
-                        let (_, ly0, ly1) = ys[oy];
-                        let rel = (ly0 * chunk_row + span_x_start) as u64;
-                        let len = (ly1 - ly0) * chunk_row + span_x_len;
-                        if rel + len as u64 > byte_count {
+                    for &(oy, ly) in row_samples {
+                        let rel = (ly * chunk_row + span_x_start) as u64;
+                        if rel + span_x_len as u64 > byte_count {
                             continue;
                         }
-                        let mut data = tiff.read_at(base_off + rel, len)?;
+                        let mut data = tiff.read_at(base_off + rel, span_x_len)?;
                         if !tiff.little_endian() && size > 1 {
                             for chunk in data.chunks_exact_mut(size) {
                                 chunk.reverse();
                             }
                         }
-                        write_row(&data, ly0, min_lx, oy, ly0, ly1, &mut band);
+                        accumulate_row(&data, min_lx, oy, col_samples, &mut sum, &mut wt);
                     }
                 }
             }
-            Ok(band)
+            Ok((oy_min, sum, wt))
         };
 
-        let mut out = vec![0u8; h as usize * out_row];
-        let chunks_touched = row_runs.len() * col_runs.len();
-        if chunks_touched >= 64 && row_runs.len() >= 2 {
-            let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        let mut total_sum = vec![0.0f64; h as usize * w_usize * ns];
+        let mut total_wt = vec![0u32; h as usize * w_usize];
+        let chunks_touched = row_groups.len() * col_groups.len();
+        let bands: Vec<Band> = if chunks_touched >= 64 && row_groups.len() >= 2 {
+            let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
             let next = AtomicU64::new(0);
-            let parts: Vec<Vec<(usize, Vec<u8>)>> = std::thread::scope(|s| {
+            std::thread::scope(|s| {
                 let handles: Vec<_> = (0..threads)
                     .map(|_| {
-                        s.spawn(|| -> Result<Vec<(usize, Vec<u8>)>> {
+                        s.spawn(|| -> Result<Vec<Band>> {
                             let mut local = Vec::new();
                             loop {
                                 let i = next.fetch_add(1, Ordering::Relaxed) as usize;
-                                let Some((cy, oy_range)) = row_runs.get(i) else {
+                                let Some((cy, row_samples)) = row_groups.get(i) else {
                                     return Ok(local);
                                 };
-                                local.push((oy_range.start, process_row_run(*cy, oy_range)?));
+                                local.push(process_chunk_row(*cy, row_samples)?);
                             }
                         })
                     })
                     .collect();
-                handles
-                    .into_iter()
-                    .map(|t| t.join().map_err(|_| bad("sampling stopped"))?)
-                    .collect::<Result<Vec<_>>>()
-            })?;
-            for (oy_start, band) in parts.into_iter().flatten() {
-                let off = oy_start * out_row;
-                out[off..off + band.len()].copy_from_slice(&band);
-            }
+                let mut all = Vec::with_capacity(row_groups.len());
+                for t in handles {
+                    all.extend(t.join().map_err(|_| bad("sampling stopped"))??);
+                }
+                Ok::<_, PatinaError>(all)
+            })?
         } else {
-            for (cy, oy_range) in &row_runs {
-                let band = process_row_run(*cy, oy_range)?;
-                let off = oy_range.start * out_row;
-                out[off..off + band.len()].copy_from_slice(&band);
+            row_groups
+                .iter()
+                .map(|(cy, row_samples)| process_chunk_row(*cy, row_samples))
+                .collect::<Result<Vec<_>>>()?
+        };
+
+        for (oy_min, sum, wt) in bands {
+            let base = oy_min * w_usize;
+            for (k, &w_val) in wt.iter().enumerate() {
+                if w_val == 0 {
+                    continue;
+                }
+                total_wt[base + k] += w_val;
+                let dst = (base + k) * ns;
+                let src = k * ns;
+                for s in 0..ns {
+                    total_sum[dst + s] += sum[src + s];
+                }
+            }
+        }
+
+        let mut out = vec![0u8; h as usize * out_row];
+        for oy in 0..h as usize {
+            let dst_row = oy * out_row;
+            let row_slot = oy * w_usize;
+            for ox in 0..w_usize {
+                let w_val = total_wt[row_slot + ox];
+                if w_val == 0 {
+                    continue;
+                }
+                let inv = 1.0 / f64::from(w_val);
+                let src = (row_slot + ox) * ns;
+                for s in 0..ns {
+                    put(
+                        &mut out[dst_row..],
+                        ox * ns + s,
+                        img.sample,
+                        total_sum[src + s] * inv,
+                    );
+                }
             }
         }
         Ok(out)
@@ -2842,7 +2916,7 @@ mod tests {
             info.microns_per_pixel
         );
 
-        // Level 3 (scale = 8) uses the fast sampled_virtual_tile path.
+        // Level 3 (scale = 8) averages this 25 MB file exactly (< SAMPLED_LEVEL_MIN_BYTES).
         let overview = pollster::block_on(slide.tile(TileKey::new(3, 0, 0))).unwrap();
         let TileData::Rgba8(px) = &overview.data else {
             panic!("expected RGBA8 tile");
@@ -2991,5 +3065,290 @@ mod tests {
         assert_eq!(at(240, 40), [50, 190, 60, 255]);
         assert_eq!(at(50, 150), [50, 70, 210, 255]);
         assert_eq!(at(240, 150), [215, 175, 45, 255]);
+    }
+
+    /// Issue 1162: small uncompressed tiled files (such as single-level
+    /// fluorescence scans below `SAMPLED_LEVEL_MIN_BYTES`) must stay on the
+    /// exact box average rather than sub-sampling, so small bright features
+    /// off the cell centre are never lost.
+    #[test]
+    fn small_uncompressed_tiled_ome_is_averaged_exactly_not_sampled() {
+        let (w, h, tw, th) = (4096u32, 512u32, 512u32, 512u32);
+        let nx = w / tw;
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="Fluo"><Pixels ID="Pixels:0" DimensionOrder="XYZCT" Type="uint16" SizeX="{w}" SizeY="{h}" SizeZ="1" SizeC="1" SizeT="1"><Channel ID="Channel:0:0" Name="DAPI" SamplesPerPixel="1"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="0" PlaneCount="1"/></Pixels></Image></OME>"#
+        );
+
+        let mut out = Vec::new();
+        out.extend_from_slice(b"II");
+        out.extend_from_slice(&42u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+
+        // One 512x512 u16 tile where every 8x8 cell has a single bright pixel
+        // at its corner (0, 0) = 6400 and 0 elsewhere. Exact 8x8 average is 100;
+        // centre-2x2 sampling missed it completely and produced 0.
+        let tile_off = out.len() as u32;
+        let tile_bytes = tw * th * 2;
+        for y in 0..th {
+            for x in 0..tw {
+                let v: u16 = if x % 8 == 0 && y % 8 == 0 { 6400 } else { 0 };
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        let desc_off = out.len() as u32;
+        out.extend_from_slice(xml.as_bytes());
+        out.push(0);
+        let desc_len = xml.len() as u32 + 1;
+
+        let toff_off = out.len() as u32;
+        for _ in 0..nx {
+            out.extend_from_slice(&tile_off.to_le_bytes());
+        }
+        let tcnt_off = out.len() as u32;
+        for _ in 0..nx {
+            out.extend_from_slice(&tile_bytes.to_le_bytes());
+        }
+
+        let ifd_off = out.len() as u32;
+        out[4..8].copy_from_slice(&ifd_off.to_le_bytes());
+        let entries: [(u16, u16, u32, u32); 12] = [
+            (256, 4, 1, w),
+            (257, 4, 1, h),
+            (258, 3, 1, 16),
+            (259, 3, 1, 1),
+            (262, 3, 1, 1),
+            (270, 2, desc_len, desc_off),
+            (277, 3, 1, 1),
+            (284, 3, 1, 1),
+            (322, 4, 1, tw),
+            (323, 4, 1, th),
+            (324, 4, nx, toff_off),
+            (325, 4, nx, tcnt_off),
+        ];
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        for (tag, kind, count, val) in entries {
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
+            out.extend_from_slice(&val.to_le_bytes());
+        }
+        out.extend_from_slice(&0u32.to_le_bytes());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("small_fluo.ome.tif");
+        std::fs::write(&path, &out).unwrap();
+
+        let slide = crate::open(&path).unwrap();
+        assert_eq!(slide.info().levels.len(), 4);
+        let tile = pollster::block_on(slide.tile(TileKey::new(3, 0, 0))).unwrap();
+        let TileData::Channels { planes, .. } = &tile.data else {
+            panic!("expected Channels tile");
+        };
+        assert_eq!(planes.len(), 1);
+        let px: Vec<u16> = planes[0]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes(*c))
+            .collect();
+        assert_eq!(px.len(), 512 * 64);
+        assert!(
+            px.iter().all(|&v| v == 100),
+            "expected exact box average 100 everywhere, saw min={} max={}",
+            px.iter().copied().min().unwrap_or(0),
+            px.iter().copied().max().unwrap_or(0),
+        );
+    }
+
+    /// Issue 1162: large uncompressed tiled BigTIFFs (> `SAMPLED_LEVEL_MIN_BYTES`)
+    /// use stratified sampling so zoomed-out views at 1:16 and 1:32 stay close
+    /// to a true box average without speckling, while 1:256 stays fast.
+    #[test]
+    fn large_uncompressed_tiled_bigtiff_stratified_sampling_is_smooth_and_fast() {
+        let (w, h, tw, th) = (75_250u64, 48_740u64, 512u64, 512u64);
+        let (nx, ny) = (w.div_ceil(tw), h.div_ceil(th));
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="H&amp;E"><Pixels ID="Pixels:0" DimensionOrder="XYZCT" Type="uint8" SizeX="{w}" SizeY="{h}" SizeZ="1" SizeC="3" SizeT="1" Interleaved="true" PhysicalSizeX="0.2738" PhysicalSizeXUnit="µm"><Channel ID="Channel:0:0" SamplesPerPixel="3"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="0" PlaneCount="1"/></Pixels></Image></OME>"#
+        );
+
+        // Synthetic H&E-like 512x512 tile: pink stroma with ~20px dark purple
+        // nuclei and scanner grain.
+        let mut tile_rgb = vec![0u8; (tw * th * 3) as usize];
+        let mut seed = 0x1234_5678_9abc_def0u64;
+        let mut next_u64 = || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            seed
+        };
+        let mut nuclei = Vec::new();
+        for _ in 0..750 {
+            let cx = (next_u64() % tw) as i32;
+            let cy = (next_u64() % th) as i32;
+            let r = 8 + (next_u64() % 7) as i32;
+            nuclei.push((cx, cy, r * r));
+        }
+        for y in 0..th as i32 {
+            for x in 0..tw as i32 {
+                let in_nucleus = nuclei
+                    .iter()
+                    .any(|&(cx, cy, r2)| (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2);
+                let base = if in_nucleus {
+                    [85i32, 55, 130]
+                } else {
+                    [235, 180, 205]
+                };
+                let idx = ((y as u64 * tw + x as u64) * 3) as usize;
+                for c in 0..3 {
+                    let jitter = ((next_u64() >> 56) as i32 % 17) - 8;
+                    tile_rgb[idx + c] = (base[c] + jitter).clamp(0, 255) as u8;
+                }
+            }
+        }
+
+        // Write a BigTIFF where every tile points at `tile_rgb`.
+        let mut out = Vec::new();
+        out.extend_from_slice(b"II");
+        out.extend_from_slice(&43u16.to_le_bytes());
+        out.extend_from_slice(&8u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
+
+        let tile_off = out.len() as u64;
+        let tile_bytes = tile_rgb.len() as u64;
+        out.extend_from_slice(&tile_rgb);
+
+        let desc_off = out.len() as u64;
+        out.extend_from_slice(xml.as_bytes());
+        out.push(0);
+        let desc_len = xml.len() as u64 + 1;
+
+        let toff_off = out.len() as u64;
+        for _ in 0..(nx * ny) {
+            out.extend_from_slice(&tile_off.to_le_bytes());
+        }
+        let tcnt_off = out.len() as u64;
+        for _ in 0..(nx * ny) {
+            out.extend_from_slice(&tile_bytes.to_le_bytes());
+        }
+
+        let u64b = |v: u64| v.to_le_bytes();
+        let bps_inline = [8, 0, 8, 0, 8, 0, 0, 0];
+        let ifd_off = out.len() as u64;
+        out[8..16].copy_from_slice(&ifd_off.to_le_bytes());
+        let entries: [(u16, u16, u64, [u8; 8]); 12] = [
+            (256, 4, 1, u64b(w)),
+            (257, 4, 1, u64b(h)),
+            (258, 3, 3, bps_inline),
+            (259, 3, 1, u64b(1)),
+            (262, 3, 1, u64b(2)),
+            (270, 2, desc_len, u64b(desc_off)),
+            (277, 3, 1, u64b(3)),
+            (284, 3, 1, u64b(1)),
+            (322, 4, 1, u64b(tw)),
+            (323, 4, 1, u64b(th)),
+            (324, 16, nx * ny, u64b(toff_off)),
+            (325, 16, nx * ny, u64b(tcnt_off)),
+        ];
+        out.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+        for (tag, kind, count, val) in entries {
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
+            out.extend_from_slice(&val);
+        }
+        out.extend_from_slice(&0u64.to_le_bytes());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large_textured_he.btf");
+        std::fs::write(&path, &out).unwrap();
+
+        let slide = crate::open(&path).unwrap();
+
+        let neighbor_diff = |img: &[f64], side: usize| -> f64 {
+            let mut sum = 0.0;
+            let mut count = 0usize;
+            for y in 0..side {
+                for x in 0..side {
+                    let i = (y * side + x) * 3;
+                    if x + 1 < side {
+                        let j = (y * side + x + 1) * 3;
+                        for c in 0..3 {
+                            sum += (img[i + c] - img[j + c]).abs();
+                        }
+                        count += 3;
+                    }
+                    if y + 1 < side {
+                        let j = ((y + 1) * side + x) * 3;
+                        for c in 0..3 {
+                            sum += (img[i + c] - img[j + c]).abs();
+                        }
+                        count += 3;
+                    }
+                }
+            }
+            sum / count as f64
+        };
+
+        for (level, scale) in [(4u32, 16usize), (5u32, 32usize)] {
+            let side = tw as usize / scale;
+            let mut true_avg = vec![0.0f64; side * side * 3];
+            for by in 0..side {
+                for bx in 0..side {
+                    let mut acc = [0.0f64; 3];
+                    for dy in 0..scale {
+                        for dx in 0..scale {
+                            let idx = ((by * scale + dy) * tw as usize + bx * scale + dx) * 3;
+                            for c in 0..3 {
+                                acc[c] += f64::from(tile_rgb[idx + c]);
+                            }
+                        }
+                    }
+                    let inv = 1.0 / (scale * scale) as f64;
+                    let dst = (by * side + bx) * 3;
+                    for c in 0..3 {
+                        true_avg[dst + c] = acc[c] * inv;
+                    }
+                }
+            }
+
+            let tile = pollster::block_on(slide.tile(TileKey::new(level, 0, 0))).unwrap();
+            let TileData::Rgba8(px) = &tile.data else {
+                panic!("expected RGBA8 tile");
+            };
+            let mut got = vec![0.0f64; side * side * 3];
+            let mut mae = 0.0;
+            for by in 0..side {
+                for bx in 0..side {
+                    let src = (by * tile.width as usize + bx) * 4;
+                    let dst = (by * side + bx) * 3;
+                    for c in 0..3 {
+                        got[dst + c] = f64::from(px[src + c]);
+                        mae += (got[dst + c] - true_avg[dst + c]).abs();
+                    }
+                }
+            }
+            mae /= (side * side * 3) as f64;
+            let true_nd = neighbor_diff(&true_avg, side);
+            let got_nd = neighbor_diff(&got, side);
+            assert!(
+                mae < 5.0,
+                "scale 1:{scale}: MAE {mae:.2} vs true average is too high"
+            );
+            assert!(
+                got_nd < true_nd * 1.15,
+                "scale 1:{scale}: neighbor diff {got_nd:.2} vs true {true_nd:.2} is too speckled"
+            );
+        }
+
+        // Whole-slide 1:256 overview stays fast.
+        let started = std::time::Instant::now();
+        let overview = pollster::block_on(slide.tile(TileKey::new(8, 0, 0))).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "1:256 overview took {:?}",
+            started.elapsed()
+        );
+        assert_eq!((overview.width, overview.height), (294, 191));
     }
 }
