@@ -1829,7 +1829,7 @@ impl CatalogPanel {
                         Ok(format!("Fetched {}", fetch_name(&row.case, &row.slide)))
                     }
                     Err(_) if stop() => Err(format!(
-                        "Stopped. Opening the {kind} again picks up where it left off."
+                        "Stopped. Opening the {kind} again keeps the files it finished and fetches the rest."
                     )),
                     Err(e) => Err(format!("Could not fetch the {kind}: {e}")),
                 });

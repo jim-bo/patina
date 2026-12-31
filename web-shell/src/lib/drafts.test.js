@@ -12,13 +12,20 @@ test("empty and whitespace-only drafts do not prompt before reload", () => {
 test("half-written note, reply, amendment, or answer prompts before reload", () => {
   assert.equal(hasUnsentDrafts([{ text: "Check margin", about: null }]), true);
   assert.equal(hasUnsentDrafts([{ text: "", about: null }, { text: "Reply text", about: null }]), true);
-  assert.equal(hasUnsentDrafts([{ replying: null, amending: ["f1", "Revised finding"], answers: {} }]), true);
+  assert.equal(hasUnsentDrafts([{ replying: null, amending: ["f1", "Revised finding", "Finding"], answers: {} }]), true);
   assert.equal(hasUnsentDrafts([{ replying: null, amending: null, answers: { q1: "Yes, invasive" } }]), true);
+});
+
+test("a finding opened for editing prompts only once its words change", () => {
+  const edit = (text) => hasUnsentDrafts([{ replying: null, amending: ["f1", text, "Atypical nuclei"], answers: {} }]);
+  assert.equal(edit("Atypical nuclei"), false);
+  assert.equal(edit("Atypical nuclei, focal"), true);
+  assert.equal(edit(""), false);
 });
 
 test("cleared drafts stop prompting", () => {
   const note = { text: "Draft note", about: null };
-  const state = { replying: null, amending: ["f1", "Edited"], answers: { q1: "Answer" } };
+  const state = { replying: null, amending: ["f1", "Edited", "Finding"], answers: { q1: "Answer" } };
   assert.equal(hasUnsentDrafts([note, state]), true);
   note.text = "";
   state.amending = null;

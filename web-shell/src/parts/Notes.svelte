@@ -236,7 +236,7 @@
                       <div class="line">
                         <button onclick={() => review(n, "accept")}>Accept</button>
                         <button onclick={() => review(n, "reject")}>Reject</button>
-                        <button class="quiet" title="Accept it in your own words; the agent's stay on record" onclick={() => (mine.amending = [n.id, n.text])}>Edit</button>
+                        <button class="quiet" title="Accept it in your own words; the agent's stay on record" onclick={() => (mine.amending = [n.id, n.text, n.text])}>Edit</button>
                         {#if n.anchor}<button class="quiet" title="Accept it and draw it as an annotation, with its class" onclick={() => review(n, "promote")}>Make annotation</button>{/if}
                       </div>
                     {:else}
