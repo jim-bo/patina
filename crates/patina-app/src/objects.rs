@@ -386,12 +386,18 @@ fn apply_props(a: &mut Annotation, args: &Value, classes: &[PathClass]) -> Resul
     Ok(())
 }
 
+/// Width and height of a slide in its pixels.
+pub(crate) fn slide_size(i: &patina_core::SlideInfo) -> [f64; 2] {
+    [i.width() as f64, i.height() as f64]
+}
+
 /// The annotations as GeoJSON with measurements, for reads.
 pub fn features_json(v: &dyn Viewer, args: &Value) -> Value {
     let Some(set) = v.annotations() else {
         return json!({ "type": "FeatureCollection", "features": [] });
     };
     let mpp = v.slide_info().and_then(|i| i.microns_per_pixel);
+    let size = v.slide_info().map(slide_size);
     let only: Option<Vec<String>> = args.get("ids").and_then(Value::as_array).map(|a| {
         a.iter()
             .filter_map(|x| x.as_str().map(str::to_owned))
@@ -415,7 +421,7 @@ pub fn features_json(v: &dyn Viewer, args: &Value) -> Value {
         })
         .map(|a| {
             let mut f = geojson::to_feature(a, set.classes());
-            f["properties"]["patina"]["measurements"] = a.measurements(mpp);
+            f["properties"]["patina"]["measurements"] = a.measurements(mpp, size);
             f["properties"]["patina"]["selected"] = set.is_selected(&a.id).into();
             f
         })

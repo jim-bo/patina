@@ -381,7 +381,7 @@ impl Batch {
         for d in slides {
             let slide = block_on(self.store.get_slide(&self.project, &d.slide));
             let Ok(slide) = slide else { continue };
-            let Ok(patient) = slide_cells::patient(&slide) else {
+            let Some(patient) = patina_core::clinical::case_of(&slide) else {
                 continue;
             };
             numbers.push(Numbered {

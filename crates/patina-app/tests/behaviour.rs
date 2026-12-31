@@ -742,6 +742,7 @@ behaviours! {
     undo_takes_back_a_corner
     undo_takes_back_a_tag
     undo_takes_back_found_cells
+    classify_says_which_classes_went
     undo_takes_back_the_last_change
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells

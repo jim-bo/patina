@@ -91,7 +91,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
-| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, removing points, finding cells again when that replaces cells that had a class, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
+| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, removing points, finding cells again when that replaces cells that had a class, classifying cells by a measurement when that replaces classes they had from elsewhere, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
 | MSG-2 | It worked, but you can't see it, such as a copy, an export, or a command from **Find anything** that changed nothing you see | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends. A slide that is still loading says so on the slide itself, until every part is sharp and every channel is there; cells on their way say how much of them is here | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |

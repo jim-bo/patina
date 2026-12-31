@@ -2602,13 +2602,13 @@ fn my_annotations_card(
 pub fn selected(
     ui: &mut egui::Ui,
     set: &Annotations,
-    microns_per_pixel: Option<f64>,
+    (microns_per_pixel, size): (Option<f64>, Option<[f64; 2]>),
     run: &mut Vec<Edit>,
 ) {
     use crate::icons as ic;
     let Some(a) = set.primary() else { return };
     let n = set.selected_ids().len();
-    let m = a.measurements(microns_per_pixel);
+    let m = a.measurements(microns_per_pixel, size);
     ui.horizontal(|ui| {
         swatch(ui, a.display_color(set.classes()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2643,6 +2643,9 @@ pub fn selected(
         })
     {
         ui.label(egui::RichText::new(big).size(20.0).strong());
+        if m["past_edge"] == true && !place {
+            ui.weak("The part on the slide. The outline runs past its edge.");
+        }
     }
     ui.add_space(2.0);
     ui.horizontal_wrapped(|ui| {

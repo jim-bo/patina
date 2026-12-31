@@ -215,7 +215,11 @@ fn regions(v: &dyn Viewer, args: &Value) -> Result<Regions, String> {
             .clone()
             .or_else(|| a.class.clone())
             .unwrap_or_else(|| format!("{} {}", a.shape.kind(), &id[..id.len().min(8)]));
-        out.push((name, Some(id.clone()), r, Some(a.shape.area())));
+        // No cell lies beyond the slide's edge.
+        let size = v.slide_info().map(crate::objects::slide_size);
+        let area = size.and_then(|s| a.shape.area_within(s));
+        let area = area.unwrap_or_else(|| a.shape.area());
+        out.push((name, Some(id.clone()), r, Some(area)));
     }
     if args["whole_slide"].as_bool() == Some(true) || out.is_empty() {
         let r = region_arg(v, &json!({ "whole_slide": true }))?;

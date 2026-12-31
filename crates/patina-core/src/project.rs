@@ -1590,6 +1590,17 @@ pub trait ProjectStore: MaybeSendSync {
         Ok(Vec::new())
     }
 
+    /// The same tables to read from: what was measured on a slide is of the
+    /// patient the slide is of now ([`crate::slide_cells::follow_cases`]).
+    async fn tables_by_patient(&self, project: &ProjectId) -> Result<Vec<Table>> {
+        let mut tables = self.list_clinical(project).await?;
+        if tables.iter().any(|t| t.measured.is_some()) {
+            let slides = self.query_slides(project, &SlideQuery::default()).await?;
+            crate::slide_cells::follow_cases(&mut tables, &slides);
+        }
+        Ok(tables)
+    }
+
     /// Its patients: of its slides and of every scan it has, with what the
     /// tables say about them.
     async fn list_patients(&self, project: &ProjectId) -> Result<Vec<Patient>> {

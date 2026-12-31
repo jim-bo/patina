@@ -860,7 +860,10 @@ impl ViewerApp {
         annotate::selected(
             ui,
             &s.annotations,
-            s.info().microns_per_pixel,
+            (
+                s.info().microns_per_pixel,
+                Some(crate::objects::slide_size(s.info())),
+            ),
             &mut self.pending,
         );
     }
@@ -881,7 +884,9 @@ impl ViewerApp {
                     .id_salt("details-card")
                     .max_height((at.height() - 260.0).max(160.0))
                     .show(ui, |ui| {
-                        annotate::selected(ui, &s.annotations, s.info().microns_per_pixel, pending);
+                        let size = crate::objects::slide_size(s.info());
+                        let scale = (s.info().microns_per_pixel, Some(size));
+                        annotate::selected(ui, &s.annotations, scale, pending);
                     });
             },
         );

@@ -288,6 +288,13 @@ const BEHAVIOURS = [
       await report.getByRole("button", { name: "Count again", exact: true }).click();
       await report.getByText("Counted the cells of 2 slides.").waitFor({ timeout: 30000 });
       same("CASE-04", await caseOf("Multiplex"), "Multiplex case set from left-out report");
+
+      // 3) The counts go with a slide to its new case (#1126).
+      const field = "measured:cells/Cells counted";
+      const counted = async () => (await api("POST", `/projects/${id}/patient-data/find`, { measured: [field] })).shown.flatMap((p) => p.measured?.length ? [p.id] : []).sort();
+      same(["CASE-03", "CASE-04"], await counted(), "the patients with counts");
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides.Multiplex], source: "user", pairs: [["Case", "CASE-05"]] });
+      same(["CASE-03", "CASE-05"], await counted(), "the patients with counts after a new case");
     },
   })),
   {
@@ -1974,6 +1981,129 @@ const BEHAVIOURS = [
       await t.until("the classes are back", async () => (await classed()) === had);
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-1",
+    title: `classifying by a measurement says how many cells had a class of their own, with Undo, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      // As a pathologist's own classes come, from a file.
+      const cell = (k, name) => ({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [[[20000 + 40 * k, 15000], [20010 + k + 40 * k, 15000], [20010 + k + 40 * k, 15010], [20000 + 40 * k, 15010], [20000 + 40 * k, 15000]]] },
+        properties: { objectType: "detection", classification: { name }, measurements: { Size: 10 + k } },
+      });
+      await t.detections([0, 1, 2, 3, 4].map((k) => cell(k, k < 3 ? "Tumor" : "Lymphocyte")));
+      const classes = async () => Object.keys((await t.run("detections.summary")).classes).sort();
+      await t.task("Cells");
+      await page.getByText("Classify by one measurement").click({ timeout: 15000 });
+      const classify = async (threshold) => {
+        await page.getByLabel("Measurement").selectOption("Size");
+        await page.getByLabel("Threshold value").fill(String(threshold));
+        await t.button("Classify cells").click();
+        await t.until("they have the new classes", async () => (await classes()).join() === "High,Low");
+      };
+      const said = page.getByRole("status").filter({ hasText: /^Classifying replaced/ });
+      await classify(12);
+      await t.until("it says 5 cells", async () => (await said.innerText()).includes("replaced the classes that 5 cells had"), 5000);
+      await page.screenshot({ path: join(out, `classify-replaced-${size.width}.png`) });
+      await said.getByRole("button", { name: "Undo" }).click();
+      await t.until("the classes are back", async () => (await classes()).join() === "Lymphocyte,Tumor");
+      // Another cut-off for the same measurement loses nobody's work.
+      await classify(12);
+      await said.waitFor();
+      await said.waitFor({ state: "detached", timeout: 20000 });
+      await classify(13);
+      await page.waitForTimeout(500);
+      check(!(await said.count()), "moving the threshold is said as if classes were lost");
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
+    title: `the area of an outline that runs past the slide's edge is that of the part on the slide, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      const facts = page.locator(".details .facts").first();
+      const past = page.getByText("It runs past the slide's edge. The area is that of the part on the slide.");
+      const add = (x) => t.run("objects.add", { geometry: { type: "Polygon", coordinates: [[[x, 1000], [x + 1000, 1000], [x + 1000, 2000], [x, 2000], [x, 1000]]] } });
+      const open = async (id) => {
+        await t.run("objects.select", { ids: [id] });
+        await facts.waitFor();
+        return (await facts.innerText()).split(" · ")[0];
+      };
+      const whole = await open((await add(1000)).id);
+      check(!(await past.count()), "it is said of an outline on the slide");
+      const { id } = await add(-800);
+      const part = await open(id);
+      await past.waitFor();
+      await page.screenshot({ path: join(out, `past-the-edge-${size.width}.png`) });
+      const n = (s) => Number(s.replace(/[^0-9.]/g, "")) * (/mm²/.test(s) ? 1e6 : 1);
+      check(Math.abs(n(part) / n(whole) - 0.2) < 0.01, `a fifth of ${whole} is ${part}`);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PANE-4",
+    title: `a linked slide that ends before the other's position says so, on ${on}`,
+    size,
+    slide: "Large",
+    also: ["Large"],
+    async play(t) {
+      const { page } = t;
+      await t.run("project.update-slide", { slide: String(t.project.slides.Large), pixel_size: 20 });
+      await t.reload();
+      await t.compare();
+      await t.button("Linked").click();
+      const ran = async () => (await t.run("compare.state")).panes.map((p) => p.ran_out);
+      // As the person: an agent's own view leaves theirs where it is.
+      const go = (at) => page.evaluate((center_px) => window.patina.act("compare.view", { pane: 0, center_px, zoom: 1 }), at);
+      await go([400, 400]);
+      await t.until("both show the place", async () => (await ran()).join() === "false,false");
+      await go([3000, 3000]);
+      await t.until("the smaller one has nothing there", async () => (await ran()).join() === "false,true");
+      await t.still();
+      await page.screenshot({ path: join(out, `ran-out-${size.width}.png`) });
+      await t.button("Unlinked").click();
+      await t.until("on its own it claims nothing", async () => (await ran()).join() === "false,false");
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "WORD-3",
+    title: `a chart's values can be read to their end, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t, { id, slides } = t.project;
+      const said = ["Spindle cell melanoma, NOS", "Spindle cell melanoma, type B", "Epithelioid cell melanoma"];
+      for (const [i, name] of ["H&E", "Multiplex", "Damaged"].entries())
+        await api("POST", `/projects/${id}/metadata/set`, { slides: [slides[name]], source: "user", pairs: [["Case", `P${i}`]] });
+      await api("POST", `/projects/${id}/patient-data/import`, { name: "Diagnoses", text: `Case\tDiagnosis\n${said.map((d, i) => `P${i}\t${d}`).join("\n")}\n`, patient: "Case", columns: [{ source: "Diagnosis", field: "diagnosis" }] });
+      await page.goto(`${origin}/app/#/projects/${id}/summary`);
+      const chart = page.getByRole("region", { name: "Diagnosis" });
+      const names = chart.locator(".bar .l");
+      await names.first().waitFor();
+      await page.screenshot({ path: join(out, `chart-values-${size.width}.png`) });
+      for (const d of said) check((await names.allInnerTexts()).includes(d), `${d} is there`);
+      const cut = await names.evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight).map((e) => e.textContent));
+      same([], cut, "values cut short");
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page is no wider than the window");
+    },
+  })),
+  {
+    rule: "WORD-3",
+    title: "published patient data names each field once, and counts fields",
+    async play(t) {
+      const { page } = t, { id, slides } = t.project;
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides["H&E"]], source: "user", pairs: [["Case", "P1"]] });
+      await api("POST", `/projects/${id}/patient-data/import`, { name: "Site", text: "Case\tSite\nP1\tSkin\n", patient: "Case", columns: [{ source: "Site", field: "site" }] });
+      const column = (source, field, label) => ({ source, field, label, detail: "", fits: 3, missing: 0, unfit: 0, unfit_values: [] });
+      const columns = [column("a", "stage", "Stage group"), column("b", "stage", "Stage group"), column("c", "age", "Age"), column("d", "survival-days", "Survival or follow-up time"), column("e", "survival-days", "Survival or follow-up time")];
+      await page.route("**/patient-data/published", (r) => r.fulfill({ json: { tables: [{ table: "x", name: "A study's patients", licence: "CC-BY-4.0", plan: { matched: 3, without_row: [], columns } }] } }));
+      await page.goto(`${origin}/app/#/projects/${id}/summary`);
+      await page.getByRole("button", { name: "Patient data…" }).click();
+      await page.getByRole("button", { name: "Add published data…" }).click();
+      await page.getByText("3 fields can be compared with other studies: Stage group, Age, Survival or follow-up time.").waitFor();
+    },
+  },
   {
     rule: "VIEW-1",
     title: "two clicks at one place on a slide just opened land on one place of the slide",

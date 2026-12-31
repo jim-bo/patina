@@ -169,7 +169,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `detections.summary` | Detection summary | yes | yes |  | Count, classes, the measurements and cut-offs the cells were classified by (with how many cells each decided), and per-measurement mean, std, min and max of the detections. |
 | `detections.table` | Detection table | yes | yes |  | Rows of the measurement table: id, class, parent, centroid and measurements. |
 | `detections.select` | Select detection | yes |  |  | Select a detection by table row, optionally centring the view on it. |
-| `detections.classify` | Classify by measurement | yes |  |  | Classify detections by one measurement against a threshold, as QuPath's single measurement classifier. |
+| `detections.classify` | Classify by measurement | yes |  |  | Classify detections by one measurement against a threshold, as QuPath's single measurement classifier. Cells with a value lose the class they had: the answer says how many had another one, and Undo brings those back until the slide closes. |
 | `detections.export-csv` | Export measurements… | yes |  | desktop only | Write the measurement table as CSV with QuPath's columns. |
 | `detections.export-geojson` | Export detections as GeoJSON… | yes |  | desktop only | Write the detections as QuPath-compatible GeoJSON cells with measurements. |
 | `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |

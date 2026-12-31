@@ -299,6 +299,9 @@ those in the outlines of one annotation class, such as `Tumor`. Each choice has
 a table of its own, and counting again replaces the rows of the same slides.
 You can undo it in the window in which you did it, and remove the table later.
 
+The numbers belong to the slide. When you set or change its **Case**, they go
+with it to the new patient, and when you remove the case they are left out until it has one again.
+
 - **A density needs an area.** Without a class of outline there is one only for
   slides whose cells were detected inside outlines, because a whole slide has
   bare glass on it. With a class, there is none on a slide where the cells were
@@ -306,7 +309,7 @@ You can undo it in the window in which you did it, and remove the table later.
   were searched for. Of the cells that come with a public dataset, the
   [TCGA nuclei](catalog.md#nuclei-from-the-imaging-data-commons-detection-layers)
   say it and ORION's don't. There is also none where the makers marked a slide's
-  cells as not acceptable. The report lists those slides, and the ones left out: without a case, without cells or without
+  cells as not acceptable. The report lists those slides, and the ones left out: without a case, without cells (or both, and then it says both) or without
   such an outline.
 - **Overlapping outlines are counted once.** A cell is in an outline if its
   centre is.

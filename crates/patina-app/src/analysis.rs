@@ -679,6 +679,7 @@ fn register(r: &mut Registry) {
                 let below = args["below"].as_str().unwrap_or("Negative").to_owned();
                 let (who, now) = (v.actor(), v.now());
                 let d = need_detections(v)?;
+                let replaced = d.classes_replaced(m, t, Some(&above), Some(&below));
                 let [high, low] = d.classify_threshold(m, t, Some(&above), Some(&below))?;
                 if high + low > 0 {
                     d.sign_classification(who, now);
@@ -689,6 +690,9 @@ fn register(r: &mut Registry) {
                 if left > 0 {
                     out["not measured, left as they were"] = json!(left);
                 }
+                if replaced > 0 {
+                    out[REPLACED] = json!(replaced);
+                }
                 Ok(out)
             },
         )
@@ -696,7 +700,7 @@ fn register(r: &mut Registry) {
         .hidden()
         .describe(
             "Classify detections by one measurement against a threshold, as QuPath's single \
-             measurement classifier.",
+             measurement classifier. Cells with a value lose the class they had: the answer says how many had another one, and Undo brings those back until the slide closes.",
         ),
     );
     r.add(
@@ -847,6 +851,9 @@ fn register(r: &mut Registry) {
         r.add(c);
     }
 }
+
+/// What `detections.classify` calls the cells that lost a class.
+pub(crate) const REPLACED: &str = "had another class, now replaced";
 
 fn finite(v: f64) -> Value {
     if v.is_finite() { json!(v) } else { Value::Null }

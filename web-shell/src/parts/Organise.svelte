@@ -140,7 +140,7 @@
     {/if}
     <p id="{uid}-case-hint" class="muted small">Use a study code, not a patient's name or medical record number.</p>
     {#if hasMeasured}
-      <p class="muted small">Cell counts already on the Patients tab keep the old case until you count cells again.</p>
+      <p class="muted small">Numbers measured on a slide, such as its cell counts, go with it to its new case.</p>
     {/if}
     {#if initialCase.any && !clearToRemove}
       <p class="remove-case"><button type="button" disabled={org.busy} onclick={clearCase}>Remove case</button></p>
