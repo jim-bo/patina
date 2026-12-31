@@ -22291,6 +22291,26 @@
           }
         }
       },
+      "Namesakes": {
+        "type": "object",
+        "description": "Patients of a project who have the same name, each from another study.",
+        "required": [
+          "id",
+          "studies"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "studies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their studies, one for each patient; empty for no study."
+          }
+        }
+      },
       "NewAiConnection": {
         "type": "object",
         "description": "An AI connection as an administrator records it. Patina keeps the\nstatement; it cannot check that it is true.",
@@ -22832,6 +22852,13 @@
           "study": {
             "type": "string",
             "description": "The catalog dataset, or empty for slides that come from none."
+          },
+          "namesakes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The studies of the project's other patients with this name, empty for\nno study. Nothing says whether they are the same person, so each\ncounts."
           },
           "slides": {
             "type": "array",
@@ -25848,6 +25875,13 @@
           },
           "scans": {
             "$ref": "#/components/schemas/PatientCount"
+          },
+          "namesakes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Namesakes"
+            },
+            "description": "The names that several patients of a project have. Each of them\ncounts, though they may be one person."
           },
           "charts": {
             "type": "array",
