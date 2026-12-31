@@ -4825,6 +4825,36 @@ impl crate::catalog::CatalogHost for State {
         self.open_from_catalog(url);
         self.take_error()
     }
+
+    fn library_project(
+        &mut self,
+        name: &str,
+    ) -> Result<(Arc<dyn patina_core::ProjectStore>, String, String), String> {
+        let lib = self
+            .library
+            .as_ref()
+            .ok_or("no slide library on this computer")?;
+        let id = match lib.store.find_project(name).map_err(|e| e.to_string())? {
+            Some(id) => id,
+            None => lib.create(name)?,
+        };
+        let actual_name = lib
+            .store
+            .projects()
+            .ok()
+            .and_then(|all| all.into_iter().find(|p| p.id == id).map(|p| p.name))
+            .unwrap_or_else(|| name.to_owned());
+        Ok((lib.store.clone(), id, actual_name))
+    }
+
+    fn refresh_library(&mut self) {
+        State::refresh_library(self);
+        if let Some(p) = self.project.as_mut()
+            && p.in_library
+        {
+            p.dirty = true;
+        }
+    }
 }
 
 impl Viewer for State {
@@ -8097,19 +8127,13 @@ impl ViewerApp {
                 .project
                 .as_ref()
                 .filter(|s| !s.library_view)
-                .map(|s| (s.info.name.clone(), s.source.clone())),
-            project_server: self
-                .state
-                .project
-                .as_ref()
-                .filter(|s| !s.library_view)
-                .and_then(|s| s.server_url.clone()),
-            project_own_accounts: self
-                .state
-                .project
-                .as_ref()
-                .and_then(|s| s.server.as_ref())
-                .is_some_and(|s| s.own_accounts()),
+                .map(|s| crate::catalog::OpenProjectChoice {
+                    id: s.id.clone(),
+                    name: s.info.name.clone(),
+                    source: s.source.clone(),
+                    server: s.server_url.clone(),
+                    own_accounts: s.server.as_ref().is_some_and(|st| st.own_accounts()),
+                }),
             servers: self
                 .state
                 .servers
@@ -8128,21 +8152,50 @@ impl ViewerApp {
 
     /// Run a command for the person at the keyboard; errors go to the
     /// status line.
-    /// Add the slides the Data catalog picked: to the open
-    /// project (in the background when it is on a server), or to a project
-    /// on a signed-in server. The outcome shows in the window.
+    /// Add the slides the Data catalog picked: to the slide library, to the
+    /// open project (in the background when it is on a server), or to a
+    /// project on a signed-in server. The outcome shows in the window.
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog_add(&mut self, req: crate::catalog::AddRequest) {
-        use crate::catalog::AddTarget;
+        use crate::catalog::{AddTarget, OpenProject};
         // What an earlier add wrote to is not what this one's outcome is about.
         self.state.catalog.browse.opened_project = None;
+        let to_library = matches!(req.target, AddTarget::Library);
         let server = match &req.target {
-            AddTarget::Here => self
-                .state
-                .project
-                .as_ref()
-                .filter(|s| !s.library_view)
-                .and_then(|s| s.server.clone().map(|st| (st, s.info.name.clone()))),
+            AddTarget::Library => None,
+            AddTarget::OpenProject {
+                id,
+                server: Some(url),
+            } => {
+                let open = self.state.project.as_ref().filter(|s| {
+                    !s.library_view && s.id == *id && s.server_url.as_deref() == Some(url.as_str())
+                });
+                match open.and_then(|s| s.server.clone().map(|st| (st, s.info.name.clone()))) {
+                    Some(pair) => Some(pair),
+                    None => {
+                        self.state.catalog.browse.message = Some(Err(
+                            "that project is no longer open; choose where to add the slides again"
+                                .to_owned(),
+                        ));
+                        return;
+                    }
+                }
+            }
+            AddTarget::OpenProject { id, server: None } => {
+                let open = self
+                    .state
+                    .project
+                    .as_ref()
+                    .is_some_and(|s| !s.library_view && s.id == *id && s.server_url.is_none());
+                if !open {
+                    self.state.catalog.browse.message = Some(Err(
+                        "that project is no longer open; choose where to add the slides again"
+                            .to_owned(),
+                    ));
+                    return;
+                }
+                None
+            }
             AddTarget::Server(url) => match self.state.servers.store(url) {
                 Ok(st) => Some((st, req.project.clone())),
                 Err(e) => {
@@ -8184,7 +8237,13 @@ impl ViewerApp {
             );
             return;
         }
-        let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers, "phi_check": req.phi_check});
+        let args = serde_json::json!({
+            "id": req.id,
+            "slides": req.keys,
+            "layers": req.layers,
+            "phi_check": req.phi_check,
+            "library": to_library,
+        });
         let n = req.keys.len();
         let whence = if self
             .state
@@ -8197,25 +8256,51 @@ impl ViewerApp {
             "They open from your local copy, so keep it."
         };
         let out = self.invoke("catalog.add-to-project", &args, Source::User);
-        let where_ = self
-            .state
-            .project
-            .as_ref()
-            .filter(|s| !s.library_view)
-            .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+        let open_of = |v: &Value| -> Option<OpenProject> {
+            let pid = v["project"]["id"].as_str()?;
+            let name = v["project"]["name"].as_str()?;
+            if pid.is_empty() || name.is_empty() {
+                return None;
+            }
+            Some(OpenProject {
+                server: None,
+                id: pid.to_owned(),
+                name: name.to_owned(),
+            })
+        };
+        let fallback_where = if to_library {
+            "the slide library".to_owned()
+        } else {
+            self.state
+                .project
+                .as_ref()
+                .filter(|s| !s.library_view)
+                .map_or("the slide library".to_owned(), |s| s.info.name.clone())
+        };
         let said = |v: &Value| {
             let added = v["added"].as_u64().unwrap_or(n as u64);
             let existing = v["existing"].as_u64().unwrap_or(0);
-            crate::catalog::added_words(added, existing, &where_)
+            let place = match (
+                v["project"]["name"].as_str().filter(|s| !s.is_empty()),
+                v["project"]["library"].as_bool().unwrap_or(to_library),
+            ) {
+                (Some(name), true) => format!("{name} (in your slide library)"),
+                (Some(name), false) => name.to_owned(),
+                (None, _) => fallback_where.clone(),
+            };
+            crate::catalog::added_words(added, existing, &place)
         };
+        let opened = out.as_ref().ok().and_then(open_of);
         // The layers' files are on their way: the bar shows the job, and its
         // outcome will say this first.
         if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
             && v["layers"]["background"] == true
         {
             job.before = format!("{}. ", said(v));
+            job.opened = opened;
             return;
         }
+        self.state.catalog.browse.opened_project = opened;
         self.state.catalog.browse.message = Some(out.map(|v| {
             let layers = v["layers"]
                 .as_array()
@@ -14704,12 +14789,15 @@ impl eframe::App for ViewerApp {
             if let Some(req) = self.state.catalog.browse.want_add_to.take() {
                 self.catalog_add(req);
             }
-            if let Some((server, project)) = self.state.catalog.browse.want_open_project.take() {
+            if let Some(open) = self.state.catalog.browse.want_open_project.take() {
                 self.state.catalog.open = false;
-                self.invoke_ui(
-                    "server.open-project",
-                    &serde_json::json!({ "server": server, "project": project }),
-                );
+                match open.server {
+                    Some(server) => self.invoke_ui(
+                        "server.open-project",
+                        &serde_json::json!({ "server": server, "project": open.id }),
+                    ),
+                    None => self.invoke_ui("project.open", &serde_json::json!({ "path": open.id })),
+                }
             }
             if let Some(url) = self.state.catalog.browse.want_projects.take()
                 && let Err(e) = self.state.servers.refresh(&url)

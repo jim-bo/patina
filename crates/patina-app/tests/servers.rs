@@ -2120,12 +2120,27 @@ fn a_project_the_catalog_added_to_opens_from_its_outcome() {
     h.get_by_label(&open);
     let said = add(&mut h, "Slide library on this computer");
     assert!(said.contains("Added 1 slide"), "{said}");
-    assert!(h.query_by_label(&open).is_none(), "{said}");
+    assert!(said.contains("(in your slide library)"), "{said}");
+    // #1075: adding to the slide library offers Open for the local library
+    // project rather than keeping the server project's Open target.
+    h.get_by_label(&open).click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["name"], NAME, "{st}");
+    assert_eq!(
+        st["project"]["in_library"], true,
+        "library Open should open the local slide-library project, not the server: {st}"
+    );
+    let local_id = st["project"]["id"].clone();
+    run(&mut h, "catalog.browse", json!({ "id": "camelyon16" }));
+    h.run_steps(6);
     add(&mut h, "A project on Lab server");
     h.get_by_label(&open).click();
     settle(&mut h);
     let st = h.state().state_json();
     assert_eq!(st["project"]["name"], NAME, "{st}");
+    assert_eq!(st["project"]["in_library"], false, "{st}");
+    assert_ne!(st["project"]["id"], local_id, "{st}");
     look(&mut h, "catalog-opened");
     assert_eq!(run(&mut h, "go.where", json!({}))["place"], "projects");
 }
@@ -2377,6 +2392,118 @@ fn who_a_project_is_shared_with_can_leave_it() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     panic!("the project never closed");
+}
+
+/// Issue 1076: on a single-user local server ("This computer's server"),
+/// Share… explains why sharing isn't possible and what to use instead, and
+/// omits Copy link, group member wording, and independent reading.
+/// Also checks issue 1074 with a server project open: opening a server project
+/// does not switch the Data catalog's Add to away from the slide library.
+#[test]
+fn share_on_single_user_server_explains_why_and_hides_broken_controls() {
+    let lab = lab_with(
+        PermissionLevel::Private,
+        false,
+        Config {
+            single_user: Some("alice".into()),
+            ..Default::default()
+        },
+    );
+    let config = lab.config.path().to_path_buf();
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/tumor_005.tif\ts3://camelyon-dataset/CAMELYON16/images/tumor_005.tif\t1255854916\tmd5:00\ttumor_005\ttumor_005\tslide\ttumor\tH&E\tCC0-1.0\tstream\n",
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config),
+        ..Default::default()
+    });
+    settle(&mut h);
+
+    let add_to = |h: &Harness<'_, ViewerApp>| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+            .value()
+            .unwrap_or_default()
+    };
+
+    // First open Data catalog with no project open: Add to is the slide library.
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(add_to(&h), "Slide library on this computer");
+
+    // Sign in to the single-user server and open its project.
+    let url = &lab.server.url;
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": url, "login": "alice", "password": PASSWORD }),
+    );
+    run(
+        &mut h,
+        "server.open-project",
+        json!({ "server": url, "project": "Biopsies" }),
+    );
+    run(&mut h, "go.projects", json!({}));
+    settle(&mut h);
+
+    // Share… on a single-user server explains why and offers nothing broken.
+    h.get_by_label("Share…").click();
+    h.run_steps(6);
+    assert!(
+        h.query_by_label_contains("one account and answers only on this computer")
+            .is_some(),
+        "Share dialog should explain that this server is for one person on this computer"
+    );
+    assert!(
+        h.query_by_label_contains("sign in to a shared Patina server")
+            .is_some(),
+        "Share dialog should tell the user what to use to work with others"
+    );
+    assert!(
+        h.query_by_label("Copy link").is_none(),
+        "Copy link must not appear on a single-user local server"
+    );
+    assert!(
+        h.query_by_label_contains("Other members can't").is_none(),
+        "group member wording must not appear on a single-user local server"
+    );
+    assert!(
+        h.query_by_label("People annotate without seeing each other's work")
+            .is_none(),
+        "independent reading toggle must not appear on a single-user local server"
+    );
+    assert!(
+        h.query_by_label("Who can open it").is_none(),
+        "Who can open it must not appear on a single-user local server"
+    );
+    look(&mut h, "mac-share-single-user");
+    h.get_by_label("Close").click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains("one account and answers only on this computer")
+            .is_none()
+    );
+
+    // Returning to the Data catalog with the server project open keeps
+    // "Slide library on this computer" selected (issue 1074).
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(
+        add_to(&h),
+        "Slide library on this computer",
+        "Add to must stay on the slide library after opening a server project"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("Open project: Biopsies (Lab server)")
+            .is_some(),
+        "the open server project should be a separate choice in Add to"
+    );
+    look(&mut h, "catalog-add-to-server-open");
 }
 
 /// alice's window on the slide, as a browser or another Mac app holds it.

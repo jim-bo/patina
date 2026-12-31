@@ -426,6 +426,8 @@ pub struct ServerStore {
     max_request_bytes: u64,
     /// [`ServerInfo::own_accounts`].
     own_accounts: bool,
+    /// [`ServerInfo::single_user`]: one account on this computer.
+    single_user: bool,
     /// Published projects sit beside the person's own
     /// ([`ServerInfo::public_site`]).
     public_site: bool,
@@ -602,6 +604,7 @@ impl ServerStore {
             public_site: info.public_site,
             max_request_bytes: info.max_request_bytes,
             own_accounts: info.own_accounts,
+            single_user: info.single_user,
         })
     }
 
@@ -620,6 +623,11 @@ impl ServerStore {
     /// Hugging Face account, connected on its web page.
     pub fn own_accounts(&self) -> bool {
         self.own_accounts
+    }
+
+    /// The server has one account on this computer (`patina serve`).
+    pub fn single_user(&self) -> bool {
+        self.single_user
     }
 
     /// A view-only site: nobody is signed in.
