@@ -411,11 +411,11 @@ def inspect_coad_dataset(data_dir, dataset_csv=None, scale_override=None, qa_pai
     n_he_pairs = stain_class_counts.get('H&E-to-IHC', 0) + stain_class_counts.get('H&E-to-H&E', 0)
     n_ihc_ihc = stain_class_counts.get('IHC-to-IHC', 0)
     if n_he_pairs > 0 and n_ihc_ihc > 0:
-        suggested_setting_name = 'Neighbouring colon cancer sections (H&E-to-IHC and IHC-to-IHC)'
+        suggested_setting_name = 'Colon cancer, nearby sections, H&E-to-IHC and IHC-to-IHC'
     elif n_he_pairs > 0:
-        suggested_setting_name = 'Neighbouring colon cancer sections (H&E to IHC)'
+        suggested_setting_name = 'Colon cancer, nearby sections, H&E to IHC'
     else:
-        suggested_setting_name = 'Neighbouring colon cancer sections (IHC to IHC)'
+        suggested_setting_name = 'Colon cancer, nearby sections, IHC to IHC'
 
     patient_hits = scan_patient_wording(data_dir)
     patient_label = (
@@ -753,12 +753,92 @@ registration.kill_jvm()
 # Tissue-set-level aggregation & Markdown report
 # ---------------------------------------------------------------------------
 
-def aggregate_by_tissue_set(records, n_boot=2000, seed=42):
-    """Aggregate ANHIR COAD pair records by tissue set with 95% cluster bootstrap CIs.
+def bootstrap_set_median_ci(set_values, n_boot=2000, seed=42):
+    """Percentile 95% bootstrap CI over per-tissue-set summary values.
 
-    Refused, failed, and timed-out pairs stay in the counts (`n_pairs`, `n_aligned`,
-    `n_refused`, `n_failed`, `imputed_median_um`). When fewer than 15 distinct
-    tissue sets are present, `too_few_so_far` is True and CIs are omitted.
+    Resamples the per-set numbers directly with replacement so that a tissue set
+    drawn k times in a bootstrap replicate carries weight k (never re-grouped by
+    set ID).
+    """
+    arr = np.asarray([float(v) for v in set_values if v is not None and math.isfinite(float(v))], dtype=np.float64)
+    if arr.size < 2:
+        return None
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, arr.size, size=(int(n_boot), arr.size))
+    boot = np.median(arr[idx], axis=1)
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    return (round(float(lo), 2), round(float(hi), 2))
+
+
+def _summarize_subset_by_set(subset_records, n_boot=2000, seed=42):
+    """Compute per-tissue-set median & p90 (with set-resampled 95% CI when >= 15 sets)."""
+    by_set = {}
+    for r in subset_records:
+        if r.get('true_um') is None:
+            continue
+        by_set.setdefault(r['tissue_set'], []).append(r)
+    n_pairs = sum(len(v) for v in by_set.values())
+    n_sets = len(by_set)
+    too_few = n_sets < MIN_CLUSTER_FOR_SUMMARY
+
+    before_set_meds = []
+    before_set_p90s = []
+    after_set_meds = []
+    after_set_p90s = []
+    for _sid, rows in sorted(by_set.items()):
+        bvals = [float(r['before_median_um']) for r in rows if r.get('before_median_um') is not None]
+        bp90s = [float(r['before_p90_um']) for r in rows if r.get('before_p90_um') is not None]
+        avals = [float(r['true_um']) for r in rows if r.get('true_um') is not None]
+        ap90s = [float(r['true_p90_um']) for r in rows if r.get('true_p90_um') is not None]
+        if bvals:
+            before_set_meds.append(float(np.median(bvals)))
+        if bp90s:
+            before_set_p90s.append(float(np.median(bp90s)))
+        if avals:
+            after_set_meds.append(float(np.median(avals)))
+        if ap90s:
+            after_set_p90s.append(float(np.median(ap90s)))
+
+    def _med(xs):
+        return round(float(np.median(xs)), 2) if xs else None
+
+    med_ci = None if too_few else bootstrap_set_median_ci(after_set_meds, n_boot=n_boot, seed=seed)
+    p90_ci = None if too_few else bootstrap_set_median_ci(after_set_p90s, n_boot=n_boot, seed=seed + 1)
+
+    stated = [float(r['stated_um']) for r in subset_records if r.get('stated_um') is not None]
+    stated_checked = [
+        (float(r['stated_um']), float(r['true_um']))
+        for r in subset_records
+        if r.get('stated_um') is not None and r.get('true_um') is not None
+    ]
+    stated_held = sum(1 for st, tr in stated_checked if st >= tr)
+
+    return dict(
+        n_pairs=n_pairs,
+        n_sets=n_sets,
+        too_few_so_far=too_few,
+        before_median_um=_med(before_set_meds),
+        before_p90_um=_med(before_set_p90s),
+        after_median_um=_med(after_set_meds),
+        after_median_ci95=med_ci,
+        after_p90_um=_med(after_set_p90s),
+        after_p90_ci95=p90_ci,
+        stated_um_min=round(min(stated), 1) if stated else None,
+        stated_um_med=round(float(np.median(stated)), 1) if stated else None,
+        stated_um_max=round(max(stated), 1) if stated else None,
+        stated_held_n=stated_held,
+        stated_checked_n=len(stated_checked),
+    )
+
+
+def aggregate_by_tissue_set(records, n_boot=2000, seed=42):
+    """Aggregate ANHIR COAD pair records by tissue set with 95% set-resampled CIs.
+
+    Refused, failed, and timed-out pairs stay in the counts (`n_pairs`, `n_verified`,
+    `n_unverified`, `n_refused`, `n_failed`, `imputed_median_um`). One summary number
+    is computed per tissue set first, then those per-set numbers are resampled with
+    replacement so a set drawn twice weighs twice. Verified and unverified pairs are
+    also summarised separately.
     """
     n_total = len(records)
     by_set = {}
@@ -767,29 +847,37 @@ def aggregate_by_tissue_set(records, n_boot=2000, seed=42):
     n_sets = len(by_set)
     too_few = n_sets < MIN_CLUSTER_FOR_SUMMARY
 
-    n_verified = sum(r['status'] == 'verified' for r in records)
-    n_unverified = sum(r['status'] == 'not_verified' for r in records)
+    ver_recs = [r for r in records if r['status'] == 'verified']
+    unver_recs = [r for r in records if r['status'] == 'not_verified']
+    ref_recs = [r for r in records if r['status'] == 'refused']
+    fail_recs = [r for r in records if r['status'] in ('error_internal', 'oom', 'timeout', 'error_io', 'crashed')]
+
+    n_verified = len(ver_recs)
+    n_unverified = len(unver_recs)
     n_aligned = n_verified + n_unverified
-    n_refused = sum(r['status'] == 'refused' for r in records)
-    n_failed = sum(r['status'] in ('error_internal', 'oom', 'timeout', 'error_io', 'crashed') for r in records)
+    n_refused = len(ref_recs)
+    n_failed = len(fail_recs)
     n_warp_kept = sum(bool(r.get('warp_kept')) for r in records)
 
-    # Per-tissue-set medians (giving every tissue set equal weight, avoiding pair-count bias)
+    sets_with_verified = len({r['tissue_set'] for r in ver_recs})
+    sets_with_unverified = len({r['tissue_set'] for r in unver_recs})
+    sets_with_refused = len({r['tissue_set'] for r in ref_recs})
+    sets_with_failed = len({r['tissue_set'] for r in fail_recs})
+    sets_all_refused_or_failed = sum(
+        1 for rows in by_set.values() if all(r.get('true_um') is None for r in rows)
+    )
+
+    # Per-tissue-set medians across ALL pairs (before alignment & survivorship-safe imputed)
     before_set_meds = []
-    after_set_meds = []
-    after_set_p90s = []
+    before_set_p90s = []
     imputed_set_meds = []
     for _sid, rows in sorted(by_set.items()):
         bvals = [float(r['before_median_um']) for r in rows if r.get('before_median_um') is not None]
+        bp90s = [float(r['before_p90_um']) for r in rows if r.get('before_p90_um') is not None]
         if bvals:
             before_set_meds.append(float(np.median(bvals)))
-        avals = [float(r['true_um']) for r in rows if r.get('true_um') is not None]
-        p90vals = [float(r['true_p90_um']) for r in rows if r.get('true_p90_um') is not None]
-        if avals:
-            after_set_meds.append(float(np.median(avals)))
-        if p90vals:
-            after_set_p90s.append(float(np.median(p90vals)))
-        # Survivorship-safe imputed set median: refused/failed pairs count as +inf
+        if bp90s:
+            before_set_p90s.append(float(np.median(bp90s)))
         imp = [float(r['true_um']) if r.get('true_um') is not None else float('inf') for r in rows]
         if imp:
             imputed_set_meds.append(float(np.median(imp)))
@@ -797,41 +885,19 @@ def aggregate_by_tissue_set(records, n_boot=2000, seed=42):
     def _med(xs):
         return round(float(np.median(xs)), 2) if xs else None
 
-    cond_med_um = _med(after_set_meds)
-    cond_p90_um = _med(after_set_p90s)
     before_med_um = _med(before_set_meds)
+    before_med_ci = None if too_few else bootstrap_set_median_ci(before_set_meds, n_boot=n_boot, seed=seed + 10)
+    before_p90_um = _med(before_set_p90s)
+    before_p90_ci = None if too_few else bootstrap_set_median_ci(before_set_p90s, n_boot=n_boot, seed=seed + 11)
+
     imputed_med_um = None
     if imputed_set_meds:
         m = float(np.median(imputed_set_meds))
         imputed_med_um = round(m, 2) if math.isfinite(m) else float('inf')
 
-    med_ci = None
-    p90_ci = None
-    if not too_few and len(after_set_meds) >= 2:
-        aligned_rows = [r for r in records if r.get('true_um') is not None]
-        if len({r['tissue_set'] for r in aligned_rows}) >= 2:
-            def _cluster_stat(sub, key):
-                grp = {}
-                for x in sub:
-                    grp.setdefault(x['tissue_set'], []).append(float(x[key]))
-                return float(np.median([float(np.median(v)) for v in grp.values()]))
-
-            lo, hi = metrics.cluster_bootstrap_ci(
-                aligned_rows,
-                lambda r: r['tissue_set'],
-                lambda sub: _cluster_stat(sub, 'true_um'),
-                n_boot=n_boot,
-                seed=seed,
-            )
-            med_ci = (round(lo, 2), round(hi, 2))
-            lo90, hi90 = metrics.cluster_bootstrap_ci(
-                aligned_rows,
-                lambda r: r['tissue_set'],
-                lambda sub: _cluster_stat(sub, 'true_p90_um'),
-                n_boot=n_boot,
-                seed=seed + 1,
-            )
-            p90_ci = (round(lo90, 2), round(hi90, 2))
+    non_refused_summary = _summarize_subset_by_set(ver_recs + unver_recs, n_boot=n_boot, seed=seed)
+    verified_summary = _summarize_subset_by_set(ver_recs, n_boot=n_boot, seed=seed + 2)
+    unverified_summary = _summarize_subset_by_set(unver_recs, n_boot=n_boot, seed=seed + 4)
 
     reg_s = [float(r['reg_seconds']) for r in records if r.get('reg_seconds') is not None]
     rss = [float(r['peak_rss_mb']) for r in records if r.get('peak_rss_mb') is not None]
@@ -842,16 +908,27 @@ def aggregate_by_tissue_set(records, n_boot=2000, seed=42):
         n_tissue_sets=n_sets,
         too_few_so_far=too_few,
         n_aligned=n_aligned,
+        n_non_refused_sets=non_refused_summary['n_sets'],
         n_verified=n_verified,
         n_unverified=n_unverified,
         n_refused=n_refused,
         n_failed=n_failed,
         n_warp_kept=n_warp_kept,
+        sets_with_verified=sets_with_verified,
+        sets_with_unverified=sets_with_unverified,
+        sets_with_refused=sets_with_refused,
+        sets_with_failed=sets_with_failed,
+        sets_all_refused_or_failed=sets_all_refused_or_failed,
         before_median_um=before_med_um,
-        after_median_um=cond_med_um,
-        after_median_ci95=med_ci,
-        after_p90_um=cond_p90_um,
-        after_p90_ci95=p90_ci,
+        before_median_ci95=before_med_ci,
+        before_p90_um=before_p90_um,
+        before_p90_ci95=before_p90_ci,
+        after_median_um=non_refused_summary['after_median_um'],
+        after_median_ci95=non_refused_summary['after_median_ci95'],
+        after_p90_um=non_refused_summary['after_p90_um'],
+        after_p90_ci95=non_refused_summary['after_p90_ci95'],
+        verified_summary=verified_summary,
+        unverified_summary=unverified_summary,
         imputed_median_um=imputed_med_um,
         fold_median_pct=round(float(np.median(folds)), 2) if folds else None,
         fold_max_pct=round(float(np.max(folds)), 2) if folds else None,
@@ -861,47 +938,129 @@ def aggregate_by_tissue_set(records, n_boot=2000, seed=42):
     )
 
 
-def build_coad_report(runs_by_tool, patient_label='20 tissue sets, patients not stated'):
+def _fmt_um_ci(val, ci, too_few=False):
+    if val is None:
+        return '—'
+    if ci is not None:
+        return f'{val:.2f} ({ci[0]:.2f}–{ci[1]:.2f})'
+    return f'{val:.2f} (too few so far)' if too_few else f'{val:.2f}'
+
+
+def export_coad_pairs_csv(runs_by_tool, out_csv):
+    """Export per-pair ANHIR COAD results CSV (no slide pixels or landmark coordinates)."""
+    cols = [
+        'pair_id', 'tissue_set', 'organ', 'cancer', 'label_source',
+        'stain_fixed', 'stain_moving', 'stain_class', 'scale_pct', 'um_per_px',
+        'n_landmarks', 'tool', 'stage', 'patina_commit', 'status', 'has_transform',
+        'transform_kind', 'warp_kept', 'before_median_um', 'before_p90_um', 'before_max_um',
+        'true_um', 'true_p90_um', 'true_max_um', 'stated_um', 'stated_p90_um',
+        'inverse_consistency_um', 'places_checked', 'places_matched', 'inliers',
+        'fold_pct', 'area_p95_pct', 'max_shear_p95', 'valid_grid_nodes',
+        'reg_seconds', 'seconds', 'peak_rss_mb', 'error_msg',
+    ]
+    rows = []
+    for _label, recs in runs_by_tool.items():
+        for r in recs:
+            row = {c: r.get(c, '') for c in cols}
+            row['pair_id'] = r['id']
+            if row['error_msg']:
+                row['error_msg'] = str(row['error_msg']).splitlines()[0].strip()[:160]
+            rows.append(row)
+    os.makedirs(os.path.dirname(os.path.abspath(out_csv)), exist_ok=True)
+    with open(out_csv, 'w', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+    return len(rows)
+
+
+def build_coad_report(
+    runs_by_tool,
+    patient_label='20 tissue sets, patients not stated',
+    setting_name='Colon cancer, nearby sections, IHC to IHC',
+):
     """Build plain-language Markdown report for ANHIR COAD open pairs."""
+    all_recs = [r for recs in runs_by_tool.values() for r in recs]
+    n_he = sum(1 for r in all_recs if r.get('stain_class') and r.get('stain_class') != 'IHC-to-IHC')
+    no_he_note = (
+        'None of the open pairs includes H&E (all H&E pairs are hidden evaluation pairs), '
+        'so this run says nothing about aligning H&E to IHC.'
+        if n_he == 0
+        else 'Includes both H&E-containing and IHC-to-IHC open pairs.'
+    )
+
     lines = [
-        '# ANHIR Colon Cancer (COAD) — Real Neighbouring Sections Benchmark',
+        f'# {setting_name} — ANHIR COAD benchmark',
         '',
-        f'- **Dataset:** ANHIR COAD ({patient_label}; open pairs with landmarks on both slides only; hidden pairs excluded).',
-        f'- **Citation & licence:** {CITATION}; licence **{LICENCE}** (no slides or landmark files in git).',
-        f'- **Pixel scale:** `{FULL_SCALE_UM_PER_PX} µm/px` at full scale (scale-adjusted for downscaled images).',
-        '- **Aggregation rule:** Grouped by tissue set (one cluster per `COAD_XX` set); refused, failed, and timed-out pairs remain in all counts.',
+        f'> **Caption:** {setting_name} ({patient_label}; open pairs with landmarks on both slides only; '
+        f'hidden pairs excluded). {no_he_note} '
+        'Per-set scores take the median across open pairs in each tissue set first, then the median and '
+        '95% range across tissue sets by resampling sets with replacement (so a set drawn twice weighs twice). '
+        'Refused, failed, and timed-out pairs stay in the counts; medians over non-refused pairs say so explicitly.',
         '',
-        '## Summary by method (tissue-set median across open pairs)',
+        f'- **Dataset & units:** ANHIR COAD ({patient_label}).',
+        f'- **Citation & licence:** {CITATION}; licence **{LICENCE}** (no slides or landmark files in git; ask before adding any slide picture).',
+        f'- **Pixel scale:** `{FULL_SCALE_UM_PER_PX} µm/px` at full scale (`1.872 µm/px` at `scale-25pc`, verified visually on landmarks).',
+        '- **Settings:** Frozen Patina defaults (no tuning on these pairs).',
         '',
-        '| Method | Open pairs (tissue sets) | Aligned (ver / unver) | Refused / Failed | Before align med (µm) | After align med (µm, 95% CI) | After align p90 (µm, 95% CI) | Imputed med (µm) | Fold med / max | Reg med (s) | Peak RSS med / max (MB) |',
-        '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+        '## 1. Counts and overall error by tissue set',
+        '',
+        '| Method | Pairs (sets) | Verified (pairs / sets) | Not verified (pairs / sets) | Refused (pairs / sets) | Failed (pairs / sets) | Before align med (µm, 95% CI) | Before align p90 (µm, 95% CI) | Non-refused med (µm, 95% CI) | Non-refused p90 (µm, 95% CI) | Imputed med (µm) | Fold med / max | Reg med (s) | Peak RSS med / max (MB) |',
+        '|---|---:|---:|---:|---:|---:|---|---|---|---|---:|---:|---:|---:|',
     ]
 
     has_valis = False
+    summaries = []
     for label, recs in runs_by_tool.items():
         if not recs:
             continue
         if 'valis' in label.lower():
             has_valis = True
         s = aggregate_by_tissue_set(recs)
+        summaries.append((label, s))
         note_tf = ' (too few so far)' if s['too_few_so_far'] else ''
-        med_str = '—' if s['after_median_um'] is None else (
-            f"{s['after_median_um']:.2f} ({s['after_median_ci95'][0]:.2f}–{s['after_median_ci95'][1]:.2f})"
-            if s['after_median_ci95'] else f"{s['after_median_um']:.2f}{note_tf}"
-        )
-        p90_str = '—' if s['after_p90_um'] is None else (
-            f"{s['after_p90_um']:.2f} ({s['after_p90_ci95'][0]:.2f}–{s['after_p90_ci95'][1]:.2f})"
-            if s['after_p90_ci95'] else f"{s['after_p90_um']:.2f}{note_tf}"
-        )
+        nr_sets = s['n_non_refused_sets']
+        nr_pairs = s['n_aligned']
+        nr_note = f' [{nr_pairs}/{s["n_pairs"]} pairs, {nr_sets}/{s["n_tissue_sets"]} sets]'
+        bmed_str = _fmt_um_ci(s['before_median_um'], s['before_median_ci95'], s['too_few_so_far'])
+        bp90_str = _fmt_um_ci(s['before_p90_um'], s['before_p90_ci95'], s['too_few_so_far'])
+        med_str = _fmt_um_ci(s['after_median_um'], s['after_median_ci95'], nr_sets < MIN_CLUSTER_FOR_SUMMARY) + nr_note
+        p90_str = _fmt_um_ci(s['after_p90_um'], s['after_p90_ci95'], nr_sets < MIN_CLUSTER_FOR_SUMMARY)
         imp_str = '—' if s['imputed_median_um'] is None else ('∞' if not math.isfinite(s['imputed_median_um']) else f"{s['imputed_median_um']:.2f}")
         fold_str = '—' if s['fold_median_pct'] is None else f"{s['fold_median_pct']:.2f}% / {s['fold_max_pct']:.2f}%"
         rss_str = '—' if s['rss_median_mb'] is None else f"{s['rss_median_mb']:.0f} / {s['rss_max_mb']:.0f}"
-        before_str = '—' if s['before_median_um'] is None else f"{s['before_median_um']:.2f}"
         reg_str = '—' if s['reg_median_s'] is None else f"{s['reg_median_s']:.1f}"
         lines.append(
-            f"| {label} | {s['n_pairs']} ({s['n_tissue_sets']}{note_tf}) | {s['n_aligned']}/{s['n_pairs']} ({s['n_verified']} / {s['n_unverified']}) | "
-            f"{s['n_refused']} / {s['n_failed']} | {before_str} | {med_str} | {p90_str} | {imp_str} | {fold_str} | {reg_str} | {rss_str} |"
+            f"| {label} | {s['n_pairs']} ({s['n_tissue_sets']}{note_tf}) | "
+            f"{s['n_verified']} / {s['sets_with_verified']} | "
+            f"{s['n_unverified']} / {s['sets_with_unverified']} | "
+            f"{s['n_refused']} / {s['sets_with_refused']} | "
+            f"{s['n_failed']} / {s['sets_with_failed']} | "
+            f"{bmed_str} | {bp90_str} | {med_str} | {p90_str} | {imp_str} | {fold_str} | {reg_str} | {rss_str} |"
         )
+
+    lines.extend([
+        '',
+        '## 2. Verified vs unverified error apart (by tissue set)',
+        '',
+        '| Method | Status group | Pairs | Tissue sets | Before align med (µm) | After align med (µm, 95% CI) | After align p90 (µm, 95% CI) | Patina stated error (µm, min / med / max) | Stated ≥ true |',
+        '|---|---|---:|---:|---:|---|---|---|---:|',
+    ])
+    for label, s in summaries:
+        for group_name, sub in (('Verified', s['verified_summary']), ('Not verified', s['unverified_summary'])):
+            if sub['n_pairs'] == 0:
+                lines.append(f"| {label} | {group_name} | 0 | 0 | — | — | — | — | — |")
+                continue
+            set_lbl = f"{sub['n_sets']} (too few so far)" if sub['too_few_so_far'] else f"{sub['n_sets']}"
+            b_str = '—' if sub['before_median_um'] is None else f"{sub['before_median_um']:.2f}"
+            m_str = _fmt_um_ci(sub['after_median_um'], sub['after_median_ci95'], sub['too_few_so_far'])
+            p_str = _fmt_um_ci(sub['after_p90_um'], sub['after_p90_ci95'], sub['too_few_so_far'])
+            if sub['stated_um_min'] is not None:
+                st_str = f"{sub['stated_um_min']:.1f} / {sub['stated_um_med']:.1f} / {sub['stated_um_max']:.1f}"
+            else:
+                st_str = '—'
+            held_str = f"{sub['stated_held_n']}/{sub['stated_checked_n']}" if sub['stated_checked_n'] else '—'
+            lines.append(f"| {label} | {group_name} | {sub['n_pairs']} | {set_lbl} | {b_str} | {m_str} | {p_str} | {st_str} | {held_str} |")
 
     if has_valis:
         lines.extend([
@@ -987,11 +1146,16 @@ def main():
         md = build_coad_report(runs)
         out_md = opts.get('--out-md')
         if out_md:
+            os.makedirs(os.path.dirname(os.path.abspath(out_md)), exist_ok=True)
             with open(out_md, 'w') as f:
                 f.write(md)
             print(f'Wrote {out_md}')
         else:
             print(md)
+        out_csv = opts.get('--out-csv')
+        if out_csv:
+            n_rows = export_coad_pairs_csv(runs, out_csv)
+            print(f'Wrote {n_rows} rows to {out_csv}')
         return
 
     print(__doc__)

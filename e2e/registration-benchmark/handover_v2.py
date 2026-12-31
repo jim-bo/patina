@@ -169,41 +169,41 @@ KIND_TO_SETTING = {
 UNTESTED_GAP_SETTINGS = [
     dict(
         setting_id='real-anhir-colon',
-        name='Neighbouring colon cancer sections (open landmark pairs)',
-        relation='neighbouring',
-        stain_fixed='H&E / IHC (verified on open pairs)',
-        stain_moving='IHC / H&E (verified on open pairs)',
+        name='Colon cancer, nearby sections, IHC to IHC',
+        relation='nearby',
+        stain_fixed='IHC',
+        stain_moving='IHC',
         tissue='Colon — colon cancer',
         real_or_synthetic='real',
-        dataset='ANHIR COAD (20 tissue sets, 84 open pairs, first measured-error run)',
+        dataset='ANHIR COAD (20 tissue sets, patients not stated; 84 open IHC-to-IHC pairs)',
         licence='CC BY-NC-SA (Borovec et al. 2020, doi:10.1109/TMI.2020.2986331)',
         credit='Borovec et al. 2020 (ANHIR, IEEE TMI 39(10):3042-3052), CC BY-NC-SA; no slides or landmarks in git',
         human_error_um=None,
         usable_limit_um=25.0,
         used_to_tune_patina='no',
-        tuning_note='First real set with a measured error (scored locally at 0.468 µm/px, nothing uploaded). Awaiting owner download after joining ANHIR. Note beside VALIS numbers: VALIS authors had ANHIR images during development.',
+        tuning_note='First real set with a measured error (scored locally at 1.872 µm/px at scale-25pc, nothing uploaded). None of the 84 open pairs includes H&E (all H&E pairs are hidden), so this says nothing about H&E to IHC. Note beside VALIS numbers: VALIS authors had ANHIR images during development.',
         n_pairs=0,
         n_patients=0,
-        trust_note='Not yet run; grouped by tissue set (patients not stated unless confirmed; <15 open sets reads "too few so far").',
+        trust_note='20 tissue sets, patients not stated; 0 of 84 open pairs include H&E (IHC to IHC only).',
     ),
     dict(
         setting_id='real-acrobat-breast',
-        name='Routine breast cancer sections (how often it aligns; no error measured)',
+        name='Routine breast cancer sections (operational check; no error measured)',
         relation='neighbouring',
         stain_fixed='H&E',
         stain_moving='IHC (ER, PGR, HER2, Ki-67)',
         tissue='Breast — primary breast cancer',
         real_or_synthetic='real',
-        dataset='ACROBAT validation (how often it aligns, 100 patients, no error measured)',
+        dataset='ACROBAT validation (100 patients, operational only, no error measured)',
         licence='CC BY 4.0 (open access, SND 2022-190-1, doi:10.48723/w728-p041)',
         credit='Rantalainen & Hartman 2023; Weitz et al. 2023 / 2024 (Karolinska Institutet), CC BY 4.0',
-        human_error_um=67.0,
+        human_error_um=None,
         usable_limit_um=100.0,
         used_to_tune_patina='no',
-        tuning_note='Operational run complete (nothing uploaded to ACROBAT site; H&E target landmarks private, so no accuracy in µm). Patina non-rigid: 75/100 aligned (24 verified, 51 unverified, 25 refused, 0 errors, 4 warps kept, 0.00% fold); VALIS paused at 40/100 (37 returned alignment, 2 errors, 1 timeout).',
+        tuning_note='Operational run complete (nothing uploaded to ACROBAT site; H&E target landmarks private, so no accuracy in µm). Patina non-rigid: 24 verified, 51 not verified, 25 refused, 0 errors, 4 warps kept, 0.00% fold. Patina similarity: 28 verified (stated error 32–260 µm, 14 over 80 µm — Patina estimate, not measured), 47 not verified, 25 refused. VALIS paused at 40/100 (37 returned an alignment with no check of its own, 2 errors, 1 timeout).',
         n_pairs=100,
         n_patients=100,
-        trust_note='Operational run only — NOT accuracy. Refusal was 6x higher on NanoZoomer XR full-glass slides (30%) than NanoZoomer S360 (5%).',
+        trust_note='Operational run only — NOT accuracy. Refusals by scanner: 24 of 81 (29.6%, 95% CI 20.0%–40.8%) on NanoZoomer XR (C12000-02/22) and 1 of 19 (5.3%, 95% CI 0.1%–26.0%) on NanoZoomer S360 (C13220).',
     ),
     dict(
         setting_id='real-hyreco-consecutive',
@@ -877,7 +877,7 @@ def render_figure_svg(settings_rows, pairs_rows):
         sid = s['setting_id']
         if sid == 'real-anhir-colon':
             title = 'Colon — colon cancer'
-            sub = 'Neighbouring sections (84 open pairs) · 20 tissue sets · ANHIR'
+            sub = 'Nearby sections, IHC to IHC (no H&E) · 20 tissue sets, patients not stated · ANHIR'
         elif sid == 'real-acrobat-breast':
             title = 'Breast — primary breast cancer'
             sub = 'Routine H&E to IHC · 100 patients · ACROBAT (operational only)'
@@ -895,10 +895,7 @@ def render_figure_svg(settings_rows, pairs_rows):
         add(f'<text x="24" y="{cy + 14:.1f}" font-size="11.2" fill="#666666">{html.escape(sub)}</text>')
 
         if sid == 'real-acrobat-breast':
-            hx = x_for(float(s['human_error_um']))
-            add(f'<line x1="{hx:.1f}" x2="{hx:.1f}" y1="{cy - 13:.1f}" y2="{cy + 13:.1f}" stroke="#191919" stroke-width="2.2"/>')
-            add(f'<text x="{hx - 7:.1f}" y="{cy + 4:.1f}" font-size="11" fill="#191919" text-anchor="end">human {s["human_error_um"]} µm</text>')
-            add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#444444" font-style="italic">75/100 aligned · no error measured</text>')
+            add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#444444" font-style="italic">24 verified, 51 not verified, 25 refused · no error measured</text>')
             add(f'<text x="{strip_left}" y="{cy - 1:.1f}" font-size="11.2" fill="#444444">25 refused, 0 crashed</text>')
             add(f'<text x="{strip_left}" y="{cy + 14:.1f}" font-size="10.8" fill="#888888">VALIS paused (40/100)</text>')
         else:

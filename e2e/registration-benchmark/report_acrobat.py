@@ -254,6 +254,9 @@ def summarize_group(records, p90_by_case=None, limit_um=ACROBAT_USABLE_LIMIT_P90
     area95 = [r['area_p95_pct'] for r in records if r.get('area_p95_pct') is not None]
     shear95 = [r['max_shear_p95'] for r in records if r.get('max_shear_p95') is not None]
 
+    stated_ver = [float(r['stated_um']) for r in ver if r.get('stated_um') is not None]
+    ref_lo, ref_hi = metrics.clopper_pearson(len(ref), n)['two_sided'] if n > 0 else (0.0, 0.0)
+
     out = dict(
         n_pairs=n,
         n_patients=n_patients,
@@ -261,8 +264,14 @@ def summarize_group(records, p90_by_case=None, limit_um=ACROBAT_USABLE_LIMIT_P90
         verified=len(ver),
         not_verified=len(unver),
         refused=len(ref),
+        refused_ci_lo=round(100.0 * ref_lo, 1),
+        refused_ci_hi=round(100.0 * ref_hi, 1),
         crashed=len(crash),
         warp_kept=len(warp_kept),
+        ver_stated_min_um=round(min(stated_ver), 1) if stated_ver else None,
+        ver_stated_med_um=round(float(np.median(stated_ver)), 1) if stated_ver else None,
+        ver_stated_max_um=round(max(stated_ver), 1) if stated_ver else None,
+        ver_stated_over80=sum(1 for x in stated_ver if x > 80.0),
         med_reg_s=round(float(np.median(reg_s)), 2) if reg_s else None,
         med_wall_s=round(float(np.median(wall_s)), 2) if wall_s else None,
         med_rss_mb=round(float(np.median(rss)), 1) if rss else None,
@@ -327,7 +336,7 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
     ]
     if not any_scored:
         lines.append(
-            '- **Not an accuracy score:** nothing is uploaded to the ACROBAT scoring site and H&E target landmarks are private, so this run reports **operational behaviour only** (aligned, verified, unverified, refused, error, timeout, tissue distortion, runtime, and memory on real tissue from 100 patients) — **none of these numbers measure alignment accuracy in µm**.'
+            '- **Not an accuracy score:** nothing is uploaded to the ACROBAT scoring site and H&E target landmarks are private, so this run reports **operational behaviour only** (verified, not verified, refused, error, timeout, Patina\'s own stated error estimate on verified pairs, tissue distortion, runtime, and memory on real tissue from 100 patients) — **none of these numbers measure alignment accuracy in µm**.'
         )
     else:
         lines.append(
@@ -335,20 +344,20 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
         )
     lines.extend([
         f'- **Sample-size rule:** strata with fewer than `{MIN_PATIENTS_FOR_SCORE}` distinct patients are marked `"too few so far"`.',
-        '- **Status note on VALIS:** VALIS has no pass/fail verification check of its own, so every alignment it returns is counted under `Unverified (no self-check)` ("returned an alignment, no check of its own"), not as a failure.',
+        '- **Status note:** verified and not-verified pairs are reported separately (never added into one "aligned" total), because unverified pairs have not been checked. VALIS has no verification check of its own, so every alignment it returns is counted under `Not verified` ("returned an alignment, no check of its own"), not as a failure.',
         '',
         '## 1. Overall summary (100 primary breast cancer patients)',
         '',
     ])
     if any_scored:
         lines.extend([
-            '| Method | N | Aligned | Verified | Unverified (no self-check) | Refused | Error | Timeout | Warp kept | Med p90 (µm, 95% CI) | Usable ≤100 µm p90 (95% CI) | Verified >100 µm | Med fold% / max | Med reg s | Med / max RSS (MB) |',
-            '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---:|---|',
+            '| Method | N | Verified | Stated err on verified (µm, est. not measured) | Not verified (VALIS: no self-check) | Refused (95% CI) | Error | Timeout | Warp kept | Med p90 (µm, 95% CI) | Usable ≤100 µm p90 (95% CI) | Verified >100 µm | Med fold% / max | Med reg s | Med / max RSS (MB) |',
+            '|---|---:|---:|---|---:|---|---:|---:|---:|---|---|---:|---|---:|---|',
         ])
     else:
         lines.extend([
-            '| Method | N | Aligned | Verified | Unverified (no self-check) | Refused | Error | Timeout | Warp kept | Med fold% / max | Med reg s | Med wall s | Med / max RSS (MB) |',
-            '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|',
+            '| Method | N | Verified | Stated err on verified (µm, est. not measured) | Not verified (VALIS: no self-check) | Refused (95% CI) | Error | Timeout | Warp kept | Med fold% / max | Med reg s | Med wall s | Med / max RSS (MB) |',
+            '|---|---:|---:|---|---:|---|---:|---:|---:|---|---:|---:|---|',
         ])
 
     for label, recs in runs_by_method.items():
@@ -358,11 +367,15 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
         s = summarize_group(recs, p90_by_case=p90_map)
         n_err = sum(1 for r in recs if r['status'] in ('error_internal', 'oom'))
         n_to = sum(1 for r in recs if r['status'] == 'timeout')
-        n_aligned = s['verified'] + s['not_verified']
         fold_str = f"{s['med_fold_pct']:.2f}% / {s['max_fold_pct']:.2f}%" if s['med_fold_pct'] is not None else '—'
         reg_str = f"{s['med_reg_s']:.1f}" if s['med_reg_s'] is not None else '—'
         wall_str = f"{s['med_wall_s']:.1f}" if s['med_wall_s'] is not None else '—'
         rss_str = f"{s['med_rss_mb']:.0f} / {s['max_rss_mb']:.0f}" if s['med_rss_mb'] is not None else '—'
+        ref_str = f"{s['refused']}/{s['n_pairs']} ({s['refused_ci_lo']:.1f}–{s['refused_ci_hi']:.1f}%)"
+        if s['ver_stated_min_um'] is not None:
+            st_str = f"{s['ver_stated_min_um']:.0f}–{s['ver_stated_max_um']:.0f} (med {s['ver_stated_med_um']:.0f}; {s['ver_stated_over80']} >80)"
+        else:
+            st_str = '—'
         if any_scored:
             if s['scored']:
                 p90_str = f"{s['med_p90_um']:.1f} [{s['med_p90_ci_lo']:.1f}, {s['med_p90_ci_hi']:.1f}]"
@@ -373,11 +386,11 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
                 use_str = 'not scored'
                 vbad = 'not scored'
             lines.append(
-                f"| {label} | {s['n_pairs']} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {n_err} | {n_to} | {s['warp_kept']} | {p90_str} | {use_str} | {vbad} | {fold_str} | {reg_str} | {rss_str} |"
+                f"| {label} | {s['n_pairs']} | {s['verified']} | {st_str} | {s['not_verified']} | {ref_str} | {n_err} | {n_to} | {s['warp_kept']} | {p90_str} | {use_str} | {vbad} | {fold_str} | {reg_str} | {rss_str} |"
             )
         else:
             lines.append(
-                f"| {label} | {s['n_pairs']} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {n_err} | {n_to} | {s['warp_kept']} | {fold_str} | {reg_str} | {wall_str} | {rss_str} |"
+                f"| {label} | {s['n_pairs']} | {s['verified']} | {st_str} | {s['not_verified']} | {ref_str} | {n_err} | {n_to} | {s['warp_kept']} | {fold_str} | {reg_str} | {wall_str} | {rss_str} |"
             )
 
     # Breakdown by IHC stain and by Hamamatsu scanner model for every completed method
@@ -387,11 +400,11 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
     ):
         lines.extend(['', title, ''])
         if any_scored:
-            lines.append('| Method | Stratum | Patients | Status note | Verified | Unverified | Refused | Failed | Med p90 (µm) | Usable ≤100 µm | Med fold% |')
-            lines.append('|---|---|---:|---|---:|---:|---:|---:|---|---|---:|')
+            lines.append('| Method | Stratum | Patients | Status note | Verified | Not verified | Refused (95% CI) | Failed | Med p90 (µm) | Usable ≤100 µm | Med fold% |')
+            lines.append('|---|---|---:|---|---:|---:|---|---:|---|---|---:|')
         else:
-            lines.append('| Method | Stratum | Patients | Status note | Aligned | Verified | Unverified | Refused | Failed | Med fold% | Med reg s |')
-            lines.append('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|')
+            lines.append('| Method | Stratum | Patients | Status note | Verified | Not verified | Refused (95% CI) | Failed | Med fold% | Med reg s |')
+            lines.append('|---|---|---:|---|---:|---:|---|---:|---:|---:|')
         for label, recs in runs_by_method.items():
             if not recs:
                 continue
@@ -403,7 +416,7 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
                 note = 'too few so far' if s['too_few_so_far'] else 'ok'
                 fold_str = f"{s['med_fold_pct']:.2f}%" if s['med_fold_pct'] is not None else '—'
                 reg_str = f"{s['med_reg_s']:.1f}" if s['med_reg_s'] is not None else '—'
-                n_aligned = s['verified'] + s['not_verified']
+                ref_str = f"{s['refused']}/{s['n_pairs']} ({s['refused_ci_lo']:.1f}–{s['refused_ci_hi']:.1f}%)"
                 if any_scored:
                     if s['scored'] and not s['too_few_so_far']:
                         p90_str = f"{s['med_p90_um']:.1f} [{s['med_p90_ci_lo']:.1f}, {s['med_p90_ci_hi']:.1f}]"
@@ -415,12 +428,29 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
                         p90_str = 'not scored'
                         use_str = 'not scored'
                     lines.append(
-                        f"| {label} | {v} | {s['n_patients']} | {note} | {s['verified']} | {s['not_verified']} | {s['refused']} | {s['crashed']} | {p90_str} | {use_str} | {fold_str} |"
+                        f"| {label} | {v} | {s['n_patients']} | {note} | {s['verified']} | {s['not_verified']} | {ref_str} | {s['crashed']} | {p90_str} | {use_str} | {fold_str} |"
                     )
                 else:
                     lines.append(
-                        f"| {label} | {v} | {s['n_patients']} | {note} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {s['crashed']} | {fold_str} | {reg_str} |"
+                        f"| {label} | {v} | {s['n_patients']} | {note} | {s['verified']} | {s['not_verified']} | {ref_str} | {s['crashed']} | {fold_str} | {reg_str} |"
                     )
+        if field == 'scanner_model':
+            # Also report pooled NanoZoomer XR (C12000-02 + C12000-22) vs S360 (C13220) counts & 95% CIs
+            pat_nr = runs_by_method.get('Patina non-rigid') or []
+            if pat_nr:
+                xr = [r for r in pat_nr if r['scanner_model'] in ('C12000-02', 'C12000-22')]
+                s360 = [r for r in pat_nr if r['scanner_model'] == 'C13220']
+                if xr and s360:
+                    sx = summarize_group(xr)
+                    ss = summarize_group(s360)
+                    lines.extend([
+                        '',
+                        f"- **Scanner refusal counts (Patina):** `{sx['refused']} of {sx['n_pairs']}` "
+                        f"({100.0 * sx['refused'] / sx['n_pairs']:.1f}%, 95% CI {sx['refused_ci_lo']:.1f}%–{sx['refused_ci_hi']:.1f}%) "
+                        f"on NanoZoomer XR (`C12000-02` / `C12000-22`) and `{ss['refused']} of {ss['n_pairs']}` "
+                        f"({100.0 * ss['refused'] / ss['n_pairs']:.1f}%, 95% CI {ss['refused_ci_lo']:.1f}%–{ss['refused_ci_hi']:.1f}%) "
+                        f"on NanoZoomer S360 (`C13220`).",
+                    ])
 
     # Failure details (errors / OOM / timeouts)
     fail_rows = []

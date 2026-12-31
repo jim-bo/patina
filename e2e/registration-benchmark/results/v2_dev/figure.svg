@@ -38,15 +38,13 @@
 <rect x="18" y="108" width="984" height="24" rx="4" fill="#f3f6fb"/>
 <text x="26" y="124" font-size="12" fill="#1e3a5f" font-weight="650">REAL SECTIONS (ANHIR COLON FIRST MEASURED SET; ACROBAT OPERATIONAL ONLY; HYRECO LATER)</text>
 <text x="24" y="164.6" font-size="13.5" fill="#191919" font-weight="600">Colon — colon cancer</text>
-<text x="24" y="180.6" font-size="11.2" fill="#666666">Neighbouring sections (84 open pairs) · 20 tissue sets · ANHIR</text>
+<text x="24" y="180.6" font-size="11.2" fill="#666666">Nearby sections, IHC to IHC (no H&amp;E) · 20 tissue sets, patients not stated · ANHIR</text>
 <text x="357.0" y="170.6" font-size="11.2" fill="#999999" font-style="italic">not yet run (first measured-error set)</text>
 <text x="828.0" y="170.6" font-size="11.5" fill="#999999">—</text>
 <line x1="24" x2="996" y1="194" y2="194" stroke="#eeeeee"/>
 <text x="24" y="220.6" font-size="13.5" fill="#191919" font-weight="600">Breast — primary breast cancer</text>
 <text x="24" y="236.6" font-size="11.2" fill="#666666">Routine H&amp;E to IHC · 100 patients · ACROBAT (operational only)</text>
-<line x1="699.2" x2="699.2" y1="209.6" y2="235.6" stroke="#191919" stroke-width="2.2"/>
-<text x="692.2" y="226.6" font-size="11" fill="#191919" text-anchor="end">human 67.0 µm</text>
-<text x="357.0" y="226.6" font-size="11.2" fill="#444444" font-style="italic">75/100 aligned · no error measured</text>
+<text x="357.0" y="226.6" font-size="11.2" fill="#444444" font-style="italic">24 verified, 51 not verified, 25 refused · no error measured</text>
 <text x="828.0" y="221.6" font-size="11.2" fill="#444444">25 refused, 0 crashed</text>
 <text x="828.0" y="236.6" font-size="10.8" fill="#888888">VALIS paused (40/100)</text>
 <line x1="24" x2="996" y1="250" y2="250" stroke="#eeeeee"/>

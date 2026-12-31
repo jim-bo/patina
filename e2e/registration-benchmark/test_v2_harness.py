@@ -356,9 +356,10 @@ class MetricsV2Tests(unittest.TestCase):
         svg = handover_v2.render_figure_svg(settings_rows, pairs_rows)
         self.assertTrue(svg.startswith('<svg'))
         self.assertIn('Colon — colon cancer', svg)
-        self.assertIn('75/100 aligned · no error measured', svg)
+        self.assertIn('24 verified, 51 not verified, 25 refused · no error measured', svg)
+        self.assertNotIn('75/100 aligned', svg)
         self.assertIn('25 refused, 0 crashed', svg)
-        self.assertIn('human 67.0 µm', svg)
+        self.assertNotIn('human 67', svg)
         self.assertIn('human 1.1 µm', svg)
         self.assertIn('human 0.57 µm', svg)
         self.assertIn('Median to 90th percentile', svg)
@@ -544,29 +545,58 @@ class MetricsV2Tests(unittest.TestCase):
             self.assertAlmostEqual(scored['before_median_um'], 18.72, places=3)
             self.assertAlmostEqual(scored['true_um'], 0.0, places=6)
 
-            # Tissue-set aggregation: <15 sets marks too_few_so_far; >=15 sets produces 95% cluster CI
+            # Tissue-set aggregation: <15 sets marks too_few_so_far; >=15 sets produces 95% set-resampled CI
             small_recs = [
-                dict(tissue_set=f'COAD_{i:02d}', status='not_verified', before_median_um=200.0, true_um=10.0 + i, true_p90_um=20.0 + i, fold_pct=0.0, reg_seconds=5.0, peak_rss_mb=300.0)
+                dict(tissue_set=f'COAD_{i:02d}', status='not_verified', before_median_um=200.0, before_p90_um=300.0, true_um=10.0 + i, true_p90_um=20.0 + i, fold_pct=0.0, reg_seconds=5.0, peak_rss_mb=300.0)
                 for i in range(1, 10)
             ]
             agg_small = run_anhir_coad.aggregate_by_tissue_set(small_recs, n_boot=200)
             self.assertTrue(agg_small['too_few_so_far'])
             self.assertIsNone(agg_small['after_median_ci95'])
 
+            # Bootstrap weighting test: a tissue set drawn twice must weigh twice.
+            # On 3 sets [0.0, 10.0, 100.0], drawing [0, 0, 2] has median 0.0 (if set 0
+            # weighs twice) vs 50.0 (if duplicate sets are collapsed by set ID).
+            # So P(resample median == 0.0) = 7/27 (~26%) and 2.5th percentile MUST be 0.0.
+            ci_dup = run_anhir_coad.bootstrap_set_median_ci([0.0, 10.0, 100.0], n_boot=4000, seed=7)
+            self.assertEqual(ci_dup[0], 0.0)
+            self.assertEqual(ci_dup[1], 100.0)
+
             big_recs = [
-                dict(tissue_set=f'COAD_{i:02d}', status=('refused' if i == 16 else 'not_verified'), before_median_um=200.0, true_um=(None if i == 16 else 8.0 + i * 0.5), true_p90_um=(None if i == 16 else 18.0 + i * 0.5), fold_pct=(None if i == 16 else 0.0), reg_seconds=6.0, peak_rss_mb=320.0)
+                dict(
+                    tissue_set=f'COAD_{i:02d}',
+                    status=('refused' if i == 16 else ('verified' if i <= 5 else 'not_verified')),
+                    stain_class='IHC-to-IHC',
+                    before_median_um=200.0,
+                    before_p90_um=350.0,
+                    true_um=(None if i == 16 else 8.0 + i * 0.5),
+                    true_p90_um=(None if i == 16 else 18.0 + i * 0.5),
+                    stated_um=(15.0 if i <= 5 else None),
+                    fold_pct=(None if i == 16 else 0.0),
+                    reg_seconds=6.0,
+                    peak_rss_mb=320.0,
+                )
                 for i in range(1, 17)
             ]
             agg_big = run_anhir_coad.aggregate_by_tissue_set(big_recs, n_boot=200)
             self.assertFalse(agg_big['too_few_so_far'])
             self.assertEqual(agg_big['n_pairs'], 16)
             self.assertEqual(agg_big['n_aligned'], 15)
+            self.assertEqual(agg_big['n_verified'], 5)
+            self.assertEqual(agg_big['n_unverified'], 10)
             self.assertEqual(agg_big['n_refused'], 1)
             self.assertIsNotNone(agg_big['after_median_ci95'])
+            self.assertEqual(agg_big['verified_summary']['n_pairs'], 5)
+            self.assertTrue(agg_big['verified_summary']['too_few_so_far'])
+            self.assertEqual(agg_big['unverified_summary']['n_pairs'], 10)
+            self.assertTrue(agg_big['unverified_summary']['too_few_so_far'])
 
             md = run_anhir_coad.build_coad_report({'Patina non-rigid': big_recs, 'VALIS default (non-rigid)': big_recs})
             self.assertIn('VALIS\'s authors had the ANHIR images while developing VALIS', md)
             self.assertIn('20 tissue sets, patients not stated', md)
+            self.assertIn('Colon cancer, nearby sections, IHC to IHC', md)
+            self.assertIn('says nothing about aligning H&E to IHC', md)
+            self.assertIn('Verified vs unverified error apart', md)
             self.assertIn('CC BY-NC-SA', md)
 
 
