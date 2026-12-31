@@ -596,7 +596,7 @@ mod tests {
     /// new name.
     /// Slides that only the demos of apps already out there open. They stay on
     /// `main`, where those apps download them.
-    const ONLY_OLDER_APPS: &[&str] = &["demo-slide-1.svs"];
+    const ONLY_OLDER_APPS: &[&str] = &["demo-slide-1.svs", "demo-slide-3.svs"];
 
     #[test]
     fn the_slides_are_what_the_index_says() {

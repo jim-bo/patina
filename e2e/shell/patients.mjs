@@ -466,6 +466,54 @@ try {
   }
   step("images that name no patient are counted and shown");
 
+  // ---- one name in two studies (issue 1071) ----
+  const twice = (await call("POST", "/projects", { name: "Two sources", description: "Made-up patients", group: "lab" })).id;
+  for (const [source, width] of [["catalog:demo-ct", 9000], [undefined, 9100]]) {
+    await call("POST", `/projects/${twice}/slides/register`, { source, slides: patients.slice(0, source ? 3 : 1).map((p, i) => ({ path: `patina:synthetic?size=${width + i * 4}x1024`, name: `${p.id} from ${source ?? "here"}`, case: p.id })) });
+  }
+  const bare = await as("ann", `#/projects/${twice}/summary`);
+  await bare.getByRole("heading", { name: "No patient data yet" }).waitFor();
+  await bare.getByText(/2 patients here are named DEMO-000: one from demo-ct, one from no public study\./).waitFor();
+  await bare.close();
+  await call("POST", `/projects/${twice}/patient-data/import`, { name: "Ages", text: ["id,Age", ...patients.slice(0, 3).map((p) => `${p.id},${p.age}`)].join("\n"), columns: [{ source: "Age", field: "age" }] });
+  for (const [who, login, viewport] of [["laptop", "ann", LAPTOP], ["phone", "ben", PHONE]]) {
+    const one = await as(login, `#/projects/${twice}/summary`, viewport);
+    await counts(one, "4 patients");
+    const said = one.getByText(/2 patients here are named DEMO-000: one from demo-ct, one from no public study\. They may be the same person\./);
+    await said.waitFor();
+    await fits(one, `patients who share a name on a ${who}`);
+    await shot(one, `namesakes-${who}`);
+    await one.getByRole("link", { name: "Patients", exact: true }).click();
+    await one.getByRole("row", { name: /DEMO-000.*No public study/ }).waitFor();
+    assert.equal(await one.getByRole("row", { name: /DEMO-000/ }).count(), 2);
+    assert.equal(await one.getByRole("row", { name: /DEMO-001.*demo-ct/ }).count(), 1);
+    await said.waitFor();
+    await fits(one, `the list of patients who share a name on a ${who}`);
+    await shot(one, `namesakes-list-${who}`);
+    await one.getByRole("row", { name: /No public study/ }).getByRole("link").click();
+    await one.getByText(/This patient is from no public study\. The project has another patient with this name/).waitFor();
+    await fits(one, `a patient who shares a name on a ${who}`);
+    await shot(one, `namesakes-patient-${who}`);
+    // On from there to every patient of the list.
+    for (const name of ["Previous", "Next"]) {
+      while (await one.getByRole("link", { name, exact: true }).count()) {
+        const was = one.url();
+        await one.getByRole("link", { name, exact: true }).click();
+        await one.waitForFunction((u) => location.href !== u, was);
+        await one.waitForTimeout(300);
+      }
+      await one.getByText(name === "Next" ? "4 of 4" : "1 of 4").waitFor();
+    }
+    await one.goto(`${origin}/app/#/projects/${twice}/summary`);
+    await one.reload();
+    await said.waitFor();
+    await chart(one, "Study").getByRole("button", { name: /demo-ct/ }).click();
+    await counts(one, "3 of 4 patients");
+    await said.waitFor({ state: "detached" });
+    await one.close();
+  }
+  step("patients who share a name are said to, on the summary, the list and their pages");
+
   // ---- someone who may only look, on a phone ----
   const phone = await as("ben", `${project}/summary`, PHONE);
   await counts(phone, "60 patients");
@@ -491,7 +539,7 @@ try {
   assert.equal(await box(phone).getByRole("button", { name: /Remove|Import|Add/ }).count(), 0, "ben may not change it");
   await fits(phone, "the tables on a phone");
   await phone.goto(`${origin}/app/#/patients`);
-  await counts(phone, "72 patients");
+  await counts(phone, "73 patients");
   await fits(phone, "all projects' patients on a phone");
   await shot(phone, "phone-all");
   await phone.getByRole("link", { name: "Patients", exact: true }).tap();

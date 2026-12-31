@@ -605,6 +605,7 @@ mod tests {
             differs: Vec::new(),
         });
         Patient {
+            namesakes: Vec::new(),
             id: id.into(),
             study: String::new(),
             slides: Vec::new(),

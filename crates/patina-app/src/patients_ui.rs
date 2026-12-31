@@ -595,6 +595,14 @@ fn across(ui: &mut Ui, p: &Session) {
     ui.add_space(4.0);
 }
 
+/// Patients with the same name, who count apart.
+fn namesakes(ui: &mut Ui, u: &PatientsUi) {
+    let said = u.sum.as_ref().map(|s| s.namesakes.as_slice());
+    if let Some(said) = said.and_then(clinical_stats::namesakes_said) {
+        ui.colored_label(crate::theme::tokens::WARNING, said);
+    }
+}
+
 // ---- Summary ----
 
 pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
@@ -605,6 +613,7 @@ pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     filter_line(ui, &mut p.ui.patients);
     left_out(ui, p, pending);
     measured_line(ui, &mut p.ui.patients);
+    namesakes(ui, &p.ui.patients);
     ui.add_space(8.0);
     let u = &mut p.ui.patients;
     let Some(sum) = &u.sum else {
@@ -1328,6 +1337,7 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     filter_line(ui, &mut p.ui.patients);
     left_out(ui, p, pending);
     measured_line(ui, &mut p.ui.patients);
+    namesakes(ui, &p.ui.patients);
     let u = &mut p.ui.patients;
     ui.horizontal(|ui| {
         ui.add(
@@ -1444,6 +1454,9 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                                         open = Some(which(one));
                                     }
                                     continue;
+                                }
+                                "study" if !one.namesakes.is_empty() && one.study.is_empty() => {
+                                    RichText::new("No public study")
                                 }
                                 "study" => RichText::new(&one.study),
                                 "projects" => RichText::new(places(one)),
@@ -1704,6 +1717,18 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
     };
     if !one.projects.is_empty() {
         ui.weak(format!("In {}", places(&one)));
+    }
+    if !one.namesakes.is_empty() {
+        let its = |s: &String| clinical_stats::study_said(s).to_owned();
+        let others: Vec<String> = one.namesakes.iter().map(its).collect();
+        ui.colored_label(
+            crate::theme::tokens::WARNING,
+            format!(
+                "This patient is from {}. The project has another patient with this name, from {}. They may be the same person. Patina can't tell, so it counts each as a patient.",
+                clinical_stats::study_said(study),
+                others.join(" and one from ")
+            ),
+        );
     }
     ui.add_space(4.0);
     let mut published = published.unwrap_or_default();

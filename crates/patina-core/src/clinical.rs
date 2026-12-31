@@ -552,6 +552,11 @@ pub struct Patient {
     /// The catalog dataset, or empty for slides that come from none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub study: String,
+    /// The studies of the project's other patients with this name, empty for
+    /// no study. Nothing says whether they are the same person, so each
+    /// counts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub namesakes: Vec<String>,
     /// Every slide, also those of `samples`.
     #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>))]
     pub slides: Vec<SlideId>,
@@ -694,6 +699,11 @@ fn join(mut one: Patient, other: Patient, shared: bool) -> Patient {
             }
         }
     };
+    for s in other.namesakes {
+        if !one.namesakes.contains(&s) {
+            one.namesakes.push(s);
+        }
+    }
     add(&mut one.slides, other.slides);
     add(&mut one.scans, other.scans);
     if shared {
@@ -738,6 +748,7 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
             out.push(Patient {
                 id: case.to_owned(),
                 study: study_of(s).to_owned(),
+                namesakes: Vec::new(),
                 slides: Vec::new(),
                 scans: Vec::new(),
                 names: BTreeMap::new(),
@@ -759,6 +770,16 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
             out[i].names.insert(s.id.clone(), s.name.clone());
         }
         members[i].push(s);
+    }
+    let mut named: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, p) in out.iter().enumerate() {
+        named.entry(same(&p.id)).or_default().push(i);
+    }
+    for all in named.values().filter(|all| all.len() > 1) {
+        for &i in all {
+            let others = all.iter().filter(|&&j| j != i);
+            out[i].namesakes = others.map(|&j| out[j].study.clone()).collect();
+        }
     }
     for t in tables {
         let mut rows: HashMap<String, Vec<&Row>> = HashMap::new();
@@ -1052,6 +1073,30 @@ mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].values[0].value.as_deref(), Some("female"));
         assert!(all[1].values.is_empty(), "{all:?}");
+    }
+
+    /// #1071: they are kept apart, and each says that the other is there.
+    #[test]
+    fn patients_who_share_a_name_know_of_each_other() {
+        let slides = [
+            slide("1", "a", "one", "P1"),
+            slide("2", "b", "", " p1"),
+            slide("3", "c", "", "P2"),
+        ];
+        let all = patients(&[], &slides);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].namesakes, [""]);
+        assert_eq!(all[1].namesakes, ["one"]);
+        assert!(all[2].namesakes.is_empty());
+        // Only within a project: two projects can use a name for two people.
+        let at = |id: &str| Place {
+            id: id.into(),
+            name: id.into(),
+        };
+        let two = |i: usize| patients(&[], &slides[i..=i]);
+        let across = across(vec![(at("a"), two(0)), (at("b"), two(1))], false);
+        assert_eq!(across.len(), 2);
+        assert!(across.iter().all(|p| p.namesakes.is_empty()), "{across:?}");
     }
 
     #[test]

@@ -427,12 +427,85 @@ pub struct Summary {
     pub patients: Count,
     pub slides: Count,
     pub scans: Count,
+    /// The names that several patients of a project have. Each of them
+    /// counts, though they may be one person.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub namesakes: Vec<Namesakes>,
     /// The fields anyone has a value for.
     pub charts: Vec<Chart>,
     /// `None` where nobody has a follow-up time.
     pub survival: Option<Survival>,
     /// The patients with a number in both of the fields asked for.
     pub points: Vec<Point>,
+}
+
+/// Patients of a project who have the same name, each from another study.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Namesakes {
+    pub id: String,
+    /// Their studies, one for each patient; empty for no study.
+    pub studies: Vec<String>,
+}
+
+/// The names that several of these patients have, each from another study.
+pub fn namesakes<'a>(people: impl IntoIterator<Item = &'a Patient>) -> Vec<Namesakes> {
+    let mut out: BTreeMap<String, Namesakes> = BTreeMap::new();
+    for p in people.into_iter().filter(|p| !p.namesakes.is_empty()) {
+        let all = out.entry(same(&p.id)).or_insert_with(|| Namesakes {
+            id: p.id.clone(),
+            studies: Vec::new(),
+        });
+        if !all.studies.contains(&p.study) {
+            all.studies.push(p.study.clone());
+        }
+    }
+    let mut out: Vec<Namesakes> = out.into_values().filter(|n| n.studies.len() > 1).collect();
+    for n in &mut out {
+        // Images of no study last, as people say it.
+        n.studies
+            .sort_by(|a, b| (a.is_empty(), a).cmp(&(b.is_empty(), b)));
+    }
+    out.sort_by(|a, b| natural(&a.id, &b.id));
+    out
+}
+
+/// What a study is called in a sentence about where a patient comes from.
+pub fn study_said(study: &str) -> &str {
+    if study.is_empty() {
+        "no public study"
+    } else {
+        study
+    }
+}
+
+/// What to say of the patients who share a name, or nothing.
+pub fn namesakes_said(all: &[Namesakes]) -> Option<String> {
+    let one = |s: &String| format!("one from {}", study_said(s));
+    let who = match all {
+        [] => return None,
+        [n] => format!(
+            "{} patients here are named {}: {}. They may be the same person.",
+            n.studies.len(),
+            n.id,
+            n.studies.iter().map(one).collect::<Vec<_>>().join(", ")
+        ),
+        _ => {
+            let names: Vec<&str> = all.iter().take(3).map(|n| n.id.as_str()).collect();
+            let more = match all.len() - names.len() {
+                0 => String::new(),
+                n => format!(" and {n} more"),
+            };
+            format!(
+                "{} names here are each used by more than one patient, from different studies: {}{more}. They may be the same people.",
+                all.len(),
+                names.join(", ")
+            )
+        }
+    };
+    Some(format!(
+        "{who} Patina can't tell, so it counts each as a patient. The images of one name are together where images are listed by patient."
+    ))
 }
 
 /// A patient by two numbers.
@@ -738,6 +811,7 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
         patients: Count::of(people.iter().map(|p| (*p, who.fits(p, "")))),
         slides: Count::default(),
         scans: Count::default(),
+        namesakes: namesakes(people.iter().copied().filter(|p| who.fits(p, ""))),
         charts: study
             .into_iter()
             .chain(asked.filter_map(|id| known(id, &people)))
@@ -1053,6 +1127,7 @@ mod tests {
         Patient {
             id: id.into(),
             study: String::new(),
+            namesakes: Vec::new(),
             slides: vec![id.into()],
             scans: Vec::new(),
             names: Default::default(),
@@ -1075,6 +1150,40 @@ mod tests {
             unchecked: Default::default(),
             projects: Vec::new(),
         }
+    }
+
+    #[test]
+    fn patients_who_share_a_name_are_said() {
+        let of = |id: &str, study: &str, other: &[&str]| Patient {
+            study: study.into(),
+            namesakes: other.iter().map(|s| (*s).into()).collect(),
+            ..person(id, &[])
+        };
+        let mut all = vec![
+            of("P2", "", &["one"]),
+            of("P1", "", &[]),
+            of("p2", "one", &[""]),
+        ];
+        let count = |all: &[Patient]| summary(all, &Who::default(), &Ask::default()).namesakes;
+        let n = count(&all);
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert_eq!(n[0].studies, ["one", ""]);
+        let said = namesakes_said(&n).unwrap();
+        assert!(
+            said.starts_with(
+                "2 patients here are named P2: one from one, one from no public study. They may be"
+            ),
+            "{said}"
+        );
+        // With one of the studies chosen, nobody is counted twice.
+        let mut who = Who::default();
+        who.toggle(STUDY, "one");
+        assert_eq!(summary(&all, &who, &Ask::default()).namesakes, []);
+        all.extend([of("P10", "", &["one"]), of("P10", "one", &[""])]);
+        let said = namesakes_said(&count(&all)).unwrap();
+        assert!(said.starts_with("2 names here"), "{said}");
+        assert!(said.contains("studies: P2, P10. They"), "{said}");
+        assert_eq!(namesakes_said(&count(&all[1..2])), None);
     }
 
     fn people() -> Vec<Patient> {

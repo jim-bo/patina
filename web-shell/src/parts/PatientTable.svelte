@@ -3,6 +3,7 @@
   // field that anyone has a value for.
   import { pts, loadList, saveList, cell, none, many, homeOf, keyOf, PAGE } from "../lib/patients.svelte.js";
   import { ALL, href } from "../lib/router.svelte.js";
+  import Namesakes from "./Namesakes.svelte";
   let { project } = $props();
   const all = $derived(project === ALL);
   // The study is under the patient's name.
@@ -22,6 +23,7 @@
   </th>
 {/snippet}
 
+<Namesakes all={pts.sum?.namesakes} />
 <div class="bar"><label><span class="sr-only">Find a patient</span><input type="search" placeholder="Find a patient by name" bind:value={pts.text} /></label>
   <span class="grow"></span><button onclick={saveList} title="Every patient who fits, with a row for each scan or slide that was measured">Save as a table (CSV)</button></div>
 {#if !pts.list}
@@ -41,7 +43,7 @@
       <tbody>
         {#each pts.list as p (keyOf(p))}
           <tr>
-            <th scope="row"><a href={href.patient(homeOf(p, project), p)}>{p.id}</a>{#if several && p.study}<small>{p.study}</small>{/if}</th>
+            <th scope="row"><a href={href.patient(homeOf(p, project), p)}>{p.id}</a>{#if p.namesakes?.length}<small>{p.study || "No public study"}</small>{:else if several && p.study}<small>{p.study}</small>{/if}</th>
             {#if all}<td>{#each p.projects as at, i (at.id)}{i ? ", " : ""}<a href={href.patient(at.id, p)}>{at.name}</a>{/each}</td>{/if}
             <td>{[p.slides.length && many(p.slides.length, "slide"), p.scans?.length && many(p.scans.length, "scan")].filter(Boolean).join(", ")}</td>
             {#each fields as f (f.field)}

@@ -1,9 +1,13 @@
 <script>
   // What to do on the Summary and Patients tabs of a project without tables.
-  import { pts, many } from "../lib/patients.svelte.js";
+  import { onMount } from "svelte";
+  import { pts, many, loadNamesakes } from "../lib/patients.svelte.js";
+  import Namesakes from "./Namesakes.svelte";
   let { may, onadd } = $props();
   const known = $derived(pts.missing.filter((m) => m.published?.length));
   const patients = $derived(pts.missing.reduce((n, m) => n + m.patients, 0));
+  let shared = $state([]);
+  onMount(() => loadNamesakes(pts.project).then((all) => (shared = all), () => {}));
 </script>
 
 <div class="empty">
@@ -12,6 +16,7 @@
     <p>No slide or scan here says which patient it is of, so there is no one to add data about. Set each slide's case first{may ? ", in the Mac app" : ""}.</p>
   {:else}
     <p>This project knows which images belong to which of its {many(patients, "patient")}, but nothing else about them. With a table of them you can filter by stage, compare survival, and go from any number to the images behind it.</p>
+    <Namesakes all={shared} />
     {#if may}
       <p class="add">
         {#if known.length}<button class="primary" onclick={() => onadd("published")}>Add published data…</button>{/if}

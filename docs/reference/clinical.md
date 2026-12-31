@@ -348,6 +348,12 @@ Who counts as one patient:
   the same name for two people. In the slide library, where a slide in two
   projects is one slide, sharing a slide under the same name makes them one
   patient.
+- **One name in two studies of a project is two patients**, and so is a name in
+  a public study and in slides of your own. Nothing says whether they are the
+  same person, so each counts as a patient. Choose one study to leave the others
+  out. The
+  **Summary** and **Patients** tabs and the patient's page say so; agents get
+  it as `namesakes`. The **Images** tab puts the images of one name together.
 
 Different studies measure differently, and a difference between them can come
 from who was enrolled or how long they were followed. Read `detail` before you

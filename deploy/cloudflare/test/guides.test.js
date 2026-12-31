@@ -34,6 +34,15 @@ test("the recordings page shows every guided demo", () => {
   }
 });
 
+// CAMELYON16 publishes six outlines of tumour on this slide, and one area
+// left out of one of them (#1095).
+test("the front page's example says how many outlines tumor_091 has", () => {
+  const front = readFileSync(join(root, "deploy/cloudflare/public/index.html"), "utf8");
+  const said = front.split("<b>tumor_091</b>")[1].split("</div>")[0];
+  assert.match(said, /six outlines of tumour/);
+  assert.doesNotMatch(said, /one metastasis/);
+});
+
 test("the front page leads to the recordings", () => {
   const front = readFileSync(join(root, "deploy/cloudflare/public/index.html"), "utf8");
   assert.ok(front.includes('href="/guides/"'));

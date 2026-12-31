@@ -1,0 +1,12 @@
+rule = "PANE-2"
+title = "Dragging a slide onto the left pane replaces the slide there and leaves the right one"
+issue = 1099
+start = "compare-both"
+
+[[steps]]
+drag = { from = "Demo slide", pane = 0 }
+expect = { "compare.panes.0.name" = "Demo slide", "compare.panes.1.name" = "Demo slide" }
+
+[[steps]]
+drag = { from = "Demo multiplex", pane = 0 }
+expect = { "compare.panes.0.name" = "Demo multiplex", "compare.panes.1.name" = "Demo slide" }

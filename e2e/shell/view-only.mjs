@@ -141,6 +141,8 @@ list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: 
   { id: "unlicensed", title: "Unlicensed tissue", description: "", homepage: "", citation: "", licence: "NOASSERTION", organs: ["eye"], stains: ["H&E"], methods: ["H&E"], modalities: ["brightfield"], contents: ["slides"], slides: 10, bytes: 1e10, needs: "app", why: ["no-licence"] },
 ] });
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
+// The same slide on the second page, for a longer list (below).
+list("made-up/1.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: {} }]);
 list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
 // Its patient's scans; the lists say so only where they are tried.
 list("made-up/scans.json", { "CASE-1": [["1".repeat(8) + "-1111-4111-8111-111111111111", "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-111111111111", "MR", "AX T2", "pelvis", 24, "idc-2"]] });
@@ -832,8 +834,38 @@ try {
     await other.page.getByRole("alert").filter({ hasText: /annotations could not be loaded/ }).waitFor({ timeout: 10000 });
     await other.context.close();
     bucketAway = false;
+    // A reload keeps the way back to the list as it was filtered.
+    await page.reload();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
     await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
+    const kept = () => page.getByRole("button", { name: "Remove Tumour outlines" }).waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check((await kept()) && (await page.getByPlaceholder(/Find a case/).inputValue()) === "case-1 skin", `back from a slide the filters are gone: ${page.url()}`);
+    // Far down a long list, by the arrow, by the browser's Back, and after
+    // going to another task on the slide.
+    const long = Array.from({ length: 200 }, (_, i) => (i === 100 ? `${packed.image}\tCASE-1\tMADE-UP-1` : `${String(i).padStart(8, "0")}-0000-5000-8000-000000000000\tCASE-1\tOTHER-${i}`) + "\tH&E\tskin of trunk\tTumour outlines\t\tH&E\tskin");
+    await page.route("**/catalog-data/made-up/all.tsv", (r) => r.fulfill({ body: ["image\tcase\tslide\tstain\torgan\tmarks\tscans\tstains\torgans", ...long].join("\n") }));
+    await page.goto(`${siteOrigin}/app/#/catalog/made-up`);
+    await page.reload();
+    await page.getByPlaceholder(/Find a case/).fill("case-1");
+    await page.getByText("200 found").waitFor({ timeout: 10000 });
+    await page.getByRole("button", { name: /^Show more/ }).click();
+    const tile = page.getByRole("link", { name: /MADE-UP-1/ });
+    const top = () => tile.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    for (const way of ["arrow", "Back", "task"]) {
+      await tile.evaluate((e) => scrollBy({ top: e.getBoundingClientRect().top - 200, behavior: "instant" }));
+      const was = await top();
+      await tile.click();
+      await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
+      if (way === "task") await page.locator(phone ? "nav.dock" : "nav[aria-label='Task']").getByRole("button", { name: /Compare/ }).click();
+      if (way === "Back") await page.goBack();
+      else await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
+      const there = await tile.waitFor({ timeout: 10000 }).then(() => true, () => false);
+      await page.waitForTimeout(300);
+      check(there && Math.abs((await top()) - was) <= 4, `by ${way}, the list is ${there ? `${(await top()) - was} px from where it was left` : "not the one the slide was opened from"}`);
+      if (!there) break;
+    }
+    await page.unroute("**/catalog-data/made-up/all.tsv");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     delete env.LEDGER;
     await context.close();
