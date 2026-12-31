@@ -139,14 +139,22 @@ for f in he-cutout.ome.tif if-cutout.ome.tif he-matrix.csv if-matrix.csv; do
   curl -L -o $f https://zenodo.org/api/records/15757766/files/$f/content; done; cd -
 python make.py       # or: python make.py A B, or some pair ids
 python score.py      # PATINA_NO_REFINE=1 scores without the second fit
-python valis_bench.py A B  # compare against valis-wsi (needs pyvips + libvips)
+python valis_bench.py A B  # v1 VALIS comparison (needs pyvips + libvips)
+python run_v2.py all A B   # v2.1 blind, fault-isolated runner (Patina + VALIS, peak RSS, 16 µm distortion)
+python report_v2.py A B    # builds results/v2_dev.md and results/v2_dev.csv
 ```
+
+The v2.1 Phase 1a scorecard on the 80 `dev` pairs (blind subprocess isolation,
+canonical 16 µm physical-grid distortion, patient-clustered 95% CIs, separate
+rigid vs. non-rigid calibration, and process-tree peak RSS) is in
+[`results/v2_dev.md`](results/v2_dev.md) and [`results/v2_dev.csv`](results/v2_dev.csv).
 
 On GitHub, Actions > Benchmarks does all this on six machines, without the
 ORION pairs. `SHARD=2/6` is how one of them makes and scores its share.
 
 `score.py` reuses finished runs: empty `$REG_BENCH/runs` after a rebuild.
-`valis_bench.py` caches runs under `$REG_BENCH/valis-runs`.
+`valis_bench.py` caches runs under `$REG_BENCH/valis-runs`; `run_v2.py` caches
+runs under `$REG_BENCH/v2-runs` and transforms under `$REG_BENCH/v2-transforms`.
 
 The ORION pairs need the local copy that `scripts/make-registration-pairs.py`
 makes, named by `PATINA_REGISTRATION_DATA`. Without it, run
