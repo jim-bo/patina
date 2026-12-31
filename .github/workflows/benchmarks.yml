@@ -399,6 +399,7 @@ jobs:
         run: |
           python -m pip install --quiet -r requirements/base.txt
           python score.py | tee "$RUNNER_TEMP/summary.txt"
+          python by_cancer.py
           { echo "## Nuclei on H&E"; echo '```'; cat "$RUNNER_TEMP/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:

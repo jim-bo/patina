@@ -59,12 +59,18 @@ going and to see why outlines differed. No setting was chosen by its score.
 - `agreement.csv`: Patina against the original at the same settings, with and without the
   nuclei within 8 µm of the image's edge. There, each program makes up its own
   surroundings, which on a whole slide it doesn't have to.
+- `by-cancer.csv`: the same for each organ and cancer of each set, made by `by_cancer.py`. Patients' cancers are in
+  `lists/cancers.csv`, looked up at the Genomic Data Commons by `cancers.py`.
+- `people.csv`: how closely six pathologists agree with each other on the same fields, made by `people.py`.
 - `images.csv`: the counts of each image. `speed.csv`: seconds per image, which can only be
   compared within one machine's share.
 
 What to know when reading them:
 
-- **People's labels are not the truth.** They miss nuclei and draw them differently.
+- **A cancer needs 15 patients in one set for a score**, and cancers are compared only within a set.
+  [The design](../../planning/designs/method-evidence.md#scores-by-organ-and-cancer) says why.
+- **People's labels are not the truth.** They miss nuclei and draw them differently. OCELOT leaves many nuclei of muscle, stroma and
+  vessels unmarked.
 - **NuInsSeg's pixels may be finer than assumed.** Its labelled nuclei cover about twice as many pixels as PUMA's
   (middle values 796 and 402). If so, every method that is told 0.25 µm does worse there than it could.
 - **KongNet depends on how an image is cut into pieces.** Its authors' network, cut two
@@ -87,7 +93,7 @@ cargo build --release -p patina-analysis --example find_nuclei --example fetch_m
 ../../target/release/examples/fetch_models "$NUC_MODELS" stardist-he
 python fetch.py
 ./run.sh stardist-he ~/stardist/bin/python
-python score.py && python report.py
+python score.py && python by_cancer.py && python report.py
 ```
 
 `python -m unittest test_score.py` checks the scorer on cases worked out by hand.
@@ -114,3 +120,6 @@ Each was made after scores had been seen, for a fault in the labels or in our ow
   Its images, the 3 µm rule and the settings were fixed before anything was run on it. Each of its six cancers gets its own score.
 - **30 December 2026: two patients of NuCLS are left out,** 6 images. We found them in MoNuSeg and MoNuSAC when we checked OCELOT. No
   F1 there moved by more than 0.003. NuCLS is now also marked as possibly seen by Cellpose-SAM, through PanNuke.
+- **31 December 2026: scores by cancer type instead of by organ.** OCELOT's kidney is now clear cell, chromophobe and papillary, and its
+  endometrium is endometrioid and serous. No image was added or left out and nothing was run again. Papillary and serous have fewer
+  than 15 patients, a number chosen after their scores had been seen, so the front page has 898 of the 960 images.

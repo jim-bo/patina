@@ -1,9 +1,11 @@
 """python -m unittest test_score.py: small cases whose answer is known by hand."""
+import csv
 import unittest
 
 import numpy as np
+import by_cancer
 import score
-from sets import from_map, from_rings
+from sets import HERE, from_map, from_rings
 
 
 def boxes(*at, size=(100, 100)):
@@ -109,6 +111,20 @@ class Summary(unittest.TestCase):
 
     def test_the_worst_tenth(self):
         self.assertAlmostEqual(score.summary([(10, 10, 10)] * 9 + [(2, 10, 10)], range(10))["worst_tenth_f1"], 0.2)
+
+
+class ByCancer(unittest.TestCase):
+    def test_the_table_is_up_to_date_and_scores_only_15_patients_or_more(self):
+        with open(HERE / "results/by-cancer.csv", newline="") as f:
+            kept = list(csv.DictReader(f))
+        self.assertEqual(kept, [{k: str(v) for k, v in r.items()} for r in by_cancer.table()])
+        for r in kept:
+            self.assertEqual(r["scored"] == "yes", int(r["patients"] or 0) >= 15, r)
+
+    def test_a_patient_has_one_cancer_and_every_image_an_organ(self):
+        where = by_cancer.places()
+        self.assertTrue(all(organ for organ, _, _ in where.values()))
+        self.assertEqual(where["ocelot", "209"], ("bladder", "urothelial carcinoma", "TCGA-2F-A9KP"))
 
 
 if __name__ == "__main__":
