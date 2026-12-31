@@ -7,7 +7,7 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 
 ## The images
 
-1,845 small images, chosen by a fixed rule that looks at no score (`choose.py`,
+3,175 small images, chosen by a fixed rule that looks at no score (`choose.py`,
 `lists/*.csv`). `pixels.json` holds a checksum of each and of its labels, so everyone scores the same ones.
 
 | Set | Images | Labelled nuclei | Pixel size | A nucleus is found when |
@@ -15,6 +15,7 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 | [PUMA](https://zenodo.org/records/15050523): melanoma, 50 primary and 50 metastatic | 100 | 48,383 | 0.2263 µm | the outlines overlap by at least half |
 | [NuCLS](https://sites.google.com/view/nucls/single-rater), corrected single-rater set: breast cancer, 3 per patient at most | 356, from 122 patients | 12,858 | 0.2 µm, worked out from the file names | the centres are within 3 µm, as many labels are boxes |
 | [OCELOT 2023](https://zenodo.org/records/8417503): cancers of the kidney, endometrium, stomach, bladder, head and neck, and prostate, 3 per patient at most | 504, from 210 patients | 86,876 | 0.1943 µm | the centres are within 3 µm, as the labels are points |
+| [Pan-Cancer-Nuclei-Seg](https://doi.org/10.7937/TCIA.2019.4A4DKP9U), the images corrected by hand: 14 TCGA studies, 3 per patient at most | 1,330, from 1,099 patients | 36,695 | 0.25 µm, checked against the slides | outlines |
 | [NuInsSeg](https://zenodo.org/records/10518968), human part: 5 per organ | 115 | 4,984 | not stated, 0.25 µm assumed | outlines |
 | [PanNuke](https://arxiv.org/abs/2003.10778) fold 3: 20 per tissue | 380 | 10,399 | 0.25 µm | outlines |
 | [CellBinDB](https://zenodo.org/records/14312044), human H&E part | 100, one left out | 7,043 | not stated, 0.25 µm assumed | outlines |
@@ -25,18 +26,24 @@ graphics card. The 95% ranges show what that costs in certainty.
 
 ### Which method has seen which images
 
-| | PUMA | NuCLS | OCELOT | NuInsSeg | PanNuke fold 3 | CellBinDB |
-| --- | --- | --- | --- | --- | --- | --- |
-| StarDist | Patina's threshold was chosen on 10 of its images, nobody noted which | no | no | no | no | no |
-| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | patients may overlap: both use TCGA | no | same patients possible, other images | no |
-| Cellpose-SAM | no | patients may overlap, through PanNuke | patients may overlap, through PanNuke | **trained on it** | **trained on it** | no |
+| | PUMA | NuCLS | OCELOT | Pan-Cancer | NuInsSeg | PanNuke fold 3 | CellBinDB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| StarDist | Patina's threshold was chosen on 10 of its images, nobody noted which | no | no | no | no | no | no |
+| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | patients may overlap: both use TCGA | patients may overlap: both use TCGA | no | same patients possible, other images | no |
+| Cellpose-SAM | no | patients may overlap, through PanNuke | patients may overlap, through PanNuke | patients may overlap, through PanNuke | **trained on it** | **trained on it** | no |
 
 "No" means: not in the list of training sets its authors give. OCELOT and NuCLS have slides from TCGA, as have some of the
-training sets. Three patients of OCELOT and two of NuCLS are also in MoNuSeg or MoNuSAC, which StarDist or Cellpose-SAM learned
+training sets. Three patients of OCELOT, two of NuCLS and twelve of Pan-Cancer-Nuclei-Seg are also in MoNuSeg or MoNuSAC, which StarDist or Cellpose-SAM learned
 from, and are left out. PanNuke, which KongNet and Cellpose-SAM learned from, doesn't say which patients it has.
 
 [OCELOT](https://arxiv.org/abs/2303.13110) is by Lunit (Ryu and others, CVPR 2023), for non-commercial use (CC BY-NC 4.0). Two pathologists marked the centre
 of each cell and a third merged the two. Some nuclei that can be seen have no mark, and a method that finds one of those is counted as wrong.
+
+Pan-Cancer-Nuclei-Seg (Hou and others, [Scientific Data 2020](https://doi.org/10.1038/s41597-020-0528-1), CC BY 3.0) is mostly outlines made
+by a network. We only use its 1,356 images that people corrected: three graduate students started from a network's outlines, and two
+pathologists reviewed them. We read [a copy](https://huggingface.co/datasets/MedOtter/Pan-Cancer-Nuclei-Seg) whose images and outlines are the
+same, byte for byte, as in the makers' archive. Its table says each image is 100 µm wide, but next to the slides they are the middle 64 µm,
+as the paper says. 171 of our images, most of the brain cancers, are from slides scanned at 0.5 µm per pixel and were enlarged.
 
 ## The runs
 
@@ -61,7 +68,8 @@ going and to see why outlines differed. No setting was chosen by its score.
   surroundings, which on a whole slide it doesn't have to.
 - `by-cancer.csv`: the same for each organ and cancer of each set, made by `by_cancer.py`. Patients' cancers are in
   `lists/cancers.csv`, looked up at the Genomic Data Commons by `cancers.py`.
-- `people.csv`: how closely six pathologists agree with each other on the same fields, made by `people.py`.
+- `people.csv`: how closely people agree with each other on the same fields, six pathologists on NuCLS and three students on
+  Pan-Cancer-Nuclei-Seg, made by `people.py`.
 - `types-by-organ.csv`: how often KongNet's type is right in each organ of PanNuke, made by `types_by_organ.py`.
 - `images.csv`: the counts of each image. `speed.csv`: seconds per image, which can only be
   compared within one machine's share.
@@ -124,3 +132,6 @@ Each was made after scores had been seen, for a fault in the labels or in our ow
 - **31 December 2026: scores by cancer type instead of by organ.** OCELOT's kidney is now clear cell, chromophobe and papillary, and its
   endometrium is endometrioid and serous. No image was added or left out and nothing was run again. Papillary and serous have fewer
   than 15 patients, a number chosen after their scores had been seen, so the front page has 898 of the 960 images.
+- **31 December 2026: Pan-Cancer-Nuclei-Seg added,** for lung, bowel, pancreas, cervix, brain and eye, and because the same people marked all
+  its cancers, so they can be compared. The rule for choosing images, the 3 µm and the settings are the ones used for OCELOT. While preparing it
+  we saw the scores of StarDist's original program, and changed nothing after that.

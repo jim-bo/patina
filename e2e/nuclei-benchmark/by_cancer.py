@@ -18,11 +18,13 @@ SEEN = {  # whether the method learned from the set, or a setting was chosen on 
     ("cellpose-sam", "nucls"): "unknown", ("cellpose-sam", "ocelot"): "unknown",
     ("stardist-he", "puma"): "threshold chosen on 10 of its images",
     ("kongnet-he", "pannuke"): "same patients possible", ("kongnet-he", "nucls"): "unknown", ("kongnet-he", "ocelot"): "unknown",
+    ("cellpose-sam", "pancan"): "unknown", ("kongnet-he", "pancan"): "unknown",
 }
 MARKED = {
     "puma": "a doctor correcting a network's outlines, checked by a dermatopathologist",
     "nucls": "medical students and doctors, corrected by two coordinators with a pathologist",
     "ocelot": "two pathologists, merged by a third",
+    "pancan": "three students correcting a network's outlines, reviewed by two pathologists",
     "nuinsseg": "people drawing by hand",
     "pannuke": "a network, checked by pathologists",
     "cellbindb": "not stated on its download page",
@@ -44,7 +46,7 @@ def places():
     out = {}
     for name in MARKED:
         for r in listed(name):
-            if name in ("nucls", "ocelot"):
+            if name in ("nucls", "ocelot", "pancan"):
                 patient = r["group"][:12]
                 at = (*known[name, patient], patient)
             elif name == "puma":
