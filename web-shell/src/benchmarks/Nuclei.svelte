@@ -1,14 +1,14 @@
 <script>
   // Finding nuclei: a row for each organ, and more about the one chosen.
   import { route, href, readdress } from "../lib/router.svelte.js";
-  import { results, METHODS, range } from "./data.js";
+  import { results, METHODS, SMALL, OVERLAP, range } from "./data.js";
   import Outlined from "./Outlined.svelte";
   let { task } = $props();
 
   const ids = Object.keys(METHODS);
   const organs = results.organs.filter((o) => results.nuclei[o.id]).map((o) => ({ ...o, ...results.nuclei[o.id] }));
   const scored = organs.filter((o) => o.state === "ok");
-  const word = { ok: "", early: " (small sample)", few: " (too few)" };
+  const word = { ok: "", early: ` ${SMALL} small sample`, few: " (too few)" };
   const o = $derived(organs.find((x) => x.id === route.bench.organ) ?? organs[0]);
   const choose = (id) => readdress(href.bench("nuclei", { organ: id }));
 
@@ -24,20 +24,16 @@
   const TICKS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
   let originals = $state(false);
 
-  const LEARNED = {
-    no: "It had not seen these images.",
-    unknown: "It may have learned from some of these patients, which would flatter it.",
-    "same patients possible": "It may have learned from some of these patients, which would flatter it.",
-    yes: "It learned from images of this set, which flatters it.",
-    "threshold chosen on 10 of its images": "Its settings were chosen on 10 of these images, so this may flatter it.",
-  };
+  const two = (v) => v.toFixed(2);
+  const pc = (v) => `${Math.round(v * 100)}%`;
+  const sets = [...new Set(scored.map((r) => r.set))];
   const people = results.people;
   const pictured = (id) => ["breast", "skin"].includes(id);
 </script>
 
 <div class="two nuclei">
   <div class="pick">
-    <label class="tissue">Your tissue
+    <label class="tissue">Organ
       <select value={o.id} onchange={(e) => choose(e.target.value)}>
         {#each organs as x (x.id)}<option value={x.id}>{x.name}{word[x.state]}</option>{/each}
       </select>
@@ -48,9 +44,11 @@
     <h2>{task.chart}</h2>
     <p class="key">{#each ids as id (id)}<span><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>{METHODS[id].name}</span>{/each}</p>
     <div class="chart">
-      {#each scored as r (r.id)}
+      {#each sets as set (set)}
+      <h3>{set}</h3>
+      {#each scored.filter((r) => r.set === set) as r (r.id)}
         <button class="line" aria-pressed={r.id === o.id} onclick={() => look(r.id)} aria-label="{r.name}: {ids.map((id) => `${METHODS[id].name} ${r.methods[id].f1.toFixed(2)}`).join(', ')}">
-          <span><strong>{r.name}</strong><small class="muted">{r.set}, {r.count}</small></span>
+          <span><strong>{r.name}</strong><small class="muted">{r.count}</small></span>
           <span class="track dots">
             {#each TICKS as t (t)}<i style:left={x(t)}></i>{/each}
             {#each ids as id, i (id)}
@@ -62,41 +60,42 @@
           </span>
         </button>
       {/each}
+      {/each}
       <div class="line scale" aria-hidden="true"><span></span><span class="track">{#each TICKS as t (t)}<span style:left={x(t)}>{t.toFixed(1)}</span>{/each}</span></div>
     </div>
-    <p class="muted small">{task.axis}</p>
-    <label class="check"><input type="checkbox" bind:checked={originals}><span>Show the authors’ own programs as rings, to check that Patina’s versions are faithful</span></label>
+    <p class="muted small">{task.axis} {organs.length - scored.length} organs with small samples are in the menu only.</p>
+    <label class="check"><input type="checkbox" bind:checked={originals}><span>Show the original programs, at their own settings, as rings</span></label>
   </section>
 
   <section class="one" aria-live="polite" bind:this={details}>
     <h2>{o.name}{#if o.about}<small class="muted">{o.about}</small>{/if}</h2>
     {#if o.state === "few"}
-      <div class="box gap"><strong>Only {o.count} so far, too few for a score</strong><p>Good results on another organ don’t carry over.</p></div>
+      <div class="box gap"><strong>Only {o.count}: too few for a score</strong></div>
     {:else}
-      {#if o.state === "early"}
-        <div class="box gap"><strong>Small sample: {range(ids.map((id) => o.methods[id].f1))} on {o.count} from {o.set}</strong><p>Too few to rely on. {o.set === "PanNuke" ? "The set names no patients, and KongNet and Cellpose-SAM learned from other images of it." : ""}</p></div>
-      {/if}
-      {#if o.state === "ok"}<p class="muted small">{o.set}, {o.count}. Compare it only with other organs from {o.set}: other people marked the rest.</p>{/if}
-      <ul class="found">
-        {#each ids as id (id)}
-          {@const m = o.methods[id]}
-          <li><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>
-            <span><strong>{METHODS[id].name}</strong> found {Math.round(m.found * 100)} of every 100 nuclei. {Math.round(m.right * 100)} of every 100 it outlined were right.<small class="muted">{LEARNED[m.seen] ?? ""}</small></span></li>
-        {/each}
-      </ul>
+      <p>{#if o.state === "early"}<strong>{SMALL} Small sample.</strong>{" "}{/if}{o.set}, {o.count}.</p>
+      <table class="scores">
+        <thead><tr><td></td><th scope="col">F1 (95% CI)</th><th scope="col">Recall</th><th scope="col">Precision</th></tr></thead>
+        <tbody>
+          {#each ids as id (id)}
+            {@const m = o.methods[id]}
+            <tr><th scope="row"><svg width="14" height="14" viewBox="-8 -8 16 16" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>{METHODS[id].name}{m.seen === "no" ? "" : ` ${OVERLAP}`}</th><td>{two(m.f1)} <small>({two(m.low)}–{two(m.high)})</small></td><td>{pc(m.found)}</td><td>{pc(m.right)}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+      <p class="muted small">{OVERLAP} Possible training overlap: may overestimate performance.</p>
       {#if o.kinds?.length}
-        <p>By cancer type: {#each o.kinds as k, i (k.name)}{i ? "; " : ""}{k.name.toLowerCase()} {k.text} ({k.count}{k.state === "early" ? ", small sample" : ""}){/each}.</p>
+        <p>F1 by tumour type: {#each o.kinds as k, i (k.name)}{i ? "; " : ""}{k.name.toLowerCase()} {k.text} ({k.count}{k.state === "early" ? ` ${SMALL}` : ""}){/each}.</p>
       {/if}
-      {#if o.methods[ids[0]].worst != null}<p>Expect some bad fields: on the worst tenth of these images, scores fell to {range(ids.map((id) => o.methods[id].worst))}.</p>{/if}
+      {#if o.methods[ids[0]].worst != null}<p>Lowest-scoring tenth of images: mean F1 of each method {range(ids.map((id) => o.methods[id].worst))}.</p>{/if}
       {#if o.others?.length}
-        <p>On other images, marked by other people: {#each o.others as k, i (k.name)}{i ? "; " : ""}{k.text} on {k.name} ({k.count}, found {k.found}){/each}. Don’t compare these with the scores above.</p>
+        <p>Other datasets: {#each o.others as k, i (k.name)}{i ? "; " : ""}{k.name}, F1 {k.text} ({k.count}{k.tuned.length ? `; the threshold of ${k.tuned.join(" and ")} was chosen on 10 of these images` : ""}){/each}. Not comparable with the scores above.</p>
       {/if}
-      {#if o.id === "breast"}<p>How well do people agree? Six pathologists, compared with each other on up to {people.images} images of NuCLS, scored {people.mean}. The closest two reached {people.high}, and the furthest apart {people.low}.</p>{/if}
+      {#if o.id === "breast"}<p>Interobserver agreement: mean F1 {people.mean} between six pathologists (range {people.low} to {people.high}, up to {people.images} images of NuCLS).</p>{/if}
       {#if pictured(o.id)}
-        <h3>See it on {o.id === "breast" ? "NuCLS" : "PUMA"} images</h3>
+        <h3>Example images, {o.id === "breast" ? "NuCLS" : "PUMA"}</h3>
         <Outlined organ={o.id} />
       {:else}
-        <div class="box gap"><p>{#if o.set === "OCELOT"}These images come from <a href="https://zenodo.org/records/8417503" target="_blank" rel="noopener">OCELOT</a>, which allows research use only, so they aren’t shown here.{" "}{/if}Breast and skin have pictures.</p>
+        <div class="box gap"><p>{#if o.set === "OCELOT"}These images come from <a href="https://zenodo.org/records/8417503" target="_blank" rel="noopener">OCELOT</a>, which allows research use only, so they aren’t shown here.{" "}{/if}Example images are available for breast and skin.</p>
           <p class="chips"><button onclick={() => choose("breast")}>Breast</button><button onclick={() => choose("skin")}>Skin</button></p></div>
       {/if}
     {/if}

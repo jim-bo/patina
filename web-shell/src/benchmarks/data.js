@@ -6,14 +6,19 @@ export { results };
 const files = import.meta.glob("./img/*.jpg", { eager: true, query: "?url", import: "default" });
 export const picture = (name) => files[`./img/${name}`];
 
-/// The marks: how strong the evidence is, never how good the method is.
+/// The marks: how strong the evidence is, never how good the method is. So one
+/// colour for all, and no green, which would read as "passed".
 export const MARKS = {
-  tested: { word: "Tested", colour: "#8fe3cb", fill: "M7 3a4 4 0 1 0 .01 0Z", say: "People or a laboratory gave the right answer, on many images" },
-  tried: { word: "Tried", colour: "#edbb80", fill: "M7 3a4 4 0 0 0 0 8Z", say: "A few images, or faults that we made ourselves" },
-  same: { word: "Checked against the original only", colour: "#a9c8ff", fill: "", say: "It gives the same numbers as the program it comes from, or as other programs. Whether they are right on your images is another question" },
-  gap: { word: "Not tested", colour: "#a5adb6", fill: "", dash: "2.2 2.2", say: "Nobody has checked it with a known answer" },
-  none: { word: "No method yet", colour: "#a5adb6", line: true },
+  tested: { word: "Independent test set", fill: "M7 1.4a5.6 5.6 0 1 0 .01 0Z", say: "Scored against a reference standard, on images not used for training or tuning" },
+  seen: { word: "Possible training overlap", fill: "M7 3.6a3.4 3.4 0 1 0 .01 0Z", say: "Scored, but the method may have been trained on these images or patients" },
+  tried: { word: "Preliminary", fill: "M7 1.4a5.6 5.6 0 0 0 0 11.2Z", say: "Few images, or synthetic test cases only" },
+  same: { word: "Software check only", sign: "M3 5h8M3 9h8", say: "Output matches reference software. Accuracy on tissue or patients not evaluated" },
+  gap: { word: "Not evaluated", fill: "", say: "No comparison with a reference standard yet" },
+  none: { word: "No method yet", sign: "M4 7h6" },
 };
+/// The signs of the table by organ.
+export const SMALL = "△";
+export const OVERLAP = "†";
 
 export const METHODS = {
   "stardist-he": { name: "StarDist", colour: "#ff9a4d", shape: "M0 -6.5L6.5 5.5L-6.5 5.5Z" },

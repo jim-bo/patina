@@ -1,12 +1,12 @@
 <script>
-  // What a method outlined on one picture of nuclei: right, not marked by
-  // people, or missed. The outlines download when the first picture shows.
+  // What a method outlined on one picture of nuclei: true and false positives,
+  // and false negatives. The outlines download when the first picture shows.
   import { METHODS, picture } from "./data.js";
   let { organ } = $props();
 
   const outlines = import("./pictures.json").then((m) => m.default);
   const OF = { breast: { name: "Breast cancer", file: "breast", credit: "NuCLS, CC0." }, skin: { name: "Melanoma", file: "mel", credit: "PUMA, CC0.", part: true } };
-  const LAYERS = [["good", "Found", "#6dffd6"], ["bad", "Not marked by people", "#ffc233"], ["miss", "Missed", "#fff"]];
+  const LAYERS = [["good", "True positive", "#6dffd6"], ["bad", "False positive", "#ffc233"], ["miss", "False negative", "#fff"]];
   const ring = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 
   let hard = $state(false);
@@ -44,8 +44,8 @@
     {/each}
   </div>
   <p class="muted small">
-    {hard ? "About one image in ten scores lower than this." : "Scores about as the middle image of this set."}
-    {METHODS[method].name} found {q.n[0]} of {q.n[2]} marked nuclei and outlined {q.n[1] - q.n[0]} others{of.part ? " in the whole image; a part is shown" : ""}. {of.credit}
+    {hard ? "About one image in ten has a lower F1." : "About the median F1 of this dataset."}
+    {METHODS[method].name} detected {q.n[0]} of {q.n[2]} annotated nuclei, with {q.n[1] - q.n[0]} false positives{of.part ? ", in the whole image; a part is shown" : ""}. Some false positives are nuclei without an annotation. {of.credit}
   </p>
 {:catch}
   <p class="error" role="alert">The outlines didn’t load. Reload the page to try again.</p>

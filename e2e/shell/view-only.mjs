@@ -387,7 +387,7 @@ try {
     // Benchmarks is for people who are signed in: its address goes Home.
     await page.evaluate(() => void (location.hash = "#/benchmarks"));
     await page.waitForTimeout(500);
-    check((await places.locator('[aria-current="page"]').innerText()) === "Home" && !(await page.getByText("How will it do on my images?").count()), "a visitor sees Benchmarks");
+    check((await places.locator('[aria-current="page"]').innerText()) === "Home" && !(await page.getByText("Method performance by image type and tissue").count()), "a visitor sees Benchmarks");
     await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
     await places.getByRole("link", { name: "Catalog" }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();

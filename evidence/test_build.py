@@ -100,14 +100,26 @@ class Benchmarks(unittest.TestCase):
     def test_an_organ_leads_with_the_set_that_can_be_compared(self):
         organs = [{"id": "breast", "organs": ["breast"]}, {"id": "colon", "organs": ["colon and rectum"]}, {"id": "kidney", "organs": ["kidney"]}, {"id": "ovary", "organs": ["ovary"]}]
         found = benchmarks.nuclei(build.ROOT, organs)
-        self.assertEqual([found[o["id"]]["set"] for o in organs], ["Pan-Cancer", "Pan-Cancer", "OCELOT", "PanNuke"])
+        self.assertEqual([found[o["id"]]["set"] for o in organs], ["Pan-Cancer-Nuclei-Seg", "Pan-Cancer-Nuclei-Seg", "OCELOT", "PanNuke"])
         self.assertEqual([k["name"] for k in found["breast"]["others"]], ["NuCLS"])  # PanNuke's few images don't count
         self.assertEqual([k["name"] for k in found["colon"]["kinds"]], ["Colon", "Rectum"])
         self.assertEqual({k["name"]: k["state"] for k in found["kidney"]["kinds"]}["Papillary"], "early")
         self.assertEqual(found["ovary"]["state"], "early")
 
+    def test_a_sign_in_the_head_of_a_column_is_true_of_every_row(self):
+        organs = [{"id": "breast", "name": "Breast", "organs": ["breast"]}, {"id": "colon", "name": "Colon and rectum", "organs": ["colon and rectum", "colon"]}]
+        found, named = benchmarks.nuclei(build.ROOT, organs), benchmarks.types(build.ROOT, organs)
+        table = benchmarks.by_organ(organs, found, named, build.Bad)
+        self.assertEqual(table["overlap"], ["kongnet-he", "cellpose-sam"])
+        bowel = table["groups"][0]["rows"][1]
+        self.assertNotIn("class", bowel)  # only the colon has a score, and it says so
+        self.assertIn("class", bowel["kinds"][0])
+        found["breast"]["methods"]["cellpose-sam"]["seen"] = "no"
+        with self.assertRaises(build.Bad):
+            benchmarks.by_organ(organs, found, named, build.Bad)
+
     def test_bar(self):
-        for text, value in (("129 of 143. 11 more", 0.9021), ("53%", 0.53), ("0.78 (0.74 to 0.81)", 0.78), ("Not tested yet", None)):
+        for text, value in (("129 of 143. 11 more", 0.9021), ("53%", 0.53), ("0.78 (0.74 to 0.81)", 0.78), ("Not evaluated", None)):
             self.assertEqual(benchmarks.bar(text), value)
 
     def test_alignment(self):
@@ -124,11 +136,11 @@ class Benchmarks(unittest.TestCase):
             rows, counts = benchmarks.alignment(Path(d), "r")
             marks = [benchmarks.pairs_mark(Path(d), "r", kind) for kind in ("he", "ihc", "mx")]
         rows = {r["name"]: r for r in rows}
-        real = rows["Neighbouring sections, H&E and immunostain"]
+        real = rows["Serial sections, H&E and IHC"]
         self.assertEqual((real["text"], real["note"], "early" in real), ("14 of 15 within 25 µm", "15 patients", False))
-        self.assertEqual(rows["One section, stained twice"]["text"], "Not tested yet")
-        self.assertEqual((rows["Torn"]["text"], rows["Torn"]["early"]), ("1 of 1 within 25 µm", True))
-        self.assertEqual(rows["Slides that don’t match"]["text"], "1 of 2 refused")
+        self.assertEqual(rows["Same section, restained"]["text"], "Not evaluated")
+        self.assertEqual((rows["Tissue tear"]["text"], rows["Tissue tear"]["early"]), ("1 of 1 within 25 µm", True))
+        self.assertEqual(rows["Unrelated slides"]["text"], "1 of 2 rejected")
         self.assertEqual(counts, {"confirmed": "0", "changed": "1"})
         self.assertEqual(marks, ["tried", "tested", "gap"])
 

@@ -360,9 +360,9 @@ const BEHAVIOURS = [
       await clear("a project with a slide ticked");
       await go("#/work", page.getByRole("heading", { name: "Work" }));
       await clear("Work");
-      await go("#/benchmarks", page.getByRole("heading", { name: "Everything at a glance" }));
+      await go("#/benchmarks", page.getByRole("heading", { name: "Summary" }));
       await clear("Benchmarks");
-      await go("#/benchmarks/nuclei", page.getByRole("heading", { name: "Finding nuclei on H&E" }));
+      await go("#/benchmarks/nuclei", page.getByRole("heading", { name: "Nucleus detection on H&E" }));
       await clear("a benchmark");
       // The slide keeps its room: the viewer has its tasks there instead.
       await bar.getByRole("link", { name: "Viewer" }).click();
@@ -837,35 +837,36 @@ const BEHAVIOURS = [
       const names = async (where) => (await controls(page, where)).filter((w) => !w.endsWith("is out of reach"));
       await page.goto(`${origin}/app/#/`);
       await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Benchmarks" }).click();
-      await page.getByRole("heading", { name: "How will it do on my images?" }).waitFor();
+      await page.getByRole("heading", { name: "Method performance by image type and tissue" }).waitFor();
       await page.getByRole("button", { name: "CT", exact: true }).click();
-      await page.getByRole("link", { name: /^Outline anatomy/ }).waitFor();
-      await page.getByRole("button", { name: "By organ and cancer" }).click();
-      const table = page.getByRole("region", { name: "Methods by organ and cancer" });
+      await page.getByRole("link", { name: /^Organ segmentation/ }).waitFor();
+      await page.getByRole("button", { name: "By organ and tumour" }).click();
+      const table = page.getByRole("region", { name: "Scores by organ and tumour" });
       await table.getByRole("rowheader", { name: "Kidney" }).waitFor();
       same([], await names("Benchmarks"), "these break CTRL-3 or CTRL-4");
       await page.screenshot({ path: join(out, `benchmarks-${size.width}.png`), fullPage: true });
       await table.getByRole("row", { name: /^Lung/ }).getByRole("link").first().click();
       await page.getByRole("heading", { name: "Lung" }).waitFor();
-      await page.getByText("Compare it only with other organs").waitFor();
+      await page.getByText(/^Pan-Cancer-Nuclei-Seg, \d+ patients/).waitFor();
       // The pictures come with their outlines, and a method can be chosen.
-      await page.getByLabel("Your tissue").selectOption("breast");
-      const caption = page.getByText(/^Scores about as the middle image/);
+      await page.getByLabel("Organ").selectOption("breast");
+      const caption = page.getByText(/^About the median F1/);
       await caption.waitFor();
-      check(/StarDist found \d+ of \d+ marked nuclei/.test(await caption.innerText()), "the picture doesn't say how StarDist did");
+      check(/StarDist detected \d+ of \d+ annotated nuclei/.test(await caption.innerText()), "the picture doesn't say how StarDist did");
       await page.getByRole("button", { name: "KongNet", exact: true }).click();
-      await page.getByText(/KongNet found \d+ of \d+ marked nuclei/).waitFor();
+      await page.getByText(/KongNet detected \d+ of \d+ annotated nuclei/).waitFor();
       same([], await names("Finding nuclei"), "these break CTRL-3 or CTRL-4");
       await page.goBack();
       await table.waitFor();
       // Back to the row that was left, with the columns still named.
       const row = table.getByRole("row", { name: /^Lung/ });
       await t.until("the row is on screen again", async () => { const r = await row.boundingBox(); return r.y > 0 && r.y < size.height; });
-      const [head, box] = [await table.getByRole("columnheader").first().boundingBox(), await table.boundingBox()];
-      check(Math.abs(head.y - box.y) < 4, "the names of the columns scrolled away");
+      const [name, lung] = [await table.getByRole("columnheader", { name: "StarDist" }).boundingBox(), await row.boundingBox()];
+      check(name.y >= 0 && name.y + name.height <= lung.y + 1, `the names of the columns scrolled away: ${JSON.stringify([name, lung])}`);
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the table makes the page scroll sideways");
       // What the table says of an organ comes first on the page behind it.
-      await row.getByRole("link", { name: /Name cell types/ }).click();
-      await page.getByRole("heading", { name: /^Lung: \d+% right type/ }).waitFor();
+      await row.getByRole("link", { name: /accuracy of classification/ }).click();
+      await page.getByRole("heading", { name: /^Lung: accuracy \d+%/ }).waitFor();
       await page.goBack();
       await table.waitFor();
       check(await page.getByRole("button", { name: "CT", exact: true }).getAttribute("aria-pressed") === "true", "the kind of image was forgotten");
