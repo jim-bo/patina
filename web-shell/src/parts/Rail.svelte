@@ -57,6 +57,7 @@
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) {
     .rail { inset: auto 0 0; width: auto; height: var(--tabs); flex-direction: row; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); }
     .rail > :is(a, button) { flex: 1; min-width: 0; padding: 5px 0; align-content: center; }
+    .rail > :is(a, button) { font-size: clamp(10px, 2.9vw, 12px); }
     .foot, .viewing { display: none; }
   }
 </style>

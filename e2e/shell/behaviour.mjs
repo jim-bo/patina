@@ -328,10 +328,15 @@ const BEHAVIOURS = [
           const bar = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect();
           if (bar.left > 0 || bar.right < innerWidth || Math.abs(bar.bottom - innerHeight) > 1 || bar.height > 80) wrong.push(`the bar is at ${JSON.stringify(bar)}`);
           if (document.documentElement.scrollWidth > innerWidth + 1) wrong.push("it scrolls sideways");
-          scrollTo(0, 1e6);
-          await new Promise((r) => setTimeout(r, 100));
+          // A badge or a picture that comes late makes the page longer: go to its end again.
+          for (let tall = 0, tries = 0; tall !== document.documentElement.scrollHeight && tries < 20; tries++) {
+            tall = document.documentElement.scrollHeight;
+            scrollTo(0, 1e6);
+            await new Promise((r) => setTimeout(r, 300));
+          }
           const page = document.querySelector("main.page");
-          for (const e of page.querySelectorAll("*")) if (!e.children.length && e.checkVisibility() && e.getBoundingClientRect().bottom > bar.top + 1) wrong.push(`${e.tagName} ${e.textContent.slice(0, 30)} ends under the bar`);
+          // What a table that scrolls by itself has further down is in reach there.
+          for (const e of page.querySelectorAll("*")) if (!e.children.length && !e.closest(".sheet") && e.checkVisibility() && e.getBoundingClientRect().bottom > bar.top + 1) wrong.push(`${e.tagName} ${e.textContent.slice(0, 30)} ends under the bar`);
           // What the keyboard goes to can be seen.
           scrollTo(0, 0);
           for (const e of page.querySelectorAll("a[href], button:not(:disabled), input")) {
@@ -355,6 +360,10 @@ const BEHAVIOURS = [
       await clear("a project with a slide ticked");
       await go("#/work", page.getByRole("heading", { name: "Work" }));
       await clear("Work");
+      await go("#/benchmarks", page.getByRole("heading", { name: "Everything at a glance" }));
+      await clear("Benchmarks");
+      await go("#/benchmarks/nuclei", page.getByRole("heading", { name: "Finding nuclei on H&E" }));
+      await clear("a benchmark");
       // The slide keeps its room: the viewer has its tasks there instead.
       await bar.getByRole("link", { name: "Viewer" }).click();
       await t.until("the tasks are along the bottom", async () => {
@@ -816,6 +825,52 @@ const BEHAVIOURS = [
       await t.page.screenshot({ path: join(out, `work-${size.width}.png`) });
       await work.click();
       await t.until("its slide is open", () => t.page.evaluate((id) => String(window.patina.page().place?.slide) === id, String(slides["H&E"])), 20000);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "NAV-1",
+    title: `Benchmarks goes from a kind of image to a result, and Back returns to where it was, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      // The page scrolls, so what is off the screen is still in reach.
+      const names = async (where) => (await controls(page, where)).filter((w) => !w.endsWith("is out of reach"));
+      await page.goto(`${origin}/app/#/`);
+      await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Benchmarks" }).click();
+      await page.getByRole("heading", { name: "How will it do on my images?" }).waitFor();
+      await page.getByRole("button", { name: "CT", exact: true }).click();
+      await page.getByRole("link", { name: /^Outline anatomy/ }).waitFor();
+      await page.getByRole("button", { name: "By organ and cancer" }).click();
+      const table = page.getByRole("region", { name: "Methods by organ and cancer" });
+      await table.getByRole("rowheader", { name: "Kidney" }).waitFor();
+      same([], await names("Benchmarks"), "these break CTRL-3 or CTRL-4");
+      await page.screenshot({ path: join(out, `benchmarks-${size.width}.png`), fullPage: true });
+      await table.getByRole("row", { name: /^Lung/ }).getByRole("link").first().click();
+      await page.getByRole("heading", { name: "Lung" }).waitFor();
+      await page.getByText("Compare it only with other organs").waitFor();
+      // The pictures come with their outlines, and a method can be chosen.
+      await page.getByLabel("Your tissue").selectOption("breast");
+      const caption = page.getByText(/^Scores about as the middle image/);
+      await caption.waitFor();
+      check(/StarDist found \d+ of \d+ marked nuclei/.test(await caption.innerText()), "the picture doesn't say how StarDist did");
+      await page.getByRole("button", { name: "KongNet", exact: true }).click();
+      await page.getByText(/KongNet found \d+ of \d+ marked nuclei/).waitFor();
+      same([], await names("Finding nuclei"), "these break CTRL-3 or CTRL-4");
+      await page.goBack();
+      await table.waitFor();
+      // Back to the row that was left, with the columns still named.
+      const row = table.getByRole("row", { name: /^Lung/ });
+      await t.until("the row is on screen again", async () => { const r = await row.boundingBox(); return r.y > 0 && r.y < size.height; });
+      const [head, box] = [await table.getByRole("columnheader").first().boundingBox(), await table.boundingBox()];
+      check(Math.abs(head.y - box.y) < 4, "the names of the columns scrolled away");
+      // What the table says of an organ comes first on the page behind it.
+      await row.getByRole("link", { name: /Name cell types/ }).click();
+      await page.getByRole("heading", { name: /^Lung: \d+% right type/ }).waitFor();
+      await page.goBack();
+      await table.waitFor();
+      check(await page.getByRole("button", { name: "CT", exact: true }).getAttribute("aria-pressed") === "true", "the kind of image was forgotten");
+      await page.goto(`${origin}/app/#/benchmarks/no-such-thing`);
+      await page.getByRole("heading", { name: "No such benchmark" }).waitFor();
     },
   })),
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({

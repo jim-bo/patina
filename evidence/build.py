@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Makes docs/evidence.md from the records in evidence/methods.
+"""Makes docs/evidence.md, and what the Benchmarks page of the browser version
+shows, from the records in evidence/methods and the scores of the benchmarks.
 
-    python3 evidence/build.py            write the page
-    python3 evidence/build.py --check    fail if the page is out of date
+    python3 evidence/build.py            write both
+    python3 evidence/build.py --check    fail if one is out of date
 
 A record that names a missing file or section, or a number its source doesn't
 have, stops it. Python 3.11 or later, no packages. evidence/README.md says
@@ -13,6 +14,9 @@ import re
 import sys
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import benchmarks
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = "docs/evidence.md"
@@ -327,20 +331,22 @@ def main(args):
         sys.exit(__doc__)
     settings = tomllib.loads((ROOT / "evidence/settings.toml").read_text(encoding="utf-8"))
     catalogue = json.loads((ROOT / "crates/patina-analysis/src/catalogue.json").read_text(encoding="utf-8"))
+    order = {g: i for i, g in enumerate(GROUPS)}
     try:
         records = load(ROOT / "evidence/methods", catalogue, settings)
+        records.sort(key=lambda r: min((order[g] for g in r["groups"]), default=len(order)))
+        made = {PAGE: page(records, settings), benchmarks.OUT: benchmarks.make(ROOT, records, sys.modules[__name__])}
     except Bad as e:
         sys.exit(str(e))
-    order = {g: i for i, g in enumerate(GROUPS)}
-    records.sort(key=lambda r: min((order[g] for g in r["groups"]), default=len(order)))
-    want, file = page(records, settings), ROOT / PAGE
-    if args:
-        if not file.is_file() or file.read_text(encoding="utf-8") != want:
-            sys.exit(f"{PAGE} is out of date. Run: python3 evidence/build.py")
-        print(f"{PAGE} matches the {len(records)} records")
-    else:
-        file.write_text(want, encoding="utf-8")
-        print(f"wrote {PAGE} from {len(records)} records")
+    for name, want in made.items():
+        file = ROOT / name
+        if not args:
+            file.write_text(want, encoding="utf-8")
+            print(f"wrote {name}")
+        elif not file.is_file() or file.read_text(encoding="utf-8") != want:
+            sys.exit(f"{name} is out of date. Run: python3 evidence/build.py")
+        else:
+            print(f"{name} matches the {len(records)} records")
 
 
 if __name__ == "__main__":

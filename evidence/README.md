@@ -6,7 +6,7 @@ written once. Why it is done this way is in
 [the design](../planning/designs/method-evidence.md).
 
 ```sh
-python3 evidence/build.py            # write docs/evidence.md
+python3 evidence/build.py            # write docs/evidence.md and the Benchmarks page's file
 python3 evidence/build.py --check    # what CI runs
 python3 -m unittest evidence/test_build.py
 ```
@@ -44,3 +44,22 @@ A test says where the answer comes from and whether the method had seen the imag
 The word in the grid ("Tried", "Tested, fresh") follows from these. Nobody chooses it.
 
 **Report bad results too**, and don't leave out a test because a later one went better.
+
+## The Benchmarks page
+
+[Benchmarks](../docs/benchmarks.md) in the browser version reads
+`web-shell/src/benchmarks/results.json`, which the same script makes from:
+
+| Source | What it gives |
+| --- | --- |
+| [`benchmarks.toml`](benchmarks.toml) | The words, the kinds of image, the tasks and the organs |
+| `methods/` | How strong the evidence for a task is: its mark follows from its records |
+| [The nuclei benchmark](../e2e/nuclei-benchmark/results/README.md) | Scores by organ and cancer, KongNet's types by organ, and how far people agree |
+| [The alignment benchmark](../e2e/registration-benchmark/README.md) | `settings.csv` and `pairs.csv`: a setting shows its result once it has pairs |
+
+- **After new scores**, run the script and commit what it writes. CI fails until you do.
+- **A number in `benchmarks.toml`** has to be in one of the pages that its task names as `sources`. That catches a number that
+  went out of date, not a wrong sentence about a right number: read what you write.
+- **Text in braces**, such as `{found_low}`, is filled in from the scores.
+- **The pictures** are in `web-shell/src/benchmarks/img`, only from sets that allow it (CC0, CC BY). Their credits are beside
+  them on the page. `pictures.json` has the outlines that Patina drew on them on 31 December 2026, and which nuclei people had marked.

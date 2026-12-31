@@ -30,6 +30,9 @@
 //   #/tours/ID                          a guided demo to click through, on a
 //                                       view-only site; goes to its slide
 //   #/work                              the cases handed to you
+//   #/benchmarks[?type=T][&by=organ]    how the methods did on images with a
+//                                       known answer; T is a kind of image
+//   #/benchmarks/TASK[?organ=O]         one task's results, on one organ
 //   #/people[/ID]                       your groups, and who is in one
 //   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
 //                                       saying which project it is in
@@ -62,6 +65,8 @@ export const route = $state({
   /// The guided demo asked for.
   tour: null,
   page: 1,
+  /// On Benchmarks: the task, the kind of image, the table and the organ.
+  bench: {},
   /// The group whose people are shown, by its number.
   group: null,
   /// The catalog's query, as written.
@@ -159,9 +164,10 @@ function parse() {
   route.channels = route.slide ? q.get("channels") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
+  route.bench = parts[0] === "benchmarks" ? { task: parts[1] ?? null, type: q.get("type"), by: q.get("by"), organ: q.get("organ") } : {};
   const group = parts[0] === "people" ? Number(parts[1]) : NaN;
   route.group = Number.isInteger(group) ? group : null;
-  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "patients", "work", "people"].includes(parts[0]) ? parts[0] : "home";
+  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "patients", "work", "people", "benchmarks"].includes(parts[0]) ? parts[0] : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -174,6 +180,11 @@ export const href = {
   home: () => "#/",
   projects: () => "#/projects",
   work: () => "#/work",
+  /// `at`: type, by or organ, as in the address.
+  bench: (task = null, at = {}) => {
+    const q = new URLSearchParams(Object.entries(at).filter(([, v]) => v));
+    return `#/benchmarks${task ? `/${task}` : ""}${q.size ? `?${q}` : ""}`;
+  },
   group: (id) => (id == null ? "#/people" : `#/people/${id}`),
   tour: (id) => `#/tours/${encodeURIComponent(id)}`,
   /// `query`: filters to start the dataset with, which lists all its pages.

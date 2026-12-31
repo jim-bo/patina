@@ -384,6 +384,11 @@ try {
     await saysViewOnly(page, "Home", /not change it.*use the Patina app/, "Get the app");
     const places = page.getByRole("navigation", { name: "Places" });
     check(JSON.stringify(await places.locator("a, button").allInnerTexts()) === JSON.stringify(["Home", "Projects", "Viewer", "Catalog", "View only", "Help"]), `the rail holds ${await places.locator("a, button").allInnerTexts()}`);
+    // Benchmarks is for people who are signed in: its address goes Home.
+    await page.evaluate(() => void (location.hash = "#/benchmarks"));
+    await page.waitForTimeout(500);
+    check((await places.locator('[aria-current="page"]').innerText()) === "Home" && !(await page.getByText("How will it do on my images?").count()), "a visitor sees Benchmarks");
+    await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
     await places.getByRole("link", { name: "Catalog" }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
     await page.getByText("MADE-UP-1").first().waitFor({ timeout: 10000 });

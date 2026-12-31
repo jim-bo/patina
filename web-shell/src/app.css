@@ -14,7 +14,7 @@
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg); color: var(--text);
 }
-.railed { --rail: 68px; }
+.railed { --rail: 80px; }
 .onphone { display: none; }
 @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .railed { --rail: 0px; --tabs: calc(58px + env(safe-area-inset-bottom)); } .onphone { display: block; } }
 * { box-sizing: border-box; }

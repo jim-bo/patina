@@ -5,7 +5,7 @@
   // visit to a slide and stays mounted, hidden, while you browse.
   import { onMount, untrack } from "svelte";
   import { route, href, go, classicViewer, catalogPage } from "./lib/router.svelte.js";
-  import { session, begin, signOut, displayName, publicSite, hasOwn, signInUrl, saysViewOnly } from "./lib/session.svelte.js";
+  import { session, begin, signOut, displayName, publicSite, hasOwn, signInUrl, saysViewOnly, seesBenchmarks } from "./lib/session.svelte.js";
   import { projects, loadProjects, loadCatalogPage } from "./lib/projects.svelte.js";
   import { sharingOn } from "./lib/sharing.svelte.js";
   import logo from "./logo.svg";
@@ -28,6 +28,7 @@
   import { hf, ownAccounts } from "./lib/huggingface.svelte.js";
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
+  import { bench } from "./lib/benchmarks.svelte.js";
   import { ui } from "./lib/shell.svelte.js";
 
   let viewerMounted = $state(false);
@@ -86,6 +87,9 @@
     if (ready && catalogPage(id)) untrack(() => loadCatalogPage(id)).catch(() => {});
   });
 
+  const benchmarks = $derived(route.name === "benchmarks" && seesBenchmarks());
+  // Where Benchmarks isn't open, its address goes Home, as an unknown one does.
+  const home = $derived(route.name === "home" || (route.name === "benchmarks" && !benchmarks));
   const project = $derived(projects.list.find((p) => p.id === route.project));
   const closeMenu = (e) => {
     if (!e.target.closest?.(".account")) menuOpen = false;
@@ -104,8 +108,14 @@
   <a class="brand" href={publicSite() ? "/" : href.home()} title={publicSite() ? "Patina's front page" : "Home"}><img src={logo} alt="Patina" width="81" height="22"></a>
   {#if ready}
     <nav class="crumbs" aria-label="Breadcrumb">
-      {#if route.name === "home" || route.name === "work"}
-        <span aria-current="page">{route.name === "home" ? "Home" : "Work"}</span>
+      {#if home || route.name === "work"}
+        <span aria-current="page">{home ? "Home" : "Work"}</span>
+      {:else if benchmarks}
+        <a href={href.bench()} aria-current={route.bench.task ? undefined : "page"}>Benchmarks</a>
+        {#if route.bench.task}
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{bench.title}</span>
+        {/if}
       {:else if route.name === "people"}
         <a href={href.group()} aria-current={route.group == null ? "page" : undefined}>People and groups</a>
       {:else if route.name === "catalog"}
@@ -174,7 +184,7 @@
   <SignIn />
 {:else if session.stage === "terms"}
   <Terms />
-{:else if route.name === "home"}
+{:else if home}
   <Home projects={projects.list.filter((p) => !catalogPage(p.id))} />
 {:else if route.name === "catalog"}
   <Catalog />
@@ -184,6 +194,15 @@
   <Patients />
 {:else if route.name === "work"}
   <Work />
+{:else if benchmarks}
+  <!-- Its pictures and scores download when someone comes here. -->
+  {#await import("./pages/Benchmarks.svelte")}
+    <p class="muted page" role="status">Loading the results…</p>
+  {:then { default: Benchmarks }}
+    <Benchmarks />
+  {:catch}
+    <p class="error page" role="alert">The results didn’t load. Reload the page to try again.</p>
+  {/await}
 {:else if route.name === "people"}
   <People />
 {:else if route.name === "tour"}

@@ -68,6 +68,7 @@ going and to see why outlines differed. No setting was chosen by its score.
   surroundings, which on a whole slide it doesn't have to.
 - `by-cancer.csv`: the same for each organ and cancer of each set, made by `by_cancer.py`. Patients' cancers are in
   `lists/cancers.csv`, looked up at the Genomic Data Commons by `cancers.py`.
+- `by-organ.csv`: all cancers of an organ together, for the Benchmarks page of the browser version. Also made by `by_cancer.py`.
 - `people.csv`: how closely people agree with each other on the same fields, six pathologists on NuCLS and three students on
   Pan-Cancer-Nuclei-Seg, made by `people.py`.
 - `types-by-organ.csv`: how often KongNet's type is right in each organ of PanNuke, made by `types_by_organ.py`.
