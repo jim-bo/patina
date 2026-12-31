@@ -3,7 +3,7 @@
   import { NEEDS, reasons, size } from "../lib/elsewhere.js";
   let { dataset: d } = $props();
 
-  const run = $derived(d.why.includes("xenium"));
+  const run = $derived(d.why.includes("xenium") || d.why.includes("visium-hd"));
   const thing = $derived(run ? "run" : "slide");
   const account = $derived(d.why.includes("account"));
   const each = $derived(d.bytes ? size(d.bytes / d.slides) : "");

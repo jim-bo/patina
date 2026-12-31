@@ -1,0 +1,18 @@
+rule = "WORD-1"
+title = "The Data catalog lists 10x Visium HD runs with Visium HD wording and never calls them Xenium runs"
+start = "nothing"
+
+[[steps]]
+click = "Catalog"
+expect = { "place" = "catalog" }
+
+[[steps]]
+click = "Search the catalog"
+type = "visium-hd"
+see = ["1 dataset", "10x Genomics: example Visium HD runs of human cancers", "A Visium HD run is fetched whole when you open it, then shown with its H&E image, cells and genes."]
+not_see = ["A Xenium run"]
+
+[[steps]]
+click = "Open dataset"
+see = ["Open a Visium HD run to see it with its cells and genes. It is put in your slide library, and can be added to a project from there.", "Ovarian cancer 1", "Brain cancer (anaplastic oligodendroglioma), 6.5 mm"]
+not_see = ["Xenium run"]

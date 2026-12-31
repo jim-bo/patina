@@ -413,6 +413,7 @@ test("datasets that don't open on the site are listed apart, with why, and none 
   const of = (id) => elsewhere.find((d) => d.id === id);
   assert.deepEqual([of("acrobat").needs, of("acrobat").why], ["download", ["zip"]]);
   assert.deepEqual([of("nadt-prostate").needs, of("nadt-prostate").why], ["download", ["aspera"]]);
+  assert.deepEqual([of("visium-hd-10x").needs, of("visium-hd-10x").why], ["download", ["visium-hd"]]);
   // CZI files can't be read in parts, though its rule names no action.
   assert.equal(of("surgen").needs, "download");
   assert.deepEqual([of("tiger").needs, of("tiger").why], ["app", ["non-commercial"]]);

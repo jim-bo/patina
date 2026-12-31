@@ -143,8 +143,8 @@ and verified on the real CRC 4.0.1 run (2026-12-31):
 | Step | Done when |
 | --- | --- |
 | 0. Pre-flight check on one real H&E `.btf` | **Done (CRC 4.0.1, 2026-12-31):** confirmed tiled 512 × 512 uncompressed RGB OME-TIFF without pyramid levels (11 GB, 75,250 × 48,740 px; OME-XML 0.2738 µm/px vs 96 dpi `XResolution`), 220,704 Polygon outlines (98 MB) vs 220,703 counted cells, `cell_id` ↔ `cellid_…` match, and filed #1134 |
-| 1. Fix #1134 and open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | **In review ([#1148](https://github.com/jim-bo/patina/pull/1148) merged, [#1160](https://github.com/jim-bo/patina/pull/1160) open):** 11 GB CRC `.btf` opens in 4.6 s / 0.35 GB RAM; the real CRC 4.0.1 run (220,704 outlines / 220,703 counted cells, 18,132 genes) opens aligned on H&E (~40 s / 2.4 GB peak RAM in debug), counts match `filtered_feature_cell_matrix.h5`, counted `0` cells draw outline-only on H&E, and unmatched outlines stay grey (`no counts`) |
-| 2. The runs in the [data catalog](../../docs/datasets.md) | Every openly downloadable human cancer Visium HD run with cells is listed, with what was left out and why (avoiding downloading the 7.5 GB `.cloupe` file where possible) |
+| 1. Fix #1134 and open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | **Done ([#1148](https://github.com/jim-bo/patina/pull/1148), [#1160](https://github.com/jim-bo/patina/pull/1160), [#1164](https://github.com/jim-bo/patina/pull/1164) merged):** 11 GB CRC `.btf` opens cleanly without speckling (0.3 s smallest overview, ~1.2–1.6 mean error vs exact box average); real CRC 4.0.1 run (220,704 outlines / 220,703 counted cells, 18,132 genes) opens aligned on H&E, counted `0` cells draw outline-only on H&E, and unmatched outlines stay grey (`no counts`) |
+| 2. The runs in the [data catalog](../../docs/datasets.md) | **Built (`visium-hd-10x`, 13 runs, 202.0 GB):** every openly downloadable CC BY 4.0 human cancer Space Ranger 4.0.1 and 4.1.0 run with cell outlines (7 organs, 6.5 mm and 11 mm), audited against 10x Genomics and all 66 human Visium HD GEO series; Space Ranger 4.1.0 verified end-to-end on `Visium_HD_6p5mm_Human_Brain_Cancer` (104,369 outlines / 104,359 counted cells, 18,085 genes); `runs.rs` streams `segmented_outputs.tar.gz` once per run and writes only the 5 needed files (~206 MB vs >3.5 GB unpacked), skipping `cloupe.cloupe` on disk |
 | 3. A few runs in the browser and on a phone | As step 7 for Xenium |
 | 4. Squares of 8 and 16 µm as a map by a gene | Not agreed |
 
@@ -152,13 +152,10 @@ Each step comes with a behaviour file and a tryout by an agent that did not buil
 
 ## Open questions
 
-- **Space Ranger 4.1 runs:** Step 1 verified the `.btf`, GeoJSON, and `filtered_feature_cell_matrix.h5` (18,132 genes) on the 4.0.1 CRC run; a 4.1.0 11 mm run remains to be tried.
-- **Catalog archive size (Step 2):** `segmented_outputs.tar.gz` is 9.5 GB compressed
-  largely because of `cloupe.cloupe` (7.5 GB unpacked); Step 2 should decide whether
-  catalog fetch extracts only the needed files on the fly or downloads individual
-  files where published separately.
+- **Space Ranger 4.1 runs (resolved in Step 2):** Verified end-to-end on `Visium_HD_6p5mm_Human_Brain_Cancer` (anaplastic oligodendroglioma, FFPE, 6.5 mm, Space Ranger 4.1.0): `cell_segmentations.geojson` adds `properties.cell_centroid` and `properties.nucleus_centroid` (ignored cleanly by our streaming parser), `segmented_outputs/spatial/` is bundled inside `segmented_outputs.tar.gz`, 104,369 outlines (104,359 counted, 10 uncounted) and 18,085 genes load aligned on the 2.8 GB `.btf` with `OLIG2` and `GFAP` matching tumour vs reactive glia on H&E.
+- **Catalog archive size (resolved in Step 2):** 10x Genomics does not publish `cell_segmentations.geojson` or `filtered_feature_cell_matrix.h5` outside `segmented_outputs.tar.gz`, and `cloupe.cloupe` sits alphabetically before `filtered_feature_cell_matrix.h5` and `nucleus_segmentations.geojson` inside the tar stream. Patina streams `segmented_outputs.tar.gz` once without writing `cloupe.cloupe`, `analysis/`, `cell_types/`, `raw_feature_cell_matrix/`, or `tissue_hires_image.png` to disk (~200 MB kept beside the H&E image), and stops reading the stream as soon as the 5 needed files are extracted.
 - **Whole sections in the browser:** A 6.5 mm or 11 mm Visium HD section holds
-  hundreds of thousands of cells, as large as the largest Xenium run tried. The
+  hundreds of thousands of cells (up to 1.3 million on the 11 mm colon cancer run), as large as the largest Xenium run tried. The
   browser limits are the same as there (tiling outlines before streaming whole
   sections).
 - **A pathologist's look** at the first runs, as for Xenium.

@@ -173,7 +173,7 @@ def away(entry):
     slide_rules = [f for f in entry.get("files", []) if f["role"] == "slide"]
     streams = any(f["action"] == "stream" if f.get("action") else f["match"].lower().endswith(STREAMS) for f in slide_rules)
     why = []
-    if adapter in ("zip", "aspera", "xenium"):
+    if adapter in ("zip", "aspera", "xenium", "visium-hd"):
         why.append(adapter)
     elif adapter not in ("s3", "idc"):
         why.append("archive")

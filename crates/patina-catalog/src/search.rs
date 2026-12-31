@@ -193,7 +193,7 @@ pub fn source(e: &Entry) -> &str {
         "s3" | "idc" => "aws",
         "gcs" => "google",
         // Named after the form; the publishers are several.
-        "xenium" => {
+        "xenium" | "visium-hd" => {
             let home = &e.homepage;
             [
                 ("ncbi.nlm.nih.gov", "geo"),
@@ -204,7 +204,7 @@ pub fn source(e: &Entry) -> &str {
             ]
             .iter()
             .find(|(host, _)| home.contains(host))
-            .map_or("xenium", |(_, name)| name)
+            .map_or(e.source.adapter.as_str(), |(_, name)| name)
         }
         a => a,
     }

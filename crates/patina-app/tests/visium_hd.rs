@@ -276,3 +276,133 @@ fn visium_hd_older_run_and_alignment_guard_and_project_import() {
         .collect();
     assert_eq!(names, ["Visium_HD_Made_Up_tissue_image.btf"]);
 }
+
+fn copy_dir_all(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let target = dst.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir_all(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn visium_hd_catalog_lists_runs_and_opens_fetched_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+
+    // 1. Search, show, and list the built-in Visium HD catalog entry.
+    let found = run(&mut h, "catalog.search", json!({ "query": "visium-hd" }));
+    let hits = found["datasets"].as_array().unwrap();
+    assert!(
+        hits.iter().any(|d| d["id"] == "visium-hd-10x"),
+        "expected visium-hd-10x in catalog.search: {found}"
+    );
+
+    let shown = run(&mut h, "catalog.show", json!({ "id": "visium-hd-10x" }));
+    assert_eq!(shown["licence"], "CC-BY-4.0", "{shown}");
+    assert_eq!(shown["slides"], 13, "{shown}");
+
+    let slides = run(&mut h, "catalog.slides", json!({ "id": "visium-hd-10x" }));
+    let rows = slides["slides"].as_array().unwrap();
+    assert_eq!(rows.len(), 13, "{slides}");
+    let brain = rows
+        .iter()
+        .find(|r| r["key"] == "Visium_HD_6p5mm_Human_Brain_Cancer/")
+        .expect("brain cancer run in visium-hd-10x");
+    let brain_url = brain["url"].as_str().unwrap().to_owned();
+    let brain_name = brain["slide"].as_str().unwrap().to_owned();
+    assert_eq!(
+        brain_name,
+        "Brain cancer (anaplastic oligodendroglioma), 6.5 mm"
+    );
+    let ovarian_case = rows
+        .iter()
+        .filter(|r| r["case"] == "Ovarian cancer 1")
+        .count();
+    assert_eq!(
+        ovarian_case, 2,
+        "two adjacent ovarian sections share a case"
+    );
+
+    // 2. Visual catalog check (and optional headless screenshots).
+    h.get_by_label("Catalog").click();
+    h.run_steps(4);
+    h.get_by_label("Search the catalog").click();
+    h.run_steps(2);
+    // Type into the search box so the UI filters to visium-hd-10x.
+    for ch in "visium-hd".chars() {
+        let mut s = String::new();
+        s.push(ch);
+        h.input_mut().events.push(egui::Event::Text(s));
+    }
+    h.run_steps(4);
+    h.get_by_label("A Visium HD run is fetched whole when you open it, then shown with its H&E image, cells and genes.");
+    maybe_screenshot(&mut h, "visium_hd_catalog_search.png");
+    h.get_by_label("Open dataset").click();
+    h.run_steps(6);
+    maybe_screenshot(&mut h, "visium_hd_catalog_dataset.png");
+    h.get_by_label("Open a Visium HD run to see it with its cells and genes. It is put in your slide library, and can be added to a project from there.");
+
+    // 3. Pre-stage a fetched Visium HD run folder under scans_dir and open it via catalog.open.
+    let run_dir = dir
+        .path()
+        .join("config/catalog-files/visium-hd-10x/scans/Visium_HD_6p5mm_Human_Brain_Cancer");
+    copy_dir_all(&fixture(), &run_dir);
+    std::fs::write(
+        run_dir.join("patina-run.txt"),
+        format!("{brain_url}\n{brain_name}\n"),
+    )
+    .unwrap();
+
+    let opened = run(
+        &mut h,
+        "catalog.open",
+        json!({ "id": "visium-hd-10x", "slide": "Visium_HD_6p5mm_Human_Brain_Cancer/" }),
+    );
+    assert_eq!(
+        opened["slide"],
+        json!("Visium_HD_Made_Up_tissue_image.btf"),
+        "{opened}"
+    );
+    let done = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(
+        (&done["task"], &done["cells"], &done["genes"]),
+        (&json!("visium-hd"), &json!(5), &json!(4)),
+        "{done}"
+    );
+    // The slide library keeps the catalog run's readable name from patina-run.txt.
+    let lib = run(&mut h, "project.list-slides", json!({}));
+    let names: Vec<&str> = lib["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .collect();
+    assert!(
+        names.contains(&brain_name.as_str()),
+        "expected {brain_name:?} in library slides: {lib}"
+    );
+    run(&mut h, "detections.color-by", json!({ "by": "EPCAM" }));
+    h.get_by_label("Colour by EPCAM");
+    maybe_screenshot(&mut h, "visium_hd_catalog_opened.png");
+
+    // 4. Adding a Visium HD run directly to a project is refused with Visium HD wording.
+    run(&mut h, "project.new", json!({ "name": "Catalog check" }));
+    let err = h
+        .state_mut()
+        .invoke(
+            "catalog.add-to-project",
+            &json!({ "id": "visium-hd-10x", "slides": ["Visium_HD_6p5mm_Human_Brain_Cancer/"] }),
+            Source::User,
+        )
+        .unwrap_err();
+    assert!(
+        err.contains("Visium HD runs"),
+        "expected Visium HD runs refusal, got: {err}"
+    );
+}
