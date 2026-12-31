@@ -77,6 +77,8 @@ struct Toast {
     by: Option<By>,
     /// The step in the undo history that it is about, if it can be undone.
     step: Option<u64>,
+    /// The step that Undo took back next when it was said.
+    at: Option<u64>,
 }
 
 /// The agent whose doing a message is about.
@@ -95,12 +97,12 @@ impl Toast {
         !self.kind.stays() && now - self.since >= secs
     }
 
-    /// It offered to take back a change that `undo`, the step Undo takes back
-    /// next, no longer is: without its button it is only in the way, and a
-    /// tap meant for that lands on the slide (#1110). What an agent did is
-    /// said all the same.
+    /// Something was changed or taken back since it was said of a change, as
+    /// `undo`, the step Undo takes back next, shows: without its button it is
+    /// only in the way, and a tap meant for that lands on the slide (#1110).
+    /// What an agent did is said all the same.
     fn passed(&self, undo: Option<u64>) -> bool {
-        self.by.is_none() && self.step.is_some() && self.step != undo
+        self.by.is_none() && self.step.is_some() && self.at != undo
     }
 }
 
@@ -126,18 +128,21 @@ impl Toasts {
             id: self.next_id,
             by: None,
             step: None,
+            at: None,
         });
         self.trim();
         self.last = Some(text);
     }
 
-    /// Say what was done that may not have been meant, with Undo for it.
-    /// Only the last is up.
-    pub fn did(&mut self, did: String, step: Option<u64>, now: f64) {
+    /// Say what `step` did that may not have been meant, with Undo for it
+    /// while `at`, the step Undo takes back next, is that one. Only the last
+    /// is up.
+    pub fn did(&mut self, did: String, step: Option<u64>, at: Option<u64>, now: f64) {
         self.items.retain(|t| t.by.is_some() || t.step.is_none());
         self.push(Notice::news(did), now);
         if let Some(t) = self.items.last_mut() {
             t.step = step;
+            t.at = at;
         }
     }
 
@@ -164,6 +169,7 @@ impl Toasts {
             id: self.next_id,
             by: Some(By { agent }),
             step,
+            at: step,
         });
         self.trim();
     }
@@ -409,8 +415,8 @@ mod tests {
     #[test]
     fn a_drag_offers_undo_while_it_is_the_last_change() {
         let mut t = Toasts::default();
-        t.did("Moved one".into(), Some(3), 0.0);
-        t.did("Moved two".into(), Some(4), 0.0);
+        t.did("Moved one".into(), Some(3), Some(3), 0.0);
+        t.did("Moved two".into(), Some(4), Some(4), 0.0);
         t.push(Notice::news("Copied"), 0.0);
         let page = t.page_json(Some(4));
         let said = |k: usize| (page[k]["text"].as_str().unwrap(), page[k]["undo"] == true);
@@ -423,7 +429,7 @@ mod tests {
     fn what_was_said_of_a_change_goes_with_the_next_one() {
         let ctx = egui::Context::default();
         let mut t = Toasts::default();
-        t.did("Moved two".into(), Some(4), 0.0);
+        t.did("Moved two".into(), Some(4), Some(4), 0.0);
         t.push(Notice::news("Copied"), 0.0);
         assert!(!t.pass(&ctx, 1.0, Some(4)));
         for next in [Some(5), None] {
@@ -433,6 +439,11 @@ mod tests {
             assert!(t.pass(&ctx, 1.0, next));
             assert_eq!(t.items.len(), 1);
         }
+        // What an undo did is said until the next change too.
+        t.did("No longer locked".into(), Some(4), Some(3), 0.0);
+        assert!(!t.pass(&ctx, 1.0, Some(3)));
+        assert_eq!(t.page_json(Some(3))[1]["undo"], false);
+        assert!(t.pass(&ctx, 1.0, Some(5)));
     }
 
     #[test]

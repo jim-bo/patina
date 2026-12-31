@@ -263,7 +263,7 @@ impl State {
     /// Say what the last change was, with Undo beside it.
     pub(super) fn say_did(&mut self, did: String) {
         let (step, now) = (self.undo_step(), self.ctx.input(|i| i.time));
-        self.toasts.did(did, step, now);
+        self.toasts.did(did, step, step, now);
         self.ctx.request_repaint();
     }
 
@@ -699,8 +699,8 @@ impl State {
             // A lock was there to keep the shape safe, and only a small
             // padlock shows that it has gone.
             if let Some(said) = crate::objects::unlocked(&s.annotations, &ids, again) {
-                let now = self.ctx.input(|i| i.time);
-                self.toasts.did(said, step.into(), now);
+                let (at, now) = (self.undo_step(), self.ctx.input(|i| i.time));
+                self.toasts.did(said, step.into(), at, now);
             }
             return Ok(label);
         };
