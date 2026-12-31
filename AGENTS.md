@@ -18,8 +18,8 @@ tryouts). In addition:
      `PATINA_SCREENSHOT_DIR`). Note any macOS- or Windows-only surfaces that
      cannot be verified on Linux.
 2. **Coordinate merges; never merge unilaterally.** Wait for review and merge
-   coordination even when CI is green, and never reference private discussions
-   or private repositories in public commits, issues, or pull requests.
+   coordination even when CI is green, and never say in public commits, issues
+   or pull requests what is kept in the private repository or discussed there.
 3. **Pre-push CI checks:**
    - Run `node scripts/test-plan.mjs` before pushing to confirm the pull
      request's CI blast radius.
