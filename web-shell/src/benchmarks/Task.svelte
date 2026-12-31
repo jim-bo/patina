@@ -33,7 +33,7 @@
   {#if own}
     <section class="box">
       <h2>{organ.id === "colon" ? "Colon" : organ.name}: accuracy {pc(own.value)}% (95% CI {pc(own.low)} to {pc(own.high)}%)</h2>
-      <p>{SMALL} Small sample: {own.images} PanNuke images. {OVERLAP} KongNet was trained on other images of PanNuke. The scores below are from the external test, on melanoma.</p>
+      <p>{SMALL} Small sample: {own.images} PanNuke images. {OVERLAP.confirmed} Confirmed training overlap: KongNet was trained on images from the same fields. The scores below are from the external test, on melanoma.</p>
     </section>
   {/if}
   <div class="two">

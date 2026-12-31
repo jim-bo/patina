@@ -7,7 +7,7 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 
 ## The images
 
-3,175 small images, chosen by a fixed rule that looks at no score (`choose.py`,
+3,172 small images, chosen by a fixed rule that looks at no score (`choose.py`,
 `lists/*.csv`). `pixels.json` holds a checksum of each and of its labels, so everyone scores the same ones.
 
 | Set | Images | Labelled nuclei | Pixel size | A nucleus is found when |
@@ -15,7 +15,7 @@ are downloaded, not kept here, because most of their licences don't let us pass 
 | [PUMA](https://zenodo.org/records/15050523): melanoma, 50 primary and 50 metastatic | 100 | 48,383 | 0.2263 µm | the outlines overlap by at least half |
 | [NuCLS](https://sites.google.com/view/nucls/single-rater), corrected single-rater set: breast cancer, 3 per patient at most | 356, from 122 patients | 12,858 | 0.2 µm, worked out from the file names | the centres are within 3 µm, as many labels are boxes |
 | [OCELOT 2023](https://zenodo.org/records/8417503): cancers of the kidney, endometrium, stomach, bladder, head and neck, and prostate, 3 per patient at most | 504, from 210 patients | 86,876 | 0.1943 µm | the centres are within 3 µm, as the labels are points |
-| [Pan-Cancer-Nuclei-Seg](https://doi.org/10.7937/TCIA.2019.4A4DKP9U), the images corrected by hand: 14 TCGA studies, 3 per patient at most | 1,330, from 1,099 patients | 36,695 | 0.25 µm, checked against the slides | outlines |
+| [Pan-Cancer-Nuclei-Seg](https://doi.org/10.7937/TCIA.2019.4A4DKP9U), the images corrected by hand: 14 TCGA studies, 3 per patient at most | 1,327, from 1,096 patients | 36,602 | 0.25 µm, checked against the slides | outlines |
 | [NuInsSeg](https://zenodo.org/records/10518968), human part: 5 per organ | 115 | 4,984 | not stated, 0.25 µm assumed | outlines |
 | [PanNuke](https://arxiv.org/abs/2003.10778) fold 3: 20 per tissue | 380 | 10,399 | 0.25 µm | outlines |
 | [CellBinDB](https://zenodo.org/records/14312044), human H&E part | 100, one left out | 7,043 | not stated, 0.25 µm assumed | outlines |
@@ -29,12 +29,17 @@ graphics card. The 95% ranges show what that costs in certainty.
 | | PUMA | NuCLS | OCELOT | Pan-Cancer | NuInsSeg | PanNuke fold 3 | CellBinDB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | StarDist | Patina's threshold was chosen on 10 of its images, nobody noted which | no | no | no | no | no | no |
-| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | patients may overlap: both use TCGA | patients may overlap: both use TCGA | no | same patients possible, other images | no |
+| KongNet | no, but the first outlines came from a network trained on PanNuke | patients may overlap: both use TCGA | patients may overlap: both use TCGA | patients may overlap: both use TCGA | no | **trained on other images of the same fields** | no |
 | Cellpose-SAM | no | patients may overlap, through PanNuke | patients may overlap, through PanNuke | patients may overlap, through PanNuke | **trained on it** | **trained on it** | no |
 
 "No" means: not in the list of training sets its authors give. OCELOT and NuCLS have slides from TCGA, as have some of the
-training sets. Three patients of OCELOT, two of NuCLS and twelve of Pan-Cancer-Nuclei-Seg are also in MoNuSeg or MoNuSAC, which StarDist or Cellpose-SAM learned
-from, and are left out. PanNuke, which KongNet and Cellpose-SAM learned from, doesn't say which patients it has.
+training sets. Three patients of OCELOT, two of NuCLS and fourteen of Pan-Cancer-Nuclei-Seg are also in MoNuSeg, MoNuSAC or CryoNuSeg, which StarDist or Cellpose-SAM learned
+from, and are left out. PanNuke, which KongNet and Cellpose-SAM learned from, doesn't say which patients it has, and neither do CPM-15, CPM-17 and CoNIC, from
+which Cellpose-SAM learned too.
+
+We compared the images themselves (`overlap.py`). PanNuke was cut into images of 256 pixels before it was split into folds at random, and about 90% of
+fold 3 borders an image of folds 1 or 2. One of the 1,330 images of Pan-Cancer-Nuclei-Seg showed the same tissue as an image of PanNuke, and its patient is
+left out. None of the 504 of OCELOT did. NuCLS was not compared. Another place on the same slide would not be found this way, so other patients may still overlap.
 
 [OCELOT](https://arxiv.org/abs/2303.13110) is by Lunit (Ryu and others, CVPR 2023), for non-commercial use (CC BY-NC 4.0). Two pathologists marked the centre
 of each cell and a third merged the two. Some nuclei that can be seen have no mark, and a method that finds one of those is counted as wrong.
@@ -137,3 +142,6 @@ Each was made after scores had been seen, for a fault in the labels or in our ow
   its cancers, so they can be compared. The rule for choosing images, the 3 µm and the settings are the ones used for OCELOT. While preparing it
   we saw the scores of StarDist's original program, and changed nothing after that. Its 15 scored cancers are now the figure, and the nine cancers scored before are a second table.
   Patina's runs on it have the fix for the edge of an image ([issue 996](https://github.com/jim-bo/patina/issues/996)), the runs on the other sets don't.
+- **31 December 2026: three patients of Pan-Cancer-Nuclei-Seg are left out,** one image each ([issue 1175](https://github.com/jim-bo/patina/issues/1175)). Two are in
+  CryoNuSeg, which Cellpose-SAM learned from, and one is in PanNuke. They were found after the first scores. No F1 of a cancer moved by more than 0.004.
+  The images that compare Patina with the originals (3,175) still have them.

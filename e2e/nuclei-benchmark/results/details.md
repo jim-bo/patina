@@ -46,7 +46,7 @@ A stricter rule. NuCLS has boxes for many nuclei and OCELOT only points, so it c
 | Cellpose-SAM | Patina as shipped | 0.76 (0.75 to 0.77)\* | 0.88 (0.87 to 0.89) | 0.77 (0.74 to 0.78)\* | 0.79 (0.76 to 0.81)\* | 0.81 (0.80 to 0.83) |
 | StarDist | Original program | 0.67 (0.66 to 0.68) | 0.86 (0.85 to 0.87)\* | 0.71 (0.69 to 0.72) | 0.51 (0.48 to 0.54) | 0.73 (0.72 to 0.74) |
 | StarDist | Patina, same settings | 0.67 (0.66 to 0.68) | 0.85 (0.84 to 0.86)\* | 0.68 (0.66 to 0.69) | 0.49 (0.45 to 0.52) | 0.70 (0.69 to 0.71) |
-| StarDist | Patina as shipped | 0.76 (0.75 to 0.76) | 0.88 (0.87 to 0.88)\* | 0.74 (0.72 to 0.75) | 0.55 (0.51 to 0.58) | 0.77 (0.76 to 0.78) |
+| StarDist | Patina as shipped | 0.76 (0.75 to 0.77) | 0.88 (0.87 to 0.88)\* | 0.74 (0.72 to 0.75) | 0.55 (0.51 to 0.58) | 0.77 (0.76 to 0.78) |
 | KongNet | Original program | 0.65 (0.64 to 0.66)\* | 0.80 (0.78 to 0.81) | 0.73 (0.71 to 0.74)\* | 0.42 (0.38 to 0.45) | 0.58 (0.53 to 0.62) |
 | KongNet | Original, with "all nuclei" | 0.69 (0.68 to 0.70)\* | 0.85 (0.85 to 0.86) | 0.73 (0.71 to 0.74)\* | 0.60 (0.57 to 0.62) | 0.73 (0.72 to 0.75) |
 | KongNet | Patina as shipped | 0.65 (0.64 to 0.66)\* | 0.81 (0.79 to 0.82) | 0.73 (0.71 to 0.75)\* | 0.47 (0.42 to 0.50) | 0.58 (0.54 to 0.62) |
@@ -142,7 +142,7 @@ unmarked. A cancer with fewer than 15 patients in a set has too few so far.
 | Cervix, adenocarcinoma (too few so far) | Pan-Cancer | 11 patients | 13 | 0.86 (0.84 to 0.89), 81% | 0.84 (0.81 to 0.87), 78% | 0.83 (0.77 to 0.86), 76% | 0.37 (0.21 to 0.59), 24% |
 | Cervix, not stated (too few so far) | Pan-Cancer | 1 patients | 2 | 0.85 (0.85 to 0.85), 82% | 0.83 (0.83 to 0.83), 82% | 0.83 (0.83 to 0.83), 77% | 0.12 (0.12 to 0.12), 7% |
 | Cervix, other carcinoma (too few so far) | Pan-Cancer | 2 patients | 2 | 0.90 (0.90 to 0.90), 87% | 0.89 (0.88 to 0.89), 85% | 0.89 (0.85 to 0.93), 84% | 0.09 (0.03 to 0.16), 5% |
-| Cervix, squamous cell carcinoma | Pan-Cancer | 71 patients | 83 | 0.87 (0.85 to 0.88), 80% | 0.85 (0.83 to 0.86), 78% | 0.81 (0.78 to 0.83), 71% | 0.43 (0.36 to 0.50), 29% |
+| Cervix, squamous cell carcinoma | Pan-Cancer | 70 patients | 82 | 0.87 (0.85 to 0.88), 81% | 0.85 (0.83 to 0.86), 79% | 0.81 (0.78 to 0.83), 71% | 0.43 (0.36 to 0.50), 29% |
 | Colon, adenocarcinoma | Pan-Cancer | 83 patients | 94 | 0.80 (0.77 to 0.82), 71% | 0.75 (0.73 to 0.78), 65% | 0.73 (0.70 to 0.76), 61% | 0.25 (0.19 to 0.33), 15% |
 | Endometrium, endometrioid carcinoma | Pan-Cancer | 65 patients | 73 | 0.85 (0.83 to 0.87), 79% | 0.83 (0.81 to 0.85), 78% | 0.81 (0.78 to 0.83), 72% | 0.42 (0.35 to 0.48), 28% |
 | Endometrium, other carcinoma (too few so far) | Pan-Cancer | 2 patients | 2 | 0.86 (0.84 to 0.86), 78% | 0.81 (0.81 to 0.82), 76% | 0.87 (0.62 to 0.91), 79% | 0.51 (0.50 to 0.51), 37% |
@@ -150,7 +150,7 @@ unmarked. A cancer with fewer than 15 patients in a set has too few so far.
 | Eye, melanoma | Pan-Cancer | 50 patients | 89 | 0.83 (0.81 to 0.86), 78% | 0.79 (0.76 to 0.82), 75% | 0.76 (0.70 to 0.81), 65% | 0.49 (0.40 to 0.56), 36% |
 | Lung, adenocarcinoma | Pan-Cancer | 78 patients | 93 | 0.82 (0.81 to 0.84), 73% | 0.79 (0.77 to 0.81), 73% | 0.77 (0.75 to 0.79), 67% | 0.46 (0.40 to 0.52), 33% |
 | Lung, squamous cell carcinoma | Pan-Cancer | 89 patients | 100 | 0.85 (0.84 to 0.86), 78% | 0.82 (0.81 to 0.84), 75% | 0.80 (0.77 to 0.82), 69% | 0.43 (0.37 to 0.49), 30% |
-| Pancreas, adenocarcinoma | Pan-Cancer | 68 patients | 94 | 0.85 (0.83 to 0.87), 76% | 0.84 (0.83 to 0.86), 77% | 0.81 (0.79 to 0.84), 71% | 0.56 (0.50 to 0.61), 42% |
+| Pancreas, adenocarcinoma | Pan-Cancer | 66 patients | 92 | 0.85 (0.83 to 0.87), 76% | 0.84 (0.83 to 0.86), 77% | 0.81 (0.79 to 0.83), 71% | 0.56 (0.50 to 0.61), 42% |
 | Pancreas, neuroendocrine carcinoma (too few so far) | Pan-Cancer | 2 patients | 3 | 0.82 (0.25 to 0.86), 78% | 0.80 (0.44 to 0.84), 76% | 0.75 (0.60 to 0.77), 74% | 0.31 (0.25 to 0.32), 20% |
 | Prostate, adenocarcinoma | Pan-Cancer | 76 patients | 88 | 0.86 (0.84 to 0.88), 78% | 0.85 (0.84 to 0.86), 79% | 0.84 (0.82 to 0.85), 76% | 0.49 (0.43 to 0.54), 35% |
 | Rectum, adenocarcinoma | Pan-Cancer | 71 patients | 90 | 0.84 (0.81 to 0.85), 76% | 0.79 (0.76 to 0.81), 70% | 0.75 (0.71 to 0.78), 64% | 0.33 (0.26 to 0.39), 21% |
@@ -178,7 +178,7 @@ The original programs on the same images:
 | Cervix, adenocarcinoma (too few so far) | Pan-Cancer | 11 patients | 13 | 0.85 (0.83 to 0.89), 80% | 0.66 (0.62 to 0.73), 51% | 0.83 (0.78 to 0.87), 77% |  |
 | Cervix, not stated (too few so far) | Pan-Cancer | 1 patients | 2 | 0.87 (0.87 to 0.87), 84% | 0.80 (0.80 to 0.80), 72% | 0.84 (0.84 to 0.84), 79% |  |
 | Cervix, other carcinoma (too few so far) | Pan-Cancer | 2 patients | 2 | 0.89 (0.86 to 0.93), 85% | 0.80 (0.79 to 0.82), 69% | 0.89 (0.84 to 0.94), 85% |  |
-| Cervix, squamous cell carcinoma | Pan-Cancer | 71 patients | 83 | 0.86 (0.84 to 0.88), 79% | 0.74 (0.72 to 0.76), 60% | 0.81 (0.78 to 0.83), 72% |  |
+| Cervix, squamous cell carcinoma | Pan-Cancer | 70 patients | 82 | 0.86 (0.84 to 0.88), 80% | 0.74 (0.72 to 0.76), 60% | 0.81 (0.78 to 0.84), 72% |  |
 | Colon, adenocarcinoma | Pan-Cancer | 83 patients | 94 | 0.80 (0.78 to 0.82), 70% | 0.59 (0.55 to 0.63), 43% | 0.73 (0.70 to 0.76), 61% |  |
 | Endometrium, endometrioid carcinoma | Pan-Cancer | 65 patients | 73 | 0.84 (0.82 to 0.87), 77% | 0.70 (0.66 to 0.73), 55% | 0.81 (0.79 to 0.83), 73% |  |
 | Endometrium, other carcinoma (too few so far) | Pan-Cancer | 2 patients | 2 | 0.76 (0.43 to 0.81), 63% | 0.62 (0.59 to 0.71), 44% | 0.87 (0.62 to 0.91), 79% |  |
@@ -186,7 +186,7 @@ The original programs on the same images:
 | Eye, melanoma | Pan-Cancer | 50 patients | 89 | 0.83 (0.80 to 0.86), 76% | 0.69 (0.64 to 0.73), 56% | 0.76 (0.70 to 0.81), 66% |  |
 | Lung, adenocarcinoma | Pan-Cancer | 78 patients | 93 | 0.81 (0.79 to 0.83), 71% | 0.69 (0.66 to 0.72), 55% | 0.77 (0.75 to 0.79), 68% |  |
 | Lung, squamous cell carcinoma | Pan-Cancer | 89 patients | 100 | 0.85 (0.83 to 0.86), 77% | 0.72 (0.69 to 0.74), 57% | 0.80 (0.77 to 0.82), 69% |  |
-| Pancreas, adenocarcinoma | Pan-Cancer | 68 patients | 94 | 0.85 (0.83 to 0.86), 75% | 0.76 (0.73 to 0.78), 62% | 0.81 (0.79 to 0.84), 72% |  |
+| Pancreas, adenocarcinoma | Pan-Cancer | 66 patients | 92 | 0.84 (0.82 to 0.86), 75% | 0.76 (0.74 to 0.78), 63% | 0.81 (0.79 to 0.83), 72% |  |
 | Pancreas, neuroendocrine carcinoma (too few so far) | Pan-Cancer | 2 patients | 3 | 0.81 (0.25 to 0.86), 76% | 0.63 (0.25 to 0.67), 48% | 0.75 (0.60 to 0.77), 74% |  |
 | Prostate, adenocarcinoma | Pan-Cancer | 76 patients | 88 | 0.84 (0.82 to 0.86), 75% | 0.74 (0.71 to 0.76), 59% | 0.84 (0.82 to 0.85), 77% |  |
 | Rectum, adenocarcinoma | Pan-Cancer | 71 patients | 90 | 0.82 (0.79 to 0.84), 74% | 0.63 (0.60 to 0.67), 48% | 0.75 (0.72 to 0.79), 65% |  |

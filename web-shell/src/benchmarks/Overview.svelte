@@ -30,9 +30,9 @@
   const used = new Set([...results.types.flatMap((t) => Object.values(t.marks)), ...results.glance.flatMap((g) => Object.values(g.cells).map((c) => c.state))]);
   const marks = Object.entries(MARKS).filter(([id, m]) => m.say && used.has(id));
   const ids = Object.keys(METHODS);
-  const overlap = (id) => results.table.overlap.includes(id);
+  const overlap = (id, g) => (g?.confirmed.includes(id) ? "confirmed" : results.table.overlap.includes(id) ? "possible" : "");
   // A number read aloud says its row, column and signs too.
-  const spoken = (row, what, value, small, seen) => [`${row}, ${what}: ${value}`, small && "small sample", seen && "possible training overlap"].filter(Boolean).join(", ");
+  const spoken = (row, what, value, small, seen) => [`${row}, ${what}: ${value}`, small && "small sample", seen && `${seen} training overlap`].filter(Boolean).join(", ");
 </script>
 
 <svelte:document onclickcapture={leave} />
@@ -72,24 +72,25 @@
     <p>Nucleus detection and classification on H&E.</p>
     <ul class="signs small">
       <li><b>{SMALL}</b> Small sample: under 15 patients, or up to 50 images without patient IDs</li>
-      <li><b>{OVERLAP}</b> Possible training overlap: may overestimate performance</li>
+      <li><b>{OVERLAP.possible}</b> Possible training overlap: a training set doesn’t name its patients</li>
+      <li><b>{OVERLAP.confirmed}</b> Confirmed training overlap: trained on images from the same fields</li>
       <li><b>○</b> Not evaluated</li>
     </ul>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a keyboard scrolls it) -->
   <div class={["sheet", byOrgan && "whole"]} bind:this={sheet} tabindex="0" role="region" aria-label={byOrgan ? "Scores by organ and tumour" : "Evidence by image type"}>
     {#if byOrgan}
-      {#snippet row(o, r, kind)}
+      {#snippet row(g, o, r, kind)}
         {@const name = kind ? `${o.name}, ${r.name}` : r.name}
         <tr class={{ kind, small: r.early }}>
           <th scope="row">{r.name}{#if r.about}<small>{r.about}</small>{/if}</th>
           <td class="n">{r.n}{#if r.early}<b class="sign" aria-label="small sample">{SMALL}</b>{/if}</td>
           {#each ids as id (id)}
-            <td><a aria-label={spoken(name, `F1 of ${METHODS[id].name}`, r.f1[id].toFixed(2), r.early, overlap(id))} href={href.bench("nuclei", { organ: o.id })}>{r.f1[id].toFixed(2)}</a></td>
+            <td><a aria-label={spoken(name, `F1 of ${METHODS[id].name}`, r.f1[id].toFixed(2), r.early, overlap(id, g))} href={href.bench("nuclei", { organ: o.id })}>{r.f1[id].toFixed(2)}</a></td>
           {/each}
           <td class="n class">{#if r.class}{r.class_n}<b class="sign" aria-label="small sample">{SMALL}</b>{/if}</td>
           <td class="class">
-            {#if r.class}<a aria-label={spoken(name, "accuracy of classification", `${Math.round(r.class * 100)}%`, true, true)} href={href.bench("celltypes", { organ: o.id })}>{Math.round(r.class * 100)}%</a><small class="under" aria-hidden="true">{r.class_n} {SMALL}</small>
+            {#if r.class}<a aria-label={spoken(name, "accuracy of classification", `${Math.round(r.class * 100)}%`, true, "confirmed")} href={href.bench("celltypes", { organ: o.id })}>{Math.round(r.class * 100)}%</a><small class="under" aria-hidden="true">{r.class_n} {SMALL}</small>
             {:else if !kind && !r.kinds?.some((k) => k.class)}<span class="muted" role="img" aria-label="Not evaluated">○</span>{/if}
           </td>
         </tr>
@@ -97,14 +98,14 @@
       <table class="organs">
         <thead>
           <tr><td rowspan="2"></td><th scope="col" rowspan="2">n</th><th scope="colgroup" colspan={ids.length}>Detection, F1</th><th scope="colgroup" colspan="2" class="class">Cell class</th></tr>
-          <tr>{#each ids as id (id)}<th scope="col">{METHODS[id].name}{overlap(id) ? ` ${OVERLAP}` : ""}</th>{/each}<th scope="col" class="n class">n</th><th scope="col">KongNet {OVERLAP}<span>accuracy</span></th></tr>
+          <tr>{#each ids as id (id)}<th scope="col">{METHODS[id].name}{overlap(id) ? ` ${OVERLAP.possible}` : ""}</th>{/each}<th scope="col" class="n class">n</th><th scope="col">KongNet {OVERLAP.confirmed}<span>accuracy</span></th></tr>
         </thead>
         {#each results.table.groups as g (g.set)}
           <tbody>
-            <tr class="set"><th scope="rowgroup" colspan={ids.length + 4}>{g.set}<small>n = {g.unit}{g.unit === "images" ? ", no patient IDs" : ""}</small></th></tr>
+            <tr class="set"><th scope="rowgroup" colspan={ids.length + 4}>{g.set}<small>n = {g.unit}{g.unit === "images" ? ", no patient IDs" : ""}{#if g.confirmed.length}. {OVERLAP.confirmed} {g.confirmed.map((id) => METHODS[id].name).join(", ")}{/if}</small></th></tr>
             {#each g.rows as o (o.id)}
-              {@render row(o, o, false)}
-              {#each o.kinds ?? [] as k (k.name)}{@render row(o, k, true)}{/each}
+              {@render row(g, o, o, false)}
+              {#each o.kinds ?? [] as k (k.name)}{@render row(g, o, k, true)}{/each}
             {/each}
           </tbody>
         {/each}

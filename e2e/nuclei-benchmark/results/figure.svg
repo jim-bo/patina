@@ -38,16 +38,16 @@
 <circle cx="572.7" cy="144" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="159" y2="159" stroke="#e6e6e6"/>
 <text x="24" y="189" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Cervix, squamous cell</text>
-<text x="24" y="209" font-size="13" fill="#666666" font-weight="400" text-anchor="start">71 patients</text>
-<line x1="603.1" x2="596.0" y1="174" y2="174" stroke="#257de0" stroke-width="3"/>
-<circle cx="596.0" cy="174" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="603.1" cy="174" r="6" fill="#257de0"/>
-<line x1="582.4" x2="483.8" y1="192" y2="192" stroke="#f47230" stroke-width="3"/>
-<circle cx="483.8" cy="192" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="582.4" cy="192" r="6" fill="#f47230"/>
-<line x1="548.3" x2="550.0" y1="210" y2="210" stroke="#00b894" stroke-width="3"/>
-<circle cx="550.0" cy="210" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="548.3" cy="210" r="6" fill="#00b894"/>
+<text x="24" y="209" font-size="13" fill="#666666" font-weight="400" text-anchor="start">70 patients</text>
+<line x1="604.2" x2="597.3" y1="174" y2="174" stroke="#257de0" stroke-width="3"/>
+<circle cx="597.3" cy="174" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="604.2" cy="174" r="6" fill="#257de0"/>
+<line x1="583.0" x2="484.7" y1="192" y2="192" stroke="#f47230" stroke-width="3"/>
+<circle cx="484.7" cy="192" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="583.0" cy="192" r="6" fill="#f47230"/>
+<line x1="548.4" x2="550.3" y1="210" y2="210" stroke="#00b894" stroke-width="3"/>
+<circle cx="550.3" cy="210" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="548.4" cy="210" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="225" y2="225" stroke="#e6e6e6"/>
 <text x="24" y="255" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Brain, glioblastoma</text>
 <text x="24" y="275" font-size="13" fill="#666666" font-weight="400" text-anchor="start">75 patients</text>
@@ -74,16 +74,16 @@
 <circle cx="568.3" cy="342" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="357" y2="357" stroke="#e6e6e6"/>
 <text x="24" y="387" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Pancreas</text>
-<text x="24" y="407" font-size="13" fill="#666666" font-weight="400" text-anchor="start">68 patients</text>
-<line x1="588.7" x2="582.0" y1="372" y2="372" stroke="#257de0" stroke-width="3"/>
-<circle cx="582.0" cy="372" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="588.7" cy="372" r="6" fill="#257de0"/>
-<line x1="579.4" x2="502.2" y1="390" y2="390" stroke="#f47230" stroke-width="3"/>
-<circle cx="502.2" cy="390" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="579.4" cy="390" r="6" fill="#f47230"/>
-<line x1="550.4" x2="550.9" y1="408" y2="408" stroke="#00b894" stroke-width="3"/>
-<circle cx="550.9" cy="408" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="550.4" cy="408" r="6" fill="#00b894"/>
+<text x="24" y="407" font-size="13" fill="#666666" font-weight="400" text-anchor="start">66 patients</text>
+<line x1="585.8" x2="579.3" y1="372" y2="372" stroke="#257de0" stroke-width="3"/>
+<circle cx="579.3" cy="372" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="585.8" cy="372" r="6" fill="#257de0"/>
+<line x1="580.4" x2="504.4" y1="390" y2="390" stroke="#f47230" stroke-width="3"/>
+<circle cx="504.4" cy="390" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="580.4" cy="390" r="6" fill="#f47230"/>
+<line x1="548.7" x2="549.1" y1="408" y2="408" stroke="#00b894" stroke-width="3"/>
+<circle cx="549.1" cy="408" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="548.7" cy="408" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="423" y2="423" stroke="#e6e6e6"/>
 <text x="24" y="453" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Endometrium, endometrioid</text>
 <text x="24" y="473" font-size="13" fill="#666666" font-weight="400" text-anchor="start">65 patients</text>

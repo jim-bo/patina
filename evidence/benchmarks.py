@@ -79,7 +79,7 @@ def nuclei(root, organs):
             entry["methods"][m] = {
                 "f1": float(x["f1"]), "low": float(x["f1_low"]), "high": float(x["f1_high"]),
                 "found": float(x["share_found"]), "right": float(x["share_right"]),
-                "original": float(r[m, "original"]["f1"]), "seen": x["seen_before"], "worst": float(x["worst_tenth_f1"]),
+                "original": float(r[m, "original"]["f1"]), "seen": x["seen_before"], "overlap": overlap(x["seen_before"]), "worst": float(x["worst_tenth_f1"]),
             }
         return entry
 
@@ -128,6 +128,11 @@ def types(root, organs):
     return out
 
 
+def overlap(seen):
+    """What `seen_before` says of a score: "" (not trained or tuned on it), "possible" or "confirmed"."""
+    return "" if seen == "no" else "confirmed" if seen.startswith("yes") else "possible"
+
+
 def by_organ(organs, found, named, Bad):
     """The table by organ and tumour: one F1 for each method, under the set that it comes from."""
     groups = {}
@@ -145,13 +150,21 @@ def by_organ(organs, found, named, Bad):
             row["kinds"] = kinds
         g = groups.setdefault(e["set"], {"set": e["set"], "unit": e["count"].split()[-1], "rows": []})
         g["rows"].append(row)
-    # A sign in the head of a column stands for the whole column, so it has to be true of all of it.
-    seen = {m: {found[r["id"]]["methods"][m]["seen"] != "no" for g in groups.values() for r in g["rows"]} for m in METHODS}
-    if any(len(x) > 1 for x in seen.values()) or not all(t["early"] for t in named.values()):
+    # A sign at the head of a column or a group stands for all of it, so it has to be true of all of it.
+    seen = {}
+    for g in groups.values():
+        for m in METHODS:
+            signs = {overlap(found[r["id"]]["methods"][m]["seen"]) for r in g["rows"]}
+            if len(signs) > 1:
+                raise Bad(f"the table by organ: training overlap of {m} isn't the same in every row of {g['set']}")
+            seen[g["set"], m] = signs.pop()
+        g["confirmed"] = [m for m in METHODS if seen[g["set"], m] == "confirmed"]
+    possible = {m: {bool(seen[s, m]) for s in groups} for m in METHODS}
+    if any(len(x) > 1 for x in possible.values()) or not all(t["early"] for t in named.values()):
         raise Bad("the table by organ: a sign in the head of a column isn't true of every row")
     for g in groups.values():
         g["rows"].sort(key=lambda r: r["name"])
-    return {"overlap": [m for m in METHODS if True in seen[m]], "groups": list(groups.values())}
+    return {"overlap": [m for m in METHODS if True in possible[m]], "groups": list(groups.values())}
 
 
 def people(root):

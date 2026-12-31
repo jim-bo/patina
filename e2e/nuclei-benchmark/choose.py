@@ -17,11 +17,9 @@ from sets import FIELD, HERE, NUCLS, archive, drive_folder, open_slide, order
 EACH = {"puma": 50, "nucls": 3, "ocelot": 3, "pancan": 3, "nuinsseg": 5, "pannuke": 20, "tcga": 10}
 # Studies whose slides are not one kind of solid tumour, or that repeat others.
 NOT_TCGA = {"tcga-rad-path"}
-# Patients of OCELOT, NuCLS and Pan-Cancer-Nuclei-Seg who are also in MoNuSeg or MoNuSAC,
-# which Cellpose-SAM was trained on, and StarDist on part of MoNuSeg.
-SEEN = {"TCGA-G2-A2EK", "TCGA-X4-A8KQ", "TCGA-X4-A8KS", "TCGA-AO-A0J2", "TCGA-EW-A6SB",
-        "TCGA-38-6178", "TCGA-49-4488", "TCGA-69-A59K", "TCGA-CH-5767", "TCGA-EJ-5505", "TCGA-G9-6336", "TCGA-G9-6363",
-        "TCGA-V1-A8WL", "TCGA-VP-A87H"}
+# Patients in the images that Cellpose-SAM, KongNet or StarDist learned from: those of MoNuSeg and MoNuSAC who are also in
+# our sets, all 30 of CryoNuSeg, and one whose image shows the same tissue as image 1340 of PanNuke's fold 1 (overlap.py).
+SEEN = {r["patient"] for r in csv.DictReader(open(HERE / "lists/training-patients.csv", encoding="utf-8"))}
 CLOSE_TO = 0.25  # µm per pixel, give or take 0.01
 
 

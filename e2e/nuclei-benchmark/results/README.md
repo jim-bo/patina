@@ -6,16 +6,16 @@
 
 ![15 cancers, three methods each, highest scores at the top. Prostate is first, colon last.](figure.svg)
 
-*1,308 H&E images. Dots are Patina as you get it, rings are the authors' own programs. Where a dot is left of its ring, the gap
+*1,305 H&E images. Dots are Patina as you get it, rings are the authors' own programs. Where a dot is left of its ring, the gap
 is 0.01 at most. StarDist scores higher in Patina because Patina keeps nuclei the original is less sure of.*
 
 | Cancer | People | Cellpose-SAM | StarDist | KongNet |
 | --- | --- | --- | --- | --- |
 | Prostate | 76 patients | 0.86 (0.84) | 0.85 (0.74) | 0.84 (0.84) |
-| Cervix, squamous cell | 71 patients | 0.87 (0.86) | 0.85 (0.74) | 0.81 (0.81) |
+| Cervix, squamous cell | 70 patients | 0.87 (0.86) | 0.85 (0.74) | 0.81 (0.81) |
 | Brain, glioblastoma | 75 patients | 0.89 (0.87) | 0.84 (0.75) | 0.79 (0.79) |
 | Bladder | 73 patients | 0.85 (0.84) | 0.83 (0.72) | 0.83 (0.83) |
-| Pancreas | 68 patients | 0.85 (0.85) | 0.84 (0.76) | 0.81 (0.81) |
+| Pancreas | 66 patients | 0.85 (0.84) | 0.84 (0.76) | 0.81 (0.81) |
 | Endometrium, endometrioid | 65 patients | 0.85 (0.84) | 0.83 (0.70) | 0.81 (0.81) |
 | Breast | 94 patients | 0.84 (0.83) | 0.83 (0.72) | 0.81 (0.81) |
 | Endometrium, serous | 20 patients | 0.85 (0.85) | 0.83 (0.70) | 0.80 (0.80) |
