@@ -184,7 +184,7 @@ UNTESTED_GAP_SETTINGS = [
         tuning_note='Not yet downloaded or run; awaiting owner go-ahead on IEEE DataPort terms and 233 GB archive.',
         n_pairs=0,
         n_patients=0,
-        trust_note='Not yet tested; 9 patients will show "Tried" rather than a multi-patient claim.',
+        trust_note='Not yet tested; 9 patients is below the 15-patient threshold so this will show as an early score.',
     ),
     dict(
         setting_id='real-hyreco-restained',
@@ -203,7 +203,7 @@ UNTESTED_GAP_SETTINGS = [
         tuning_note='Not yet downloaded or run; awaiting owner go-ahead on IEEE DataPort terms.',
         n_pairs=0,
         n_patients=0,
-        trust_note='Not yet tested; same-section restaining targets subcellular alignment near the 0.57 µm human floor.',
+        trust_note='Not yet tested; same-section restaining targets subcellular alignment near the 0.57 µm human floor (Subset A has 9 patients; Subset B adds 54 H&E-PHH3 pairs).',
     ),
     dict(
         setting_id='real-acrobat-breast',
@@ -284,6 +284,95 @@ UNTESTED_GAP_SETTINGS = [
 ]
 
 
+ORGAN_PLAIN = {
+    'Aorta': 'artery',
+    'Breast': 'breast',
+    'Cecum': 'colon',
+    'Cerebellum': 'cerebellum',
+    'Colon': 'colon',
+    'Esophageal mucous membrane': 'oesophagus',
+    'Head and Neck': 'head and neck',
+    'Heart': 'heart',
+    'Ileum': 'small intestine',
+    'Liver': 'liver',
+    'Lung': 'lung',
+    'Ovary': 'ovary',
+    'Pancreas': 'pancreas',
+    'Prostate': 'prostate',
+    'Rectum': 'rectum',
+    'Renal cortex': 'kidney',
+    'Renal medulla': 'kidney',
+    'Sigmoid colon': 'colon',
+    'Skeletal muscle': 'skeletal muscle',
+    'Skin of lower leg': 'skin',
+    'Skin of suprapubic region': 'skin',
+    'Spleen': 'spleen',
+    'Stomach': 'stomach',
+    'Testis': 'testis',
+    'Thyroid': 'thyroid',
+    'Tibial artery': 'artery',
+    'Transverse colon': 'colon',
+    'Uterus': 'uterus',
+}
+
+# Exact collection -> cancer names for slides explicitly filtered by choose.py:
+# GTEx slides are normal tissue; CPTAC slides were filtered to `Neoplasm, Primary`.
+# `htan_hms` was not filtered on tumour status in choose.py, so its cancer is left blank.
+COLLECTION_CANCER = {
+    'gtex': 'normal',
+    'cptac_brca': 'breast invasive carcinoma',
+    'cptac_coad': 'colon adenocarcinoma',
+    'cptac_hnscc': 'head and neck squamous cell carcinoma',
+    'cptac_luad': 'lung adenocarcinoma',
+    'cptac_ov': 'ovarian serous cystadenocarcinoma',
+    'cptac_pda': 'pancreatic ductal adenocarcinoma',
+    'cptac_ucec': 'uterine corpus endometrial carcinoma',
+    'htan_hms': '',
+}
+
+
+def load_source_map():
+    """Map slide ID (e.g. 'he-01') -> full source record from sources.json."""
+    src_path = os.path.join(HERE, 'sources.json')
+    if not os.path.exists(src_path):
+        return {}
+    with open(src_path) as f:
+        return {s['id']: s for s in json.load(f)}
+
+
+def pair_organ_cancer_source(slide_ids, source_map):
+    """Return `(organ, cancer, label_source)` for a pair from its slide IDs."""
+    organs = []
+    cancers = []
+    has_unfiltered = False
+    found_any = False
+    for sid in slide_ids:
+        src = source_map.get(sid)
+        if not src:
+            continue
+        found_any = True
+        raw_organ = src.get('organ', '')
+        org = ORGAN_PLAIN.get(raw_organ, raw_organ.lower())
+        if org and org not in organs:
+            organs.append(org)
+        coll = src.get('collection', '')
+        c = COLLECTION_CANCER.get(coll, '')
+        if not c:
+            has_unfiltered = True
+        elif c not in cancers:
+            cancers.append(c)
+    if not found_any:
+        return '', '', ''
+    organ_str = ' / '.join(organs)
+    cancer_str = '' if has_unfiltered else ' / '.join(cancers)
+    src_str = (
+        'dataset table (IDC sm_index; cancer not filtered for htan_hms)'
+        if has_unfiltered
+        else 'dataset table (IDC idc_index / sm_index)'
+    )
+    return organ_str, cancer_str, src_str
+
+
 def map_handover_status(status):
     """Map v2 harness status enum to the 4-value handover enum."""
     if status in ('verified', 'not_verified', 'refused'):
@@ -324,8 +413,10 @@ def _fmt_num(v, digits=4):
     return f'{float(v):.{digits}f}'.rstrip('0').rstrip('.') if digits > 0 else str(int(round(v)))
 
 
-def build_handover_tables(runs_by_tool, pairs_meta, slide_to_case, pairs_dir):
+def build_handover_tables(runs_by_tool, pairs_meta, slide_to_case, pairs_dir, source_map=None):
     """Construct `settings_rows` and `pairs_rows` dicts following the handover schema."""
+    if source_map is None:
+        source_map = load_source_map()
     pat_sim = {r['id']: r for r in runs_by_tool.get('Patina similarity', [])}
     pat_nr = {r['id']: r for r in runs_by_tool.get('Patina non-rigid', [])}
     val_r = {r['id']: r for r in runs_by_tool.get('VALIS default rigid', [])}
@@ -380,6 +471,7 @@ def build_handover_tables(runs_by_tool, pairs_meta, slide_to_case, pairs_dir):
         setting_id = spec['setting_id']
         usable = spec['usable_limit_um']
         patient_id = slide_to_case.get(j['slides'][0], j['slides'][0])
+        organ_str, cancer_str, label_src = pair_organ_cancer_source(j['slides'], source_map)
         n_lm = count_landmarks(pairs_dir, pid) if j['part'] != 'B' else 0
 
         for tool_name, r_map, nr_map in (
@@ -418,6 +510,9 @@ def build_handover_tables(runs_by_tool, pairs_meta, slide_to_case, pairs_dir):
                     setting_id=setting_id,
                     pair_id=pid,
                     patient_id=patient_id,
+                    organ=organ_str,
+                    cancer=cancer_str,
+                    label_source=label_src,
                     tool=tool_name,
                     status=st,
                     rigid_status=r_st,

@@ -64,14 +64,16 @@ and plain data tables (`settings.csv`, `pairs.csv`, `run.json`) are tracked.
      states CC BY-SA 4.0 while its licence field lists CC BY 4.0 (Lotz et al.
      2023 states CC BY-SA 4.0).
    - **What it cannot show:** Only **9 patients** of one oral tissue in the
-     consecutive setting — shown as "Tried", not a multi-patient claim about
-     one clinical cancer.
+     consecutive setting — below the 15-patient threshold per organ, so it
+     shows as an early score rather than a multi-patient claim about one
+     clinical cancer.
 2. **Multi-patient single-cancer follow-up: ACROBAT validation**
    ([Weitz et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10449765/)
    dataset; [Weitz et al. 2024](https://doi.org/10.1016/j.media.2024.103257)
    challenge results, *Med. Image Anal.* 97:103257; SND study `2022-190`).
    - **What it is:** **100 breast cancer patients** (`valid.zip`, 21.8 GB;
-     routine H&E ↔ ER/PGR/HER2/Ki-67 at 0.92 µm/px). Human inter-annotator
+     routine H&E ↔ ER/PGR/HER2/Ki-67 at 0.92 µm/px — clears the 15-patient
+     threshold for one organ/cancer). Human inter-annotator
      distance between annotators (DBA, Weitz et al. 2024 §3 / Table 2):
      **31.1 µm** median across all landmarks (`[30.6, 31.6] µm`) and
      **67.0 µm** median 90th-percentile DBA across WSIs (`[62.2, …] µm`).
@@ -111,9 +113,10 @@ Both tools run on one machine with provenance stored in every per-pair record
   the fixed tissue mask via $T_{\text{rigid}}(T_{\text{nr}}^{-1}(q))$.
 - **Hand-over bundle:** each benchmark run emits plain files (`settings.csv`
   with pre-set usable limit, tuning disclosure, and untested gap rows;
-  `pairs.csv` with `verified` / `not_verified` / `refused` / `crashed`,
-  landmark counts, and verified-beyond-usable counts; `run.json`; and
-  rule-selected median + worst-tenth swipe crops in `examples/`).
+  `pairs.csv` with `organ`, `cancer`, `label_source`, `verified` /
+  `not_verified` / `refused` / `crashed`, landmark counts, and
+  verified-beyond-usable counts; `run.json`; and rule-selected median +
+  worst-tenth swipe crops in `examples/`).
 
 ## What counts as a failure
 

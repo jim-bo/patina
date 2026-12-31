@@ -324,6 +324,18 @@ class MetricsV2Tests(unittest.TestCase):
         )
         # Untested real gap rows have n_pairs == 0
         self.assertTrue(any(s['setting_id'] == 'real-hyreco-consecutive' and s['n_pairs'] == 0 for s in settings_rows))
+        # Per-pair organ, cancer, and label_source are populated from sources.json
+        a01_pat = next(r for r in pairs_rows if r['pair_id'] == 'A01' and r['tool'] == 'patina')
+        self.assertEqual(a01_pat['organ'], 'colon')
+        self.assertEqual(a01_pat['cancer'], 'normal')
+        self.assertIn('dataset table', a01_pat['label_source'])
+        org_mx, can_mx, src_mx = handover_v2.pair_organ_cancer_source(['mx-01'], handover_v2.load_source_map())
+        self.assertEqual(org_mx, 'colon')
+        self.assertEqual(can_mx, '')
+        self.assertIn('htan_hms', src_mx)
+        org_ca, can_ca, _ = handover_v2.pair_organ_cancer_source(['he-26'], handover_v2.load_source_map())
+        self.assertEqual(org_ca, 'lung')
+        self.assertEqual(can_ca, 'lung adenocarcinoma')
         # Rigid verified beyond 25 um is flagged on A05
         a05_pat = next(r for r in pairs_rows if r['pair_id'] == 'A05' and r['tool'] == 'patina')
         self.assertEqual(a05_pat['rigid_verified_beyond_usable'], 'true')
