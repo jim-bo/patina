@@ -3,7 +3,7 @@
 // A phone has them along the bottom of its pages, and in the viewer in the
 // menu under the slide's name.
 import { route, href, left } from "./router.svelte.js";
-import { session, publicSite } from "./session.svelte.js";
+import { session, publicSite, seesBenchmarks } from "./session.svelte.js";
 import { catalog } from "./catalog.svelte.js";
 import { api } from "./api.js";
 
@@ -26,7 +26,7 @@ export async function loadWork() {
 /// `{ id, name, icon, about, to, now, count }`: `to` is null while there is
 /// nothing to go to, and `about` then says why.
 export function places() {
-  const at = ["project", "patients"].includes(route.name) ? "projects" : route.name;
+  const at = ["project", "patients"].includes(route.name) ? "projects" : route.name === "benchmarks" && !seesBenchmarks() ? "home" : route.name;
   const place = (id, name, icon, about, to, count = 0) => ({ id, name, icon, about, to, count, now: at === id });
   return [
     place("home", "Home", "home", "Carry on where you left off, projects and recent slides", href.home()),
@@ -35,5 +35,6 @@ export function places() {
     place("viewer", "Viewer", "scope", left.viewer ? "The open slide" : "Open a slide first", left.viewer),
     ...(catalog.data ? [place("catalog", "Catalog", "data", "Slides from public datasets", at === "catalog" ? href.catalog() : (left.catalog ?? href.catalog()))] : []),
     ...(hasWork() ? [place("work", "Work", "work", "Cases handed to you, and notes that mention you", href.work(), (work.mine?.counts?.open_cases ?? 0) + (work.mine?.mentions?.length ?? 0))] : []),
+    ...(seesBenchmarks() ? [place("benchmarks", "Benchmarks", "bench", "How the methods did on images with a known answer", href.bench())] : []),
   ];
 }

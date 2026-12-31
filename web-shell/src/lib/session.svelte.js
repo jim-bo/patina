@@ -30,6 +30,9 @@ export const hasOwn = () => publicSite() && !!session.me;
 /// Whether to say so here: to a visitor everywhere, and to someone signed in
 /// on what isn't theirs.
 export const saysViewOnly = () => publicSite() && (!session.me || (!!route.project && viewOnly()));
+/// Benchmarks is for people who are signed in: a public site's visitors don't
+/// have it yet.
+export const seesBenchmarks = () => !publicSite() || !!session.me;
 export const displayName = () => user()?.display_name || user()?.login || "";
 export const isGuest = () => (user()?.login ?? "").startsWith("guest-");
 
