@@ -77,7 +77,7 @@
     </ul>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a keyboard scrolls it) -->
-  <div class="sheet" bind:this={sheet} tabindex="0" role="region" aria-label={byOrgan ? "Scores by organ and tumour" : "Evidence by image type"}>
+  <div class={["sheet", byOrgan && "whole"]} bind:this={sheet} tabindex="0" role="region" aria-label={byOrgan ? "Scores by organ and tumour" : "Evidence by image type"}>
     {#if byOrgan}
       {#snippet row(o, r, kind)}
         {@const name = kind ? `${o.name}, ${r.name}` : r.name}
@@ -87,20 +87,21 @@
           {#each ids as id (id)}
             <td><a aria-label={spoken(name, `F1 of ${METHODS[id].name}`, r.f1[id].toFixed(2), r.early, overlap(id))} href={href.bench("nuclei", { organ: o.id })}>{r.f1[id].toFixed(2)}</a></td>
           {/each}
+          <td class="n class">{#if r.class}{r.class_n}<b class="sign" aria-label="small sample">{SMALL}</b>{/if}</td>
           <td class="class">
-            {#if r.class}<a aria-label={spoken(name, "accuracy of classification", `${Math.round(r.class * 100)}%`, true, true)} href={href.bench("celltypes", { organ: o.id })}>{Math.round(r.class * 100)}%</a>
+            {#if r.class}<a aria-label={spoken(name, "accuracy of classification", `${Math.round(r.class * 100)}%`, true, true)} href={href.bench("celltypes", { organ: o.id })}>{Math.round(r.class * 100)}%</a><small class="under" aria-hidden="true">{r.class_n} {SMALL}</small>
             {:else if !kind && !r.kinds?.some((k) => k.class)}<span class="muted" role="img" aria-label="Not evaluated">○</span>{/if}
           </td>
         </tr>
       {/snippet}
       <table class="organs">
         <thead>
-          <tr><td rowspan="2"></td><th scope="col" rowspan="2">n</th><th scope="colgroup" colspan={ids.length}>Detection, F1</th><th scope="col" rowspan="2" class="class">Class accuracy<span>KongNet {OVERLAP}{SMALL}</span></th></tr>
-          <tr>{#each ids as id (id)}<th scope="col">{METHODS[id].name}{overlap(id) ? ` ${OVERLAP}` : ""}</th>{/each}</tr>
+          <tr><td rowspan="2"></td><th scope="col" rowspan="2">n</th><th scope="colgroup" colspan={ids.length}>Detection, F1</th><th scope="colgroup" colspan="2" class="class">Cell class</th></tr>
+          <tr>{#each ids as id (id)}<th scope="col">{METHODS[id].name}{overlap(id) ? ` ${OVERLAP}` : ""}</th>{/each}<th scope="col" class="n class">n</th><th scope="col">KongNet {OVERLAP}<span>accuracy</span></th></tr>
         </thead>
         {#each results.table.groups as g (g.set)}
           <tbody>
-            <tr class="set"><th scope="rowgroup" colspan={ids.length + 3}>{g.set}<small>n = {g.unit}{g.unit === "images" ? ", no patient IDs" : ""}</small></th></tr>
+            <tr class="set"><th scope="rowgroup" colspan={ids.length + 4}>{g.set}<small>n = {g.unit}{g.unit === "images" ? ", no patient IDs" : ""}</small></th></tr>
             {#each g.rows as o (o.id)}
               {@render row(o, o, false)}
               {#each o.kinds ?? [] as k (k.name)}{@render row(o, k, true)}{/each}
@@ -126,7 +127,7 @@
     {/if}
   </div>
   {#if byOrgan}
-    <p class="muted small">Compare organs only within one dataset, because annotation protocols differ. Classification: share of detected nuclei given the correct class, on PanNuke.</p>
+    <p class="muted small">Compare organs only within one dataset, because annotation protocols differ. Classification: accuracy among detected nuclei, with n in PanNuke images.</p>
     <h3>Evaluated in one organ, or in few</h3>
     <ul class="singles">
       {#each results.singles as x (x.task)}

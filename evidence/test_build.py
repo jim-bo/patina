@@ -119,7 +119,7 @@ class Benchmarks(unittest.TestCase):
             benchmarks.by_organ(organs, found, named, build.Bad)
 
     def test_bar(self):
-        for text, value in (("129 of 143. 11 more", 0.9021), ("53%", 0.53), ("0.78 (0.74 to 0.81)", 0.78), ("Not tested yet", None)):
+        for text, value in (("129 of 143. 11 more", 0.9021), ("53%", 0.53), ("0.78 (0.74 to 0.81)", 0.78), ("Not evaluated", None)):
             self.assertEqual(benchmarks.bar(text), value)
 
     def test_alignment(self):
@@ -136,11 +136,11 @@ class Benchmarks(unittest.TestCase):
             rows, counts = benchmarks.alignment(Path(d), "r")
             marks = [benchmarks.pairs_mark(Path(d), "r", kind) for kind in ("he", "ihc", "mx")]
         rows = {r["name"]: r for r in rows}
-        real = rows["Neighbouring sections, H&E and immunostain"]
+        real = rows["Serial sections, H&E and IHC"]
         self.assertEqual((real["text"], real["note"], "early" in real), ("14 of 15 within 25 µm", "15 patients", False))
-        self.assertEqual(rows["One section, stained twice"]["text"], "Not tested yet")
-        self.assertEqual((rows["Torn"]["text"], rows["Torn"]["early"]), ("1 of 1 within 25 µm", True))
-        self.assertEqual(rows["Slides that don’t match"]["text"], "1 of 2 refused")
+        self.assertEqual(rows["Same section, restained"]["text"], "Not evaluated")
+        self.assertEqual((rows["Tissue tear"]["text"], rows["Tissue tear"]["early"]), ("1 of 1 within 25 µm", True))
+        self.assertEqual(rows["Unrelated slides"]["text"], "1 of 2 rejected")
         self.assertEqual(counts, {"confirmed": "0", "changed": "1"})
         self.assertEqual(marks, ["tried", "tested", "gap"])
 

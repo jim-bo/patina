@@ -360,9 +360,9 @@ const BEHAVIOURS = [
       await clear("a project with a slide ticked");
       await go("#/work", page.getByRole("heading", { name: "Work" }));
       await clear("Work");
-      await go("#/benchmarks", page.getByRole("heading", { name: "Everything at a glance" }));
+      await go("#/benchmarks", page.getByRole("heading", { name: "Summary" }));
       await clear("Benchmarks");
-      await go("#/benchmarks/nuclei", page.getByRole("heading", { name: "Finding nuclei on H&E" }));
+      await go("#/benchmarks/nuclei", page.getByRole("heading", { name: "Nucleus detection on H&E" }));
       await clear("a benchmark");
       // The slide keeps its room: the viewer has its tasks there instead.
       await bar.getByRole("link", { name: "Viewer" }).click();
@@ -861,8 +861,9 @@ const BEHAVIOURS = [
       // Back to the row that was left, with the columns still named.
       const row = table.getByRole("row", { name: /^Lung/ });
       await t.until("the row is on screen again", async () => { const r = await row.boundingBox(); return r.y > 0 && r.y < size.height; });
-      const [head, box] = [await table.getByRole("columnheader").first().boundingBox(), await table.boundingBox()];
-      check(Math.abs(head.y - box.y) < 4, "the names of the columns scrolled away");
+      const [name, lung] = [await table.getByRole("columnheader", { name: "StarDist" }).boundingBox(), await row.boundingBox()];
+      check(name.y >= 0 && name.y + name.height <= lung.y + 1, `the names of the columns scrolled away: ${JSON.stringify([name, lung])}`);
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the table makes the page scroll sideways");
       // What the table says of an organ comes first on the page behind it.
       await row.getByRole("link", { name: /accuracy of classification/ }).click();
       await page.getByRole("heading", { name: /^Lung: accuracy \d+%/ }).waitFor();

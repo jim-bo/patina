@@ -140,7 +140,7 @@ def by_organ(organs, found, named, Bad):
         kinds = [{"name": k["name"], "early": k["state"] == "early", "n": re.match(r"\d+", k["count"])[0], "f1": k["f1"]} for k in e.get("kinds", [])]
         if t := named.get(o["id"]):  # a score of the colon isn't one of the colon and rectum
             at = next((k for k in kinds if k["name"].lower() == t["of"]), row)
-            at["class"] = t["value"]
+            at |= {"class": t["value"], "class_n": t["images"]}
         if kinds:
             row["kinds"] = kinds
         g = groups.setdefault(e["set"], {"set": e["set"], "unit": e["count"].split()[-1], "rows": []})
@@ -164,10 +164,10 @@ def people(root):
 # What the page calls a setting of the alignment benchmark, in the order shown.
 # A setting that isn't here shows under its own name once it has pairs.
 PAIRS = {
-    "real-acrobat-breast": "Neighbouring sections, H&E and immunostain",
-    "real-hyreco-restained": "One section, stained twice",
-    "syn-turned": "Turned", "syn-rescaled": "Another pixel size", "syn-gentle-bend": "Bent a little",
-    "syn-strong-bend": "Bent a lot", "syn-torn": "Torn", "syn-other-stain": "Recoloured",
+    "real-acrobat-breast": "Serial sections, H&E and IHC",
+    "real-hyreco-restained": "Same section, restained",
+    "syn-turned": "Rotation", "syn-rescaled": "Different pixel size", "syn-gentle-bend": "Mild deformation",
+    "syn-strong-bend": "Strong deformation", "syn-torn": "Tissue tear", "syn-other-stain": "Stain colour change",
     "syn-out-of-focus": "Out of focus", "syn-multiplex": "Multiplex",
 }
 
@@ -186,7 +186,7 @@ def alignment(root, folder):
             refused += pairs
             continue
         real = s["real_or_synthetic"] == "real"
-        row = {"name": PAIRS.get(i, s["name"]), "group": "Real pairs" if real else "Slides we changed ourselves"}
+        row = {"name": PAIRS.get(i, s["name"]), "group": "Real pairs" if real else "Synthetic pairs"}
         if not real:
             changed += pairs
         if pairs:
@@ -196,15 +196,13 @@ def alignment(root, folder):
             row |= {"value": good / len(pairs), "text": f"{good} of {len(pairs)} within {limit:g} µm", "note": f"{patients} patients"}
             if patients < ENOUGH:
                 row["early"] = True
-            if good < len(pairs):
-                row["weak"] = True
         else:
-            row |= {"text": "Not tested yet"}
+            row |= {"text": "Not evaluated"}
         rows.append(row)
     if refused:
         no = sum(p["status"] == "refused" for p in refused)
-        rows.append({"name": "Slides that don’t match", "group": "Pairs it should refuse", "value": no / len(refused),
-                     "text": f"{no} of {len(refused)} refused", "note": f"{len(refused)} pairs"})
+        rows.append({"name": "Unrelated slides", "group": "Mismatched pairs, to be rejected", "value": no / len(refused),
+                     "text": f"{no} of {len(refused)} rejected", "note": f"{len(refused)} pairs"})
     return rows, {"confirmed": str(sum(p["status"] == "verified" for p in changed)), "changed": str(len(changed))}
 
 

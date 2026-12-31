@@ -78,7 +78,7 @@
         <tbody>
           {#each ids as id (id)}
             {@const m = o.methods[id]}
-            <tr><th scope="row"><svg width="14" height="14" viewBox="-8 -8 16 16" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>{METHODS[id].name}{m.seen === "no" ? "" : ` ${OVERLAP}`}</th><td>{two(m.f1)} <small>({two(m.low)} to {two(m.high)})</small></td><td>{pc(m.found)}</td><td>{pc(m.right)}</td></tr>
+            <tr><th scope="row"><svg width="14" height="14" viewBox="-8 -8 16 16" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>{METHODS[id].name}{m.seen === "no" ? "" : ` ${OVERLAP}`}</th><td>{two(m.f1)} <small>({two(m.low)}–{two(m.high)})</small></td><td>{pc(m.found)}</td><td>{pc(m.right)}</td></tr>
           {/each}
         </tbody>
       </table>
@@ -86,7 +86,7 @@
       {#if o.kinds?.length}
         <p>F1 by tumour type: {#each o.kinds as k, i (k.name)}{i ? "; " : ""}{k.name.toLowerCase()} {k.text} ({k.count}{k.state === "early" ? ` ${SMALL}` : ""}){/each}.</p>
       {/if}
-      {#if o.methods[ids[0]].worst != null}<p>Lowest-scoring tenth of images: mean F1 {range(ids.map((id) => o.methods[id].worst))}.</p>{/if}
+      {#if o.methods[ids[0]].worst != null}<p>Lowest-scoring tenth of images: mean F1 of each method {range(ids.map((id) => o.methods[id].worst))}.</p>{/if}
       {#if o.others?.length}
         <p>Other datasets: {#each o.others as k, i (k.name)}{i ? "; " : ""}{k.name}, F1 {k.text} ({k.count}{k.tuned.length ? `; the threshold of ${k.tuned.join(" and ")} was chosen on 10 of these images` : ""}){/each}. Not comparable with the scores above.</p>
       {/if}
