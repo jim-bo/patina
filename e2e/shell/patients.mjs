@@ -326,6 +326,29 @@ try {
   }
   step("a patient's page points to the treatments a table lists");
 
+  // ---- a published table wider than the phone (issue 1072) ----
+  await call("PUT", `/projects/${id}/clinical/courses`, {
+    id: "courses", name: "Courses of treatment", level: "patient", origin: { from: "https://example.org/courses.csv" },
+    headers: ["Treatment type", "Agents", "Start day", "End day"],
+    rows: [["Chemotherapy", "Oxaliplatin and fluorouracil", "31", "120"], ["Radiation therapy, external beam", "", "140", "171"]].map((values) => ({ patient: "DEMO-000", values })),
+  });
+  for (const [who, viewport] of [["laptop", LAPTOP], ["phone", PHONE]]) {
+    const one = await as("ben", `${project}/patients/DEMO-000?study=demo-ct`, viewport);
+    await one.locator("summary").filter({ hasText: "Courses of treatment" }).click();
+    const table = one.getByRole("region", { name: "Courses of treatment, row by row" });
+    await table.waitFor();
+    const more = one.getByText(/^More to the (right|left):/);
+    if (who === "phone") {
+      await more.filter({ hasText: /^More to the right: .*End day$/ }).waitFor({ timeout: 3000 });
+      await shot(one, "wide-table-phone");
+      await table.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+      await more.filter({ hasText: /^More to the left: Treatment type/ }).waitFor({ timeout: 3000 });
+    } else assert.equal(await more.count(), 0, "a table that fits says nothing");
+    await fits(one, `a wide table on a ${who}`);
+    await one.close();
+  }
+  step("a table wider than the phone says what is out of sight");
+
   // ---- the cells on the slides ----
   // As Patina stores them (version 3): the first 40 slides have cells, 10
   // of those no outline of the tumour.

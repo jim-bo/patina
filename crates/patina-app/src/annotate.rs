@@ -1121,6 +1121,7 @@ pub fn paint(
             ..
         }) => {
             let mut pts = pts.clone();
+            let first = pts.first().copied().filter(|_| !freehand);
             if !freehand && let Some(h) = hover {
                 pts.push(to_slide(vp, screen, h));
             }
@@ -1140,6 +1141,13 @@ pub fn paint(
                     opts,
                     true,
                 );
+            }
+            // One corner makes no line yet, and a finger leaves no pointer to
+            // draw one to.
+            if let Some(p) = first {
+                let at = to_screen(vp, screen, p);
+                painter.circle_filled(at, 6.0, Color32::BLACK);
+                painter.circle_filled(at, 4.5, Color32::WHITE);
             }
         }
         Some(Drawing::Brush { target, area, .. }) => {

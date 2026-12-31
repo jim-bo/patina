@@ -73,6 +73,7 @@
   import Tour from "../parts/Tour.svelte";
   import Grab from "../parts/Grab.svelte";
   import TopTiles from "../parts/TopTiles.svelte";
+  import InHand from "../parts/InHand.svelte";
   import "../lib/swipes.js";
   import WhichScan from "../parts/WhichScan.svelte";
   import { tour, isGuide } from "../lib/tour.svelte.js";
@@ -592,13 +593,50 @@
   // Where each is on the canvas, [left, top, right, bottom].
   const parts = $derived(viewer.page?.parts ?? {});
   const flips = $derived(flip.kinds.length > 1);
-  // Messages keep off the slice's details, which the viewer writes in the
+  // A phone's tray: a task's, or the details of what was tapped. Those can be
+  // put away with an annotation still selected (`ui.away`), to drag it.
+  const inHand = $derived(ui.phone && details && !ui.sheet && ui.away === sel.id);
+  const trayOpen = $derived(ui.phone && !drawing && !findings.drawing && (ui.sheet || (details && !inHand) || cellPicked));
+  let trayTall = $state(0);
+  $effect(() => {
+    if (ui.away && ui.away !== selKey) ui.away = null;
+  });
+  // Where a finger last went down on the slide, [y, when].
+  let tapped = null;
+  const touched = (e) => (tapped = ui.phone && e.isPrimary && e.target.closest?.(".stage") ? [e.clientY - canvas.getBoundingClientRect().top, performance.now()] : null);
+  // The details of what was tapped open over the lower part of the slide: what
+  // they would cover goes to the middle of the part above them.
+  $effect(() => {
+    if (trayOpen && !ui.sheet) untrack(keepInSight);
+  });
+  function keepInSight() {
+    const [y, when] = tapped ?? [], view = viewer.page?.place?.view;
+    tapped = null;
+    const floor = stage.h - cover.bottom;
+    // With a scan on the canvas too, the slide has only a part of it.
+    if (y === undefined || performance.now() - when > 3000 || !view || parts.series || y < floor - 40) return;
+    const [cx, cy, zoom] = view;
+    act("view.set", { center: [cx, cy + (y - (cover.top + floor) / 2) / zoom], zoom });
+  }
+  function putAway() {
+    if (!ui.sheet) {
+      if (details) ui.away = sel.id;
+      else act("selection.clear");
+    }
+    ui.sheet = false;
+  }
+
+  // Messages keep off a phone's tray, whose buttons change things, and off
+  // the slice's details, which the viewer writes in the
   // scan's lower left corner: beside them, or above them where that leaves
   // no room.
   const toastsAt = $derived.by(() => {
     const at = route.scan && !tour.guide && parts.details;
-    if (!at) return null;
+    // Above the bar that the tray is dragged by, too.
+    const tray = trayOpen ? trayTall + 14 : 0;
+    if (!at) return tray ? `bottom: ${tray}px` : null;
     const [, top, right, bottom] = at;
+    if (tray) return `bottom: ${Math.max(tray, stage.h - top + 8)}px`;
     // Beside them there is the zoom's card in the other corner.
     if (ui.phone || stage.w - right < 520) return `bottom: ${stage.h - top + 8}px`;
     // And off "not for diagnosis", in the middle of the same line.
@@ -626,11 +664,11 @@
       : ui.phone
       // Undo takes a row of its own over slides side by side, where it would
       // lie on whose slide it is.
-      ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? (ui.tray.kept ?? stage.h * 0.47) : (flips ? 128 : 74) + (stepped() ? 58 : 0) }
+      ? { left: 0, right: 0, top: route.scan ? 114 : now === "compare" && undoes ? 124 : 60, bottom: ui.sheet ? (ui.tray.kept ?? stage.h * 0.47) : (flips ? 128 : 74) + (stepped() || inHand ? 58 : 0) }
       : { left: ui.card ? 312 : 0, right: details && !both ? 312 : 0, top: now === "annotate" || (route.scan && !ui.card) ? 118 : 64, bottom: ui.film ? 80 : 60 },
   );
   // What hides the slide now, also where the canvas doesn't make room for it.
-  const cover = $derived(!(details || cellPicked) ? pad : ui.phone ? { ...pad, bottom: Math.max(pad.bottom, ui.tray.kept ?? stage.h * 0.47) } : { ...pad, right: 312 });
+  const cover = $derived(inHand || !(details || cellPicked) ? pad : ui.phone ? { ...pad, bottom: Math.max(pad.bottom, ui.tray.kept ?? stage.h * 0.47) } : { ...pad, right: 312 });
   $effect(() => {
     here.cover = { ...cover };
   });
@@ -811,7 +849,7 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={ownMove} onwheelcapture={ownMove} />
+<svelte:window onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={(e) => (ownMove(e), touched(e))} onwheelcapture={ownMove} />
 
 {#snippet body()}
   {#if ["look", "annotate"].includes(now) && (viewer.status === "loading" || (still && opening))}
@@ -1061,9 +1099,10 @@
       {#if route.scan}<div class="float swipe"><Gestures kind="scan" /></div>{/if}
       {#if flips && !ui.sheet && !drawing && !findings.drawing}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}
       {#if !ui.sheet && !drawing && !findings.drawing && !details && !cellPicked}<TopTiles />{/if}
-      {#if !drawing && !findings.drawing && (ui.sheet || details || cellPicked)}
-        <section class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"} style:max-height={ui.tray.tall === null ? null : `min(${ui.tray.tall}px, var(--most))`}>
-          <Grab close={() => { if (!ui.sheet) act(details ? "objects.select" : "selection.clear", details ? { ids: [] } : {}); ui.sheet = false; }} />
+      {#if inHand && !drawing && !findings.drawing}<InHand />{/if}
+      {#if trayOpen}
+        <section bind:offsetHeight={trayTall} class={["sheet", "low", { short: now === "compare" || now === "review" }]} aria-label={ui.sheet ? title : "Selected"} style:max-height={ui.tray.tall === null ? null : `min(${ui.tray.tall}px, var(--most))`}>
+          <Grab close={putAway} />
           <!-- Each task from its top. -->
           {#key ui.sheet && now}<div class="scroll">{#if ui.sheet}{@render body()}{:else}<div class="pad">{#if details}<Details />{:else}<CellCard />{/if}</div>{/if}</div>{/key}
         </section>
