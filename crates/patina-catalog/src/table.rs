@@ -444,6 +444,26 @@ mod tests {
         }
     }
 
+    /// The General Commons has some slides a second time as a `_deid` copy.
+    #[test]
+    fn a_scan_at_the_general_commons_is_listed_once() {
+        let mut twice = Vec::new();
+        for e in &crate::builtin() {
+            if e.source.adapter != "general-commons" {
+                continue;
+            }
+            let t = table(e).unwrap().unwrap();
+            let mut seen = std::collections::BTreeSet::new();
+            for r in &t.rows {
+                let name = t.get(r, "slide");
+                if !seen.insert((name.trim_end_matches("_deid"), t.get(r, "size"))) {
+                    twice.push(name.to_owned());
+                }
+            }
+        }
+        assert!(twice.is_empty(), "{twice:?}");
+    }
+
     #[test]
     fn tables_are_checked() {
         assert!(SlideTable::parse("").is_err());

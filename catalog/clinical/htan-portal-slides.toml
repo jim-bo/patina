@@ -1,4 +1,4 @@
-# Checked 2026-12-30: all 1,546 images are found by their number at the General
+# Checked 2026-12-30: all 1,536 images are found by their number at the General
 # Commons, and 1,474 of them have their specimen in the portal's list. Copied by
 # scripts/make-htan-portal-tables.py.
 schema = 1

@@ -72,7 +72,7 @@ Commons lacks 104 of them:
 
 | Images | Patients | Age | Sex | Diagnosis | Grade | Vital status |
 | --- | --- | --- | --- | --- | --- | --- |
-| `htan-bu-he` | 179 | 103 | 175 | 55, and 391 slides | 41 | 98 |
+| `htan-bu-he` | 179 | 103 | 175 | 55, and 381 slides | 41 | 98 |
 | `htan-bu-multiplex` | 6 | 6 | 6 | 4 | 4 | 5 |
 | `htan-chop-multiplex` | 9 | 0 | 2 | 2 | 0 | 0 |
 | `htan-dfci-multiplex` | 56 | 30 | 56 | 56 | 28 | 56 |
@@ -112,9 +112,9 @@ Two more copies hold tables of Boston's bronchial biopsies.
 | Copy | Rows | What it adds |
 | --- | --- | --- |
 | `htan-portal-patients` | 301 patients | Age, diagnosis, grade, stage and vital status, where the centre gave them |
-| `htan-portal-slides` | 1,546 slides | The specimen each slide shows, and what kind of tissue it is |
+| `htan-portal-slides` | 1,536 slides | The specimen each slide shows, and what kind of tissue it is |
 | `htan-bronchial-patients` | 49 patients | Age, sex, smoking, earlier lung cancer and COPD |
-| `htan-bronchial-grades` | 334 biopsies on 345 slides | The grade, from normal to severe dysplasia |
+| `htan-bronchial-grades` | 334 biopsies on 335 slides | The grade, from normal to severe dysplasia |
 
 - **A diagnosis can belong to a slide.** Biopsies of one patient differ, so a
   biopsy's grade is given to its slides and never to the patient.

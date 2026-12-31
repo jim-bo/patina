@@ -194,6 +194,16 @@ def slides_of(source):
     entries = collections.defaultdict(list)
     left = collections.Counter()
     seen = set()
+    # A scan that is there twice, the second time as `_deid`: that copy is kept.
+    twice = {}
+    for f in files.values():
+        name, dot, kind = f["file_name"].rpartition("_deid.")
+        if dot:
+            twice[f"{name}.{kind}", f["file_size"]] = f["file_id"]
+    original = {}
+    for f in files.values():
+        if copy := twice.get((f["file_name"], f["file_size"])):
+            original[copy] = f["file_id"]
     for line in sorted((source / "opened.tsv").read_text().splitlines()):
         url, _, ok, *what = line.split("\t")
         file_id, name = url.removeprefix("crdc://").rsplit("/", 1)
@@ -204,6 +214,11 @@ def slides_of(source):
         if f["md5sum"] in seen:
             left["the same file again"] += 1
             continue
+        if file_id in original.values():
+            left["the same scan is there as _deid"] += 1
+            continue
+        # The original says more about its specimen than the copy does.
+        about = {**about, **{k: v for k, v in images.get(original.get(file_id), {}).items() if not said(about.get(k))}}
         width, height, _, mpp, channels, size = what
         width, height, size = int(width), int(height), int(size)
         if size != int(f["file_size"]):

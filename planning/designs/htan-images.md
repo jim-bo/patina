@@ -19,7 +19,7 @@ a formal request.
 | --- | --- | --- | --- |
 | Imaging Data Commons | Five collections, 69 patients | 259 slides | Yes |
 | Synapse | Electron microscopy, Visium, Xenium, cell tables | About 151,000 | 254 images and 22 stacks |
-| NCI General Commons | The main images of all 14 atlases, 1,495 patients | 27,122, roughly 37 TB by estimate | 7,298 images, 36 TB: [how](../../docs/reference/catalog.md#ncis-general-commons-general-commons) |
+| NCI General Commons | The main images of all 14 atlases, 1,495 patients | 27,122, roughly 37 TB by estimate | 7,288 images, 36 TB: [how](../../docs/reference/catalog.md#ncis-general-commons-general-commons) |
 
 Synapse needs a free account of the person's own. The General Commons was thought
 to; its open files turned out to need none. Most of its other files are single
