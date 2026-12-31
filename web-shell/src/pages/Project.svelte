@@ -223,7 +223,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{nameOf(i)}{#if i.phi}<small><PhiChip standing={i.phi} /></small>{/if}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.map(tagWords).join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
+      <span class="name">{nameOf(i)}{#if i.phi}<small><PhiChip standing={i.phi} /></small>{/if}{#if i.detail}<small>{i.detail}</small>{/if}{#if !scans && i.case}<small>Case: {i.case}</small>{/if}{#if i.tags?.length}<small>{i.tags.map(tagWords).join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
     </a>
     {#if canOrganise && goes(i)}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(idOf(i))} onchange={() => tick(i)} /></label>{/if}
   </li>
@@ -362,6 +362,7 @@
       <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "dataset", slides: chosen })}>Add to dataset</button>
       {#if dataset}<button disabled={!!noSlides || org.busy} title={noSlides} onclick={() => clear(o.link(dataset, chosen, true))}>Take out of {dataset.name}</button>{/if}
       <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "tags", slides: chosen })}>Tags</button>
+      <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "case", slides: chosen })}>Set case</button>
       <button disabled={!!notOne} title={notOne} onclick={() => naming("Rename slide", chosen[0].name, "Rename", "Name", (name) => o.renameSlide(chosen[0], name))}>Rename slide</button>
       <button disabled={!!nothing || org.busy} title={nothing} onclick={() => clear(o.removeImages(chosen, chosenScans))}>Remove from project</button>
       <button class="ghost" disabled={!!nothing} title={nothing} onclick={done}>Untick all</button>
@@ -397,7 +398,7 @@
     {#if shown.length > most}<p><button onclick={() => (most += MOST)}>{moreOf(shown, most)}</button></p>{/if}
   {/if}
 
-  {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's case, values or pixel size, use the Mac app.</p>{/if}
+  {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's values or pixel size, use the Mac app.</p>{/if}
   </div>
   </div>
   {/if}
@@ -455,7 +456,7 @@
   }
   @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } .here .grow { flex: 1 0 100%; }
     /* One line that scrolls sideways, as it stays on top of the slides. */
-    .ticked { flex-wrap: nowrap; overflow-x: auto; } .ticked > * { flex: none; } .ticked .grow { flex: none; min-width: 8.5em; } }
+    .ticked { flex-wrap: nowrap; overflow-x: auto; gap: 6px; } .ticked > * { flex: none; } .ticked .grow { flex: none; min-width: 7em; } }
   .patient { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .patient header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
   .patient h2 { flex: 1; margin: 0; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }
