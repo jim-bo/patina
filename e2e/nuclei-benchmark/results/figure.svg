@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="750" height="782" viewBox="0 0 750 782" font-family="Inter, Helvetica, Arial, sans-serif">
-<rect width="750" height="782" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="750" height="1164" viewBox="0 0 750 1164" font-family="Inter, Helvetica, Arial, sans-serif">
+<rect width="750" height="1164" fill="#ffffff"/>
 <circle cx="34" cy="34" r="6" fill="#257de0"/>
 <text x="48" y="40" font-size="16" fill="#191919" font-weight="400" text-anchor="start">Cellpose-SAM</text>
 <circle cx="184" cy="34" r="6" fill="#f47230"/>
@@ -10,112 +10,198 @@
 <text x="417" y="40" font-size="16" fill="#666666" font-weight="400" text-anchor="start">Patina</text>
 <circle cx="499" cy="34" r="10" fill="#ffffff" stroke="#666666" stroke-width="2"/>
 <text x="517" y="40" font-size="16" fill="#666666" font-weight="400" text-anchor="start">Original program</text>
-<line x1="225.0" x2="225.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="225.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.5</text>
-<line x1="325.0" x2="325.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="325.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.6</text>
-<line x1="425.0" x2="425.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="425.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.7</text>
-<line x1="525.0" x2="525.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="525.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.8</text>
-<line x1="625.0" x2="625.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="625.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.9</text>
-<line x1="725.0" x2="725.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="725.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">1.0</text>
-<text x="475.0" y="766" font-size="16" fill="#666666" font-weight="400" text-anchor="middle">Nuclei found correctly (F1, 1 = perfect)</text>
-<text x="24" y="107" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Melanoma</text>
-<text x="24" y="127" font-size="13" fill="#666666" font-weight="400" text-anchor="start">100 images</text>
-<line x1="639.3" x2="651.2" y1="93" y2="93" stroke="#257de0" stroke-width="3"/>
-<circle cx="651.2" cy="93" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="639.3" cy="93" r="6" fill="#257de0"/>
-<line x1="633.5" x2="602.5" y1="114" y2="114" stroke="#f47230" stroke-width="3"/>
-<circle cx="602.5" cy="114" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="633.5" cy="114" r="6" fill="#f47230"/>
-<line x1="594.9" x2="594.4" y1="135" y2="135" stroke="#00b894" stroke-width="3"/>
-<circle cx="594.4" cy="135" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="594.9" cy="135" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="151" y2="151" stroke="#e6e6e6"/>
-<text x="24" y="185" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Breast</text>
-<text x="24" y="205" font-size="13" fill="#666666" font-weight="400" text-anchor="start">356 images, 122 patients</text>
-<line x1="526.6" x2="519.9" y1="171" y2="171" stroke="#257de0" stroke-width="3"/>
-<circle cx="519.9" cy="171" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="526.6" cy="171" r="6" fill="#257de0"/>
-<line x1="558.6" x2="509.4" y1="192" y2="192" stroke="#f47230" stroke-width="3"/>
-<circle cx="509.4" cy="192" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="558.6" cy="192" r="6" fill="#f47230"/>
-<line x1="484.0" x2="483.2" y1="213" y2="213" stroke="#00b894" stroke-width="3"/>
-<circle cx="483.2" cy="213" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="484.0" cy="213" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="229" y2="229" stroke="#e6e6e6"/>
-<text x="24" y="263" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Kidney</text>
-<text x="24" y="283" font-size="13" fill="#666666" font-weight="400" text-anchor="start">175 images, 72 patients</text>
-<line x1="575.6" x2="579.2" y1="249" y2="249" stroke="#257de0" stroke-width="3"/>
-<circle cx="579.2" cy="249" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="575.6" cy="249" r="6" fill="#257de0"/>
-<line x1="572.2" x2="562.1" y1="270" y2="270" stroke="#f47230" stroke-width="3"/>
-<circle cx="562.1" cy="270" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="572.2" cy="270" r="6" fill="#f47230"/>
-<line x1="559.7" x2="553.8" y1="291" y2="291" stroke="#00b894" stroke-width="3"/>
-<circle cx="553.8" cy="291" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="559.7" cy="291" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="307" y2="307" stroke="#e6e6e6"/>
-<text x="24" y="341" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Endometrium</text>
-<text x="24" y="361" font-size="13" fill="#666666" font-weight="400" text-anchor="start">121 images, 52 patients</text>
-<line x1="501.7" x2="504.4" y1="327" y2="327" stroke="#257de0" stroke-width="3"/>
-<circle cx="504.4" cy="327" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="501.7" cy="327" r="6" fill="#257de0"/>
-<line x1="477.2" x2="432.5" y1="348" y2="348" stroke="#f47230" stroke-width="3"/>
-<circle cx="432.5" cy="348" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="477.2" cy="348" r="6" fill="#f47230"/>
-<line x1="477.1" x2="466.9" y1="369" y2="369" stroke="#00b894" stroke-width="3"/>
-<circle cx="466.9" cy="369" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="477.1" cy="369" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="385" y2="385" stroke="#e6e6e6"/>
-<text x="24" y="419" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Stomach</text>
-<text x="24" y="439" font-size="13" fill="#666666" font-weight="400" text-anchor="start">60 images, 26 patients</text>
-<line x1="542.1" x2="544.7" y1="405" y2="405" stroke="#257de0" stroke-width="3"/>
-<circle cx="544.7" cy="405" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="542.1" cy="405" r="6" fill="#257de0"/>
-<line x1="516.2" x2="500.6" y1="426" y2="426" stroke="#f47230" stroke-width="3"/>
-<circle cx="500.6" cy="426" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="516.2" cy="426" r="6" fill="#f47230"/>
-<line x1="523.2" x2="514.4" y1="447" y2="447" stroke="#00b894" stroke-width="3"/>
-<circle cx="514.4" cy="447" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="523.2" cy="447" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="463" y2="463" stroke="#e6e6e6"/>
-<text x="24" y="497" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Bladder</text>
-<text x="24" y="517" font-size="13" fill="#666666" font-weight="400" text-anchor="start">64 images, 25 patients</text>
-<line x1="536.3" x2="528.0" y1="483" y2="483" stroke="#257de0" stroke-width="3"/>
-<circle cx="528.0" cy="483" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="536.3" cy="483" r="6" fill="#257de0"/>
-<line x1="480.7" x2="492.8" y1="504" y2="504" stroke="#f47230" stroke-width="3"/>
-<circle cx="492.8" cy="504" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="480.7" cy="504" r="6" fill="#f47230"/>
-<line x1="506.8" x2="498.3" y1="525" y2="525" stroke="#00b894" stroke-width="3"/>
-<circle cx="498.3" cy="525" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="506.8" cy="525" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="541" y2="541" stroke="#e6e6e6"/>
-<text x="24" y="575" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Head and neck</text>
-<text x="24" y="595" font-size="13" fill="#666666" font-weight="400" text-anchor="start">44 images, 20 patients</text>
-<line x1="528.0" x2="527.6" y1="561" y2="561" stroke="#257de0" stroke-width="3"/>
-<circle cx="527.6" cy="561" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="528.0" cy="561" r="6" fill="#257de0"/>
-<line x1="495.9" x2="452.4" y1="582" y2="582" stroke="#f47230" stroke-width="3"/>
-<circle cx="452.4" cy="582" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="495.9" cy="582" r="6" fill="#f47230"/>
-<line x1="483.8" x2="470.9" y1="603" y2="603" stroke="#00b894" stroke-width="3"/>
-<circle cx="470.9" cy="603" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="483.8" cy="603" r="6" fill="#00b894"/>
-<line x1="24" x2="725" y1="619" y2="619" stroke="#e6e6e6"/>
-<text x="24" y="653" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Prostate</text>
-<text x="24" y="673" font-size="13" fill="#666666" font-weight="400" text-anchor="start">40 images, 15 patients</text>
-<line x1="544.5" x2="547.8" y1="639" y2="639" stroke="#257de0" stroke-width="3"/>
-<circle cx="547.8" cy="639" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="544.5" cy="639" r="6" fill="#257de0"/>
-<line x1="532.8" x2="514.3" y1="660" y2="660" stroke="#f47230" stroke-width="3"/>
-<circle cx="514.3" cy="660" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="532.8" cy="660" r="6" fill="#f47230"/>
-<line x1="537.5" x2="531.6" y1="681" y2="681" stroke="#00b894" stroke-width="3"/>
-<circle cx="531.6" cy="681" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="537.5" cy="681" r="6" fill="#00b894"/>
+<line x1="262.0" x2="262.0" y1="88" y2="1096" stroke="#e6e6e6"/>
+<text x="262.0" y="1120" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.5</text>
+<line x1="354.5" x2="354.5" y1="88" y2="1096" stroke="#e6e6e6"/>
+<text x="354.5" y="1120" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.6</text>
+<line x1="447.0" x2="447.0" y1="88" y2="1096" stroke="#e6e6e6"/>
+<text x="447.0" y="1120" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.7</text>
+<line x1="539.5" x2="539.5" y1="88" y2="1096" stroke="#e6e6e6"/>
+<text x="539.5" y="1120" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.8</text>
+<line x1="632.0" x2="632.0" y1="88" y2="1096" stroke="#e6e6e6"/>
+<text x="632.0" y="1120" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.9</text>
+<line x1="724.5" x2="724.5" y1="88" y2="1096" stroke="#e6e6e6"/>
+<text x="724.5" y="1120" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">1.0</text>
+<text x="493.2" y="1148" font-size="16" fill="#666666" font-weight="400" text-anchor="middle">Nuclei found correctly (F1, 1 = perfect)</text>
+<line x1="602.3" x2="602.3" y1="84" y2="1096" stroke="#191919" stroke-dasharray="5 4"/>
+<text x="602.3" y="76" font-size="13" fill="#191919" font-weight="400" text-anchor="middle">People agree with each other</text>
+<text x="24" y="123" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Prostate</text>
+<text x="24" y="143" font-size="13" fill="#666666" font-weight="400" text-anchor="start">76 patients</text>
+<line x1="595.6" x2="579.1" y1="108" y2="108" stroke="#257de0" stroke-width="3"/>
+<circle cx="579.1" cy="108" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="595.6" cy="108" r="6" fill="#257de0"/>
+<line x1="587.5" x2="482.5" y1="126" y2="126" stroke="#f47230" stroke-width="3"/>
+<circle cx="482.5" cy="126" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="587.5" cy="126" r="6" fill="#f47230"/>
+<line x1="572.7" x2="574.2" y1="144" y2="144" stroke="#00b894" stroke-width="3"/>
+<circle cx="574.2" cy="144" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="572.7" cy="144" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="159" y2="159" stroke="#e6e6e6"/>
+<text x="24" y="189" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Cervix, squamous cell</text>
+<text x="24" y="209" font-size="13" fill="#666666" font-weight="400" text-anchor="start">71 patients</text>
+<line x1="603.1" x2="596.0" y1="174" y2="174" stroke="#257de0" stroke-width="3"/>
+<circle cx="596.0" cy="174" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="603.1" cy="174" r="6" fill="#257de0"/>
+<line x1="582.4" x2="483.8" y1="192" y2="192" stroke="#f47230" stroke-width="3"/>
+<circle cx="483.8" cy="192" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="582.4" cy="192" r="6" fill="#f47230"/>
+<line x1="548.3" x2="550.0" y1="210" y2="210" stroke="#00b894" stroke-width="3"/>
+<circle cx="550.0" cy="210" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="548.3" cy="210" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="225" y2="225" stroke="#e6e6e6"/>
+<text x="24" y="255" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Brain, glioblastoma</text>
+<text x="24" y="275" font-size="13" fill="#666666" font-weight="400" text-anchor="start">75 patients</text>
+<line x1="619.7" x2="605.1" y1="240" y2="240" stroke="#257de0" stroke-width="3"/>
+<circle cx="605.1" cy="240" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="619.7" cy="240" r="6" fill="#257de0"/>
+<line x1="577.0" x2="493.2" y1="258" y2="258" stroke="#f47230" stroke-width="3"/>
+<circle cx="493.2" cy="258" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="577.0" cy="258" r="6" fill="#f47230"/>
+<line x1="529.8" x2="532.3" y1="276" y2="276" stroke="#00b894" stroke-width="3"/>
+<circle cx="532.3" cy="276" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="529.8" cy="276" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="291" y2="291" stroke="#e6e6e6"/>
+<text x="24" y="321" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Bladder</text>
+<text x="24" y="341" font-size="13" fill="#666666" font-weight="400" text-anchor="start">73 patients</text>
+<line x1="583.5" x2="574.2" y1="306" y2="306" stroke="#257de0" stroke-width="3"/>
+<circle cx="574.2" cy="306" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="583.5" cy="306" r="6" fill="#257de0"/>
+<line x1="569.3" x2="469.9" y1="324" y2="324" stroke="#f47230" stroke-width="3"/>
+<circle cx="469.9" cy="324" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="569.3" cy="324" r="6" fill="#f47230"/>
+<line x1="568.3" x2="568.5" y1="342" y2="342" stroke="#00b894" stroke-width="3"/>
+<circle cx="568.5" cy="342" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="568.3" cy="342" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="357" y2="357" stroke="#e6e6e6"/>
+<text x="24" y="387" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Pancreas</text>
+<text x="24" y="407" font-size="13" fill="#666666" font-weight="400" text-anchor="start">68 patients</text>
+<line x1="588.7" x2="582.0" y1="372" y2="372" stroke="#257de0" stroke-width="3"/>
+<circle cx="582.0" cy="372" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="588.7" cy="372" r="6" fill="#257de0"/>
+<line x1="579.4" x2="502.2" y1="390" y2="390" stroke="#f47230" stroke-width="3"/>
+<circle cx="502.2" cy="390" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="579.4" cy="390" r="6" fill="#f47230"/>
+<line x1="550.4" x2="550.9" y1="408" y2="408" stroke="#00b894" stroke-width="3"/>
+<circle cx="550.9" cy="408" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="550.4" cy="408" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="423" y2="423" stroke="#e6e6e6"/>
+<text x="24" y="453" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Endometrium, endometrioid</text>
+<text x="24" y="473" font-size="13" fill="#666666" font-weight="400" text-anchor="start">65 patients</text>
+<line x1="587.2" x2="579.2" y1="438" y2="438" stroke="#257de0" stroke-width="3"/>
+<circle cx="579.2" cy="438" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="587.2" cy="438" r="6" fill="#257de0"/>
+<line x1="566.3" x2="443.6" y1="456" y2="456" stroke="#f47230" stroke-width="3"/>
+<circle cx="443.6" cy="456" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="566.3" cy="456" r="6" fill="#f47230"/>
+<line x1="546.8" x2="548.7" y1="474" y2="474" stroke="#00b894" stroke-width="3"/>
+<circle cx="548.7" cy="474" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="546.8" cy="474" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="489" y2="489" stroke="#e6e6e6"/>
+<text x="24" y="519" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Breast</text>
+<text x="24" y="539" font-size="13" fill="#666666" font-weight="400" text-anchor="start">94 patients</text>
+<line x1="578.3" x2="570.0" y1="504" y2="504" stroke="#257de0" stroke-width="3"/>
+<circle cx="570.0" cy="504" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="578.3" cy="504" r="6" fill="#257de0"/>
+<line x1="567.7" x2="467.3" y1="522" y2="522" stroke="#f47230" stroke-width="3"/>
+<circle cx="467.3" cy="522" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="567.7" cy="522" r="6" fill="#f47230"/>
+<line x1="550.8" x2="552.5" y1="540" y2="540" stroke="#00b894" stroke-width="3"/>
+<circle cx="552.5" cy="540" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="550.8" cy="540" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="555" y2="555" stroke="#e6e6e6"/>
+<text x="24" y="585" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Endometrium, serous</text>
+<text x="24" y="605" font-size="13" fill="#666666" font-weight="400" text-anchor="start">20 patients</text>
+<line x1="590.3" x2="588.2" y1="570" y2="570" stroke="#257de0" stroke-width="3"/>
+<circle cx="588.2" cy="570" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="590.3" cy="570" r="6" fill="#257de0"/>
+<line x1="564.8" x2="450.1" y1="588" y2="588" stroke="#f47230" stroke-width="3"/>
+<circle cx="450.1" cy="588" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="564.8" cy="588" r="6" fill="#f47230"/>
+<line x1="535.4" x2="536.0" y1="606" y2="606" stroke="#00b894" stroke-width="3"/>
+<circle cx="536.0" cy="606" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="535.4" cy="606" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="621" y2="621" stroke="#e6e6e6"/>
+<text x="24" y="651" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Lung, squamous cell</text>
+<text x="24" y="671" font-size="13" fill="#666666" font-weight="400" text-anchor="start">89 patients</text>
+<line x1="588.3" x2="581.7" y1="636" y2="636" stroke="#257de0" stroke-width="3"/>
+<circle cx="581.7" cy="636" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="588.3" cy="636" r="6" fill="#257de0"/>
+<line x1="562.1" x2="463.1" y1="654" y2="654" stroke="#f47230" stroke-width="3"/>
+<circle cx="463.1" cy="654" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="562.1" cy="654" r="6" fill="#f47230"/>
+<line x1="536.5" x2="536.9" y1="672" y2="672" stroke="#00b894" stroke-width="3"/>
+<circle cx="536.9" cy="672" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="536.5" cy="672" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="687" y2="687" stroke="#e6e6e6"/>
+<text x="24" y="717" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Stomach</text>
+<text x="24" y="737" font-size="13" fill="#666666" font-weight="400" text-anchor="start">86 patients</text>
+<line x1="570.1" x2="565.9" y1="702" y2="702" stroke="#257de0" stroke-width="3"/>
+<circle cx="565.9" cy="702" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="570.1" cy="702" r="6" fill="#257de0"/>
+<line x1="568.0" x2="462.6" y1="720" y2="720" stroke="#f47230" stroke-width="3"/>
+<circle cx="462.6" cy="720" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="568.0" cy="720" r="6" fill="#f47230"/>
+<line x1="529.5" x2="534.1" y1="738" y2="738" stroke="#00b894" stroke-width="3"/>
+<circle cx="534.1" cy="738" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="529.5" cy="738" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="753" y2="753" stroke="#e6e6e6"/>
+<text x="24" y="783" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Skin, melanoma</text>
+<text x="24" y="803" font-size="13" fill="#666666" font-weight="400" text-anchor="start">82 patients</text>
+<line x1="579.2" x2="575.4" y1="768" y2="768" stroke="#257de0" stroke-width="3"/>
+<circle cx="575.4" cy="768" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="579.2" cy="768" r="6" fill="#257de0"/>
+<line x1="542.1" x2="436.3" y1="786" y2="786" stroke="#f47230" stroke-width="3"/>
+<circle cx="436.3" cy="786" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="542.1" cy="786" r="6" fill="#f47230"/>
+<line x1="533.3" x2="535.8" y1="804" y2="804" stroke="#00b894" stroke-width="3"/>
+<circle cx="535.8" cy="804" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="533.3" cy="804" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="819" y2="819" stroke="#e6e6e6"/>
+<text x="24" y="849" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Lung, adenocarcinoma</text>
+<text x="24" y="869" font-size="13" fill="#666666" font-weight="400" text-anchor="start">78 patients</text>
+<line x1="561.9" x2="547.7" y1="834" y2="834" stroke="#257de0" stroke-width="3"/>
+<circle cx="547.7" cy="834" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="561.9" cy="834" r="6" fill="#257de0"/>
+<line x1="533.2" x2="439.3" y1="852" y2="852" stroke="#f47230" stroke-width="3"/>
+<circle cx="439.3" cy="852" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="533.2" cy="852" r="6" fill="#f47230"/>
+<line x1="512.5" x2="512.6" y1="870" y2="870" stroke="#00b894" stroke-width="3"/>
+<circle cx="512.6" cy="870" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="512.5" cy="870" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="885" y2="885" stroke="#e6e6e6"/>
+<text x="24" y="915" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Eye, melanoma</text>
+<text x="24" y="935" font-size="13" fill="#666666" font-weight="400" text-anchor="start">50 patients</text>
+<line x1="570.8" x2="568.0" y1="900" y2="900" stroke="#257de0" stroke-width="3"/>
+<circle cx="568.0" cy="900" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="570.8" cy="900" r="6" fill="#257de0"/>
+<line x1="530.7" x2="439.4" y1="918" y2="918" stroke="#f47230" stroke-width="3"/>
+<circle cx="439.4" cy="918" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="530.7" cy="918" r="6" fill="#f47230"/>
+<line x1="498.0" x2="498.4" y1="936" y2="936" stroke="#00b894" stroke-width="3"/>
+<circle cx="498.4" cy="936" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="498.0" cy="936" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="951" y2="951" stroke="#e6e6e6"/>
+<text x="24" y="981" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Rectum</text>
+<text x="24" y="1001" font-size="13" fill="#666666" font-weight="400" text-anchor="start">71 patients</text>
+<line x1="572.5" x2="557.1" y1="966" y2="966" stroke="#257de0" stroke-width="3"/>
+<circle cx="557.1" cy="966" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="572.5" cy="966" r="6" fill="#257de0"/>
+<line x1="525.9" x2="385.9" y1="984" y2="984" stroke="#f47230" stroke-width="3"/>
+<circle cx="385.9" cy="984" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="525.9" cy="984" r="6" fill="#f47230"/>
+<line x1="493.7" x2="496.8" y1="1002" y2="1002" stroke="#00b894" stroke-width="3"/>
+<circle cx="496.8" cy="1002" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="493.7" cy="1002" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="1017" y2="1017" stroke="#e6e6e6"/>
+<text x="24" y="1047" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Colon</text>
+<text x="24" y="1067" font-size="13" fill="#666666" font-weight="400" text-anchor="start">83 patients</text>
+<line x1="536.3" x2="539.8" y1="1032" y2="1032" stroke="#257de0" stroke-width="3"/>
+<circle cx="539.8" cy="1032" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="536.3" cy="1032" r="6" fill="#257de0"/>
+<line x1="497.5" x2="346.8" y1="1050" y2="1050" stroke="#f47230" stroke-width="3"/>
+<circle cx="346.8" cy="1050" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="497.5" cy="1050" r="6" fill="#f47230"/>
+<line x1="474.6" x2="475.4" y1="1068" y2="1068" stroke="#00b894" stroke-width="3"/>
+<circle cx="475.4" cy="1068" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="474.6" cy="1068" r="6" fill="#00b894"/>
 </svg>

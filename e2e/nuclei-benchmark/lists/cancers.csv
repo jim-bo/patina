@@ -1,0 +1,1432 @@
+set,patient,study,diagnosis,organ,cancer
+nucls,TCGA-A1-A0SP,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A04P,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A04Q,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A04T,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0CM,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0D0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0D2,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0ST,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0SX,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0T0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0T2,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0YE,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A0YM,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A1G6,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A3XS,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A3XT,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A3XU,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A3XX,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A2-A3XY,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A0CE,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A0DA,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A26I,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A4SD,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A4SE,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A6VV,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A6VW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-A7-A6VY,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AC-A2BK,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AC-A6IW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AN-A0AL,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AN-A0AR,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AN-A0AT,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AN-A0G0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AN-A0XU,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AO-A0J4,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AO-A0J6,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AO-A124,BRCA,Infiltrating duct mixed with other types of carcinoma,breast,carcinoma
+nucls,TCGA-AO-A129,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AO-A12F,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AO-A1KR,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AQ-A04J,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AQ-A54N,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A0TS,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A0TU,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A0U1,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A0U4,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A1AQ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A1AR,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A1AY,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-AR-A256,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0AV,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0B3,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0B9,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0BG,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0BL,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0BW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0E0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0E6,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A0WA,BRCA,"Metaplastic carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A18G,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A18V,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A1EW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-BH-A1F6,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-C8-A12V,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-C8-A131,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-C8-A1HJ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-C8-A26Y,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-C8-A27B,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A13Z,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A142,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A143,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A147,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A1JF,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A1JG,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A1JL,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A1XK,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A1XQ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A27F,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A27H,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-D8-A27M,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A14N,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A14R,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A14X,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A150,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A158,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A159,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1AZ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1B6,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1L7,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1LH,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1LI,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1LK,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A1LS,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A573,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-E2-A574,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1OV,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1OW,BRCA,"Basal cell carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1P1,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1P7,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1P8,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1PB,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A1PH,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-EW-A3U0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GI-A2C9,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GM-A2DB,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GM-A2DD,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GM-A2DF,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GM-A2DH,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GM-A2DI,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-GM-A3XL,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-LL-A441,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-LL-A5YO,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-LL-A73Y,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-LL-A740,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-OL-A5D6,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-OL-A5D7,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-OL-A5RW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-OL-A66I,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-OL-A66P,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-OL-A6VO,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-S3-AA10,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+nucls,TCGA-S3-AA15,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+ocelot,TCGA-2F-A9KP,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-2F-A9KT,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-2F-A9KW,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-4A-A93X,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-4E-A92E,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-5P-A9KF,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-A3-3328,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-A3-3329,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-A3-3336,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-A3-3365,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-A5-A0VQ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AJ-A4ZG,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-AK-3425,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-AK-3427,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-AL-3466,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-AL-3467,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-AL-3468,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-AL-3472,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-AL-3473,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-AP-A053,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A05S,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A05T,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A05W,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A060,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A062,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A063,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A064,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A06B,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A06D,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A06F,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A06L,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A0IU,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-AX-A0IW,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-AX-A0J0,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1C5,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1C9,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CC,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-AX-A1CE,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CF,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CI,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CJ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CK,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CN,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-AX-A1CP,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-B0-5700,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-B1-A47O,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-B2-5636,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-B5-A0KB,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-B8-A54K,KIRC,"Renal cell carcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BA-4075,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-BA-4077,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-BG-A0M8,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BG-A0MH,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BG-A0MS,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BG-A220,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BG-A221,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BK-A0C9,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BK-A0CA,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-BK-A0CB,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BK-A0CC,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-BK-A139,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BK-A13B,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BK-A13C,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-BL-A0C8,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-BL-A13I,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-BL-A13J,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-BL-A5ZZ,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-BP-4331,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4342,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4344,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4353,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4976,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4986,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4988,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-4995,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-5006,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BP-5009,KIRC,"Clear cell adenocarcinoma, NOS",kidney,clear cell carcinoma
+ocelot,TCGA-BQ-7049,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-BQ-7056,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-CG-4460,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+ocelot,TCGA-CX-7082,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D1-A162,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-D1-A3JP,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-D6-6515,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6516,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6517,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6823,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6824,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6825,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6826,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-6827,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-8568,HNSC,"Squamous cell carcinoma, keratinizing, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D6-8569,HNSC,"Squamous cell carcinoma, keratinizing, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-D7-5577,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-5578,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-5579,STAD,Mucinous adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-6518,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6519,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6520,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-6521,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6522,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6524,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6525,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6526,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-6527,STAD,"Papillary adenocarcinoma, NOS",stomach,adenocarcinoma
+ocelot,TCGA-D7-6528,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-6818,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+ocelot,TCGA-D7-6820,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-6822,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-8570,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-8572,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+ocelot,TCGA-D7-8573,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-8574,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+ocelot,TCGA-D7-8575,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-8576,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+ocelot,TCGA-D7-8578,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+ocelot,TCGA-D7-8579,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+ocelot,TCGA-DQ-7594,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-E7-A8O8,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-EY-A1G7,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-EY-A1G8,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-FJ-A3Z7,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-FJ-A3ZE,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-FJ-A871,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A2EC,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A2EF,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A2EJ,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A2EL,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A2EO,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A2ES,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-A3IB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-AA3B,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-AA3C,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G2-AA3F,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-G9-A9S4,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-GU-A42P,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-GU-A42Q,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-GU-A42R,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-HC-7741,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+ocelot,TCGA-HC-8212,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+ocelot,TCGA-HF-7131,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+ocelot,TCGA-J7-8537,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-JU-AAVI,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-KJ-A3U4,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-KM-A7QA,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QB,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QC,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QD,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QE,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QG,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QH,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QI,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QJ,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QK,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KM-A7QL,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KN-8430,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-KV-A6GD,KIRP,"Papillary adenocarcinoma, NOS",kidney,papillary carcinoma
+ocelot,TCGA-MG-AAMC,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-NP-A5B3,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-NP-A5GY,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-NP-A5GZ,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-NP-A5H1,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-NP-A5H5,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-NP-A5H6,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-NP-A5H7,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-PG-A5BC,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-PG-A6IB,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+ocelot,TCGA-PG-A914,UCEC,Serous surface papillary carcinoma,endometrium,serous carcinoma
+ocelot,TCGA-PG-A916,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-PG-A917,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+ocelot,TCGA-QK-A64Z,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-QK-A6IF,HNSC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-QK-A8Z8,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-T3-A92M,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-T3-A92N,HNSC,"Squamous cell carcinoma, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-UW-A72H,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72I,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72J,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72K,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72M,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72N,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72O,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72P,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72Q,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72R,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72S,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A72T,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GC,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GG,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GI,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GJ,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GK,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GL,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GP,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GR,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GU,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-UW-A7GY,KICH,"Renal cell carcinoma, chromophobe type",kidney,chromophobe carcinoma
+ocelot,TCGA-WA-A7H4,HNSC,"Squamous cell carcinoma, keratinizing, NOS",head and neck,squamous cell carcinoma
+ocelot,TCGA-WW-A8ZI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-XK-AAJ3,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-XK-AAK1,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-Y6-A8TL,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-Y6-A9XI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-YC-A9TC,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+ocelot,TCGA-YL-A8SH,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-YL-A8SI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-YL-A8SJ,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-YL-A8SK,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-YL-A8SL,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+ocelot,TCGA-YL-A9WI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-02-0003,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-02-0021,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-02-0025,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-02-0033,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-02-0330,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-02-0333,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-02-0422,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-05-4245,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-05-4422,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-05-4424,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-05-4426,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-06-0122,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0126,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0127,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0129,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0133,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0139,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0141,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0145,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0152,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0154,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0157,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0166,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0171,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0178,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0184,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0188,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0189,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0208,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0209,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0213,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0214,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0221,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0646,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0648,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0747,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0749,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0877,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-0879,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-1802,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-06-5418,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-08-0518,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0615,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0618,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0670,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0688,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0703,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0772,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0818,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0822,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-0827,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-1090,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-1091,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-1598,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-12-3651,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-0783,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-0789,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-0813,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-0871,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-1452,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-1459,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-1794,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-1795,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-1827,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-14-1829,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-19-2623,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-19-5952,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-19-5954,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-19-A6J5,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-21-1071,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-21-1076,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-21-A5DI,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-27-1832,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-27-1834,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-27-1835,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-27-1838,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-27-2524,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-28-1750,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-28-1751,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-28-1757,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-2A-A8VT,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-2F-A9KR,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-2J-AAB4,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AAB8,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AAB9,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AABF,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AABI,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AABO,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AABR,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2J-AABU,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2L-AAQA,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2L-AAQJ,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-2L-AAQM,PAAD,"Neuroendocrine carcinoma, NOS",pancreas,neuroendocrine carcinoma
+pancan,TCGA-2W-A8YY,CESC,Adenosquamous carcinoma,cervix,other carcinoma
+pancan,TCGA-33-4538,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-33-4583,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-33-6738,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-33-A5GW,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-33-AASL,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-34-8454,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-34-8455,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-35-3615,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-35-4123,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-37-4130,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-37-4132,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-38-4626,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-38-4631,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-39-5021,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-39-5030,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-39-5034,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-3A-A9I9,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-3A-A9IB,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-3A-A9IC,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-3A-A9IH,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-3A-A9IL,PAAD,"Neuroendocrine carcinoma, NOS",pancreas,neuroendocrine carcinoma
+pancan,TCGA-3A-A9IU,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-3E-AAAY,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-3M-AB47,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-41-3392,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-43-2576,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-5670,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-6647,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-6771,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-7656,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-7657,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-7658,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-8115,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-43-A475,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-44-2661,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-2662,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-4112,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-5644,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-6145,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-6777,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-6779,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-7660,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-7667,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-A47B,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-44-A47G,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-46-3765,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-49-4490,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-4494,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-4501,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-4505,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-4507,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-4512,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-4514,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-6744,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-49-6745,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-AAR0,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-49-AARO,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-4E-A92E,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-4T-AA8H,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-4W-AA9T,GBM,Glioblastoma,brain,glioblastoma
+pancan,TCGA-4Z-AA81,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-4Z-AA89,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-50-5045,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-50-5939,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-50-8459,LUAD,Mucinous adenocarcinoma,lung,adenocarcinoma
+pancan,TCGA-52-7809,LUSC,Basaloid squamous cell carcinoma,lung,squamous cell carcinoma
+pancan,TCGA-53-A4EZ,LUAD,Acinar cell carcinoma,lung,adenocarcinoma
+pancan,TCGA-55-1596,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-6712,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-6978,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-6981,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-7284,LUAD,"Bronchiolo-alveolar carcinoma, non-mucinous",lung,adenocarcinoma
+pancan,TCGA-55-7914,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-8087,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-8206,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-55-8207,LUAD,Acinar cell carcinoma,lung,adenocarcinoma
+pancan,TCGA-55-8619,LUAD,Mucinous adenocarcinoma,lung,adenocarcinoma
+pancan,TCGA-56-6545,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-6546,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-7221,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-7222,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-7582,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-8304,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-8625,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-8629,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-56-A4BW,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-58-A46K,LUSC,Basaloid squamous cell carcinoma,lung,squamous cell carcinoma
+pancan,TCGA-58-A46L,LUSC,Basaloid squamous cell carcinoma,lung,squamous cell carcinoma
+pancan,TCGA-5B-A90C,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-5N-A9KM,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-60-2697,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2704,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2709,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2715,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2716,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2719,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2721,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-60-2724,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-62-A46O,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-62-A471,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-63-7023,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-63-A5MB,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-63-A5MH,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-63-A5MS,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-63-A5MV,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-66-2758,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-66-2763,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-66-2767,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-66-2780,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-66-2783,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-66-2792,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-67-3773,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-67-3774,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-67-6216,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-67-6217,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-68-7755,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-69-8453,LUAD,Mucinous adenocarcinoma,lung,adenocarcinoma
+pancan,TCGA-71-8520,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-73-4675,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-75-6207,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-75-6211,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-77-7142,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-7335,LUSC,"Squamous cell carcinoma, keratinizing, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-7465,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-8140,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-8145,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-8156,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-A5G3,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-A5GB,LUSC,"Squamous cell carcinoma, keratinizing, NOS",lung,squamous cell carcinoma
+pancan,TCGA-77-A5GH,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-78-7167,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-79-5596,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-6175,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-6798,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-7696,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-8276,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-8355,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-8664,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-A4CL,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-A4QR,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-A50Z,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-A510,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-85-A53L,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-86-A456,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-92-8065,LUSC,"Squamous cell carcinoma, keratinizing, NOS",lung,squamous cell carcinoma
+pancan,TCGA-94-7943,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-94-8035,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-94-8491,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-95-7039,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-95-7562,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-95-7947,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-95-8494,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-96-7544,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-97-7546,LUAD,Acinar cell carcinoma,lung,adenocarcinoma
+pancan,TCGA-97-7554,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-97-7941,LUAD,Acinar cell carcinoma,lung,adenocarcinoma
+pancan,TCGA-97-8171,LUAD,"Papillary adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-97-8552,LUAD,"Bronchiolo-alveolar carcinoma, non-mucinous",lung,adenocarcinoma
+pancan,TCGA-97-A4M6,LUAD,Adenocarcinoma with mixed subtypes,lung,adenocarcinoma
+pancan,TCGA-98-A538,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-98-A53C,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-98-A53H,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-98-A53I,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-99-7458,LUAD,"Bronchiolo-alveolar carcinoma, non-mucinous",lung,adenocarcinoma
+pancan,TCGA-A1-A0SP,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A0CU,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A0CW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A0T5,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A0YH,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A0YJ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A1G4,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A25E,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A3XV,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A2-A3XW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A5-A0G1,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-A5-A0GD,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A5-A0GI,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A5-A0GX,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A5-A0R7,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A5-A0VO,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A5-A1OK,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A5-A3LP,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-A5-A7WJ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-A6-2681,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-2686,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-3807,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-5661,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-5667,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-6142,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-6651,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A6-A565,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-A6-A567,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-A7-A0CG,BRCA,Infiltrating duct and lobular carcinoma,breast,carcinoma
+pancan,TCGA-A7-A13G,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A06N,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A06P,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A06R,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A06T,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A079,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A08G,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A09E,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A09T,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A09Z,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A0A7,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-A8-A0A9,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AA-3514,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3517,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3519,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3521,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3524,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3543,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-AA-3548,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3553,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3693,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3811,COAD,Adenocarcinoma with neuroendocrine differentiation,colon,adenocarcinoma
+pancan,TCGA-AA-3812,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3818,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3819,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3831,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3837,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-AA-3841,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3846,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3850,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3930,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3956,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3980,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-3986,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A00L,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A00N,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-AA-A00W,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A010,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A01C,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A01V,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A01Z,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A02E,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AA-A02J,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AC-A2BK,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AC-A3EH,BRCA,Pleomorphic carcinoma,breast,carcinoma
+pancan,TCGA-AC-A3TN,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AC-A4ZE,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AC-A8OR,BRCA,Mucinous adenocarcinoma,breast,carcinoma
+pancan,TCGA-AD-6889,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AD-6964,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AD-A5EK,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AF-2687,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-2689,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-2690,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-2691,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-3914,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-5654,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-6136,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-6655,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-A56K,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-A56L,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AF-A56N,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3575,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3582,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3586,READ,Mucinous adenocarcinoma,rectum,adenocarcinoma
+pancan,TCGA-AG-3593,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3594,READ,Mucinous adenocarcinoma,rectum,adenocarcinoma
+pancan,TCGA-AG-3598,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3600,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3601,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3602,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3605,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3609,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3611,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3612,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3727,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3728,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3881,READ,Mucinous adenocarcinoma,rectum,adenocarcinoma
+pancan,TCGA-AG-3890,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3891,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3893,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3896,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-3902,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-4008,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-4009,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-4022,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A008,READ,Mucinous adenocarcinoma,rectum,adenocarcinoma
+pancan,TCGA-AG-A00Y,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A011,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A014,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A015,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A01L,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A01W,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A023,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A02G,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AG-A02X,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AH-6644,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AH-6897,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-AJ-A23N,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AJ-A3BH,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AJ-A3NH,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AJ-A6NU,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AN-A0FJ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AN-A0FZ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AO-A03O,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AO-A0JI,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AP-A056,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AP-A05H,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AP-A05O,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AP-A0L9,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AP-A0LH,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AP-A0LP,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AP-A0LQ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AP-A1DK,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AQ-A04J,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AQ-A04L,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AQ-A1H2,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AR-A1AH,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AR-A1AQ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AR-A24M,BRCA,Infiltrating duct and lobular carcinoma,breast,carcinoma
+pancan,TCGA-AR-A2LE,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AR-A2LR,BRCA,"Metaplastic carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AR-A5QM,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AR-A5QP,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-AU-6004,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AX-A05U,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AX-A062,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AX-A06F,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AX-A0IU,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AX-A1C9,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AX-A1CC,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AX-A1CE,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AX-A1CF,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-AX-A1CP,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-AY-6386,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AY-A71X,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-AZ-4315,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-B5-A0JS,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A0JY,UCEC,"Carcinoma, undifferentiated, NOS",endometrium,other carcinoma
+pancan,TCGA-B5-A0K4,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A11E,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A11F,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A11I,UCEC,"Adenocarcinoma, NOS",endometrium,other carcinoma
+pancan,TCGA-B5-A11J,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A11Z,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A1MU,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-B5-A1MZ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-B5-A5OE,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-B6-A0IA,BRCA,Infiltrating duct mixed with other types of carcinoma,breast,carcinoma
+pancan,TCGA-BG-A0M8,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0M9,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0MO,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0MT,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0VT,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0VV,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0W1,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BG-A0W2,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BH-A0AU,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A0B3,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A0HW,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A0HY,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A0W3,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A0W7,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A1FG,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A1FJ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BH-A1FL,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-BI-A0VR,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-BK-A0CA,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-BK-A0CC,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-BK-A13B,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BK-A6W4,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BL-A0C8,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-BL-A3JM,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-BR-4184,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4194,STAD,,stomach,adenocarcinoma
+pancan,TCGA-BR-4195,STAD,,stomach,adenocarcinoma
+pancan,TCGA-BR-4201,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4267,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4280,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4366,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4368,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4371,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-4375,STAD,,stomach,adenocarcinoma
+pancan,TCGA-BR-6456,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-6709,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-6802,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-7196,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-7197,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-7703,STAD,"Papillary adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-7707,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-7716,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-7851,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-BR-7901,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8060,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8078,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8080,STAD,Mucinous adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-BR-8284,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-BR-8360,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-BR-8362,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8367,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8371,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8380,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8382,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8591,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-8676,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-BR-8686,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-BR-8687,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-A4CR,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BR-A4J1,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-BS-A0TA,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BS-A0TE,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BS-A0U7,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BS-A0UA,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BS-A0UF,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BS-A0UJ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-BT-A20P,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-BT-A2LB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-BT-A42B,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-C5-A0TN,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A1BF,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A1BI,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A1M5,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A1MI,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A1MJ,CESC,"Adenocarcinoma, NOS",cervix,adenocarcinoma
+pancan,TCGA-C5-A1MK,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A2LX,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A3HL,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A7CH,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A7CJ,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A7CK,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A7CO,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A7UC,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A7UE,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A902,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C5-A907,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-C8-A1HM,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-C8-A3M7,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-C8-A3M8,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-C8-A8HP,BRCA,"Metaplastic carcinoma, NOS",breast,carcinoma
+pancan,TCGA-C8-A9FZ,BRCA,Infiltrating lobular mixed with other types of carcinoma,breast,carcinoma
+pancan,TCGA-CA-5255,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CA-6715,COAD,"Papillary adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CD-A487,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-CD-A4MI,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-CF-A47T,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-CF-A47W,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-CF-A9FL,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-CG-4301,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-CG-4443,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-CG-5716,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-CG-5728,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-CH-5746,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5752,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5762,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5763,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5764,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5765,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5766,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CH-5768,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-CI-6622,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-CI-6624,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-CK-4950,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-CK-5913,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CL-4957,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-CL-5918,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-CM-4750,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CM-4751,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CM-5862,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CM-5868,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CM-6162,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-CM-6165,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CM-6168,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CM-6170,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-CU-A3KJ,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-D1-A0ZV,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A163,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A175,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A176,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A17C,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A1NZ,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A1O0,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A1O7,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D1-A2G0,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-D1-A3DH,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-D3-A1Q4,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A1Q7,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A1Q8,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A1QB,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A2J6,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A2JD,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A2JN,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A3C7,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A3CB,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A51R,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A5GN,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A8GC,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A8GK,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D3-A8GM,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D5-5537,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D5-5539,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-D5-6530,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D5-6531,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D5-6537,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D5-6538,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D5-6898,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D5-6924,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-D7-6520,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-D7-6525,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-D7-6528,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-D7-8570,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-D7-8576,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-D7-A4YY,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-D7-A6ET,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-D8-A1JH,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A1JK,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A1JU,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A1X9,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A1XC,BRCA,Mucinous adenocarcinoma,breast,carcinoma
+pancan,TCGA-D8-A1XT,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A1XV,BRCA,Mucinous adenocarcinoma,breast,carcinoma
+pancan,TCGA-D8-A1Y0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A27F,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A27L,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A27N,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D8-A27R,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-D9-A148,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D9-A1X3,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-D9-A4Z6,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-DA-A1I1,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-DA-A1I5,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-DA-A1IA,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-DA-A3F3,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-DC-5337,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DC-6156,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DC-6157,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DC-6682,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DG-A2KH,CESC,"Adenocarcinoma, NOS",cervix,adenocarcinoma
+pancan,TCGA-DI-A1BU,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-DM-A0X9,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-DM-A0XF,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-DM-A1D0,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-DM-A1D4,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-DM-A28G,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-DS-A0VM,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-DS-A7WF,CESC,Adenosquamous carcinoma,cervix,other carcinoma
+pancan,TCGA-DY-A0XA,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DY-A1DD,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DY-A1DE,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-DY-A1DG,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-E2-A14S,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E2-A14U,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E2-A158,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E2-A15G,BRCA,Infiltrating duct and lobular carcinoma,breast,carcinoma
+pancan,TCGA-E2-A15S,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E6-A1M0,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-E7-A3Y1,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-E7-A6ME,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-E7-A7XN,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-E7-A85H,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-E9-A1NI,BRCA,Infiltrating duct and lobular carcinoma,breast,carcinoma
+pancan,TCGA-E9-A1R2,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A1R5,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A1R7,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A1RG,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A22E,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A244,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A249,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A2JS,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A3X8,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-E9-A5FL,BRCA,"Metaplastic carcinoma, NOS",breast,carcinoma
+pancan,TCGA-EA-A1QS,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A3HT,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A410,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A43B,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A50E,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A556,CESC,"Endometrioid adenocarcinoma, NOS",cervix,adenocarcinoma
+pancan,TCGA-EA-A5FO,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A5O9,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A5ZE,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A5ZF,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EA-A6QX,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EB-A42Y,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A44O,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A44Q,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A4IQ,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A4XL,SKCM,Nodular melanoma,skin,melanoma
+pancan,TCGA-EB-A5SH,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A6R0,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A82B,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A85J,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EB-A97M,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A20B,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A20H,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A20I,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A29C,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A29P,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A29R,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2A1,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2A2,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2A6,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2GD,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2GH,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2GR,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2GT,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2M8,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2MC,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2MD,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2ML,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2MT,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A2MU,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A3AH,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EE-A3JH,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EI-6507,READ,Mucinous adenocarcinoma,rectum,adenocarcinoma
+pancan,TCGA-EI-6510,READ,Adenocarcinoma in tubulovillous adenoma,rectum,adenocarcinoma
+pancan,TCGA-EI-6513,READ,Adenocarcinoma in tubulovillous adenoma,rectum,adenocarcinoma
+pancan,TCGA-EI-6514,READ,Adenocarcinoma in tubulovillous adenoma,rectum,adenocarcinoma
+pancan,TCGA-EI-6917,READ,Adenocarcinoma with mixed subtypes,rectum,adenocarcinoma
+pancan,TCGA-EI-7004,READ,Mucinous adenocarcinoma,rectum,adenocarcinoma
+pancan,TCGA-EJ-5501,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5509,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5511,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5512,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5515,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5516,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5531,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5532,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-5542,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-7115,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-7314,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-7327,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-7331,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-7783,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-EJ-A46E,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-EJ-A46F,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-EJ-A46I,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-EO-A22R,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EO-A22S,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EO-A22U,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EO-A2CG,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-EQ-A4SO,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-ER-A193,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-ER-A196,SKCM,"Acral lentiginous melanoma, malignant",skin,melanoma
+pancan,TCGA-ER-A197,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-ER-A19D,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-ER-A19H,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-ER-A19L,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-ER-A2NB,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-ER-A2NC,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-EW-A1P0,BRCA,Infiltrating duct mixed with other types of carcinoma,breast,carcinoma
+pancan,TCGA-EW-A2FR,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-EW-A6SA,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-EX-A1H5,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EX-A3L1,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-EY-A1GD,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EY-A1GF,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EY-A1GI,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EY-A1GM,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-EY-A1GT,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-EY-A1GX,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-F2-7276,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-F2-A44G,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-F2-A8YN,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-F4-6461,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-F4-6463,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-F4-6855,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-F5-6465,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-F5-6702,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-F5-6810,READ,Not Reported,rectum,adenocarcinoma
+pancan,TCGA-F5-6863,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-FB-A4P6,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FB-A545,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FB-A78T,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FB-A7DR,PAAD,Mucinous adenocarcinoma,pancreas,adenocarcinoma
+pancan,TCGA-FB-AAQ1,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FC-7708,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-FD-A3B6,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A3B8,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A3NA,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A3SM,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A3SN,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A3SO,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A43P,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A43U,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A43X,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A62P,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A6TB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A6TC,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A6TH,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FD-A6TI,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FJ-A3Z7,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FP-7916,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-FP-8209,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-FP-A8CX,STAD,Signet ring cell carcinoma,stomach,adenocarcinoma
+pancan,TCGA-FP-A9TM,STAD,"Adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-FR-A728,SKCM,Superficial spreading melanoma,skin,melanoma
+pancan,TCGA-FR-A8YC,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FS-A1Z7,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FS-A1ZD,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FS-A1ZM,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FS-A1ZN,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FS-A1ZW,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FT-A61P,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-FU-A23K,CESC,Basaloid squamous cell carcinoma,cervix,squamous cell carcinoma
+pancan,TCGA-FU-A23L,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-FU-A3HY,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-FU-A3TQ,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-FU-A3TX,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-FU-A3WB,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-FU-A40J,CESC,"Adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-FW-A3TU,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-FZ-5920,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FZ-5923,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FZ-5924,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-FZ-5926,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-G2-A2EC,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-A2EJ,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-A2EO,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-A2ES,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-A3IB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-A3IE,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-AA3C,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-AA3D,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G2-AA3F,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-G4-6298,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-G4-6307,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-G4-6321,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-G4-6588,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-G4-6628,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-G5-6235,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-G5-6572,READ,"Adenocarcinoma, NOS",rectum,adenocarcinoma
+pancan,TCGA-G9-6332,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-G9-6378,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-G9-6385,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-G9-6494,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-GC-A3YS,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GC-A4ZW,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GD-A3OP,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GD-A3OQ,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GF-A3OT,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-GM-A2DF,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-GN-A265,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-GN-A267,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-GN-A268,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-GN-A269,SKCM,Superficial spreading melanoma,skin,melanoma
+pancan,TCGA-GN-A4U3,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-GU-A42P,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GU-A42Q,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GU-A763,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GU-A764,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-GU-A766,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-HC-7080,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7081,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7212,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7230,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7231,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7740,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7745,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7749,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7750,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7752,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-7818,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-8212,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-8259,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-8260,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-8266,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HC-A6AQ,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-HC-A76X,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-HI-7170,PRAD,Acinar cell carcinoma,prostate,adenocarcinoma
+pancan,TCGA-HM-A3JK,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-HU-8604,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-HU-8608,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-HU-A4G6,STAD,"Papillary adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-HU-A4GJ,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-HU-A4GN,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-HU-A4GU,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-HU-A4GY,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-HZ-7920,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-7923,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-8002,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-8005,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-8317,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-8636,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-8638,PAAD,Mucinous adenocarcinoma,pancreas,adenocarcinoma
+pancan,TCGA-HZ-A49G,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-A49I,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-A77P,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-HZ-A8P0,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-7645,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-7652,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-7654,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-7886,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-7888,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-7893,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A5SO,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A5SP,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A5SS,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A5ST,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A6UF,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A6UG,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-A7LX,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-AAUO,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-AAUS,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-AAUU,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IB-AAUW,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-IN-7808,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-IR-A3LB,CESC,"Adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-IR-A3LH,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-J2-A4AD,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-J2-A4AG,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-J4-A67M,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-J4-A67S,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-JW-A5VK,CESC,Papillary squamous cell carcinoma,cervix,squamous cell carcinoma
+pancan,TCGA-JW-A5VL,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-K4-A4AC,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-K4-A5RI,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-K4-A6MB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-L1-A7W4,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-L9-A443,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-L9-A444,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-LB-A7SX,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-LL-A7T0,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-LP-A4AV,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-LP-A5U2,CESC,"Adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-LQ-A4E4,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-M8-A5N4,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-MA-AA42,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-MG-AAMC,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-MN-A4N5,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-MP-A4T6,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-MP-A4T8,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-MP-A4TC,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-MP-A4TI,LUAD,"Adenocarcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-MU-A51Y,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-MX-A5UJ,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-MY-A5BE,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-MY-A5BF,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-MY-A913,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-NH-A6GC,COAD,Mucinous adenocarcinoma,colon,adenocarcinoma
+pancan,TCGA-NJ-A55R,LUAD,"Solid carcinoma, NOS",lung,adenocarcinoma
+pancan,TCGA-NK-A5CT,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-O2-A52W,LUSC,"Squamous cell carcinoma, NOS",lung,squamous cell carcinoma
+pancan,TCGA-OE-A75W,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-OL-A66N,BRCA,"Lobular carcinoma, NOS",breast,carcinoma
+pancan,TCGA-OL-A66P,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-PG-A5BC,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-PG-A914,UCEC,Serous surface papillary carcinoma,endometrium,serous carcinoma
+pancan,TCGA-PL-A8LZ,BRCA,"Infiltrating duct carcinoma, NOS",breast,carcinoma
+pancan,TCGA-PN-A8M9,CESC,,cervix,not stated
+pancan,TCGA-Q1-A5R2,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-Q1-A6DT,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-Q1-A6DV,CESC,"Mucinous adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-Q1-A6DW,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-Q1-A73O,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-Q1-A73Q,CESC,"Squamous cell carcinoma, keratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-QG-A5YX,COAD,"Adenocarcinoma, NOS",colon,adenocarcinoma
+pancan,TCGA-QS-A744,UCEC,"Endometrioid adenocarcinoma, NOS",endometrium,endometrioid carcinoma
+pancan,TCGA-QS-A8F1,UCEC,"Serous cystadenocarcinoma, NOS",endometrium,serous carcinoma
+pancan,TCGA-RA-A741,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-RB-AA9M,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-RD-A8MV,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-RD-A8MW,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-RD-A8N0,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-RD-A8N4,STAD,"Carcinoma, diffuse type",stomach,adenocarcinoma
+pancan,TCGA-RL-AAAS,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-RP-A693,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-RP-A694,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-RP-A695,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-RZ-AB0B,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-S4-A8RM,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-S4-A8RP,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-S5-A6DX,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-SW-A7EA,STAD,Signet ring cell carcinoma,stomach,adenocarcinoma
+pancan,TCGA-SW-A7EB,STAD,Mucinous adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-TP-A8TT,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-UC-A7PF,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-UC-A7PI,CESC,"Endometrioid adenocarcinoma, NOS",cervix,adenocarcinoma
+pancan,TCGA-UY-A78M,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-UY-A78N,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-UY-A8OB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-UY-A9PB,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-UY-A9PH,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-V1-A8WW,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-V1-A9OQ,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-V3-A9ZX,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9E5,UVM,"Malignant melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9E7,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9E8,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9E9,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9EA,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9EC,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9ED,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9EE,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EI,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EL,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EO,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EQ,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9ES,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9ET,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EU,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EV,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EW,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EX,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9EY,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9EZ,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F0,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F1,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F2,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-V4-A9F3,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F4,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F5,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F7,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-V4-A9F8,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-VD-AA8M,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-VD-AA8N,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-VD-AA8O,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-VD-AA8P,UVM,"Spindle cell melanoma, type B",eye,melanoma
+pancan,TCGA-VD-AA8R,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-VD-AA8T,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-VQ-A8DT,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-VQ-A8E0,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-VQ-A8P2,STAD,Mucinous adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PB,STAD,"Papillary adenocarcinoma, NOS",stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PE,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PH,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PM,STAD,Signet ring cell carcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PQ,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PU,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A8PX,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-VQ-A91Y,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A922,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A925,STAD,Tubular adenocarcinoma,stomach,adenocarcinoma
+pancan,TCGA-VQ-A94O,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-VQ-AA64,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-VQ-AA6G,STAD,"Adenocarcinoma, intestinal type",stomach,adenocarcinoma
+pancan,TCGA-VS-A8EG,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A8EJ,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A8EK,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A8Q8,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A8Q9,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A8QM,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A950,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A954,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A959,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A9U6,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A9UB,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A9UC,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A9UH,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A9UJ,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-VS-A9UP,CESC,"Mucinous adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-VS-A9UQ,CESC,"Mucinous adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-VS-A9V1,CESC,"Mucinous adenocarcinoma, endocervical type",cervix,adenocarcinoma
+pancan,TCGA-W3-AA1W,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-WC-A87U,UVM,"Spindle cell melanoma, type B",eye,melanoma
+pancan,TCGA-WC-A87Y,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-WC-A880,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-WC-A882,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-WC-A883,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-WC-A884,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-WC-A885,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-WC-A888,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-WC-A88A,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-WC-AA9A,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-WE-A8JZ,SKCM,Nodular melanoma,skin,melanoma
+pancan,TCGA-WE-A8ZN,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-WL-A834,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-WW-A8ZI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-XD-AAUG,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-XD-AAUH,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-XD-AAUI,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-XF-A8HI,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-A9SG,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-A9SK,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-A9SL,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-A9ST,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-A9SV,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-A9T3,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-AAMG,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-AAMQ,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-AAMX,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-AAMY,BLCA,Papillary transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-AAN2,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XF-AAN3,BLCA,Transitional cell carcinoma,bladder,urothelial carcinoma
+pancan,TCGA-XJ-A83F,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-XJ-A9DQ,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-XK-AAIW,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-XK-AAJ3,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-XV-A9W5,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-XV-AAZY,SKCM,"Malignant melanoma, NOS",skin,melanoma
+pancan,TCGA-Y6-A8TL,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-Y6-A9XI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8HJ,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8S8,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8S9,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SA,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SB,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SH,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SI,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SK,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SL,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SO,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SP,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A8SR,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A9WH,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YL-A9WK,PRAD,"Adenocarcinoma, NOS",prostate,adenocarcinoma
+pancan,TCGA-YY-A8LH,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
+pancan,TCGA-YZ-A982,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-YZ-A983,UVM,Epithelioid cell melanoma,eye,melanoma
+pancan,TCGA-YZ-A984,UVM,Mixed epithelioid and spindle cell melanoma,eye,melanoma
+pancan,TCGA-YZ-A985,UVM,"Spindle cell melanoma, NOS",eye,melanoma
+pancan,TCGA-ZJ-A8QO,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-ZJ-AAXI,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
+pancan,TCGA-ZJ-AAXU,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma

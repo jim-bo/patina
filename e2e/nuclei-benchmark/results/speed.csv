@@ -3,6 +3,7 @@ cellpose-sam,original,cellbindb,100,24.4415
 cellpose-sam,original,nucls,356,24.9144
 cellpose-sam,original,nuinsseg,115,56.6944
 cellpose-sam,original,ocelot,504,145.8247
+cellpose-sam,original,pancan,1330,22.4605
 cellpose-sam,original,pannuke,380,24.4316
 cellpose-sam,original,puma,100,159.1678
 cellpose-sam,original,tcga,290,56.4777
@@ -10,6 +11,7 @@ cellpose-sam,patina-same,cellbindb,100,24.5924
 cellpose-sam,patina-same,nucls,356,25.8172
 cellpose-sam,patina-same,nuinsseg,115,54.9455
 cellpose-sam,patina-same,ocelot,504,154.8948
+cellpose-sam,patina-same,pancan,1330,27.5275
 cellpose-sam,patina-same,pannuke,380,24.296
 cellpose-sam,patina-same,puma,100,155.4303
 cellpose-sam,patina-same,tcga,290,54.9704
@@ -17,6 +19,7 @@ cellpose-sam,patina-shipped,cellbindb,100,24.3107
 cellpose-sam,patina-shipped,nucls,356,24.0974
 cellpose-sam,patina-shipped,nuinsseg,115,24.4348
 cellpose-sam,patina-shipped,ocelot,504,54.9594
+cellpose-sam,patina-shipped,pancan,1330,27.2299
 cellpose-sam,patina-shipped,pannuke,380,24.2914
 cellpose-sam,patina-shipped,puma,100,55.0506
 cellpose-sam,patina-shipped,tcga,290,24.3304
@@ -24,6 +27,7 @@ kongnet-he,original,cellbindb,100,1.1211
 kongnet-he,original,nucls,356,2.7961
 kongnet-he,original,nuinsseg,115,5.3024
 kongnet-he,original,ocelot,504,11.6698
+kongnet-he,original,pancan,1330,1.5901
 kongnet-he,original,pannuke,380,1.1155
 kongnet-he,original,puma,100,9.5779
 kongnet-he,original,tcga,290,5.3036
@@ -31,6 +35,7 @@ kongnet-he,original-6,cellbindb,100,1.1211
 kongnet-he,original-6,nucls,356,2.7961
 kongnet-he,original-6,nuinsseg,115,5.3024
 kongnet-he,original-6,ocelot,504,11.6698
+kongnet-he,original-6,pancan,1330,1.5901
 kongnet-he,original-6,pannuke,380,1.1155
 kongnet-he,original-6,puma,100,9.5779
 kongnet-he,original-6,tcga,290,5.3036
@@ -38,6 +43,7 @@ kongnet-he,patina-same,cellbindb,100,0.7564
 kongnet-he,patina-same,nucls,356,1.9147
 kongnet-he,patina-same,nuinsseg,115,4.7013
 kongnet-he,patina-same,ocelot,504,10.8316
+kongnet-he,patina-same,pancan,1330,0.8846
 kongnet-he,patina-same,pannuke,380,0.7571
 kongnet-he,patina-same,puma,100,12.6567
 kongnet-he,patina-same,tcga,290,4.6909
@@ -45,12 +51,14 @@ nuclei-threshold,patina-shipped,cellbindb,100,0.0826
 nuclei-threshold,patina-shipped,nucls,356,0.0942
 nuclei-threshold,patina-shipped,nuinsseg,115,0.0711
 nuclei-threshold,patina-shipped,ocelot,504,0.1235
+nuclei-threshold,patina-shipped,pancan,1330,0.0814
 nuclei-threshold,patina-shipped,pannuke,380,0.0822
 nuclei-threshold,patina-shipped,puma,100,0.1338
 stardist-he,original,cellbindb,100,0.1128
 stardist-he,original,nucls,356,0.1482
 stardist-he,original,nuinsseg,115,0.2831
 stardist-he,original,ocelot,504,0.5455
+stardist-he,original,pancan,1330,0.1066
 stardist-he,original,pannuke,380,0.1069
 stardist-he,original,puma,100,1.094
 stardist-he,original,tcga,290,0.2921
@@ -58,6 +66,7 @@ stardist-he,patina-same,cellbindb,100,0.9194
 stardist-he,patina-same,nucls,356,0.9266
 stardist-he,patina-same,nuinsseg,115,2.9454
 stardist-he,patina-same,ocelot,504,6.6536
+stardist-he,patina-same,pancan,1330,0.2857
 stardist-he,patina-same,pannuke,380,0.9053
 stardist-he,patina-same,puma,100,6.8654
 stardist-he,patina-same,tcga,290,2.9333
@@ -65,6 +74,7 @@ stardist-he,patina-shipped,cellbindb,100,1.0026
 stardist-he,patina-shipped,nucls,356,0.9785
 stardist-he,patina-shipped,nuinsseg,115,2.9782
 stardist-he,patina-shipped,ocelot,504,6.7496
+stardist-he,patina-shipped,pancan,1330,0.2924
 stardist-he,patina-shipped,pannuke,380,0.9656
 stardist-he,patina-shipped,puma,100,6.9895
 stardist-he,patina-shipped,tcga,290,2.9809
