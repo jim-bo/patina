@@ -232,6 +232,7 @@ export function openNote({ id, n }) {
   else ui.card = true;
 }
 onTask((id, sheet) => {
+  if (ui.phone && sheet === false && !ui.sheet && id === ui.task) return false;
   if (ui.phone && typeof sheet === "boolean") ui.sheet = sheet;
   if (tasks().some(([t]) => t === id)) enter(id);
 });

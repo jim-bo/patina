@@ -3903,7 +3903,15 @@ const BEHAVIOURS = [
       await page.goBack();
       await tray.waitFor({ state: "detached" });
       await page.locator(".slidename").waitFor();
-      // One more Back leaves the slide to the project page.
+      // Opening and putting away Look three times by hand leaves no extra Back presses.
+      const look = page.locator("nav.dock").getByRole("button", { name: "Look", exact: true });
+      for (let i = 0; i < 3; i++) {
+        await look.tap();
+        await tray.waitFor();
+        await look.tap();
+        await tray.waitFor({ state: "detached" });
+      }
+      // One Back leaves the slide to the project page.
       await page.goBack();
       await edit.waitFor();
     },
