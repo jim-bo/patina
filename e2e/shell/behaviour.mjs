@@ -606,7 +606,7 @@ const BEHAVIOURS = [
       await t.page.getByRole("navigation", { name: "Task" }).waitFor({ timeout: 40000 });
       await t.task("Cells");
       await t.page.getByText("Loading the cells on this slide").waitFor({ timeout: 40000 });
-      check(!(await t.page.getByText("No cells on this slide").isVisible()), "it says there are none");
+      check(!(await t.page.getByText(/^No cells (on|have been)/).isVisible()), "it says there are none");
       go();
       await t.until("the cells are there", async () => (await t.look()).cells > 0, 40000);
     },
@@ -3358,6 +3358,174 @@ const BEHAVIOURS = [
       await t.until("dragging a box picks cells", async () =>
         (await t.page.evaluate(() => window.patina.page().slide.cells_selected)) > 0, 10000);
       check(!(await t.page.getByRole("alert").isVisible()), "an error alert appeared");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "MSG-5",
+    title: `a scan that can't be opened takes the image before it off the screen, and says so in its place, on ${on}`,
+    size,
+    slide: "H&E",
+    async play(t) {
+      const { page } = t, { id } = t.project;
+      const scan = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+      await api("PUT", `/projects/${id}/scans/none`, { catalog: "none", title: "None", scans: [1, 2, 3].map((n) => ({ key: `idc:${scan(n)}`, case: n < 3 ? `DEMO-00${n}` : "", name: `Chest ${n}`, modality: "CT", images: 9 })) });
+      await t.reload();
+      await page.route(/00000000-0000-4000/, (r) => (r.request().url().startsWith(origin) ? r.continue() : r.fulfill({ status: 404, body: "" })));
+      const place = page.getByRole("alert").filter({ has: page.getByRole("heading") });
+      for (const n of [1, 2]) {
+        await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/scans/${scan(n)}`);
+        await place.getByRole("heading", { name: `“Chest ${n}” can't be opened` }).waitFor({ timeout: 30000 });
+        await page.screenshot({ path: join(out, `no-scan-${size.width}.png`) });
+        // It covers the canvas, and nothing is left to draw with or to close.
+        const top = await page.locator("#patina").evaluate((c) => {
+          const r = c.getBoundingClientRect();
+          return [0.1, 0.5, 0.9].flatMap((x) => [0.1, 0.5, 0.9].map((y) => document.elementFromPoint(r.x + r.width * x, r.y + r.height * y))).filter((e) => e === c).length;
+        });
+        same(0, top, "places where the image before still shows");
+        same(0, await page.getByRole("button", { name: /^New finding/ }).count(), "ways to begin a finding on it");
+        same(0, await page.locator(".toast").count(), "messages left over it");
+      }
+      await place.getByText("Technical details").click();
+      await place.getByText(/^Could not open/).waitFor();
+      await place.getByRole("button", { name: "Try again" }).click();
+      await place.waitFor({ state: "hidden" });
+      await place.waitFor({ timeout: 30000 });
+      // Beside a slide, the slide stays and it is said.
+      await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/slides/${t.project.slides["H&E"]}?with=idc:${scan(3)}`);
+      await page.locator(".toast").getByText("“Chest 3” can't be opened").waitFor({ timeout: 30000 });
+      await t.until("only the slide is in the address", async () => !page.url().includes("with="));
+      same(String(t.project.slides["H&E"]), await page.evaluate(() => String(window.patina.page().place.slide)), "the slide that is open");
+      same(0, await place.count(), "something over the slide");
+      // Over the next patient's image it says whose scan it is about.
+      const said = page.locator(".toast", { hasText: "“Chest 3” can't be opened" });
+      check(!/^About/.test(await said.innerText()), "it says it is about another image");
+      await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/slides/${t.project.slides.Multiplex}`);
+      await t.until("it says it is about another image", async () => /^About .*Chest 3.*, not the image shown:/.test(await said.innerText()));
+    },
+  })),
+  {
+    rule: "UNDO-1",
+    title: "a change made just before the page is loaded again, or left, is kept",
+    async play(t) {
+      const { page } = t;
+      page.on("dialog", (d) => (asked.push(d.type()), d.accept()));
+      const asked = [];
+      await t.draw();
+      await t.reload();
+      same(1, (await t.look()).annotations, "shapes after loading the page again");
+      await page.evaluate(() => window.patina.act("objects.add", { ellipse: [3000, 3000, 800, 500] }));
+      await t.reload();
+      same(2, (await t.look()).annotations, "shapes after adding one more");
+      // One taken away, and the page left for another site.
+      const { id } = (await t.stored())[0];
+      await page.evaluate((id) => window.patina.act("objects.select", { ids: [id] }).then(() => window.patina.act("edit.delete")), id);
+      await page.goto("about:blank");
+      await t.until("it is gone from the server too", async () => (await t.stored()).length === 1);
+      same([], asked, "questions before going");
+    },
+  },
+  {
+    rule: "UNDO-1",
+    title: "a page that can't send off what is not saved asks before it goes",
+    async play(t) {
+      const { page } = t;
+      const asked = [];
+      page.on("dialog", (d) => (asked.push(d.type()), d.dismiss()));
+      // A browser asks only where someone has pressed something.
+      await t.draw();
+      await t.until("it is saved", async () => (await t.stored()).length === 1);
+      const ring = Array.from({ length: 6000 }, (_, i) => [5000 + 4000 * Math.cos((i / 3000) * Math.PI), 5000 + 4000 * Math.sin((i / 3000) * Math.PI)]);
+      await page.evaluate((ring) => {
+        window.patina.act("objects.add", { geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] } }).then(() => location.reload());
+      }, ring);
+      await t.until("it asks", async () => asked.length > 0);
+      same(["beforeunload"], asked, "what it asked");
+      await t.until("staying saves it", async () => (await t.stored()).length === 2);
+    },
+  },
+  {
+    rule: "UNDO-1",
+    title: "a change is saved at once when the page goes out of sight",
+    async play(t) {
+      await t.page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+        window.requestAnimationFrame = () => 0;
+        return window.patina.act("objects.add", { ellipse: [3000, 3000, 800, 500] }).catch(() => {});
+      }).catch(() => {});
+      await t.page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange")));
+      same(1, (await t.stored()).length, "shapes on the server");
+    },
+  },
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PANE-1",
+    title: `Compare says on which slide annotations and cells show, on ${on}`,
+    size,
+    async play(t) {
+      await t.compare();
+      await t.page.getByText(`Annotations and cells show on the ${size === PHONE ? "upper" : "left"} slide only.`).waitFor();
+    },
+  })),
+  {
+    rule: "WORD-3",
+    title: "what Classify says goes once the cells change, and comes back with them",
+    wholeSlide: true,
+    async play(t) {
+      const { page } = t;
+      const find = async (rect) => {
+        const before = await page.evaluate(() => window.patina.page().slide.cells_rev);
+        await t.run("analysis.detect", { detector: "nuclei-threshold", rect });
+        await t.until("the cells are in", () => page.evaluate((b) => window.patina.page().slide.detections > 0 && window.patina.page().slide.cells_rev !== b, before), 60000);
+      };
+      await find([20000, 15000, 1500, 1000]);
+      await t.task("Cells");
+      await page.getByText("Classify by one measurement").click({ timeout: 15000 });
+      await page.getByLabel("Measurement").selectOption("Nucleus: Area µm^2");
+      await page.getByLabel("Threshold value").fill("40");
+      await t.button("Classify cells").click();
+      const said = page.getByText(/^Nucleus: Area µm², split at 40: /);
+      await said.waitFor();
+      await find([20500, 15000, 1500, 1000]);
+      await said.waitFor({ state: "detached" });
+      await page.evaluate(() => window.patina.act("edit.undo"));
+      await said.waitFor();
+      // One cell put in the other class makes the counts wrong too.
+      await page.evaluate(() => window.patina.act("edit.undo"));
+      await said.waitFor({ state: "detached" });
+    },
+  },
+  {
+    rule: "MSG-3",
+    title: "a long wait for a slide's cells says how far it is",
+    async play(t) {
+      const { page } = t;
+      await t.detections(Array.from({ length: 4000 }, (_, i) => square(20 * (i % 200), 20 * Math.floor(i / 200), 9 + (i % 7), "cell")));
+      await t.strip("H&E").click();
+      await t.until("the H&E slide is open", async () => (await t.look()).open === "H&E");
+      await t.task("Cells");
+      await page.getByText("No cells have been detected or outlined on this slide yet.").waitFor();
+      // The cells come in ten parts, a moment apart.
+      await page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = async (...a) => {
+          const r = await real(...a);
+          if (!/\/detections/.test(String(a[0]?.url ?? a[0])) || r.status !== 200) return r;
+          const all = new Uint8Array(await r.arrayBuffer()), step = Math.ceil(all.length / 10);
+          let at = 0;
+          const body = new ReadableStream({ async pull(c) {
+            await new Promise((go) => setTimeout(go, 300));
+            c.enqueue(all.slice(at, (at += step)));
+            if (at >= all.length) c.close();
+          } });
+          return new Response(body, { headers: r.headers });
+        };
+      });
+      await t.strip("Multiplex").click();
+      const bar = page.getByRole("progressbar", { name: "Cells loaded" });
+      const seen = new Set();
+      await t.until("the bar has moved on", async () => (await bar.count()) && seen.add(await bar.evaluate((b) => b.value)) && [...seen].filter((v) => v > 0 && v < 100).length >= 3);
+      await page.getByText("Loading the cells on this slide…").waitFor();
+      await t.until("they are there", async () => (await t.look()).cells === 4000);
+      same(0, await bar.count(), "bars left");
     },
   },
 ];

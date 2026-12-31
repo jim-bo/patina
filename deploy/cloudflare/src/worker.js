@@ -113,6 +113,8 @@ async function blob(env, entry, request) {
     (entry.bytes ?? 0) > 1024 &&
     /\bgzip\b/.test(request.headers.get("accept-encoding") ?? "");
   if (zip) headers["content-encoding"] = "gzip";
+  // Its size once unpacked, for the viewer to show how far along it is.
+  if (zip) headers["x-patina-bytes"] = String(entry.bytes);
   headers.vary = "accept-encoding";
   const body = request.method === "HEAD" ? null : zip ? obj.body.pipeThrough(new CompressionStream("gzip")) : obj.body;
   return new Response(body, {
