@@ -36,56 +36,65 @@ verified over 25 µm (0 of 28 kept warps state an error). Where it works: plain
 copies, smooth bends, stain shift, and blur stay under 5 µm median. Where it
 doesn't: torn slides leave 10% of the tissue 5 to 75 µm off (over 25 µm in 2 of
 5), and kept warps give no stated error. What to do: inspect torn or unverified
-warps by eye; all synthetic rows have 5 patients ("too few so far"), ACROBAT
-validation (`valid.zip`) is the first real run now approved, and HyReCo waits.*
+warps by eye; all synthetic rows have 5 patients ("too few so far"). Among real
+sets, **ANHIR colon cancer** (20 tissue sets, 84 open pairs, scored locally) is
+the first set with a measured error, **ACROBAT breast** (100 patients) measures
+how often it aligns with no error measured (nothing uploaded to the challenge
+site), and **HyReCo** waits.*
 
 ## Reporting rules (organ, cancer, and sample size)
 
 1. **Per-pair metadata:** record `organ` (plain words), `cancer` (exact source
    type, `"normal"`, or blank if unknown), `label_source`, `stain_fixed`,
-   `stain_moving`, and `patient_id` for every pair in `pairs.csv`.
-2. **15 patients before a score:** require **≥ 15 distinct patients** of one
-   organ and cancer, in one setting and one dataset (never add patients across
-   datasets). Below 15 — or where the source does not name patients — mark the
-   row **"too few so far"** with its patient count (matching the nuclei
-   benchmark).
-3. **95% range beside every share:** show a patient-level 95% confidence range
-   beside every usable, refused, and wrong-without-warning share (15 of 15
-   usable still fits a true rate down to ~78%).
+   `stain_moving`, and `patient_id` (or `tissue_set_id` when patients are not
+   stated) for every pair in `pairs.csv`.
+2. **15 patients (or tissue sets) before a score:** require **≥ 15 distinct
+   patients** (or tissue sets, where patients are not stated — never call
+   unlabelled tissue sets "patients") of one organ and cancer, in one setting
+   and one dataset (never add across datasets). Below 15 — or where the source
+   does not state patient/set count — mark the row **"too few so far"** with
+   its count (matching the nuclei benchmark).
+3. **95% range beside every share:** show a patient-level (or tissue-set-level)
+   95% confidence range beside every usable, refused, and wrong-without-warning
+   share (15 of 15 usable still fits a true rate down to ~78%).
 4. **Compare only within one dataset:** never compare organs or cancers across
    different datasets, because different people placed the landmarks.
 
 ## Planned datasets, coverage, and gaps
 
 Accepting terms, signing in, and downloading archives are the owner's decision.
-No slide images go into git (only manifests, scripts, plain CSV/JSON tables,
-and rule-selected CC-licensed swipe crops).
+No slide images or challenge landmark files go into git (only manifests,
+scripts, plain CSV/JSON tables, and approved CC-licensed crops; ask before
+putting any ANHIR slide picture in the repository).
 
-| Setting | Organ & cancer | Dataset & licence | Patients | Status / usable limit |
+| Setting | Organ & cancer | Dataset & licence | Units | Status / usable limit |
 | --- | --- | --- | --- | --- |
-| Routine H&E ↔ IHC (p90) | Breast — primary breast cancer | **ACROBAT valid** ([SND 2022-190-1](https://researchdata.se/en/catalogue/dataset/2022-190-1), **CC BY 4.0** open access, 21.8 GB) | **100** | **First run.** Usable limit **100 µm p90** (above 67.0 µm human p90 floor): good for region-level tumour/margin/ROI transfer, not single-cell matching. |
-| Consecutive H&E ↔ IHC | Oral tongue — small oral tumour | **HyReCo Subset A** ([PMC10704256](https://pmc.ncbi.nlm.nih.gov/articles/PMC10704256/), CC BY-SA 4.0 / field CC BY 4.0, 233 GB, IEEE sign-in) | **9** | **Second (early check).** "Too few so far" (9 patients, 27 pairs); human floor 1.1 µm. |
-| Same section restained | Oral tongue — small oral tumour | **HyReCo Subset A + B** (9 + 54 H&E ↔ PHH3 pairs) | 9 + unreported | **Second (early check).** Subset B does not report patient count → "too few so far"; human floor 0.57 µm. |
-| Consecutive H&E ↔ IHC | Colorectal, lung, prostate, kidney, normal | *Untested gap* (ANHIR has 8 mixed tissues, CC BY-NC-SA) | 0 | Shown as empty gap rows until open multi-patient sets are added. |
+| Neighbouring sections (stains verified on open pairs) | Colon — colon cancer | **ANHIR COAD** ([Borovec et al. 2020](https://doi.org/10.1109/TMI.2020.2986331), **CC BY-NC-SA**, 0.468 µm/px, 84 open pairs; 153 hidden excluded) | **20 tissue sets** (patients not stated unless confirmed) | **First real set with a measured error** (scored offline on our machine; awaiting owner download). Grouped & 95% CI by tissue set (`<15` open sets → `"too few so far"`). |
+| Routine H&E ↔ IHC (how often it aligns) | Breast — primary breast cancer | **ACROBAT valid** ([SND 2022-190-1](https://researchdata.se/en/catalogue/dataset/2022-190-1), **CC BY 4.0** open access, 21.8 GB) | **100 patients** | **Operational run done — no error measured** (nothing uploaded to ACROBAT site; H&E landmarks private). Patina `75/100` aligned (`24` verified, `51` unverified, `25` refused, `0` errors, `0.00%` fold); VALIS paused at `40/100`. |
+| Consecutive H&E ↔ IHC | Oral tongue — small oral tumour | **HyReCo Subset A** ([PMC10704256](https://pmc.ncbi.nlm.nih.gov/articles/PMC10704256/), CC BY-SA 4.0 / field CC BY 4.0, 233 GB, IEEE sign-in) | **9 patients** | **Later.** "Too few so far" (9 patients, 27 pairs); human floor 1.1 µm. |
+| Same section restained | Oral tongue — small oral tumour | **HyReCo Subset A + B** (9 + 54 H&E ↔ PHH3 pairs) | 9 + unreported | **Later.** Subset B does not report patient count → "too few so far"; human floor 0.57 µm. |
+| Consecutive H&E ↔ IHC | Lung, prostate, kidney, normal | *Untested gap* | 0 | Shown as empty gap rows until open multi-patient sets are added. |
 | Same-section H&E ↔ mIF, ROI-to-WSI, distant serial refuse | Multiple | *Untested gaps* (STHELAR, CRC1/3D-CODA — deferred) | 0 | Shown as empty gap rows. |
 
-- **Why ACROBAT comes first:** 100 patients of one organ and cancer in 21.8 GB
-  under **CC BY 4.0** open access — it clears the 15-patient bar immediately,
-  whereas HyReCo's 233 GB archive yields "too few so far" (9 patients in Subset
-  A; Subset B patient count unreported; note Lotz et al. 2023 §3.1 enumerates
-  27 + 9 + 54 = 90 pairs and 5,404 landmarks while its abstract prints "86
-  slide pairs").
-- **ACROBAT evaluator & human floor (verified):** Human annotator distance in
-  Weitz et al. 2024 (*Med. Image Anal.* 97:103257, §3 / Table 2) is **31.1 µm**
-  median (`[30.6, 31.6] µm`) and **67.0 µm** median p90 (`[62.2, …] µm`). Only
-  IHC source points (`validation_points_public_1_of_1.csv`) are downloadable;
-  target H&E points are scored via `acrobat.grand-challenge.org` (site update
-  July 2026 confirms validation submissions remain active). An entry uploads a
-  single CSV (`point_id, he_x, he_y`); [`evaluation.py`](https://github.com/rantalainenGroup/ACROBAT/blob/main/evaluation.py#L97-L98)
-  returns per-case 90th percentiles (`p90-0` .. `p90-99`) plus aggregate
-  `medianp90s`, `meanp90s`, and `meanofmeans` (no per-case medians). Check SHA1
-  sums on SND downloads (organisers also mirror `validation_pyramid_1_of_1.zip`
-  on CSC).
+- **ANHIR colon cancer (`COAD`) pre-run checks & rules:** before running any
+  alignment once the owner supplies the files, check and report: (1) how many
+  of the 20 tissue sets have ≥ 1 open pair and how many open pairs include H&E
+  vs IHC-to-IHC (name the setting after what is really in it); (2) whether
+  source documentation states the 20 sets are 20 patients (otherwise write
+  `"20 tissue sets, patients not stated"`); and (3) draw one open pair's
+  landmarks on the images at the scale used and inspect by eye. Freeze Patina's
+  settings before looking at any score (never tune on these pairs), run Patina
+  `similarity` and `non_rigid` on all open pairs reporting median and p90 error
+  in µm at `0.468 µm/px` (scale-corrected) next to error before alignment, keep
+  refused/failed/timed-out pairs in the count, aggregate & compute 95% CIs by
+  tissue set, and note beside VALIS numbers that **VALIS's authors had the
+  ANHIR images while developing it**.
+- **ACROBAT validation (operational check only):** nothing is uploaded to
+  `acrobat.grand-challenge.org`; since target H&E landmarks are held back by
+  the site, ACROBAT reports how often Patina aligns, verifies, refuses, or
+  warps on real clinical breast resections (plus tissue folding, runtime, and
+  memory), and **never** claims measured landmark accuracy in µm. Full
+  operational tables live in `e2e/registration-benchmark/results/acrobat_operational.md`.
 
 ## Harness rules & what counts as a failure
 

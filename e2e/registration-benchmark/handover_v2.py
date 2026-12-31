@@ -168,23 +168,42 @@ KIND_TO_SETTING = {
 
 UNTESTED_GAP_SETTINGS = [
     dict(
+        setting_id='real-anhir-colon',
+        name='Neighbouring colon cancer sections (open landmark pairs)',
+        relation='neighbouring',
+        stain_fixed='H&E / IHC (verified on open pairs)',
+        stain_moving='IHC / H&E (verified on open pairs)',
+        tissue='Colon — colon cancer',
+        real_or_synthetic='real',
+        dataset='ANHIR COAD (20 tissue sets, 84 open pairs, first measured-error run)',
+        licence='CC BY-NC-SA (Borovec et al. 2020, doi:10.1109/TMI.2020.2986331)',
+        credit='Borovec et al. 2020 (ANHIR, IEEE TMI 39(10):3042-3052), CC BY-NC-SA; no slides or landmarks in git',
+        human_error_um=None,
+        usable_limit_um=25.0,
+        used_to_tune_patina='no',
+        tuning_note='First real set with a measured error (scored locally at 0.468 µm/px, nothing uploaded). Awaiting owner download after joining ANHIR. Note beside VALIS numbers: VALIS authors had ANHIR images during development.',
+        n_pairs=0,
+        n_patients=0,
+        trust_note='Not yet run; grouped by tissue set (patients not stated unless confirmed; <15 open sets reads "too few so far").',
+    ),
+    dict(
         setting_id='real-acrobat-breast',
-        name='Routine breast cancer sections (p90)',
+        name='Routine breast cancer sections (how often it aligns; no error measured)',
         relation='neighbouring',
         stain_fixed='H&E',
         stain_moving='IHC (ER, PGR, HER2, Ki-67)',
         tissue='Breast — primary breast cancer',
         real_or_synthetic='real',
-        dataset='ACROBAT validation (100 patients, first real run)',
+        dataset='ACROBAT validation (how often it aligns, 100 patients, no error measured)',
         licence='CC BY 4.0 (open access, SND 2022-190-1, doi:10.48723/w728-p041)',
         credit='Rantalainen & Hartman 2023; Weitz et al. 2023 / 2024 (Karolinska Institutet), CC BY 4.0',
         human_error_um=67.0,
         usable_limit_um=100.0,
         used_to_tune_patina='no',
-        tuning_note='Approved first real run (`valid.zip` from SND 2022-190-1). Grand Challenge evaluator (active per July 2026 update) takes a single CSV (point_id, he_x, he_y) and returns per-case p90.',
-        n_pairs=0,
-        n_patients=0,
-        trust_note='Not yet tested; 100 µm p90 limit (above 67.0 µm human p90 floor) is usable for region-level tumour/margin/ROI transfer, not single-cell matching.',
+        tuning_note='Operational run complete (nothing uploaded to ACROBAT site; H&E target landmarks private, so no accuracy in µm). Patina non-rigid: 75/100 aligned (24 verified, 51 unverified, 25 refused, 0 errors, 4 warps kept, 0.00% fold); VALIS paused at 40/100 (37 returned alignment, 2 errors, 1 timeout).',
+        n_pairs=100,
+        n_patients=100,
+        trust_note='Operational run only — NOT accuracy. Refusal was 6x higher on NanoZoomer XR full-glass slides (30%) than NanoZoomer S360 (5%).',
     ),
     dict(
         setting_id='real-hyreco-consecutive',
@@ -194,13 +213,13 @@ UNTESTED_GAP_SETTINGS = [
         stain_moving='IHC (Ki-67, CD8, CD45RO)',
         tissue='Oral tongue — small oral tumour',
         real_or_synthetic='real',
-        dataset='HyReCo Subset A (second run, early check)',
+        dataset='HyReCo Subset A (later)',
         licence='CC BY-SA 4.0 (page field lists CC BY 4.0)',
         credit='Lotz et al. 2023 (Radboud UMC / Fraunhofer MEVIS), IEEE DataPort 10.21227/pzj5-bs61',
         human_error_um=1.1,
         usable_limit_um=25.0,
         used_to_tune_patina='no',
-        tuning_note='Not yet downloaded or run; awaiting owner go-ahead on IEEE DataPort sign-in and 233 GB archive.',
+        tuning_note='Later; not yet downloaded or run (IEEE DataPort sign-in and 233 GB archive).',
         n_pairs=0,
         n_patients=0,
         trust_note='Not yet tested; 9 patients is below the 15-patient rule so this row will show "too few so far".',
@@ -213,13 +232,13 @@ UNTESTED_GAP_SETTINGS = [
         stain_moving='PHH3 (restained)',
         tissue='Oral tongue — small oral tumour',
         real_or_synthetic='real',
-        dataset='HyReCo Subset A + B (second run, early check)',
+        dataset='HyReCo Subset A + B (later)',
         licence='CC BY-SA 4.0 (page field lists CC BY 4.0)',
         credit='Lotz et al. 2023 (Radboud UMC / Fraunhofer MEVIS), IEEE DataPort 10.21227/pzj5-bs61',
         human_error_um=0.57,
         usable_limit_um=10.0,
         used_to_tune_patina='no',
-        tuning_note='Not yet downloaded or run; Subset A has 9 patients and Subset B does not report how many patients its 54 pairs come from.',
+        tuning_note='Later; Subset A has 9 patients and Subset B does not report how many patients its 54 pairs come from.',
         n_pairs=0,
         n_patients=0,
         trust_note='Not yet tested; patient count is below 15 / unreported in Subset B so this row will show "too few so far" (human floor 0.57 µm).',
@@ -763,7 +782,12 @@ def render_figure_svg(settings_rows, pairs_rows):
         elif r['tool'] == 'valis-default':
             by_setting_val.setdefault(r['setting_id'], []).append(r)
 
-    real_order = ('real-acrobat-breast', 'real-hyreco-consecutive', 'real-hyreco-restained')
+    real_order = (
+        'real-anhir-colon',
+        'real-acrobat-breast',
+        'real-hyreco-consecutive',
+        'real-hyreco-restained',
+    )
     real_by_id = {s['setting_id']: s for s in settings_rows}
     real_rows = [real_by_id[sid] for sid in real_order if sid in real_by_id]
     syn_match_rows = [
@@ -804,7 +828,7 @@ def render_figure_svg(settings_rows, pairs_rows):
     add(f'<rect width="{width}" height="{height}" fill="#ffffff"/>')
 
     # Title & plain-word legend
-    add('<text x="24" y="30" font-size="18" fill="#191919" font-weight="650">Alignment error by setting, organ, and cancer — planned real sections &amp; synthetic check</text>')
+    add('<text x="24" y="30" font-size="18" fill="#191919" font-weight="650">Alignment error by setting, organ, and cancer — real sections &amp; synthetic check</text>')
 
     ly = 56
     add(f'<circle cx="32" cy="{ly}" r="5.5" fill="#00b894"/>')
@@ -839,24 +863,28 @@ def render_figure_svg(settings_rows, pairs_rows):
         fill = '#b45309' if tv == 25 else '#666666'
         add(f'<text x="{tx:.1f}" y="{axis_y + 18}" font-size="12" fill="{fill}" text-anchor="middle">{lbl}</text>')
 
-    add(f'<text x="{(plot_left + plot_right)/2:.1f}" y="{axis_y + 38}" font-size="12.5" fill="#444444" text-anchor="middle">Error per pair (µm, log scale — dot = median, line = 90th percentile; ACROBAT row is 90th percentile)</text>')
+    add(f'<text x="{(plot_left + plot_right)/2:.1f}" y="{axis_y + 38}" font-size="12.5" fill="#444444" text-anchor="middle">Error per pair (µm, log scale — dot = median, line = 90th percentile; ACROBAT has no measured error)</text>')
     add(f'<text x="{(plot_left + plot_right)/2:.1f}" y="{axis_y + 56}" font-size="11.3" fill="#666666" text-anchor="middle">Final non-rigid result shown; Patina&#39;s rigid step verified {rigid_ver_p90_bad} of {rigid_ver_n} pairs with 90th-percentile error over 25 µm.</text>')
     add(f'<line x1="{strip_left - 12}" x2="{strip_left - 12}" y1="{real_rows_y}" y2="{axis_y}" stroke="#e0e0e0" stroke-width="1"/>')
 
-    # Section 1: Planned real sections (headed by organ & cancer; ACROBAT first)
+    # Section 1: Real sections (ANHIR colon first measured-error set; ACROBAT operational only; HyReCo later)
     add(f'<rect x="18" y="{real_sec_y}" width="{width - 36}" height="24" rx="4" fill="#f3f6fb"/>')
-    add(f'<text x="26" y="{real_sec_y + 16}" font-size="12" fill="#1e3a5f" font-weight="650">REAL SECTIONS (ACROBAT APPROVED FIRST RUN; HYRECO WAITS)</text>')
+    add(f'<text x="26" y="{real_sec_y + 16}" font-size="12" fill="#1e3a5f" font-weight="650">REAL SECTIONS (ANHIR COLON FIRST MEASURED SET; ACROBAT OPERATIONAL ONLY; HYRECO LATER)</text>')
 
     y = real_rows_y
     for s in real_rows:
         cy = y + row_h * 0.44
-        if s['setting_id'] == 'real-acrobat-breast':
+        sid = s['setting_id']
+        if sid == 'real-anhir-colon':
+            title = 'Colon — colon cancer'
+            sub = 'Neighbouring sections (84 open pairs) · 20 tissue sets · ANHIR'
+        elif sid == 'real-acrobat-breast':
             title = 'Breast — primary breast cancer'
-            sub = 'Routine H&E to IHC (90th pct) · 100 patients · ACROBAT'
-        elif s['setting_id'] == 'real-hyreco-consecutive':
+            sub = 'Routine H&E to IHC · 100 patients · ACROBAT (operational only)'
+        elif sid == 'real-hyreco-consecutive':
             title = 'Oral tongue — small oral tumour'
             sub = 'Consecutive H&E to IHC · 9 patients (too few so far) · HyReCo'
-        elif s['setting_id'] == 'real-hyreco-restained':
+        elif sid == 'real-hyreco-restained':
             title = 'Oral tongue — small oral tumour'
             sub = 'Restained H&E to PHH3 · patient count unreported (too few so far)'
         else:
@@ -866,17 +894,26 @@ def render_figure_svg(settings_rows, pairs_rows):
         add(f'<text x="24" y="{cy - 2:.1f}" font-size="13.5" fill="#191919" font-weight="600">{html.escape(title)}</text>')
         add(f'<text x="24" y="{cy + 14:.1f}" font-size="11.2" fill="#666666">{html.escape(sub)}</text>')
 
-        if s.get('human_error_um') not in (None, ''):
+        if sid == 'real-acrobat-breast':
             hx = x_for(float(s['human_error_um']))
             add(f'<line x1="{hx:.1f}" x2="{hx:.1f}" y1="{cy - 13:.1f}" y2="{cy + 13:.1f}" stroke="#191919" stroke-width="2.2"/>')
-            if hx > plot_left + (plot_right - plot_left) * 0.58:
-                add(f'<text x="{hx - 7:.1f}" y="{cy + 4:.1f}" font-size="11" fill="#191919" text-anchor="end">human {s["human_error_um"]} µm</text>')
-                add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#999999" font-style="italic">not yet run</text>')
+            add(f'<text x="{hx - 7:.1f}" y="{cy + 4:.1f}" font-size="11" fill="#191919" text-anchor="end">human {s["human_error_um"]} µm</text>')
+            add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#444444" font-style="italic">75/100 aligned · no error measured</text>')
+            add(f'<text x="{strip_left}" y="{cy - 1:.1f}" font-size="11.2" fill="#444444">25 refused, 0 crashed</text>')
+            add(f'<text x="{strip_left}" y="{cy + 14:.1f}" font-size="10.8" fill="#888888">VALIS paused (40/100)</text>')
+        else:
+            if s.get('human_error_um') not in (None, ''):
+                hx = x_for(float(s['human_error_um']))
+                add(f'<line x1="{hx:.1f}" x2="{hx:.1f}" y1="{cy - 13:.1f}" y2="{cy + 13:.1f}" stroke="#191919" stroke-width="2.2"/>')
+                if hx > plot_left + (plot_right - plot_left) * 0.58:
+                    add(f'<text x="{hx - 7:.1f}" y="{cy + 4:.1f}" font-size="11" fill="#191919" text-anchor="end">human {s["human_error_um"]} µm</text>')
+                    add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#999999" font-style="italic">not yet run</text>')
+                else:
+                    add(f'<text x="{hx + 7:.1f}" y="{cy + 4:.1f}" font-size="11" fill="#191919" text-anchor="start">human {s["human_error_um"]} µm</text>')
+                    add(f'<text x="{plot_right - 8:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#999999" text-anchor="end" font-style="italic">not yet run</text>')
             else:
-                add(f'<text x="{hx + 7:.1f}" y="{cy + 4:.1f}" font-size="11" fill="#191919" text-anchor="start">human {s["human_error_um"]} µm</text>')
-                add(f'<text x="{plot_right - 8:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#999999" text-anchor="end" font-style="italic">not yet run</text>')
-
-        add(f'<text x="{strip_left}" y="{cy + 4:.1f}" font-size="11.5" fill="#999999">—</text>')
+                add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#999999" font-style="italic">not yet run (first measured-error set)</text>')
+            add(f'<text x="{strip_left}" y="{cy + 4:.1f}" font-size="11.5" fill="#999999">—</text>')
         add(f'<line x1="24" x2="{width - 24}" y1="{y + row_h - 4}" y2="{y + row_h - 4}" stroke="#eeeeee"/>')
         y += row_h
 

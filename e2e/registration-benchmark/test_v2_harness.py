@@ -322,9 +322,13 @@ class MetricsV2Tests(unittest.TestCase):
         settings_rows, pairs_rows = handover_v2.build_handover_tables(
             runs, pairs_meta, {'he-01': 'CASE1', 'he-02': 'CASE2'}, pairs_dir='/nonexistent'
         )
-        # Untested real gap rows have n_pairs == 0; ACROBAT is CC BY 4.0 and listed first
-        self.assertEqual(settings_rows[0]['setting_id'], 'real-acrobat-breast')
-        self.assertIn('CC BY 4.0', settings_rows[0]['licence'])
+        # Real gap rows: ANHIR colon is first measured-error set (n_pairs == 0 until run); ACROBAT is operational-only (100 patients, CC BY 4.0)
+        self.assertEqual(settings_rows[0]['setting_id'], 'real-anhir-colon')
+        self.assertIn('CC BY-NC-SA', settings_rows[0]['licence'])
+        self.assertEqual(settings_rows[0]['n_pairs'], 0)
+        acrobat_row = next(s for s in settings_rows if s['setting_id'] == 'real-acrobat-breast')
+        self.assertIn('CC BY 4.0', acrobat_row['licence'])
+        self.assertEqual(acrobat_row['n_pairs'], 100)
         self.assertTrue(any(s['setting_id'] == 'real-hyreco-consecutive' and s['n_pairs'] == 0 for s in settings_rows))
         # Per-pair organ, cancer, label_source, and stains are populated from sources.json
         a01_pat = next(r for r in pairs_rows if r['pair_id'] == 'A01' and r['tool'] == 'patina')
@@ -348,9 +352,12 @@ class MetricsV2Tests(unittest.TestCase):
         b01_val = next(r for r in pairs_rows if r['pair_id'] == 'B01' and r['tool'] == 'valis-default')
         self.assertEqual(b01_val['status'], 'crashed')
         self.assertIn('oom', b01_val['failure_reason'])
-        # Figure SVG renders cleanly with planned real rows, median-to-p90 tails, plain words, and rigid note
+        # Figure SVG renders cleanly with ANHIR colon first, ACROBAT operational-only, median-to-p90 tails, and rigid note
         svg = handover_v2.render_figure_svg(settings_rows, pairs_rows)
         self.assertTrue(svg.startswith('<svg'))
+        self.assertIn('Colon — colon cancer', svg)
+        self.assertIn('75/100 aligned · no error measured', svg)
+        self.assertIn('25 refused, 0 crashed', svg)
         self.assertIn('human 67.0 µm', svg)
         self.assertIn('human 1.1 µm', svg)
         self.assertIn('human 0.57 µm', svg)
@@ -465,6 +472,102 @@ class MetricsV2Tests(unittest.TestCase):
             md = report_acrobat.build_acrobat_report({'Patina non-rigid': recs}, {'Patina non-rigid': gc})
             self.assertIn('| Patina non-rigid | ER | 16 | ok |', md)
             self.assertIn('| Patina non-rigid | HER2 | 4 | too few so far |', md)
+
+    def test_anhir_coad_inspect_scoring_and_tissue_set_aggregation(self):
+        import csv
+        import tempfile
+        import cv2
+        import tifffile
+        import run_anhir_coad
+
+        self.assertAlmostEqual(run_anhir_coad.effective_um_per_px(100), 0.468, places=6)
+        self.assertAlmostEqual(run_anhir_coad.effective_um_per_px(25), 1.872, places=6)
+        self.assertEqual(run_anhir_coad.extract_tissue_set_id('COAD_03/scale-25pc/S1.jpg'), 'COAD_03')
+        self.assertEqual(run_anhir_coad.classify_pair_stains('H&E', 'S1'), 'H&E-to-IHC')
+        self.assertEqual(run_anhir_coad.classify_pair_stains('S1', 'S2'), 'IHC-to-IHC')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Build a tiny synthetic ANHIR COAD layout with 2 open pairs and 1 hidden pair
+            img_dir = os.path.join(tmp, 'COAD_01', 'scale-25pc')
+            os.makedirs(img_dir)
+            img = np.full((128, 160, 3), 230, dtype=np.uint8)
+            cv2.rectangle(img, (20, 20), (140, 108), (180, 120, 160), -1)
+            for name in ('HE.jpg', 'S1.jpg', 'S2.jpg'):
+                cv2.imwrite(os.path.join(img_dir, name), img)
+
+            def _write_lm(path, pts):
+                with open(path, 'w', newline='') as f:
+                    w = csv.writer(f)
+                    w.writerow(['', 'X', 'Y'])
+                    for idx, (x, y) in enumerate(pts):
+                        w.writerow([idx, x, y])
+
+            _write_lm(os.path.join(img_dir, 'HE.csv'), [(30.0, 30.0), (120.0, 30.0), (120.0, 90.0), (30.0, 90.0)])
+            _write_lm(os.path.join(img_dir, 'S1.csv'), [(40.0, 30.0), (130.0, 30.0), (130.0, 90.0), (40.0, 90.0)])
+            _write_lm(os.path.join(img_dir, 'S2.csv'), [(45.0, 35.0), (135.0, 35.0), (135.0, 95.0), (45.0, 95.0)])
+
+            with open(os.path.join(tmp, 'README.txt'), 'w') as f:
+                f.write('ANHIR COAD consists of 20 colon tissue sets.\n')
+
+            with open(os.path.join(tmp, 'dataset_medium.csv'), 'w', newline='') as f:
+                w = csv.writer(f)
+                w.writerow(['', 'Source image', 'Source landmarks', 'Target image', 'Target landmarks', 'status'])
+                w.writerow([0, 'COAD_01/scale-25pc/S1.jpg', 'COAD_01/scale-25pc/S1.csv', 'COAD_01/scale-25pc/HE.jpg', 'COAD_01/scale-25pc/HE.csv', 'training'])
+                w.writerow([1, 'COAD_01/scale-25pc/S2.jpg', 'COAD_01/scale-25pc/S2.csv', 'COAD_01/scale-25pc/S1.jpg', 'COAD_01/scale-25pc/S1.csv', 'training'])
+                w.writerow([2, 'COAD_01/scale-25pc/S2.jpg', 'COAD_01/scale-25pc/S2.csv', 'COAD_01/scale-25pc/HE.jpg', '', 'evaluation'])
+                # Non-COAD row should be ignored
+                w.writerow([3, 'lung-lesion_1/scale-25pc/HE.jpg', '', 'lung-lesion_1/scale-25pc/S1.jpg', '', 'evaluation'])
+
+            qa_png = os.path.join(tmp, 'qa.png')
+            info = run_anhir_coad.inspect_coad_dataset(tmp, qa_png=qa_png)
+            c1 = info['check_1_sets_and_stains']
+            self.assertEqual(c1['n_open_pairs'], 2)
+            self.assertEqual(c1['n_hidden_pairs_excluded'], 1)
+            self.assertEqual(c1['n_open_sets'], 1)
+            self.assertTrue(c1['too_few_so_far'])
+            self.assertEqual(c1['stain_class_counts'], {'H&E-to-IHC': 1, 'IHC-to-IHC': 1})
+            self.assertIn('H&E-to-IHC and IHC-to-IHC', c1['suggested_setting_name'])
+            self.assertTrue(os.path.exists(qa_png))
+            self.assertEqual(info['check_3_visual_landmark_qa']['n_landmarks'], 4)
+            self.assertAlmostEqual(info['check_3_visual_landmark_qa']['um_per_px'], 1.872, places=4)
+
+            # Lossless OME-TIFF wrapper sets exact PhysicalSizeX
+            ome_out = os.path.join(tmp, 'wrapped.ome.tif')
+            run_anhir_coad.prepare_ome_tiff(os.path.join(img_dir, 'HE.jpg'), ome_out, 1.872)
+            with tifffile.TiffFile(ome_out) as tf:
+                self.assertIn('PhysicalSizeX="1.872"', tf.ome_metadata or '')
+
+            # Before vs after landmark scoring in um (shift by 10 px at 1.872 um/px = 18.72 um before, 0 after)
+            fix_pts = run_anhir_coad.load_landmarks_csv(os.path.join(img_dir, 'HE.csv'))
+            mov_pts = run_anhir_coad.load_landmarks_csv(os.path.join(img_dir, 'S1.csv'))
+            scored = run_anhir_coad.score_landmarks_um(mov_pts, fix_pts, fix_pts, 1.872)
+            self.assertAlmostEqual(scored['before_median_um'], 18.72, places=3)
+            self.assertAlmostEqual(scored['true_um'], 0.0, places=6)
+
+            # Tissue-set aggregation: <15 sets marks too_few_so_far; >=15 sets produces 95% cluster CI
+            small_recs = [
+                dict(tissue_set=f'COAD_{i:02d}', status='not_verified', before_median_um=200.0, true_um=10.0 + i, true_p90_um=20.0 + i, fold_pct=0.0, reg_seconds=5.0, peak_rss_mb=300.0)
+                for i in range(1, 10)
+            ]
+            agg_small = run_anhir_coad.aggregate_by_tissue_set(small_recs, n_boot=200)
+            self.assertTrue(agg_small['too_few_so_far'])
+            self.assertIsNone(agg_small['after_median_ci95'])
+
+            big_recs = [
+                dict(tissue_set=f'COAD_{i:02d}', status=('refused' if i == 16 else 'not_verified'), before_median_um=200.0, true_um=(None if i == 16 else 8.0 + i * 0.5), true_p90_um=(None if i == 16 else 18.0 + i * 0.5), fold_pct=(None if i == 16 else 0.0), reg_seconds=6.0, peak_rss_mb=320.0)
+                for i in range(1, 17)
+            ]
+            agg_big = run_anhir_coad.aggregate_by_tissue_set(big_recs, n_boot=200)
+            self.assertFalse(agg_big['too_few_so_far'])
+            self.assertEqual(agg_big['n_pairs'], 16)
+            self.assertEqual(agg_big['n_aligned'], 15)
+            self.assertEqual(agg_big['n_refused'], 1)
+            self.assertIsNotNone(agg_big['after_median_ci95'])
+
+            md = run_anhir_coad.build_coad_report({'Patina non-rigid': big_recs, 'VALIS default (non-rigid)': big_recs})
+            self.assertIn('VALIS\'s authors had the ANHIR images while developing VALIS', md)
+            self.assertIn('20 tissue sets, patients not stated', md)
+            self.assertIn('CC BY-NC-SA', md)
 
 
 if __name__ == '__main__':
