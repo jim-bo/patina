@@ -3263,10 +3263,15 @@ const BEHAVIOURS = [
       await place.waitFor({ timeout: 30000 });
       // Beside a slide, the slide stays and it is said.
       await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/slides/${t.project.slides["H&E"]}?with=idc:${scan(3)}`);
-      await page.locator(".toast").getByText(/^Could not open/).waitFor({ timeout: 30000 });
+      await page.locator(".toast").getByText("“Chest 3” can't be opened").waitFor({ timeout: 30000 });
       await t.until("only the slide is in the address", async () => !page.url().includes("with="));
       same(String(t.project.slides["H&E"]), await page.evaluate(() => String(window.patina.page().place.slide)), "the slide that is open");
       same(0, await place.count(), "something over the slide");
+      // Over the next patient's image it says whose scan it is about.
+      const said = page.locator(".toast", { hasText: "“Chest 3” can't be opened" });
+      check(!/^About/.test(await said.innerText()), "it says it is about another image");
+      await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/slides/${t.project.slides.Multiplex}`);
+      await t.until("it says it is about another image", async () => /^About .*Chest 3.*, not the image shown:/.test(await said.innerText()));
     },
   })),
   {

@@ -180,9 +180,13 @@
         why = String(e?.message || e);
         missing = "scan";
       } else {
-        say(e);
         // The slide is up by itself: the address and the cards say so too.
-        if (at.scan && !now?.series && now?.place?.slide === at.slide) return readdress(href.slide(at.project, at.slide));
+        if (at.scan && !now?.series && now?.place?.slide === at.slide) {
+          console.warn(e);
+          say(`${flip.scan ? `“${nameOf(flip.scan)}”` : "The scan"} can't be opened: its images could not be loaded. The slide is shown by itself.`);
+          return readdress(href.slide(at.project, at.slide));
+        }
+        say(e);
       }
       opening = false;
     });
