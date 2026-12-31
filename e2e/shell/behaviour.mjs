@@ -1611,6 +1611,141 @@ const BEHAVIOURS = [
       await t.until("the set is back", async () => (await now()).length === 4);
     },
   })),
+  ...[["a phone", PHONE], ["a small phone", LITTLE]].map(([on, size]) => ({
+    rule: "CTRL-4",
+    title: `a message with Undo is clear of the tray and its class buttons, however tall the tray is, on ${on}`,
+    size,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      const points = [0, 1, 2].map((k) => [20000 + 900 * k, 15000]);
+      const { id } = await t.run("objects.add", { geometry: { type: "MultiPoint", coordinates: points }, class: "Tumor" });
+      await t.run("objects.select", { ids: [id] });
+      const tray = page.locator(".sheet"), said = page.getByRole("status").filter({ hasText: "3 points changed" });
+      const clear = async (when) => {
+        await said.waitFor();
+        await t.until(`the message is clear of the tray ${when}`, async () => {
+          const [m, s] = [await said.boundingBox(), await tray.boundingBox()];
+          return m.y >= 0 && m.y + m.height <= s.y;
+        }, 3000);
+      };
+      await tray.getByRole("button", { name: "Immune cells" }).tap();
+      await clear("as it comes");
+      await page.screenshot({ path: join(out, `message-over-tray-${size.width}.png`) });
+      const bar = await t.button("Close panel").boundingBox(), x = bar.x + bar.width / 2, y = bar.y + 14;
+      await t.finger([x, y], [x, y - 80], { ms: 400, hold: 200 });
+      await clear("made taller");
+    },
+  })),
+  ...[["one point of a set", "point"], ["an outline", "outline"]].map(([what, kind]) => ({
+    rule: "VIEW-4",
+    title: `${what} tapped low on a phone stays in sight, and stays selected with its tray put away, to be dragged`,
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      const points = [0, 1, 2, 3].map((k) => [20000 + 1500 * k, 14000]);
+      const box = [20000, 14000, 4000, 3000];
+      const { id } = await t.run("objects.add", kind === "point" ? { geometry: { type: "MultiPoint", coordinates: points }, class: "Tumor" } : { rectangle: box, class: "Tumor" });
+      await t.run("objects.select", { ids: [] });
+      const now = async () => (await t.run("objects.get", { ids: [id] })).features[0].geometry.coordinates;
+      const at = async ([x, y]) => {
+        const c = await page.locator("#patina").boundingBox();
+        const [cx, cy, z] = await page.evaluate(() => window.patina.page().place.view);
+        return [c.x + c.width / 2 + (x - cx) * z, c.y + c.height / 2 + (y - cy) * z];
+      };
+      // The spot of it that is tapped, and dragged by: an outline's line.
+      const spot = kind === "point" ? points[1] : [22000, 14000];
+      const low = async () => {
+        await page.evaluate(() => window.patina.act("view.set", { center: [22000, 8500], zoom: 0.04 }));
+        await t.still();
+        check((await at(spot))[1] > PHONE.height * 0.6, "it isn't low on the screen");
+        await page.touchscreen.tap(...(await at(spot)));
+      };
+      const drag = async (by) => {
+        const [before, from] = [await now(), await at(spot)];
+        await t.finger(from, [from[0], from[1] - by], { ms: 500, hold: 100 });
+        await t.until("it was moved", async () => JSON.stringify(await now()) !== JSON.stringify(before), 4000);
+        await page.evaluate(() => window.patina.act("edit.undo"));
+        await t.until("it is back", async () => JSON.stringify(await now()) === JSON.stringify(before));
+      };
+      const tray = page.locator(".sheet");
+      await low();
+      await tray.waitFor();
+      await t.until("what was tapped is above the tray", async () => (await at(spot))[1] < (await tray.boundingBox()).y - 20, 4000);
+      await t.still();
+      await page.screenshot({ path: join(out, `tapped-low-${kind}.png`) });
+      await drag(60);
+      // With the tray put away it is still in hand.
+      await t.button("Close panel").tap();
+      await tray.waitFor({ state: "detached" });
+      same([id], await page.evaluate(() => window.patina.page().slide.selected), "what is selected");
+      await t.still();
+      await page.screenshot({ path: join(out, `tray-away-${kind}.png`) });
+      await drag(60);
+      await tray.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Details of Tumor" }).tap();
+      await tray.waitFor();
+      await t.button("Close panel").tap();
+      await page.getByRole("button", { name: "Deselect Tumor" }).tap();
+      await t.until("nothing is selected", async () => !(await page.evaluate(() => window.patina.page().slide.selected)).length);
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "VIEW-3",
+    title: `the first corner of an outline shows at once, on ${on}`,
+    size,
+    touch: size === PHONE,
+    async play(t) {
+      const { page } = t;
+      await t.task("Annotate");
+      await t.button("Polygon").click();
+      const box = await page.locator("#patina").boundingBox();
+      const [x, y] = [Math.round(box.x + box.width * 0.5), Math.round(box.y + box.height * 0.4)];
+      await t.still();
+      const clip = { x: x - 8, y: y - 8, width: 16, height: 16 };
+      // How many pixels around the corner are another colour than before.
+      const changed = (a, b) => page.evaluate(async (pngs) => {
+        const [a, b] = await Promise.all(pngs.map(async (png) => {
+          const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+          const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+          c.drawImage(bitmap, 0, 0);
+          return c.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        }));
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4) n += Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k]))) > 40;
+        return n;
+      }, [a.toString("base64"), b.toString("base64")]);
+      const before = await page.screenshot({ clip });
+      await (size === PHONE ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      await t.until("the corner counts", async () => (await page.evaluate(() => window.patina.page().slide.corners)) === 1);
+      // A mouse draws a line from it: only what is at the corner matters.
+      if (size !== PHONE) await page.mouse.move(x + 200, y);
+      await t.until("something shows at the first corner", async () => (await changed(before, await page.screenshot({ clip }))) >= 40, 4000);
+      await page.screenshot({ path: join(out, `first-corner-${size.width}.png`) });
+    },
+  })),
+  {
+    rule: "MENU-4",
+    title: "the buttons that find cells say on the screen that a stain comes first, on a phone",
+    size: PHONE,
+    touch: true,
+    slide: "H&E of a kind nobody said",
+    also: ["H&E of a kind nobody said"],
+    async play(t) {
+      const { page } = t;
+      await t.task("Cells");
+      const stain = page.getByRole("combobox", { name: "Stain" }), whole = t.button("Whole slide"), why = page.getByText("Choose the stain first");
+      await stain.waitFor();
+      check(await whole.isDisabled(), "Whole slide can be pressed without a stain");
+      await why.waitFor({ timeout: 3000 });
+      await why.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(out, "stain-first-phone.png") });
+      await stain.selectOption("H&E");
+      await why.waitFor({ state: "detached" });
+      check(await whole.isEnabled(), "Whole slide is still off");
+    },
+  },
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "VIEW-3",
     title: `an outline that is stopped before it is closed is kept, and the hint says how to finish it, on ${on}`,
@@ -2133,14 +2268,24 @@ const BEHAVIOURS = [
       await t.task("Look");
       await bar.tap();
       await tray.waitFor({ state: "detached" });
-      // What is selected is let go the same way.
+      // The details of what is selected go the same way, and it stays selected.
       const { id } = await t.run("objects.add", { rectangle: [20000, 15000, 12000, 9000] });
       await page.evaluate((id) => window.patina.act("objects.select", { ids: [id] }), id);
       await tray.waitFor();
       [x, y] = await middle();
       await t.finger([x, y], [x, y + 110], { ms: 40 });
       await tray.waitFor({ state: "detached" });
-      same(0, (await page.evaluate(() => window.patina.page().slide.selected ?? [])).length, "what is selected");
+      same([id], await page.evaluate(() => window.patina.page().slide.selected), "what is selected");
+      // A task's tray doesn't bring back details that were put away.
+      await t.task("Look");
+      await tray.waitFor();
+      // (Chromium makes no click of a tap that follows a made-up swipe.)
+      await bar.click();
+      await tray.waitFor({ state: "detached" });
+      await t.still();
+      check(!(await tray.count()), "another tray came up");
+      await page.getByRole("button", { name: /^Deselect / }).click();
+      await t.until("nothing is selected", async () => !(await page.evaluate(() => window.patina.page().slide.selected)).length);
     },
   },
   ...["H&E", "Multiplex"].map((slide) => ({
@@ -2386,6 +2531,8 @@ const BEHAVIOURS = [
       const inView = async (toast, what) => {
         await toast.waitFor();
         const covered = await toast.evaluate((e) => {
+          // On a phone fingers go through it to the slide.
+          e.style.pointerEvents = "auto";
           const r = e.getBoundingClientRect();
           const at = [[0.03, 0.5], [0.5, 0.5], [0.97, 0.5], [0.5, 0.1], [0.5, 0.9]].map(([x, y]) => [r.left + r.width * x, r.top + r.height * y]);
           return at.filter(([x, y]) => !e.contains(document.elementFromPoint(x, y))).length;

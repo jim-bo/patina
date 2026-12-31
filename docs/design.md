@@ -58,7 +58,7 @@ ones.
 | MENU-1 | The menu bar is the full index. Everything you can do without further input is in a menu once, under the task it belongs to. | Some commands are only in **Find anything** |
 | MENU-2 | A menu shows about 12 items at most. Related choices share one submenu, never two levels deep. | View, File, Analyze, Annotate and Compare are longer, in flat lists |
 | MENU-3 | "…" means Patina will ask for something before it acts. | |
-| MENU-4 | An item that can't run is grey, and hovering says why in plain words. | |
+| MENU-4 | An item that can't run is grey, and hovering says why in plain words. Where a finger can't hover, the buttons that find cells say it beside them. | |
 | MENU-5 | A right-click offers the few actions for the thing under the pointer, all of which exist elsewhere too. | A tag can only be deleted by right-click |
 
 ## The slide and Compare
@@ -66,8 +66,8 @@ ones.
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
 | VIEW-1 | A slide opens fitted to the space beside the cards, and stays where you put it after that. | |
-| VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. On a phone the card is a tray over the lower part of the slide: drag the bar at its top to make it taller or shorter in every task, and tap the bar or swipe it down to put the tray away. | |
-| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. An outline made corner by corner is work: however you stop, one with three corners or more is kept, a message says so and has **Undo**, and while you draw the hint says how to finish. | |
+| VIEW-2 | The task decides what the one left card holds. Changing task never changes the slide or your data. On a phone the card is a tray over the lower part of the slide: drag the bar at its top to make it taller or shorter in every task, and tap the bar or swipe it down to put the tray away. Its details open over what you tapped low on the slide, so that spot moves up to where you can see it. An annotation stays selected when its details are put away, to be dragged; a small bar brings them back or lets it go. | |
+| VIEW-3 | Leaving a task puts its tool down. Esc steps back one level: the drag, the tool, then the selection. An outline made corner by corner is work: however you stop, one with three corners or more is kept, a message says so and has **Undo**, and while you draw the hint says how to finish. Its first corner shows at once, as a dot. | |
 | VIEW-4 | Two fingers only move and zoom the slide, whatever tool is in hand. One finger moves the slide too, also from inside a selected outline: it moves an outline by its line. A mouse also moves an outline from inside, but only while all of it is in view. When you move a shape by dragging, a message names it and has **Undo**. In a set of points, a click picks one point, and dragging or deleting acts on that point; the message says how many of the set changed. | |
 | PANE-1 | One pane is active and visibly outlined. Keys, menus and the zoom bar act on it. | The outline is thin |
 | PANE-2 | An empty pane comes with the list of slides to put in it, or a button that opens the list. Clicking a slide in the list fills an empty pane. If the slide is already showing, its pane becomes active. When the panes are full, you drag a slide onto the pane it should replace, and the card says so. The other pane stays as it was, whichever one you drop on. A click never replaces a slide. | |
@@ -82,7 +82,7 @@ ones.
 | CTRL-1 | You move the handle you grabbed, and only that. A drag belongs to what it began on until it ends, whatever it passes over. A finger that goes up or down over a slider scrolls, and leaves it as it was. | |
 | CTRL-2 | A number says what it is: a unit, or words such as "black at". | |
 | CTRL-3 | Every control has a name that a screen reader, a test and an agent can find. | |
-| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. | [#279](https://github.com/jim-bo/patina/issues/279) |
+| CTRL-4 | Nothing overlaps, touches or falls out of reach at the window sizes Patina supports. On a phone a message is above the tray, never over its buttons. A patient's published table that is wider than the screen names the columns out of sight. | [#279](https://github.com/jim-bo/patina/issues/279) |
 | CTRL-5 | What you pick counts from the next thing you draw: a point or shape gets the class that is picked, never the one before. A line drawn to measure has no class until you give it one. A click on a point already placed counts nothing twice, and says so; in another class it counts, and says that the cell now counts twice. While selection mode is on, the drawing tools say that they select, with a button to draw instead. | |
 
 ## Messages

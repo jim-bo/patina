@@ -143,8 +143,6 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
    that the canvas doesn't count as in view (`Rect::inset`). */
 .sheet { --most: calc(80% - 60px); position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 58%; padding-bottom: 74px; background: var(--panel); border-radius: 18px 18px 0 0; box-shadow: 0 -6px 30px #0009; display: flex; flex-direction: column; } .sheet.low { max-height: 47%; } .grab { position: relative; height: 28px; flex: none; display: grid; place-items: center; touch-action: none; } .grab::before { content: ""; position: absolute; inset: -12px 0 0; } .grab::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: #5b6166; }
 .canvas.phone .scale { bottom: 88px; } .canvas.phone .soft { bottom: 112px; } .canvas.phone .toasts { bottom: 130px; }
-  /* Clear of the choices and Save. */
-  .canvas.phone:has(.sheet .check) .toasts { top: 118px; bottom: auto; }
 .task.phone { grid-template: "top" auto "stage" minmax(0, 1fr) "side" 42% / minmax(0, 1fr); } .task.phone .top { flex-wrap: wrap; padding: 6px 8px 6px 12px; gap: 6px 10px; } .task.phone .top .find { flex: none; width: 44px; justify-content: center; } .task.phone .tasks { order: 9; width: 100%; gap: 0; } .task.phone .tasks button { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 6px 2px; font-size: 12.5px; } .task.phone .side { border-left: 0; border-top: 1px solid var(--line); } .task.phone .corner { display: none; } .task.phone .soft { bottom: 14px; }
 
 .canvas.phone .dock em { position: absolute; top: 4px; left: calc(50% + 7px); font: 650 11px/17px system-ui; min-width: 17px; padding: 0 4px; border-radius: 9px; background: var(--acc); color: #0c1a17; text-align: center; }
@@ -290,6 +288,9 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .actions .tools { padding: 0 2px 0 5px; } .actions .tools button { width: 38px; height: 38px; padding: 0; }
   .canvas .toptiles { left: 50%; transform: translateX(-50%); bottom: 84px; display: flex; align-items: center; gap: 2px; padding: 4px; max-width: calc(100% - 24px); } .toptiles > span { display: grid; white-space: nowrap; text-align: center; line-height: 1.25; font-size: 13.5px; } .toptiles small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .canvas.flips .toptiles { bottom: 140px; } .canvas.phone:has(.toptiles) .toasts { bottom: 152px; } .canvas.phone.flips:has(.toptiles) .toasts { bottom: 204px; }
+  .toptiles .open { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; border-radius: 8px; } .toptiles .open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .toptiles .open small { flex: none; }
+  /* Above the tray a message lies on the slide, which still takes fingers. */
+  .phone .toast:not(.problem) { pointer-events: none; } .phone .toast:not(.problem) button { pointer-events: auto; }
   .canvas .undoes { right: 12px; top: 66px; padding: 3px; }
   /* The name gives way to the tasks, which stay in the middle. */
   .both:not(.phone, .flips) .where { max-width: clamp(110px, calc(50% - 280px), 288px); }
