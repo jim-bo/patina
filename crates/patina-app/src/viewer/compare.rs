@@ -2928,6 +2928,8 @@ impl ViewerApp {
         if rects.len() > 1 {
             paint_header(st, &ui.painter_at(rects[0]), rects[0], 0);
         }
+        self.pending
+            .extend(dropped_slide(pane0_response, &ui.painter_at(rects[0]), 0));
         let has_project = st.project.is_some();
         let mut bars = vec![None; rects.len()];
         bars[0] = pane0_bar;
@@ -2938,22 +2940,7 @@ impl ViewerApp {
             let painter = ui.painter_at(*rect);
             painter.rect_filled(*rect, 0.0, crate::theme::tokens::BG_CANVAS);
             let screen = to_rect(*rect);
-            // A slide dragged from the project's slides drawer.
-            if let Some(d) = response.dnd_release_payload::<crate::nav::DraggedSlide>() {
-                self.pending
-                    .push(("compare.open", json!({ "pane": k, "slide": d.id })));
-            }
-            if response
-                .dnd_hover_payload::<crate::nav::DraggedSlide>()
-                .is_some()
-            {
-                painter.rect_stroke(
-                    rect.shrink(2.0),
-                    4.0,
-                    egui::Stroke::new(2.0, crate::theme::tokens::ACCENT),
-                    egui::StrokeKind::Inside,
-                );
-            }
+            self.pending.extend(dropped_slide(&response, &painter, k));
             let Some(Some(pane)) = st.compare.panes.get_mut(k - 1) else {
                 // Where the card with the slides is put away, or there is no
                 // project to have any, the pane leads there.
@@ -3368,6 +3355,28 @@ fn bent_notice(pair: &str) -> String {
          places may still be well off. Look it over in Compare > Check registrations…, or place \
          check points to measure it"
     )
+}
+
+/// The command for a slide let go over pane `k`, which has a frame while one
+/// is held there.
+fn dropped_slide(
+    pane: &egui::Response,
+    painter: &egui::Painter,
+    k: usize,
+) -> Option<(&'static str, Value)> {
+    if pane
+        .dnd_hover_payload::<crate::nav::DraggedSlide>()
+        .is_some()
+    {
+        painter.rect_stroke(
+            pane.rect.shrink(2.0),
+            4.0,
+            egui::Stroke::new(2.0, crate::theme::tokens::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let d = pane.dnd_release_payload::<crate::nav::DraggedSlide>()?;
+    Some(("compare.open", json!({ "pane": k, "slide": d.id })))
 }
 
 /// Which slide a pane shows and how it moves, in its top left corner.

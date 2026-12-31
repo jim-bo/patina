@@ -71,3 +71,27 @@ pilot slide without a finding is the same under both rules.
   elsewhere.
 - Dense muscle and thyroid are still sometimes called pen marks: 29 of the 300
   GTEx slides had a question.
+
+## 2026-12-30: glass alone is not worn ink
+
+Rules "2026-12-30" against "2026-12-24", for issue
+[1085](https://github.com/jim-bo/patina/issues/1085). The third way for a long
+pinkish red line to count, 35% clear glass along it, was meant for pen that has
+worn off. Tissue that splits has as much glass. The line now also needs ink, bright
+or deep, on 1% of it.
+
+| Set | Slides | Pass on their glass alone before | Of those, still pen |
+|---|---|---|---|
+| 51 labelled and 900 held-out TCGA slides | 951 | 1, on tissue | 1 |
+| New TCGA slides, drawn for this | 1,180 | 5: one worn red pen line, four on tissue | 4, with the pen line |
+| The nerve of the guided demo (`demo-slide-3`) | 1 | 1, on tissue | 0 |
+
+The worn pen line, on TCGA-85-A50Z, has ink on 5% of it, five times the limit.
+Everything else about the 2,131 TCGA slides is the same under both rules: one
+slide changed, TCGA-UW-A7GU, and its box was on tissue. So no pen mark was lost
+on them. One real worn line is little to go by, which is why the limit is low
+and most of the wrong boxes stay. All six TCGA slides were looked at by one
+Claude session, not by a person.
+
+GTEx muscle and thyroid are still often called pen marks, for other reasons. The
+guided demo now shows one of those, a skeletal muscle.

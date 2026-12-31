@@ -3,7 +3,7 @@
   // their samples, and everything the tables say in their own words.
   import { href } from "../lib/router.svelte.js";
   import { nameOf, images, linkTo } from "../lib/images.svelte.js";
-  import { pts, loadPatient, filtering, many } from "../lib/patients.svelte.js";
+  import { pts, loadPatient, filtering, many, studySaid } from "../lib/patients.svelte.js";
   import Picture from "../parts/Picture.svelte";
   let { project, id, study } = $props();
   let found = $state(null);
@@ -23,7 +23,7 @@
   const slides = $derived(one ? theirs(new Set(one.slides.map(String))) : []);
   const sampleOf = (slide) => one.samples?.find((s) => s.slides.map(String).includes(slide.key))?.id;
   // Where they stand among the patients last listed.
-  const at = $derived((pts.list ?? []).findIndex((p) => p.id === id && p.study === study));
+  const at = $derived((pts.list ?? []).findIndex((p) => p.id === id && (p.study ?? "") === (study ?? "")));
   // What a table was measured on, if this patient has it.
   const onImage = (t) => t.image && [...scans, ...slides].find((i) => i.key === t.image);
   // The tables that say the patient was treated. The one shared field about
@@ -71,6 +71,9 @@
 {#if error}<p class="error" role="alert">{error}</p>
 {:else if !one || one.id.toLowerCase() !== id.toLowerCase()}<p class="muted" role="status">Loading the patient…</p>
 {:else}
+  {#if one.namesakes?.length}
+    <p class="same" role="note">This patient is from {studySaid(one.study)}. The project has another patient with this name, from {#each one.namesakes as s, i (s)}{i ? " and one from " : ""}<a href={href.patient(project, { id: one.id, study: s })}>{studySaid(s)}</a>{/each}. They may be the same person. Patina can't tell, so it counts each as a patient.</p>
+  {/if}
   {@const last = one.values.some((v) => v.field === "prior-treatment") ? "prior-treatment" : one.values.at(-1)?.field}
   {#if one.values.length || treated.length}
     <dl>{#each one.values as v (v.field)}{@render fact(v)}{#if treated.length && v.field === last}{@render treatments()}{/if}{:else}{@render treatments()}{/each}</dl>
@@ -107,6 +110,7 @@
 
 <style>
   .who { font-size: 22px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 12px; overflow-wrap: anywhere; }
+  .same { border-left: 3px solid #e9b35a; padding: 2px 0 2px 12px; margin: 0 0 14px; max-width: 80ch; overflow-wrap: anywhere; }
   h3 { font-size: 16px; margin: 24px 0 10px; } .images { margin: 24px 0 10px; } .images h3 { margin: 0; flex: 1; }
   dl { margin: 0; display: grid; gap: 1px; grid-template-columns: repeat(auto-fill, minmax(min(190px, 45%), 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
   dl div { padding: 8px 10px; min-width: 0; } dt { color: var(--muted); font-size: 13px; } dd { margin: 0; overflow-wrap: anywhere; }

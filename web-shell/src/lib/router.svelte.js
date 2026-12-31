@@ -59,6 +59,10 @@ export const route = $state({
   group: null,
   /// The catalog's query, as written.
   query: "",
+  /// The address of the catalog's list that the slide on screen was opened
+  /// from, with its filters. Kept in the history entry, so it is still there
+  /// after a reload and after Back.
+  list: null,
 });
 
 /// In place of a project: all that the person may see.
@@ -124,6 +128,7 @@ function parse() {
     route.name = "catalog";
     return;
   }
+  route.list = history.state?.list ?? null;
   const view = (q.get("view") || "").split(",").map(Number);
   route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
@@ -165,6 +170,7 @@ export const href = {
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
   project: (p) => {
     const c = catalogPage(p);
+    if (c && p === route.project && route.list) return route.list;
     return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
   },
   tab: (p, tab) => (p === ALL ? `#/patients${tab === "patients" ? "/list" : ""}` : tab === "images" ? href.project(p) : `#/projects/${encodeURIComponent(p)}/${tab}`),
@@ -226,7 +232,7 @@ export const go = (to) => (location.hash = to.replace(/^#/, ""));
 
 /// The same place under another address, without a history entry.
 export function readdress(to) {
-  history.replaceState(null, "", location.pathname + location.search + to);
+  history.replaceState(route.list ? { list: route.list } : null, "", location.pathname + location.search + to);
   parse();
   seen();
 }
@@ -248,7 +254,7 @@ export const onTask = (f) => (restore = f);
 /// A person went from one task to another.
 export function pushTask(from, to) {
   history.replaceState({ ...history.state, task: from }, "");
-  history.pushState({ task: to }, "");
+  history.pushState({ task: to, ...(route.list && { list: route.list }) }, "");
 }
 
 /// The address without the view: which image is on screen.
@@ -272,7 +278,13 @@ addEventListener("hashchange", () => {
   // A sign-in link pasted into the open tab: only a fresh page uses its code.
   if (location.hash.startsWith("#sign-in=")) return location.reload();
   if (shown && location.pathname + location.search + location.hash === shown.address) return;
+  const before = { dataset: route.dataset ?? catalogPage(route.project)?.dataset, list: route.name === "catalog" ? shown.address.slice(shown.address.indexOf("#")) : route.list };
   parse();
+  // A slide opened from the catalog's list, or from one that was.
+  if (!route.list && before.list && route.slide && catalogPage(route.project)?.dataset === before.dataset) {
+    route.list = before.list;
+    history.replaceState({ ...history.state, list: route.list }, "");
+  }
   seen();
 });
 /// Remember what the address says now.

@@ -9965,8 +9965,9 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
                 let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name")).accessible_name("Project name");
-                r.request_focus();
+                // Enter takes the keyboard away from the field.
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                r.request_focus();
                 ui.horizontal(|ui| {
                     let ok = !name.trim().is_empty();
                     if (ui.add_enabled(ok, crate::theme::primary_button("Create")).clicked() || enter) && ok {

@@ -708,6 +708,7 @@ behaviours! {
     count_tap_on_a_dot_counts_nothing_twice
     count_cell_in_two_classes_says_so
     compare_drag_replaces_the_pane_it_lands_on
+    compare_drag_replaces_the_left_pane
     compare_click_on_a_shown_slide_selects_its_pane
     range_slider_moves_the_handle_held
     nav_places_close_nothing
@@ -723,6 +724,7 @@ behaviours! {
     nav_back_returns_to_the_place_on_the_slide
     nav_back_brings_both_slides_back
     project_new_name_takes_what_you_type
+    project_return_creates_it
     log_opens_from_the_menu
     log_opens_from_find_anything
     nav_home_title_switches_place

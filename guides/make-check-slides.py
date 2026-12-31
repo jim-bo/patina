@@ -4,7 +4,7 @@
     PHI_PILOT=WORK_FOLDER e2e/phi-pilot/fonts.sh
     python guides/make-check-slides.py WORK_FOLDER
 
-Downloads five GTEx slides (CC BY 4.0) into WORK_FOLDER/src and keeps them.
+Downloads six GTEx slides (CC BY 4.0) into WORK_FOLDER/src and keeps them.
 The damage and the writing are drawn by the benchmarks' own code. Every
 name, number and date is made up. See guides/slides/README.md.
 """
@@ -21,7 +21,8 @@ import build  # noqa: E402  (the PHI pilot's handwriting)
 import damage  # noqa: E402  (the QC benchmark's damage)
 
 # Slides the benchmarks do not use, so not in their lists.
-MORE = [dict(source='gtex', slide='GTEX-15D79-0325', series='5278a001-d53a-484b-aba4-4f6e2b4e4ad8')]
+MORE = [dict(source='gtex', slide='GTEX-15D79-0325', series='5278a001-d53a-484b-aba4-4f6e2b4e4ad8'),
+        dict(source='gtex', slide='GTEX-11NSD-2025', series='e4bcac94-784a-4e39-ba09-e3e80cf9a5ad')]
 NAME, RECORD, CASE = 'Quillfeather, M', 'MRN 4417702', 'S24-10382'
 
 
@@ -102,6 +103,11 @@ def clean_nerve():
     save_scanned('demo-slide-3', a, um, {})
 
 
+def clean_muscle():
+    a, um = source('GTEX-11NSD-2025')
+    save_scanned('demo-slide-4', np.ascontiguousarray(a[3300:7100, 1000:5700]), um, {})
+
+
 def marked():
     a, um = source('GTEX-11WQK-3225')
     rng = random.Random(8)
@@ -125,7 +131,7 @@ def index():
     open(f'{OUT}/index.toml', 'w').write('\n'.join(out))
 
 
-for make in (good, damaged, clean, clean_nerve, marked):
+for make in (good, damaged, clean, clean_nerve, clean_muscle, marked):
     if len(sys.argv) < 3 or make.__name__ in sys.argv[2:]:
         make()
 index()

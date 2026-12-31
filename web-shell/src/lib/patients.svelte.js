@@ -103,6 +103,9 @@ export const loadSummary = () =>
     return { sum, fits, ...(project === ALL && { numbers: sum.projects.measured }) };
   });
 
+/// Who shares a name, before there is any table to count with.
+export const loadNamesakes = (project) => ask(project, "/summary", {}).then((sum) => sum.namesakes ?? []);
+
 export const loadList = (more = false) =>
   latest("list", async (project) => {
     const had = (more && pts.list) || [];
@@ -210,6 +213,8 @@ export function valuesOf(p, field) {
   const theirs = (p.samples ?? []).flatMap((s) => s.values.filter((v) => v.field === field));
   return theirs.length ? theirs : own;
 }
+/// Where a patient comes from, in a sentence.
+export const studySaid = (study) => study || "no public study";
 /// The project whose page a patient (or a dot of the plot) opens.
 export const homeOf = (p, project) => (project === ALL ? (p.projects?.[0].id ?? p.project) : project);
 /// Tells one patient of a list from another.

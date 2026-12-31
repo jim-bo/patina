@@ -1,0 +1,20 @@
+rule = "PAR-1"
+title = "Return creates the project whose name was typed"
+issue = 1098
+start = "nothing"
+
+[[steps]]
+run = { command = "project.new" }
+see = ["New project"]
+
+[[steps]]
+key = "Enter"
+see = ["The project is kept in the slide library"]
+
+[[steps]]
+type = "lymph nodes"
+
+[[steps]]
+key = "Enter"
+not_see = ["The project is kept in the slide library"]
+see = ["lymph nodes"]

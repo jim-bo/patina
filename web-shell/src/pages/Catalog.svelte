@@ -1,8 +1,14 @@
+<script module>
+  /// Where a list was left for one of its slides: its address, the slide, how
+  /// far down the window that was, and how many slides were shown.
+  let leftAt = null;
+</script>
+
 <script>
   // The data catalog on a view-only site: its datasets, and a dataset's
   // slides page by page, both with filters. Plain HTML from static lists;
   // opening a slide starts the viewer.
-  import { untrack } from "svelte";
+  import { tick as drawn, untrack } from "svelte";
   import { route, href, replaceQuery } from "../lib/router.svelte.js";
   import { catalog, loadCatalog, list, allSlides, cover, KIND as SCANS } from "../lib/catalog.svelte.js";
   import { filtered, counted, carried, readPicked, writePicked } from "../lib/facets.js";
@@ -137,7 +143,11 @@
       })
       .catch((e) => (error = e.message));
   });
-  $effect(() => { route.dataset; route.query; most = SHOWN; });
+  // Back from one of the list's slides: as far down as it was left.
+  let back = $state.raw(leftAt?.address === location.hash ? leftAt : null);
+  leftAt = null;
+  $effect(() => { route.dataset; route.query; most = untrack(() => back?.most) ?? SHOWN; });
+  const leave = (e, image) => (leftAt = { address: location.hash, image, top: e.currentTarget.getBoundingClientRect().top, most });
 
   // ---- slides ticked for one's own project ----
   let ticked = $state([]);
@@ -159,6 +169,18 @@
       ? found.slice(0, most)
       : (slides ?? []).map((s) => ({ image: s.image, name: s.name, page: route.page, scans: said(s.scans ?? []), note: [s.fields.Organ, s.fields.Stain].filter(Boolean).join(", ") })),
   );
+
+  $effect(() => {
+    // The words of the address are taken over just after it is read.
+    const asked = new URLSearchParams(route.query).get("q") ?? "";
+    if (!back || words.trim() !== asked.trim() || !(filtering ? found : slides)) return;
+    const { image, top } = back;
+    back = null;
+    drawn().then(() => {
+      const tile = document.getElementById(`slide-${image}`);
+      if (tile) scrollBy({ top: tile.getBoundingClientRect().top - top, behavior: "instant" });
+    });
+  });
 
   const options = $derived(
     !route.dataset ? counted(items, words, picked, keys) : everything && filtering ? counted(everything, words, picked, keys) : values,
@@ -262,7 +284,7 @@
           {#if found && !found.length}<p class="muted">No slide fits. Remove a filter or change the words.</p>{/if}
           <ul class="grid">
             {#each shown as s (s.image)}
-              <li><a class="tile" href={href.catalogSlide(dataset.id, s.page, s.image)}>
+              <li><a class="tile" id="slide-{s.image}" href={href.catalogSlide(dataset.id, s.page, s.image)} onclick={(e) => leave(e, s.image)}>
                 <img src={cover(s.image)} alt="" loading="lazy" onerror={(e) => e.currentTarget.classList.add("none")} />
                 <span class="name">{s.name}</span>
                 {#if s.note}<span class="muted small">{s.note}</span>{/if}

@@ -1059,6 +1059,47 @@ fn with_patients(dir: &std::path::Path) -> Harness<'static, ViewerApp> {
     h
 }
 
+/// One name in a public study and in slides of one's own (#1071): both count,
+/// and the Summary tab, the list and the patient's page say so.
+#[test]
+fn patients_who_share_a_name_are_said_to() {
+    let dir = temp_dir("namesakes");
+    let mut h = with_patients(&dir);
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("patients here are named")
+            .is_none()
+    );
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [{ "path": "patina:synthetic?size=900x512", "name": "Another", "case": "P3" }] }),
+    );
+    let all = run(&mut h, "project.list-slides", json!({}));
+    let mut all = all["slides"].as_array().unwrap().iter();
+    let id = &all.find(|s| s["name"] == "Another").unwrap()["id"];
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({ "slides": [id], "source": "catalog:demo", "pairs": { "dataset": "demo" } }),
+    );
+    settle(&mut h);
+    h.get_by_label("25 patients");
+    let said = "2 patients here are named P3: one from demo, one from no public study";
+    h.get_by_label_contains(said);
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label_contains(said);
+    h.get_by_label("No public study");
+    let its = h.get_all_by_label("P3").next().unwrap().rect().center();
+    h.hover_at(its);
+    h.drag_at(its);
+    h.drop_at(its);
+    settle(&mut h);
+    h.get_by_label_contains("The project has another patient with this name, from");
+}
+
 /// The Summary tab's charts filter each other, the Patients tab and the
 /// Slides tab; a patient has a page.
 #[test]

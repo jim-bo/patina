@@ -23,8 +23,7 @@
 use crate::images::Rgb;
 
 /// The ink rules' version, recorded in the report's engines.
-pub const RULES: &str =
-    "2026-12-24: flecks of eosin are not a red line, scarlet lines on glass are";
+pub const RULES: &str = "2026-12-30: eosin beside glass is not a worn red line without ink on it";
 
 /// Overview pixels finer than this are averaged to about this size before
 /// classifying, so stained nuclei blur into the tissue around them.
@@ -57,6 +56,10 @@ const RED_DEEP: f64 = 0.03;
 /// ... or this share of it is clear glass: a worn line beside the tissue. How
 /// the three were chosen is in `eval/ink-red.md`.
 const RED_GLASS: f64 = 0.35;
+/// A worn line still has this share of ink, bright or deep, on it: the one
+/// found on real slides has 5%. Eosin along the splits of a nerve or a muscle,
+/// where the glass shows through, had 0.7% (`eval/ink-red.md`).
+const RED_WORN: f64 = 0.01;
 /// Scarlet lines from this length count when at least [`RED_GLASS_ROUND`] of
 /// what lies round them is clear glass.
 const RED_GLASS_MM: f64 = 2.5;
@@ -788,7 +791,8 @@ fn is_red_stain(p: &Part, labels: &[u32], img: &Rgb) -> bool {
         }
     }
     let share = |n: usize| n as f64 / p.closed_n as f64;
-    share(p.n) < RED_SOLID && share(deep) < RED_DEEP && share(glass) < RED_GLASS
+    let worn = share(glass) >= RED_GLASS && share(p.n) + share(deep) >= RED_WORN;
+    share(p.n) < RED_SOLID && share(deep) < RED_DEEP && !worn
 }
 
 /// Lines of bright red marker with clear glass round them: worn lines too,
