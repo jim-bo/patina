@@ -351,6 +351,7 @@ impl Entry {
             "zip",
             "aspera",
             "xenium",
+            "visium-hd",
             "synapse",
             "general-commons",
         ]
@@ -425,8 +426,13 @@ impl Entry {
                 self.id
             ));
         }
-        if self.source.adapter == "xenium" && self.source.table.is_empty() {
-            return Err(format!("{}: a xenium source needs a table", self.id));
+        if matches!(self.source.adapter.as_str(), "xenium" | "visium-hd")
+            && self.source.table.is_empty()
+        {
+            return Err(format!(
+                "{}: a {} source needs a table",
+                self.id, self.source.adapter
+            ));
         }
         if self.source.adapter == "general-commons"
             && (self.source.table.is_empty() || self.needs_account())
@@ -636,7 +642,9 @@ impl Entry {
                 .first()
                 .and_then(|a| a.rsplit_once('/'))
                 .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
-            "aspera" | "xenium" | "synapse" | "general-commons" => self.homepage.clone(),
+            "aspera" | "xenium" | "visium-hd" | "synapse" | "general-commons" => {
+                self.homepage.clone()
+            }
             a => format!("{a}:{}", self.source.prefix),
         }
     }
@@ -911,7 +919,8 @@ mod tests {
             // These have their rows in a slide table instead.
             assert!(
                 !e.files.is_empty()
-                    || ["idc", "aspera", "xenium"].contains(&e.source.adapter.as_str()),
+                    || ["idc", "aspera", "xenium", "visium-hd"]
+                        .contains(&e.source.adapter.as_str()),
                 "{} has file rules",
                 e.id
             );

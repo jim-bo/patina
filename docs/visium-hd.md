@@ -8,8 +8,10 @@ the full-size H&E image and colours them by a gene.
 
 Patina is a separate project: 10x Genomics doesn't make or endorse it. This works in the
 desktop app. It was tried on 10x Genomics' public human colon cancer run
-(`Visium_HD_Human_Colon_Cancer`, Space Ranger 4.0.1, CC BY 4.0): 220,704 cell outlines,
-18,132 genes and an 11 GB H&E `.btf` image.
+(`Visium_HD_Human_Colon_Cancer`, Space Ranger 4.0.1, CC BY 4.0: 220,704 cell outlines,
+18,132 genes and an 11 GB H&E `.btf` image) and human brain cancer run
+(`Visium_HD_6p5mm_Human_Brain_Cancer`, Space Ranger 4.1.0, anaplastic oligodendroglioma,
+CC BY 4.0: 104,369 cell outlines, 18,085 genes and a 2.8 GB H&E `.btf` image).
 
 ## Open a run
 
@@ -18,6 +20,13 @@ desktop app. It was tried on 10x Genomics' public human colon cancer run
 2. The full-size H&E image opens first. The cells and gene counts follow when they are read.
 3. Under **Colour by** in the **On this slide** panel, type a part of a gene's name and
    choose it, or press **+** beside a gene to show up to five at once.
+
+To try a public human cancer run without assembling the files by hand, open
+**File > Data catalog…**, search for `visium-hd-10x`, choose **Open dataset**,
+and press **Open** on any run.
+Patina downloads the H&E image and streams `segmented_outputs.tar.gz`, keeping only the
+cell and nucleus outlines, filtered matrix and scale factors on disk (skipping the large
+Loupe file and secondary analyses), then opens the run with its cells and genes.
 
 If you open the H&E image directly from inside a run folder — or add a folder of runs to a
 [project](projects.md) — Patina recognises the run beside it and shows a **Visium HD run**
@@ -99,6 +108,11 @@ no counts.
 - **No automatic cell-type guesses.** Space Ranger's Pan-Human Azimuth labels are not
   imported, as its reference excludes cancer tissues and routinely mislabels tumour cells.
 - **No binned square grids yet.** Only Space Ranger 4+ segmented cells are shown.
+- **Not all genes of a very large run are kept.** The 11 mm colon cancer run in the data
+  catalog (1.3 million cells) opens and can be coloured by any gene, and an error then says
+  that its cells could not be saved. When you open the slide again, only the genes you
+  coloured by are there ([#1169](https://github.com/jim-bo/patina/issues/1169)). The other
+  runs in the catalog have fewer counts than this limit.
 - On a [server](server.md), the cells and the genes you coloured by are kept, but not the
   counts of the other genes. Read the run again to choose another.
 

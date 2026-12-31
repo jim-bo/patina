@@ -478,9 +478,17 @@ fn keep_copy<H: CatalogHost>(
     Ok(json!(copies.keep(&entry, &lock, &rows, &folder)?))
 }
 
-/// `catalog.open` on a CT, MR or PET scan or a Xenium run: these are read
-/// from a local folder, so it is fetched once (in the background, with
-/// progress and Stop) and then opened.
+fn run_label(adapter: &str) -> &'static str {
+    if adapter == "visium-hd" {
+        "Visium HD run"
+    } else {
+        "Xenium run"
+    }
+}
+
+/// `catalog.open` on a CT, MR or PET scan or a spatial run (Xenium or
+/// Visium HD): these are read from a local folder, so it is fetched once (in
+/// the background, with progress and Stop) and then opened.
 fn open_scan<H: CatalogHost>(
     h: &mut H,
     id: &str,
@@ -489,9 +497,17 @@ fn open_scan<H: CatalogHost>(
 ) -> Result<Value, String> {
     let dir = scans_dir(config, id);
     if let Some(folder) = fetched(row, &dir) {
+        h.catalog_panel().open = false;
         h.open(&folder.to_string_lossy())?;
         return Ok(h.state_json());
     }
+    let adapter = h
+        .catalog_panel()
+        .entries(config)
+        .iter()
+        .find(|e| e.id == id)
+        .map(|e| e.source.adapter.clone())
+        .unwrap_or_default();
     let p = h.catalog_panel();
     if p.browse.job.is_some() {
         return Err(
@@ -501,13 +517,18 @@ fn open_scan<H: CatalogHost>(
     }
     patina_catalog::check_space(row.size, &dir)?;
     let label = p.start_scan(row.clone(), dir);
+    let kind = run_label(&adapter);
     Ok(json!({
         "background": true,
         "job": label,
         "bytes_to_fetch": row.size,
         "status": format!(
             "the {} once it is fetched; catalog.job shows progress, catalog.stop stops it",
-            if row.is_run() { "Xenium run opens with its cells" } else { "scan opens in the slice viewer" }
+            if row.is_run() {
+                format!("{kind} opens with its cells")
+            } else {
+                "scan opens in the slice viewer".into()
+            }
         ),
     }))
 }
@@ -729,8 +750,9 @@ fn add_to_project<H: CatalogHost>(
         ));
     }
     if rows.is_empty() && skipped.iter().any(|r| r.is_run()) {
+        let what = run_label(&listed.source.adapter);
         return Err(format!(
-            "those {id} slides are Xenium runs, which are fetched whole: catalog.open fetches one, opens it with its cells and puts it in the slide library"
+            "those {id} slides are {what}s, which are fetched whole: catalog.open fetches one, opens it with its cells and puts it in the slide library"
         ));
     }
     if rows.is_empty() {
@@ -1240,7 +1262,7 @@ impl Extension for CatalogCommands {
             open,
             &[],
             false,
-            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan, or a Xenium run, is fetched whole into the config folder in the background (follow with catalog.job); then the scan opens in the slice viewer, and the run as a slide with its cells and genes. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan or a run by its key), or url.",
+            "Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan, or a Xenium or Visium HD run, is fetched whole into the config folder in the background (follow with catalog.job); then the scan opens in the slice viewer, and the run as a slide with its cells and genes. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan or a run by its key), or url.",
         );
         add(
             "catalog.section",
@@ -1807,7 +1829,7 @@ impl CatalogPanel {
                         Ok(format!("Fetched {}", fetch_name(&row.case, &row.slide)))
                     }
                     Err(_) if stop() => Err(format!(
-                        "Stopped. Opening the {kind} again picks up where it left off."
+                        "Stopped. Opening the {kind} again keeps the files it finished and fetches the rest."
                     )),
                     Err(e) => Err(format!("Could not fetch the {kind}: {e}")),
                 });
@@ -2618,13 +2640,13 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             .small(),
         );
     }
-    if e.source.adapter == "xenium" {
-        ui.label(
-            egui::RichText::new(
-                "A Xenium run is fetched whole when you open it, then shown with its cells and genes.",
-            )
-            .small(),
-        );
+    if matches!(e.source.adapter.as_str(), "xenium" | "visium-hd") {
+        let note = if e.source.adapter == "visium-hd" {
+            "A Visium HD run is fetched whole when you open it, then shown with its H&E image, cells and genes."
+        } else {
+            "A Xenium run is fetched whole when you open it, then shown with its cells and genes."
+        };
+        ui.label(egui::RichText::new(note).small());
     }
     if e.scans > 0 {
         ui.label(
@@ -3228,7 +3250,8 @@ fn slide_table(
                         "Wait for the running job, or stop it".to_owned()
                     } else if r.is_run() {
                         format!(
-                            "Fetch this Xenium run ({}) and open it with its cells",
+                            "Fetch this {} ({}) and open it with its cells",
+                            run_label(&e.source.adapter),
                             gb(r.size)
                         )
                     } else if scan {
@@ -3357,9 +3380,10 @@ fn action_bar(
     };
     if streams.is_empty() && chosen.iter().any(|r| r.is_run()) {
         ui.label(
-            egui::RichText::new(
-                "Open a Xenium run to see it with its cells and genes. It is put in your slide library, and can be added to a project from there.",
-            )
+            egui::RichText::new(format!(
+                "Open a {} to see it with its cells and genes. It is put in your slide library, and can be added to a project from there.",
+                run_label(&e.source.adapter)
+            ))
             .small()
             .weak(),
         );
