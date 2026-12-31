@@ -51,8 +51,23 @@ test("planCaseChange sets user Case and undoes by restoring prior user value or 
     { path: "/metadata/set", body: { slides: ["s1", "s2", "s3"], source: "user", pairs: [[CASE_KEY, "P-42"]] } },
   ]);
   assert.deepEqual(plan.undo, [
-    { path: "/metadata/remove", body: { slides: ["s1", "s2"], source: "user", keys: [CASE_KEY] } },
     { path: "/metadata/set", body: { slides: ["s3"], source: "user", pairs: [[CASE_KEY, "OLD"]] } },
+    { path: "/metadata/remove", body: { slides: ["s1", "s2"], source: "user", keys: [CASE_KEY] } },
+  ]);
+});
+
+test("planCaseChange writes the new case before removing an older key spelling", () => {
+  const slides = [
+    { id: "s1", case: "OLD", metadata: [{ source: "user", key: "case", value: "OLD" }] },
+  ];
+  const plan = planCaseChange(slides, "P-42");
+  assert.deepEqual(plan.forward, [
+    { path: "/metadata/set", body: { slides: ["s1"], source: "user", pairs: [[CASE_KEY, "P-42"]] } },
+    { path: "/metadata/remove", body: { slides: ["s1"], source: "user", keys: ["case"] } },
+  ]);
+  assert.deepEqual(plan.undo, [
+    { path: "/metadata/set", body: { slides: ["s1"], source: "user", pairs: [["case", "OLD"]] } },
+    { path: "/metadata/remove", body: { slides: ["s1"], source: "user", keys: [CASE_KEY] } },
   ]);
 });
 

@@ -99,19 +99,19 @@ export function planCaseChange(slides, value) {
       }
     }
 
-    for (const [key, ids] of staleUserKeys) {
-      forward.push({ path: "/metadata/remove", body: { slides: ids, source: "user", keys: [key] } });
-    }
     forward.push({
       path: "/metadata/set",
       body: { slides: changed.map((s) => s.id), source: "user", pairs: [[CASE_KEY, to]] },
     });
+    for (const [key, ids] of staleUserKeys) {
+      forward.push({ path: "/metadata/remove", body: { slides: ids, source: "user", keys: [key] } });
+    }
 
+    undo.push(...groupSets(prevUserEntries));
     const removeCanonical = [...hadNoUser, ...dropCanonicalOnUndo];
     if (removeCanonical.length) {
       undo.push({ path: "/metadata/remove", body: { slides: removeCanonical, source: "user", keys: [CASE_KEY] } });
     }
-    undo.push(...groupSets(prevUserEntries));
     return { forward, undo };
   }
 
