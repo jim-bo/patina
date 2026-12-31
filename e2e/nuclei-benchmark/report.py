@@ -56,47 +56,48 @@ def share(value):
     return "under 1%" if 0 < float(value) < 0.01 else f"{float(value):.0%}"
 
 
+def people(r):
+    """How many people a line of by-cancer.csv is about."""
+    return f"{r['patients']} patients" if r["patients"] else f"{r['cases']} cases"
+
+
 def load():
     scores = {(r["method"], r["run"], r["set"], r["part"], r["rule"]): r for r in read("scores")}
     agree = {(r["method"], r["set"], r["edge"]): r for r in read("agreement") if not r["part"]}
     speed = {(r["method"], r["run"], r["set"]): float(r["median_seconds"]) for r in read("speed")}
+    cancers = {(r["method"], r["run"], r["set"], r["organ"], r["cancer"]): r for r in read("by-cancer")}
     # KongNet's shipped settings are the authors', so it has one run.
-    for table_ in (scores, speed):
+    for table_ in (scores, speed, cancers):
         for k in [k for k in table_ if k[:2] == ("kongnet-he", "patina-same")]:
             table_[(k[0], "patina-shipped", *k[2:])] = table_[k]
-    return scores, agree, speed
+    return scores, agree, speed, cancers
 
 
-# The sets that can carry a claim: many patients or images of one cancer, a
-# stated pixel size, and not what the methods were trained on.
+# The cancers that get a score on the front page: at least 15 patients of one cancer in
+# one set (by_cancer.py), which the methods weren't trained on.
 MAIN = [
-    ("puma", "", "Melanoma"),
-    ("nucls", "", "Breast"),
-    ("ocelot", "kidney", "Kidney"),
-    ("ocelot", "endometrium", "Endometrium"),
-    ("ocelot", "stomach", "Stomach"),
-    ("ocelot", "bladder", "Bladder"),
-    ("ocelot", "head-and-neck", "Head and neck"),
-    ("ocelot", "prostate", "Prostate"),
+    ("puma", "skin", "melanoma", "Melanoma"),
+    ("nucls", "breast", "carcinoma", "Breast"),
+    ("ocelot", "kidney", "clear cell carcinoma", "Kidney, clear cell"),
+    ("ocelot", "kidney", "chromophobe carcinoma", "Kidney, chromophobe"),
+    ("ocelot", "endometrium", "endometrioid carcinoma", "Endometrium, endometrioid"),
+    ("ocelot", "stomach", "adenocarcinoma", "Stomach"),
+    ("ocelot", "bladder", "urothelial carcinoma", "Bladder"),
+    ("ocelot", "head and neck", "squamous cell carcinoma", "Head and neck"),
+    ("ocelot", "prostate", "adenocarcinoma", "Prostate"),
 ]
+NAMES = {"puma": "PUMA", "nucls": "NuCLS", "ocelot": "OCELOT"}
 COLOURS = {"cellpose-sam": "#257de0", "stardist-he": "#f47230", "kongnet-he": "#00b894"}
-
-
-def size(name, part):
-    """How many images and patients. PUMA doesn't say which patient an image is from."""
-    with open(HERE.parent / "lists" / f"{name}.csv", newline="") as f:
-        rows = [r for r in csv.DictReader(f) if part in ("", r["part"])]
-    return len(rows), len({r["group"] for r in rows}) if name != "puma" else None
 
 
 def figure():
     """Patina and the original on each cancer in MAIN, one line for each method."""
-    scores, _, _ = load()
+    _, _, _, cancers = load()
     each = 78
     out, bottom = [], 118 + each * len(MAIN)
 
     def x(v):
-        return round(225 + (float(v) - 0.5) * 1000, 1)
+        return round(262 + (float(v) - 0.5) * 925, 1)
 
     def text(at, y, words, px=16, ink="#666666", weight=400, anchor="start"):
         out.append(f'<text x="{at}" y="{y}" font-size="{px}" fill="{ink}" font-weight="{weight}" '
@@ -121,15 +122,15 @@ def figure():
         out.append(f'<line x1="{x(v / 10)}" x2="{x(v / 10)}" y1="72" y2="{bottom - 28}" stroke="#e6e6e6"/>')
         text(x(v / 10), bottom - 4, f"{v / 10:.1f}", 15, anchor="middle")
     text(x(0.75), bottom + 24, "Nuclei found correctly (F1, 1 = perfect)", anchor="middle")
-    for i, (name, part, title) in enumerate(MAIN):
+    for i, (name, organ, cancer, title) in enumerate(MAIN):
         y = 90 + each * i
-        images, people = size(name, part)
+        size = cancers[("stardist-he", "original", name, organ, cancer)]
         if i:
             out.append(f'<line x1="24" x2="725" y1="{y - 17}" y2="{y - 17}" stroke="#e6e6e6"/>')
-        text(24, y + 17, title, 18, "#191919", 650)
-        text(24, y + 37, f"{images} images" + (f", {people} patients" if people else ""), 13)
+        text(24, y + 17, title, 16, "#191919", 650)
+        text(24, y + 37, f"{people(size)}, {NAMES[name]}", 13)
         for j, (m, colour) in enumerate(COLOURS.items()):
-            ours, theirs = (x(scores[(m, run, name, part, "centre")]["f1"]) for run in ("patina-shipped", "original"))
+            ours, theirs = (x(cancers[(m, run, name, organ, cancer)]["f1"]) for run in ("patina-shipped", "original"))
             line = y + 3 + 21 * j
             out.append(f'<line x1="{ours}" x2="{theirs}" y1="{line}" y2="{line}" stroke="{colour}" stroke-width="3"/>')
             ring(theirs, line, colour)
@@ -142,46 +143,56 @@ def figure():
 
 def front():
     """The one page to read."""
-    scores, _, speed = load()
+    scores, _, speed, cancers = load()
 
-    def f1(m, run, name, part):
-        return float(scores[(m, run, name, part, "centre")]["f1"])
+    def f1(m, run, *place):
+        return float(cancers[(m, run, *place)]["f1"])
 
-    rows, gaps = [], []
-    for name, part, title in MAIN:
-        pairs = [(f1(m, "patina-shipped", name, part), f1(m, "original", name, part)) for m in COLOURS]
+    rows, gaps, images = [], [], 0
+    for *place, title in MAIN:
+        size = cancers[("stardist-he", "original", *place)]
+        images += int(size["images"])
+        pairs = [(f1(m, "patina-shipped", *place), f1(m, "original", *place)) for m in COLOURS]
         gaps += [round(theirs, 2) - round(ours, 2) for ours, theirs in pairs]  # as the table shows them
-        rows.append([title, *(f"{ours:.2f} ({theirs:.2f})" for ours, theirs in pairs)])
-    sizes = [size(name, part) for name, part, _ in MAIN]
-    images = sum(n for n, _ in sizes)
-    other = [f1(m, "patina-shipped", n, p) for n, p, _ in MAIN if n != "puma" for m in COLOURS]
-    skin = [f1(m, "patina-shipped", "puma", "") for m in COLOURS]
-    low = [f1("nuclei-threshold", "patina-shipped", n, p) for n, p, _ in MAIN]
+        rows.append([title, NAMES[place[0]], people(size), *(f"{ours:.2f} ({theirs:.2f})" for ours, theirs in pairs)])
+    few = [f"{r['organ']}, {r['cancer'].removesuffix(' carcinoma')} ({r['patients']})" for k, r in sorted(cancers.items())
+           if k[:3] == ("stardist-he", "original", "ocelot") and r["scored"] == "no"]
+    low = [f1("nuclei-threshold", "patina-shipped", *p) for *p, _ in MAIN]
+    pairs = sorted(float(r["f1"]) for r in read("people") if r["set"] == "nucls")
     worst = max(gaps)
+    ours = [f1(m, "patina-shipped", *p) for *p, _ in MAIN for m in COLOURS]
     times = ", ".join(f"{METHODS[m]} {speed[(m, 'patina-shipped', 'puma')]:.0f}" for m in COLOURS)
-    return f"""# Finding nuclei on H&E: Patina against the original programs
+    return f"""# How well Patina finds nuclei on H&E
 
 <!-- Made by report.py from the tables in this folder. Change that, not this page. -->
 
-**On eight cancers, Patina finds nuclei about as well as the programs its methods come from.**
+**On nine cancers, the three methods score F1 {min(ours):.2f} to {max(ours):.2f}. Each does about as well in Patina as in its authors' own program.**
 
-![Eight cancers, three methods each. Patina's score is at most {worst:.2f} below the original program's.](figure.svg)
+![Nine cancers, three methods each. Patina's score is at most {worst:.2f} below the original program's.](figure.svg)
 
 *{images} H&E images, scored against nuclei that people marked. Dots are Patina as you get it, rings are the
 authors' own programs. Where a dot is left of its ring, the gap is {worst:.2f} at most. StarDist often scores higher in Patina
 because Patina starts with other settings.*
 
-{table(["Cancer", *(METHODS[m] for m in COLOURS)], rows)}
+{table(["Cancer", "Images from", "People", *(METHODS[m] for m in COLOURS)], rows)}
 
-F1 for Patina, with the original program in brackets. 1 is perfect.
+F1 for Patina, with the original program in brackets. 1 is perfect. **Compare cancers only where the images are from the same set:**
+other people marked the others.
+
+**People don't score 1 either.** Six pathologists who marked the same breast cancer fields on their own agreed with each other
+at F1 {pairs[len(pairs) // 2]:.2f} (from {pairs[0]:.2f} to {pairs[-1]:.2f} for the 15 pairs, 5 patients).
+
+**Too few patients so far** for a score of their own: {"; ".join(few)}. We ask for 15.
+PUMA counts cases, 50 primary and 50 metastatic, and doesn't name patients. Even if everybody gave one of each, that is 50 people.
+
+**No images of named patients yet** for lung, colorectal, ovarian, pancreatic, liver, thyroid and brain cancer, or for lymphoma.
 
 **What we can't say**
 
 - **Which method is best.** The three are close, StarDist's settings were chosen on 10 of the melanoma images, and
-  Cellpose-SAM and KongNet may have learned from some of the patients of the other seven cancers.
-- **That melanoma is easier.** Scores are {min(skin):.2f} to {max(skin):.2f} there and {min(other):.2f} to {max(other):.2f} on the others, but other people marked those images, and
-  some nuclei you can see have no mark. A method that finds one is counted as wrong.
-- **How far to trust a count.** Check some fields of your own slides by hand.
+  Cellpose-SAM and KongNet may have learned from some of the patients of the other cancers.
+- **How far to trust a count.** Some nuclei you can see have no mark, and a method that finds one is counted as wrong.
+  Check some fields of your own slides by hand.
 
 No pathologist has checked these results.
 
@@ -191,14 +202,15 @@ No pathologist has checked these results.
 
 **How it was done.** A nucleus counts as found when its centre is within 3 µm of a marked one. F1 joins the share
 of marked nuclei that were found and the share of found nuclei that were marked. The images are
-[PUMA](https://zenodo.org/records/15050523) (melanoma), [NuCLS](https://sites.google.com/view/nucls/single-rater) (breast) and
-[OCELOT](https://zenodo.org/records/8417503) (the other six, by Lunit), chosen by a fixed rule before any was scored.
+[PUMA](https://zenodo.org/records/15050523), [NuCLS](https://sites.google.com/view/nucls/single-rater) and
+[OCELOT](https://zenodo.org/records/8417503) (by Lunit), chosen by a fixed rule before any was scored. The cancers are those the
+Genomic Data Commons records for each patient, and were looked up afterwards.
 [Settings, image lists and how to run it again](../README.md), and [all the scores](details.md), also on sets we don't lean on.
 """
 
 
 def details():
-    scores, agree, speed = load()
+    scores, agree, speed, cancers = load()
 
     def scored(rule, sets):
         rows = []
@@ -235,6 +247,17 @@ def details():
                 ("cellbindb", p, f"CellBinDB, {n}") for p, n in (("Lung", "lung"), ("Ovarian", "ovary"), ("Pancreas", "pancreas"))]:
             rows.append([title, *(f"{float(scores[(m, run, s, part, "centre")]['count_ratio']) * 100:.0f}" for m in METHODS)])
         return table(["Images", *METHODS.values()], rows)
+
+    def by_cancer(run):
+        rows = []
+        for name in NAMES:
+            for (organ, cancer) in sorted({k[3:] for k in cancers if k[2] == name}):
+                found = {m: cancers.get((m, run, name, organ, cancer)) for m in METHODS}
+                size = found["stardist-he"]
+                rows.append([f"{organ[0].upper()}{organ[1:]}, {cancer}" + ("" if size["scored"] == "yes" else " (too few so far)"),
+                             NAMES[name], people(size), size["images"],
+                             *(score(r) + f", {share(r['share_found'])}" if r else "" for r in found.values())])
+        return table(["Cancer", "Set", "People", "Images", *METHODS.values()], rows)
 
     names = [m for m in METHODS if any(k[0] == m for k in agree)]
     pairs = [[SETS[s], *(f"{float(agree[(m, s, 'with')]['f1']):.3f}, {float(agree[(m, s, 'without')]['f1']):.3f}"
@@ -318,13 +341,21 @@ The middle value, on four processor cores. Machines differ, so read it as "about
 
 {parts("patina-shipped", "puma", "centre")}
 
-## OCELOT by cancer, Patina as shipped
+## By cancer, Patina as shipped
 
-{parts("patina-shipped", "ocelot", "centre")}
+F1 with its range, then the share of marked nuclei that were found. That share doesn't suffer from nuclei people left
+unmarked. A cancer with fewer than 15 patients in a set has too few so far.
+
+{by_cancer("patina-shipped")}
 
 The original programs on the same images:
 
-{parts("original", "ocelot", "centre")}
+{by_cancer("original")}
+
+**OCELOT's marks are not complete.** In 17 of its 497 images each of the three networks found more than 2.5 times as many nuclei as
+are marked. We looked at six of these: many nuclei that are plain to see, in muscle, stroma and vessels, have no mark. Without the 17 no cancer's
+F1 moves by more than 0.02, so they stay in. It is also why images with few marked nuclei score so low: the number of marks explains 47% of the
+difference in F1 between images, but 1% of the difference in the share found.
 
 ## CellBinDB by tissue, Patina as shipped
 
@@ -340,10 +371,18 @@ The original programs on the same images:
 
 {parts("patina-shipped", "pannuke", "centre")}
 
+## KongNet's types of nuclei by organ
+
+How many of the nuclei it found got the type people gave them, of five types, and F1 for finding them. PanNuke fold 3, 50 images for each organ or
+all there are. Patients aren't named and may be among those it learned from, so no organ has a score to lean on.
+
+{table(["Organ", "Images", "Right type", "F1, any type"], [[r["organ"][0].upper() + r["organ"][1:], r["images"],
+       f"{float(r['right_type']):.0%} ({float(r['right_type_low']):.0%} to {float(r['right_type_high']):.0%})", score(r)] for r in read("types-by-organ")])}
+
 ## The tables
 
-`scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, and
-`images.csv` the counts of each image. [The scorer](../score.py) made them in
+`scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, `by-cancer.csv` has
+every organ and cancer of every set, `types-by-organ.csv` KongNet's types, `people.csv` how pathologists agree with each other, and `images.csv` the counts of each image. [The scorer](../score.py) made them in
 [this run](https://github.com/jim-bo/patina/actions/runs/52699947949), and [this one](https://github.com/jim-bo/patina/actions/runs/52744637991) for OCELOT.
 """
 

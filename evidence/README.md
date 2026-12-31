@@ -37,7 +37,7 @@ A test says where the answer comes from and whether the method had seen the imag
 | `setting` | One row of the grid, from [`settings.toml`](settings.toml) |
 | `answer` | `people` (someone marked or checked it), `lab` (a laboratory test), `made` (we made the images), `original` (only compared with the original program) |
 | `fresh` | `yes` only if neither the method nor our settings had seen the images. `no` if they had. `unknown` if it can't be ruled out. `why` gives the reason |
-| `few` | `true` for a handful of images: a try-out, not a measurement |
+| `few` | `true` for a handful of images, or fewer than 15 patients of the cancer: a try-out, not a measurement |
 | `short`, `score` | The result in a few words for the grid, and in full |
 | `by` | Who ran it, if it wasn't Patina's developers |
 

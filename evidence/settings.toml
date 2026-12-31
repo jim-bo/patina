@@ -19,8 +19,8 @@ head-and-neck = "Head and neck cancer"
 thyroid = "Thyroid cancer"
 brain = "Brain tumours"
 lymphoma = "Lymphoma"
-mixed = "Several cancers or tissues together"
-organs = "Organs (not a cancer set)"
+mixed = "Several organs or cancers, not scored one by one"
+organs = "Organs, mostly without cancer"
 
 [scans]
 adults = "Adults"

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="750" height="782" viewBox="0 0 750 782" font-family="Inter, Helvetica, Arial, sans-serif">
-<rect width="750" height="782" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="750" height="860" viewBox="0 0 750 860" font-family="Inter, Helvetica, Arial, sans-serif">
+<rect width="750" height="860" fill="#ffffff"/>
 <circle cx="34" cy="34" r="6" fill="#257de0"/>
 <text x="48" y="40" font-size="16" fill="#191919" font-weight="400" text-anchor="start">Cellpose-SAM</text>
 <circle cx="184" cy="34" r="6" fill="#f47230"/>
@@ -10,112 +10,124 @@
 <text x="417" y="40" font-size="16" fill="#666666" font-weight="400" text-anchor="start">Patina</text>
 <circle cx="499" cy="34" r="10" fill="#ffffff" stroke="#666666" stroke-width="2"/>
 <text x="517" y="40" font-size="16" fill="#666666" font-weight="400" text-anchor="start">Original program</text>
-<line x1="225.0" x2="225.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="225.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.5</text>
-<line x1="325.0" x2="325.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="325.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.6</text>
-<line x1="425.0" x2="425.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="425.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.7</text>
-<line x1="525.0" x2="525.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="525.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.8</text>
-<line x1="625.0" x2="625.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="625.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.9</text>
-<line x1="725.0" x2="725.0" y1="72" y2="714" stroke="#e6e6e6"/>
-<text x="725.0" y="738" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">1.0</text>
-<text x="475.0" y="766" font-size="16" fill="#666666" font-weight="400" text-anchor="middle">Nuclei found correctly (F1, 1 = perfect)</text>
-<text x="24" y="107" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Melanoma</text>
-<text x="24" y="127" font-size="13" fill="#666666" font-weight="400" text-anchor="start">100 images</text>
-<line x1="639.3" x2="651.2" y1="93" y2="93" stroke="#257de0" stroke-width="3"/>
-<circle cx="651.2" cy="93" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="639.3" cy="93" r="6" fill="#257de0"/>
-<line x1="633.5" x2="602.5" y1="114" y2="114" stroke="#f47230" stroke-width="3"/>
-<circle cx="602.5" cy="114" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="633.5" cy="114" r="6" fill="#f47230"/>
-<line x1="594.9" x2="594.4" y1="135" y2="135" stroke="#00b894" stroke-width="3"/>
-<circle cx="594.4" cy="135" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="594.9" cy="135" r="6" fill="#00b894"/>
+<line x1="262.0" x2="262.0" y1="72" y2="792" stroke="#e6e6e6"/>
+<text x="262.0" y="816" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.5</text>
+<line x1="354.5" x2="354.5" y1="72" y2="792" stroke="#e6e6e6"/>
+<text x="354.5" y="816" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.6</text>
+<line x1="447.0" x2="447.0" y1="72" y2="792" stroke="#e6e6e6"/>
+<text x="447.0" y="816" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.7</text>
+<line x1="539.5" x2="539.5" y1="72" y2="792" stroke="#e6e6e6"/>
+<text x="539.5" y="816" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.8</text>
+<line x1="632.0" x2="632.0" y1="72" y2="792" stroke="#e6e6e6"/>
+<text x="632.0" y="816" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">0.9</text>
+<line x1="724.5" x2="724.5" y1="72" y2="792" stroke="#e6e6e6"/>
+<text x="724.5" y="816" font-size="15" fill="#666666" font-weight="400" text-anchor="middle">1.0</text>
+<text x="493.2" y="844" font-size="16" fill="#666666" font-weight="400" text-anchor="middle">Nuclei found correctly (F1, 1 = perfect)</text>
+<text x="24" y="107" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Melanoma</text>
+<text x="24" y="127" font-size="13" fill="#666666" font-weight="400" text-anchor="start">100 cases, PUMA</text>
+<line x1="645.2" x2="656.2" y1="93" y2="93" stroke="#257de0" stroke-width="3"/>
+<circle cx="656.2" cy="93" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="645.2" cy="93" r="6" fill="#257de0"/>
+<line x1="639.9" x2="611.2" y1="114" y2="114" stroke="#f47230" stroke-width="3"/>
+<circle cx="611.2" cy="114" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="639.9" cy="114" r="6" fill="#f47230"/>
+<line x1="604.2" x2="603.7" y1="135" y2="135" stroke="#00b894" stroke-width="3"/>
+<circle cx="603.7" cy="135" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="604.2" cy="135" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="151" y2="151" stroke="#e6e6e6"/>
-<text x="24" y="185" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Breast</text>
-<text x="24" y="205" font-size="13" fill="#666666" font-weight="400" text-anchor="start">356 images, 122 patients</text>
-<line x1="526.6" x2="519.9" y1="171" y2="171" stroke="#257de0" stroke-width="3"/>
-<circle cx="519.9" cy="171" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="526.6" cy="171" r="6" fill="#257de0"/>
-<line x1="558.6" x2="509.4" y1="192" y2="192" stroke="#f47230" stroke-width="3"/>
-<circle cx="509.4" cy="192" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="558.6" cy="192" r="6" fill="#f47230"/>
-<line x1="484.0" x2="483.2" y1="213" y2="213" stroke="#00b894" stroke-width="3"/>
-<circle cx="483.2" cy="213" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="484.0" cy="213" r="6" fill="#00b894"/>
+<text x="24" y="185" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Breast</text>
+<text x="24" y="205" font-size="13" fill="#666666" font-weight="400" text-anchor="start">122 patients, NuCLS</text>
+<line x1="541.0" x2="534.8" y1="171" y2="171" stroke="#257de0" stroke-width="3"/>
+<circle cx="534.8" cy="171" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="541.0" cy="171" r="6" fill="#257de0"/>
+<line x1="570.6" x2="525.1" y1="192" y2="192" stroke="#f47230" stroke-width="3"/>
+<circle cx="525.1" cy="192" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="570.6" cy="192" r="6" fill="#f47230"/>
+<line x1="501.6" x2="500.8" y1="213" y2="213" stroke="#00b894" stroke-width="3"/>
+<circle cx="500.8" cy="213" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="501.6" cy="213" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="229" y2="229" stroke="#e6e6e6"/>
-<text x="24" y="263" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Kidney</text>
-<text x="24" y="283" font-size="13" fill="#666666" font-weight="400" text-anchor="start">175 images, 72 patients</text>
-<line x1="575.6" x2="579.2" y1="249" y2="249" stroke="#257de0" stroke-width="3"/>
-<circle cx="579.2" cy="249" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="575.6" cy="249" r="6" fill="#257de0"/>
-<line x1="572.2" x2="562.1" y1="270" y2="270" stroke="#f47230" stroke-width="3"/>
-<circle cx="562.1" cy="270" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="572.2" cy="270" r="6" fill="#f47230"/>
-<line x1="559.7" x2="553.8" y1="291" y2="291" stroke="#00b894" stroke-width="3"/>
-<circle cx="553.8" cy="291" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="559.7" cy="291" r="6" fill="#00b894"/>
+<text x="24" y="263" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Kidney, clear cell</text>
+<text x="24" y="283" font-size="13" fill="#666666" font-weight="400" text-anchor="start">19 patients, OCELOT</text>
+<line x1="602.5" x2="600.9" y1="249" y2="249" stroke="#257de0" stroke-width="3"/>
+<circle cx="600.9" cy="249" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="602.5" cy="249" r="6" fill="#257de0"/>
+<line x1="570.8" x2="553.9" y1="270" y2="270" stroke="#f47230" stroke-width="3"/>
+<circle cx="553.9" cy="270" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="570.8" cy="270" r="6" fill="#f47230"/>
+<line x1="542.0" x2="533.5" y1="291" y2="291" stroke="#00b894" stroke-width="3"/>
+<circle cx="533.5" cy="291" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="542.0" cy="291" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="307" y2="307" stroke="#e6e6e6"/>
-<text x="24" y="341" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Endometrium</text>
-<text x="24" y="361" font-size="13" fill="#666666" font-weight="400" text-anchor="start">121 images, 52 patients</text>
-<line x1="501.7" x2="504.4" y1="327" y2="327" stroke="#257de0" stroke-width="3"/>
-<circle cx="504.4" cy="327" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="501.7" cy="327" r="6" fill="#257de0"/>
-<line x1="477.2" x2="432.5" y1="348" y2="348" stroke="#f47230" stroke-width="3"/>
-<circle cx="432.5" cy="348" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="477.2" cy="348" r="6" fill="#f47230"/>
-<line x1="477.1" x2="466.9" y1="369" y2="369" stroke="#00b894" stroke-width="3"/>
-<circle cx="466.9" cy="369" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="477.1" cy="369" r="6" fill="#00b894"/>
+<text x="24" y="341" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Kidney, chromophobe</text>
+<text x="24" y="361" font-size="13" fill="#666666" font-weight="400" text-anchor="start">41 patients, OCELOT</text>
+<line x1="566.2" x2="571.1" y1="327" y2="327" stroke="#257de0" stroke-width="3"/>
+<circle cx="571.1" cy="327" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="566.2" cy="327" r="6" fill="#257de0"/>
+<line x1="588.7" x2="589.3" y1="348" y2="348" stroke="#f47230" stroke-width="3"/>
+<circle cx="589.3" cy="348" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="588.7" cy="348" r="6" fill="#f47230"/>
+<line x1="588.5" x2="581.1" y1="369" y2="369" stroke="#00b894" stroke-width="3"/>
+<circle cx="581.1" cy="369" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="588.5" cy="369" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="385" y2="385" stroke="#e6e6e6"/>
-<text x="24" y="419" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Stomach</text>
-<text x="24" y="439" font-size="13" fill="#666666" font-weight="400" text-anchor="start">60 images, 26 patients</text>
-<line x1="542.1" x2="544.7" y1="405" y2="405" stroke="#257de0" stroke-width="3"/>
-<circle cx="544.7" cy="405" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="542.1" cy="405" r="6" fill="#257de0"/>
-<line x1="516.2" x2="500.6" y1="426" y2="426" stroke="#f47230" stroke-width="3"/>
-<circle cx="500.6" cy="426" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="516.2" cy="426" r="6" fill="#f47230"/>
-<line x1="523.2" x2="514.4" y1="447" y2="447" stroke="#00b894" stroke-width="3"/>
-<circle cx="514.4" cy="447" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="523.2" cy="447" r="6" fill="#00b894"/>
+<text x="24" y="419" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Endometrium, endometrioid</text>
+<text x="24" y="439" font-size="13" fill="#666666" font-weight="400" text-anchor="start">39 patients, OCELOT</text>
+<line x1="520.3" x2="523.7" y1="405" y2="405" stroke="#257de0" stroke-width="3"/>
+<circle cx="523.7" cy="405" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="520.3" cy="405" r="6" fill="#257de0"/>
+<line x1="500.6" x2="457.5" y1="426" y2="426" stroke="#f47230" stroke-width="3"/>
+<circle cx="457.5" cy="426" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="500.6" cy="426" r="6" fill="#f47230"/>
+<line x1="497.0" x2="488.2" y1="447" y2="447" stroke="#00b894" stroke-width="3"/>
+<circle cx="488.2" cy="447" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="497.0" cy="447" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="463" y2="463" stroke="#e6e6e6"/>
-<text x="24" y="497" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Bladder</text>
-<text x="24" y="517" font-size="13" fill="#666666" font-weight="400" text-anchor="start">64 images, 25 patients</text>
-<line x1="536.3" x2="528.0" y1="483" y2="483" stroke="#257de0" stroke-width="3"/>
-<circle cx="528.0" cy="483" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="536.3" cy="483" r="6" fill="#257de0"/>
-<line x1="480.7" x2="492.8" y1="504" y2="504" stroke="#f47230" stroke-width="3"/>
-<circle cx="492.8" cy="504" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="480.7" cy="504" r="6" fill="#f47230"/>
-<line x1="506.8" x2="498.3" y1="525" y2="525" stroke="#00b894" stroke-width="3"/>
-<circle cx="498.3" cy="525" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="506.8" cy="525" r="6" fill="#00b894"/>
+<text x="24" y="497" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Stomach</text>
+<text x="24" y="517" font-size="13" fill="#666666" font-weight="400" text-anchor="start">26 patients, OCELOT</text>
+<line x1="555.3" x2="557.7" y1="483" y2="483" stroke="#257de0" stroke-width="3"/>
+<circle cx="557.7" cy="483" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="555.3" cy="483" r="6" fill="#257de0"/>
+<line x1="531.4" x2="516.9" y1="504" y2="504" stroke="#f47230" stroke-width="3"/>
+<circle cx="516.9" cy="504" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="531.4" cy="504" r="6" fill="#f47230"/>
+<line x1="537.8" x2="529.7" y1="525" y2="525" stroke="#00b894" stroke-width="3"/>
+<circle cx="529.7" cy="525" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="537.8" cy="525" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="541" y2="541" stroke="#e6e6e6"/>
-<text x="24" y="575" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Head and neck</text>
-<text x="24" y="595" font-size="13" fill="#666666" font-weight="400" text-anchor="start">44 images, 20 patients</text>
-<line x1="528.0" x2="527.6" y1="561" y2="561" stroke="#257de0" stroke-width="3"/>
-<circle cx="527.6" cy="561" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="528.0" cy="561" r="6" fill="#257de0"/>
-<line x1="495.9" x2="452.4" y1="582" y2="582" stroke="#f47230" stroke-width="3"/>
-<circle cx="452.4" cy="582" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="495.9" cy="582" r="6" fill="#f47230"/>
-<line x1="483.8" x2="470.9" y1="603" y2="603" stroke="#00b894" stroke-width="3"/>
-<circle cx="470.9" cy="603" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="483.8" cy="603" r="6" fill="#00b894"/>
+<text x="24" y="575" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Bladder</text>
+<text x="24" y="595" font-size="13" fill="#666666" font-weight="400" text-anchor="start">25 patients, OCELOT</text>
+<line x1="550.0" x2="542.3" y1="561" y2="561" stroke="#257de0" stroke-width="3"/>
+<circle cx="542.3" cy="561" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="550.0" cy="561" r="6" fill="#257de0"/>
+<line x1="498.5" x2="509.7" y1="582" y2="582" stroke="#f47230" stroke-width="3"/>
+<circle cx="509.7" cy="582" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="498.5" cy="582" r="6" fill="#f47230"/>
+<line x1="522.7" x2="514.8" y1="603" y2="603" stroke="#00b894" stroke-width="3"/>
+<circle cx="514.8" cy="603" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="522.7" cy="603" r="6" fill="#00b894"/>
 <line x1="24" x2="725" y1="619" y2="619" stroke="#e6e6e6"/>
-<text x="24" y="653" font-size="18" fill="#191919" font-weight="650" text-anchor="start">Prostate</text>
-<text x="24" y="673" font-size="13" fill="#666666" font-weight="400" text-anchor="start">40 images, 15 patients</text>
-<line x1="544.5" x2="547.8" y1="639" y2="639" stroke="#257de0" stroke-width="3"/>
-<circle cx="547.8" cy="639" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="544.5" cy="639" r="6" fill="#257de0"/>
-<line x1="532.8" x2="514.3" y1="660" y2="660" stroke="#f47230" stroke-width="3"/>
-<circle cx="514.3" cy="660" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
-<circle cx="532.8" cy="660" r="6" fill="#f47230"/>
-<line x1="537.5" x2="531.6" y1="681" y2="681" stroke="#00b894" stroke-width="3"/>
-<circle cx="531.6" cy="681" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
-<circle cx="537.5" cy="681" r="6" fill="#00b894"/>
+<text x="24" y="653" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Head and neck</text>
+<text x="24" y="673" font-size="13" fill="#666666" font-weight="400" text-anchor="start">20 patients, OCELOT</text>
+<line x1="542.3" x2="541.9" y1="639" y2="639" stroke="#257de0" stroke-width="3"/>
+<circle cx="541.9" cy="639" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="542.3" cy="639" r="6" fill="#257de0"/>
+<line x1="512.6" x2="472.3" y1="660" y2="660" stroke="#f47230" stroke-width="3"/>
+<circle cx="472.3" cy="660" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="512.6" cy="660" r="6" fill="#f47230"/>
+<line x1="501.4" x2="489.5" y1="681" y2="681" stroke="#00b894" stroke-width="3"/>
+<circle cx="489.5" cy="681" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="501.4" cy="681" r="6" fill="#00b894"/>
+<line x1="24" x2="725" y1="697" y2="697" stroke="#e6e6e6"/>
+<text x="24" y="731" font-size="16" fill="#191919" font-weight="650" text-anchor="start">Prostate</text>
+<text x="24" y="751" font-size="13" fill="#666666" font-weight="400" text-anchor="start">15 patients, OCELOT</text>
+<line x1="557.5" x2="560.6" y1="717" y2="717" stroke="#257de0" stroke-width="3"/>
+<circle cx="560.6" cy="717" r="10" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="557.5" cy="717" r="6" fill="#257de0"/>
+<line x1="546.7" x2="529.6" y1="738" y2="738" stroke="#f47230" stroke-width="3"/>
+<circle cx="529.6" cy="738" r="10" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<circle cx="546.7" cy="738" r="6" fill="#f47230"/>
+<line x1="551.1" x2="545.6" y1="759" y2="759" stroke="#00b894" stroke-width="3"/>
+<circle cx="545.6" cy="759" r="10" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<circle cx="551.1" cy="759" r="6" fill="#00b894"/>
 </svg>

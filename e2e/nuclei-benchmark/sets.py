@@ -28,6 +28,7 @@ SETS = {
     "puma": {"title": "PUMA", "um": 0.2263, "rule": "outline", "group": "image"},
     "nucls": {"title": "NuCLS, corrected single-rater set", "um": 0.2, "rule": "centre", "group": "patient"},
     "ocelot": {"title": "OCELOT 2023", "um": 0.1943, "rule": "centre", "group": "patient"},
+    "pancan": {"title": "Pan-Cancer-Nuclei-Seg, the images corrected by hand", "um": 0.25, "rule": "outline", "group": "patient"},
     "nuinsseg": {"title": "NuInsSeg, human part", "um": 0.25, "assumed": True, "rule": "outline", "group": "image"},
     "pannuke": {"title": "PanNuke, fold 3", "um": 0.25, "rule": "outline", "group": "image"},
     "cellbindb": {"title": "CellBinDB, human H&E part", "um": 0.25, "assumed": True, "rule": "outline", "group": "image"},
@@ -42,6 +43,10 @@ FILES = {
     "ocelot": [(ZENODO.format(8417503, "ocelot2023_v1.0.1.zip"), "all.zip", "215230295b0440b4dc356519ef9ff644")],
     "nuinsseg": [(ZENODO.format(10518968, "NuInsSeg.zip"), "all.zip", "08f9a33e23e983d82ee93aa58e69d095")],
     "cellbindb": [(ZENODO.format(14312044, "CellBinDB.zip"), "all.zip", "e770f1287619eb45e74d131430e20fe5")],
+    "pancan": [(
+        "https://huggingface.co/datasets/MedOtter/Pan-Cancer-Nuclei-Seg/resolve/2b7c155ecb4e77f936a8a315a61cd15d3cf42a09/data/train-00000-of-00001.parquet",
+        "all.parquet", "2e1a81ad363fbecb244e03d87c1c568f",
+    )],
     "pannuke": [(
         "https://huggingface.co/datasets/RationAI/PanNuke/resolve/main/data/fold3-00000-of-00001.parquet",
         "fold3.parquet", "7338162ff1c46e76917a58f9cfb66947",
@@ -242,6 +247,19 @@ def pannuke(rows):
         yield r["id"], im, from_map(lab)
 
 
+def pancan(rows):
+    """The table says each image is 100 µm wide. It isn't: next to the slides, they are the middle 64 µm
+    of such a square, 256 pixels of 0.25 µm, as the paper says. Slides scanned at 0.5 µm were enlarged."""
+    from PIL import Image
+    import pyarrow.parquet as pq
+
+    table = pq.read_table(archive("pancan")[0], columns=["image", "instance_mask"])
+    for r in rows:
+        row = table.slice(int(r["row"]), 1).to_pylist()[0]
+        im = Image.open(io.BytesIO(row["image"]["bytes"])).convert("RGB")
+        yield r["id"], im, from_map(np.asarray(Image.open(io.BytesIO(row["instance_mask"]["bytes"]))).astype(np.int32))
+
+
 def nucls(rows):
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image
@@ -280,4 +298,4 @@ def tcga(rows):
         yield from pool.map(one, rows)
 
 
-READ = {"puma": puma, "nucls": nucls, "ocelot": ocelot, "nuinsseg": nuinsseg, "pannuke": pannuke, "cellbindb": cellbindb, "tcga": tcga}
+READ = {"puma": puma, "nucls": nucls, "ocelot": ocelot, "pancan": pancan, "nuinsseg": nuinsseg, "pannuke": pannuke, "cellbindb": cellbindb, "tcga": tcga}

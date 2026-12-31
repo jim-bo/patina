@@ -127,27 +127,45 @@ The middle value, on four processor cores. Machines differ, so read it as "about
 | metastatic | 50 | 25078 | 0.91 (0.91 to 0.92) | 0.91 (0.90 to 0.91) | 0.87 (0.86 to 0.89) | 0.27 (0.20 to 0.34) |
 | primary | 50 | 23305 | 0.91 (0.91 to 0.92) | 0.91 (0.90 to 0.92) | 0.87 (0.85 to 0.88) | 0.27 (0.20 to 0.35) |
 
-## OCELOT by cancer, Patina as shipped
+## By cancer, Patina as shipped
 
-| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| bladder | 64 | 10655 | 0.81 (0.78 to 0.83) | 0.76 (0.69 to 0.80) | 0.78 (0.75 to 0.81) | 0.43 (0.36 to 0.50) |
-| endometrium | 121 | 28745 | 0.78 (0.75 to 0.80) | 0.75 (0.72 to 0.78) | 0.75 (0.72 to 0.78) | 0.34 (0.27 to 0.40) |
-| head-and-neck | 44 | 8468 | 0.80 (0.77 to 0.82) | 0.77 (0.73 to 0.80) | 0.76 (0.73 to 0.78) | 0.44 (0.33 to 0.55) |
-| kidney | 175 | 23802 | 0.85 (0.83 to 0.87) | 0.85 (0.83 to 0.86) | 0.83 (0.82 to 0.85) | 0.59 (0.52 to 0.65) |
-| prostate | 40 | 7042 | 0.82 (0.80 to 0.84) | 0.81 (0.79 to 0.83) | 0.81 (0.79 to 0.83) | 0.43 (0.33 to 0.53) |
-| stomach | 60 | 8164 | 0.82 (0.79 to 0.84) | 0.79 (0.77 to 0.81) | 0.80 (0.77 to 0.82) | 0.59 (0.53 to 0.64) |
+F1 with its range, then the share of marked nuclei that were found. That share doesn't suffer from nuclei people left
+unmarked. A cancer with fewer than 15 patients in a set has too few so far.
+
+| Cancer | Set | People | Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Skin, melanoma | PUMA | 100 cases | 100 | 0.91 (0.91 to 0.92), 86% | 0.91 (0.90 to 0.91), 89% | 0.87 (0.86 to 0.88), 80% | 0.27 (0.22 to 0.32), 17% |
+| Breast, carcinoma | NuCLS | 122 patients | 356 | 0.80 (0.79 to 0.81), 85% | 0.83 (0.82 to 0.85), 88% | 0.76 (0.75 to 0.77), 80% | 0.38 (0.33 to 0.42), 28% |
+| Bladder, urothelial carcinoma | OCELOT | 25 patients | 64 | 0.81 (0.78 to 0.83), 80% | 0.76 (0.69 to 0.80), 81% | 0.78 (0.75 to 0.81), 76% | 0.43 (0.36 to 0.50), 34% |
+| Endometrium, endometrioid carcinoma | OCELOT | 39 patients | 89 | 0.78 (0.75 to 0.81), 73% | 0.76 (0.73 to 0.78), 74% | 0.75 (0.72 to 0.78), 71% | 0.31 (0.24 to 0.37), 20% |
+| Endometrium, serous carcinoma (too few so far) | OCELOT | 13 patients | 32 | 0.77 (0.70 to 0.82), 71% | 0.74 (0.65 to 0.79), 70% | 0.75 (0.67 to 0.79), 70% | 0.42 (0.28 to 0.55), 29% |
+| Head and neck, squamous cell carcinoma | OCELOT | 20 patients | 44 | 0.80 (0.77 to 0.82), 78% | 0.77 (0.73 to 0.80), 76% | 0.76 (0.73 to 0.78), 72% | 0.44 (0.33 to 0.55), 31% |
+| Kidney, chromophobe carcinoma | OCELOT | 41 patients | 95 | 0.83 (0.80 to 0.85), 76% | 0.85 (0.83 to 0.87), 85% | 0.85 (0.84 to 0.87), 82% | 0.68 (0.60 to 0.75), 61% |
+| Kidney, clear cell carcinoma | OCELOT | 19 patients | 50 | 0.87 (0.85 to 0.89), 83% | 0.83 (0.80 to 0.86), 83% | 0.80 (0.77 to 0.83), 73% | 0.59 (0.44 to 0.70), 47% |
+| Kidney, papillary carcinoma (too few so far) | OCELOT | 12 patients | 30 | 0.86 (0.81 to 0.89), 82% | 0.85 (0.81 to 0.88), 85% | 0.84 (0.80 to 0.87), 79% | 0.42 (0.30 to 0.53), 29% |
+| Prostate, adenocarcinoma | OCELOT | 15 patients | 40 | 0.82 (0.80 to 0.84), 78% | 0.81 (0.79 to 0.83), 83% | 0.81 (0.79 to 0.83), 81% | 0.43 (0.33 to 0.53), 32% |
+| Stomach, adenocarcinoma | OCELOT | 26 patients | 60 | 0.82 (0.79 to 0.84), 81% | 0.79 (0.77 to 0.81), 83% | 0.80 (0.77 to 0.82), 84% | 0.59 (0.53 to 0.64), 48% |
 
 The original programs on the same images:
 
-| Part | Images | Labelled nuclei | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
-| --- | --- | --- | --- | --- | --- | --- |
-| bladder | 64 | 10655 | 0.80 (0.77 to 0.83) | 0.77 (0.74 to 0.79) | 0.77 (0.74 to 0.80) |  |
-| endometrium | 121 | 28745 | 0.78 (0.75 to 0.80) | 0.71 (0.67 to 0.74) | 0.74 (0.71 to 0.77) |  |
-| head-and-neck | 44 | 8468 | 0.80 (0.77 to 0.83) | 0.73 (0.68 to 0.77) | 0.75 (0.71 to 0.77) |  |
-| kidney | 175 | 23802 | 0.85 (0.84 to 0.87) | 0.84 (0.82 to 0.86) | 0.83 (0.81 to 0.84) |  |
-| prostate | 40 | 7042 | 0.82 (0.80 to 0.84) | 0.79 (0.77 to 0.81) | 0.81 (0.79 to 0.83) |  |
-| stomach | 60 | 8164 | 0.82 (0.79 to 0.84) | 0.78 (0.74 to 0.81) | 0.79 (0.76 to 0.81) |  |
+| Cancer | Set | People | Images | Cellpose-SAM | StarDist | KongNet | Nuclei by threshold |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Skin, melanoma | PUMA | 100 cases | 100 | 0.93 (0.92 to 0.93), 89% | 0.88 (0.87 to 0.89), 80% | 0.87 (0.86 to 0.88), 80% |  |
+| Breast, carcinoma | NuCLS | 122 patients | 356 | 0.79 (0.78 to 0.81), 87% | 0.78 (0.77 to 0.80), 77% | 0.76 (0.75 to 0.77), 78% |  |
+| Bladder, urothelial carcinoma | OCELOT | 25 patients | 64 | 0.80 (0.77 to 0.83), 82% | 0.77 (0.74 to 0.79), 71% | 0.77 (0.74 to 0.80), 75% |  |
+| Endometrium, endometrioid carcinoma | OCELOT | 39 patients | 89 | 0.78 (0.75 to 0.81), 75% | 0.71 (0.67 to 0.75), 61% | 0.74 (0.71 to 0.77), 70% |  |
+| Endometrium, serous carcinoma (too few so far) | OCELOT | 13 patients | 32 | 0.77 (0.70 to 0.82), 72% | 0.70 (0.60 to 0.76), 59% | 0.73 (0.66 to 0.78), 69% |  |
+| Head and neck, squamous cell carcinoma | OCELOT | 20 patients | 44 | 0.80 (0.77 to 0.83), 79% | 0.73 (0.68 to 0.77), 63% | 0.75 (0.71 to 0.77), 70% |  |
+| Kidney, chromophobe carcinoma | OCELOT | 41 patients | 95 | 0.83 (0.81 to 0.85), 77% | 0.85 (0.84 to 0.87), 80% | 0.84 (0.83 to 0.86), 81% |  |
+| Kidney, clear cell carcinoma | OCELOT | 19 patients | 50 | 0.87 (0.85 to 0.88), 84% | 0.82 (0.78 to 0.85), 74% | 0.79 (0.76 to 0.82), 72% |  |
+| Kidney, papillary carcinoma (too few so far) | OCELOT | 12 patients | 30 | 0.87 (0.82 to 0.90), 85% | 0.84 (0.77 to 0.88), 77% | 0.84 (0.80 to 0.87), 79% |  |
+| Prostate, adenocarcinoma | OCELOT | 15 patients | 40 | 0.82 (0.80 to 0.84), 81% | 0.79 (0.77 to 0.81), 74% | 0.81 (0.79 to 0.83), 81% |  |
+| Stomach, adenocarcinoma | OCELOT | 26 patients | 60 | 0.82 (0.79 to 0.84), 82% | 0.78 (0.74 to 0.81), 72% | 0.79 (0.76 to 0.81), 83% |  |
+
+**OCELOT's marks are not complete.** In 17 of its 497 images each of the three networks found more than 2.5 times as many nuclei as
+are marked. We looked at six of these: many nuclei that are plain to see, in muscle, stroma and vessels, have no mark. Without the 17 no cancer's
+F1 moves by more than 0.02, so they stay in. It is also why images with few marked nuclei score so low: the number of marks explains 47% of the
+difference in F1 between images, but 1% of the difference in the share found.
 
 ## CellBinDB by tissue, Patina as shipped
 
@@ -191,8 +209,36 @@ The original programs on the same images:
 | Thyroid | 20 | 445 | 0.86 (0.81 to 0.89) | 0.80 (0.76 to 0.83) | 0.85 (0.81 to 0.89) | 0.46 (0.33 to 0.57) |
 | Uterus | 20 | 1074 | 0.83 (0.78 to 0.86) | 0.79 (0.75 to 0.82) | 0.81 (0.78 to 0.84) | 0.25 (0.15 to 0.38) |
 
+## KongNet's types of nuclei by organ
+
+How many of the nuclei it found got the type people gave them, of five types, and F1 for finding them. PanNuke fold 3, 50 images for each organ or
+all there are. Patients aren't named and may be among those it learned from, so no organ has a score to lean on.
+
+| Organ | Images | Right type | F1, any type |
+| --- | --- | --- | --- |
+| Adrenal gland | 50 | 83% (77% to 88%) | 0.84 (0.81 to 0.86) |
+| Bile duct | 50 | 78% (70% to 85%) | 0.84 (0.81 to 0.86) |
+| Bladder | 50 | 91% (87% to 95%) | 0.85 (0.83 to 0.87) |
+| Breast | 50 | 92% (90% to 94%) | 0.85 (0.83 to 0.87) |
+| Cervix | 50 | 86% (80% to 92%) | 0.86 (0.84 to 0.87) |
+| Colon | 50 | 89% (85% to 92%) | 0.76 (0.70 to 0.81) |
+| Head and neck | 50 | 89% (84% to 93%) | 0.83 (0.79 to 0.86) |
+| Kidney | 41 | 84% (75% to 90%) | 0.83 (0.81 to 0.86) |
+| Liver | 50 | 87% (82% to 92%) | 0.87 (0.85 to 0.88) |
+| Lung | 50 | 77% (72% to 82%) | 0.79 (0.77 to 0.81) |
+| Oesophagus | 50 | 91% (87% to 94%) | 0.83 (0.80 to 0.85) |
+| Ovary | 50 | 91% (85% to 94%) | 0.83 (0.81 to 0.85) |
+| Pancreas | 28 | 74% (63% to 84%) | 0.81 (0.79 to 0.84) |
+| Prostate | 50 | 92% (89% to 95%) | 0.84 (0.83 to 0.86) |
+| Skin | 41 | 79% (71% to 86%) | 0.85 (0.82 to 0.87) |
+| Stomach | 48 | 88% (83% to 92%) | 0.85 (0.83 to 0.87) |
+| Testis | 50 | 84% (79% to 89%) | 0.85 (0.82 to 0.87) |
+| Thyroid | 50 | 79% (70% to 86%) | 0.85 (0.82 to 0.87) |
+| Uterus | 50 | 89% (86% to 92%) | 0.81 (0.79 to 0.83) |
+| All | 908 | 86% (84% to 87%) | 0.83 (0.83 to 0.84) |
+
 ## The tables
 
-`scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, and
-`images.csv` the counts of each image. [The scorer](../score.py) made them in
+`scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, `by-cancer.csv` has
+every organ and cancer of every set, `types-by-organ.csv` KongNet's types, `people.csv` how pathologists agree with each other, and `images.csv` the counts of each image. [The scorer](../score.py) made them in
 [this run](https://github.com/jim-bo/patina/actions/runs/52699947949), and [this one](https://github.com/jim-bo/patina/actions/runs/52744637991) for OCELOT.
