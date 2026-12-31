@@ -131,19 +131,20 @@ pub(crate) fn row_key(entry: &Entry, t: &SlideTable, r: &[String]) -> String {
     }
 }
 
-/// An `idc`, `aspera`, `xenium` or `synapse` entry's lock, from its table.
+/// An `idc`, `aspera`, `xenium`, `visium-hd` or `synapse` entry's lock, from
+/// its table.
 ///
 /// For `idc` there is one folder row per series. Slides stream; scans (rows
 /// whose `modality` is not `Slide`) are fetched whole when opened, as the
 /// slice viewer reads files. For `aspera` there is one row per file, which is
-/// always fetched whole. For `xenium` there is one row per run, whose `url`
-/// says which files it is made of. For `synapse` there is one row per file:
-/// `series` is its number and version, `file` its name; the entry's
-/// `[[files]]` rule says whether they stream.
+/// always fetched whole. For `xenium` and `visium-hd` there is one row per
+/// run, whose `url` says which files it is made of. For `synapse` there is one
+/// row per file: `series` is its number and version, `file` its name; the
+/// entry's `[[files]]` rule says whether they stream.
 pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
     let t = table(entry)?.ok_or_else(|| format!("{}: this entry needs a table", entry.id))?;
     let aspera = entry.source.adapter == "aspera";
-    let xenium = entry.source.adapter == "xenium";
+    let run = matches!(entry.source.adapter.as_str(), "xenium" | "visium-hd");
     let synapse = entry.source.adapter == "synapse";
     let commons = entry.source.adapter == "general-commons";
     // Files on Synapse differ: an entry's rule says whether they stream.
@@ -171,7 +172,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         rows.push(LockRow {
             key: row_key(entry, &t, r),
             url: match t.get(r, "bucket") {
-                _ if xenium => t.get(r, "url").to_owned(),
+                _ if run => t.get(r, "url").to_owned(),
                 _ if synapse => format!("synapse://{series}/{}", t.get(r, "file")),
                 _ if commons => format!("crdc://{series}/{}", t.get(r, "file")),
                 _ if aspera => format!("aspera://{page}#{}/{series}", t.get(r, "package")),
@@ -190,17 +191,13 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             stain,
             licence: entry.licence.clone(),
             // A few files have to be read whole for even a small part.
-            action: if scan
-                || aspera
-                || xenium
-                || whole
-                || commons && t.get(r, "action") == "download"
-            {
-                "download"
-            } else {
-                "stream"
-            }
-            .into(),
+            action:
+                if scan || aspera || run || whole || commons && t.get(r, "action") == "download" {
+                    "download"
+                } else {
+                    "stream"
+                }
+                .into(),
         });
     }
     Ok(Lock {
@@ -215,7 +212,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
         } else if aspera {
             let n = rows.iter().filter(|r| !r.checksum.is_empty()).count();
             format!("md5 from the archive for {n} of {} files", rows.len())
-        } else if xenium {
+        } else if run {
             format!(
                 "none: each file's size as published when {} was made; archives check their own files",
                 entry.source.table
@@ -257,8 +254,15 @@ mod tests {
     #[test]
     fn every_entry_with_a_table_agrees_with_it() {
         for e in crate::builtin().iter().filter(|e| {
-            ["idc", "aspera", "xenium", "synapse", "general-commons"]
-                .contains(&e.source.adapter.as_str())
+            [
+                "idc",
+                "aspera",
+                "xenium",
+                "visium-hd",
+                "synapse",
+                "general-commons",
+            ]
+            .contains(&e.source.adapter.as_str())
         }) {
             let lock = resolve_table(e).unwrap();
             assert_eq!(lock.slide_totals().0 as u64, e.slides, "{}", e.id);

@@ -111,9 +111,9 @@ fn table(out: &mut String, entries: &[&Entry], columns: &[Column]) {
     out.push('\n');
 }
 
-/// Whether its slides are Xenium runs.
+/// Whether its slides are spatial runs (Xenium or Visium HD).
 fn runs(e: &Entry) -> bool {
-    e.source.adapter == "xenium"
+    matches!(e.source.adapter.as_str(), "xenium" | "visium-hd")
 }
 
 fn page() -> String {
@@ -123,7 +123,8 @@ fn page() -> String {
     let of = |f: fn(&Entry) -> bool| all.iter().filter(|e| f(e)).collect::<Vec<_>>();
     let both = of(|e| e.slides > 0 && e.scans > 0);
     let slides = of(|e| e.slides > 0 && e.scans == 0 && !runs(e));
-    let xenium = of(runs);
+    let xenium = of(|e| e.source.adapter == "xenium");
+    let visium_hd = of(|e| e.source.adapter == "visium-hd");
     let scans = of(|e| e.slides == 0);
     let sum = |f: fn(&Entry) -> u64| all.iter().map(f).sum::<u64>();
 
@@ -159,6 +160,7 @@ fn page() -> String {
          - [Slides and scans](#slides-and-scans)\n\
          - [Slides](#slides)\n\
          - [Xenium runs](#xenium-runs)\n\
+         - [Visium HD runs](#visium-hd-runs)\n\
          - [Scans](#scans)\n\
          - [Annotations that come with the slides](#annotations-that-come-with-the-slides)\n\
          - [Licences](#licences)\n\
@@ -190,6 +192,23 @@ fn page() -> String {
     )
     .unwrap();
     table(&mut out, &xenium, &[ORGAN, RUNS, SIZE, LICENCE]);
+    writeln!(
+        out,
+        "## Visium HD runs\n\n{} {} with {} [Visium HD runs](visium-hd.md) (Space Ranger 4+): \
+         the full-size H&E image with Space Ranger's segmented cells and whole-transcriptome \
+         gene counts. A run is downloaded when you open it; Patina keeps only the H&E image, \
+         cell outlines, gene counts and scale factors on disk (skipping the Loupe file and \
+         secondary analyses).\n",
+        visium_hd.len(),
+        if visium_hd.len() == 1 {
+            "dataset"
+        } else {
+            "datasets"
+        },
+        thousands(visium_hd.iter().map(|e| e.slides).sum()),
+    )
+    .unwrap();
+    table(&mut out, &visium_hd, &[ORGAN, RUNS, SIZE, LICENCE]);
     writeln!(out, "## Scans\n\n{} datasets.\n", scans.len()).unwrap();
     table(&mut out, &scans, &[ORGAN, SCANS, TYPES, SIZE, LICENCE]);
 

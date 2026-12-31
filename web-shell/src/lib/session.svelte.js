@@ -2,6 +2,7 @@
 // signing in, then the server's terms of use. All in the page, from the
 // REST API, so nothing waits for the wasm.
 import { api, takeSignInCode, SignInNeeded } from "./api.js";
+import { clearDrafts } from "./drafts.svelte.js";
 import { route } from "./router.svelte.js";
 
 export const session = $state({
@@ -111,6 +112,7 @@ export async function acceptTerms(version) {
 
 export async function signOut() {
   const out = await api("/auth/session", { method: "DELETE" }).catch(() => null);
+  clearDrafts();
   // The sign-in provider has a session of its own, and sends us back here
   // once that is over too.
   if (out?.continue) return location.assign(out.continue);

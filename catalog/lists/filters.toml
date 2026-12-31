@@ -140,6 +140,7 @@ also = [
     "lower-inner quadrant of breast",
     "lower-outer quadrant of breast",
     "overlapping lesion of breast",
+    "lung, breast and colon",
 ]
 
 [[organs]]
@@ -178,6 +179,7 @@ also = [
     "appendix",
     "rectosigmoid junction",
     "rectosigmoid region",
+    "lung, breast and colon",
 ]
 
 [[organs]]
@@ -382,6 +384,7 @@ also = [
     "bronchus and lung",
     "main bronchus",
     "lower respiratory tract",
+    "lung, breast and colon",
 ]
 
 [[organs]]

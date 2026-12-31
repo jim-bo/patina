@@ -1,10 +1,11 @@
-//! Xenium runs: many files that are one slide with its cells and genes.
+//! Spatial runs (Xenium and Visium HD): many files that are one slide with
+//! its cells and genes.
 //!
-//! A Xenium instrument writes a folder for each region of a slide. Studies
-//! publish it file by file, or as one archive, under names of their own and
-//! seldom complete. A run's address says where the files are that Patina
-//! reads and what the instrument called them, and fetching it puts the
-//! folder back together, which `patina_analysis::xenium` then opens:
+//! An instrument or pipeline writes a folder for each section. Studies publish
+//! it file by file, or as archives, under names of their own and seldom
+//! complete. A run's address says where the files are that Patina reads and
+//! what the layout needs, and fetching it puts the folder back together, which
+//! `patina_analysis::xenium` or `patina_analysis::visium_hd` then opens:
 //!
 //! - `https://host/GSM1_a_{cells.parquet=cells.parquet.gz,cell_feature_matrix.h5}`:
 //!   files that share the beginning of their address. Before the `=` is the
@@ -13,10 +14,15 @@
 //! - `https://host/a.zip#outs/{cells.parquet,...}`: files in a zip archive,
 //!   of which only these are downloaded. A run in two archives is
 //!   `https://host/a_{cells.parquet=cells.zip#cells.parquet,...}`.
+//! - `https://host/a_{tissue_image.btf=tissue_image.btf,outs/segmented_outputs/cell_segmentations.geojson=segmented_outputs.tar.gz#segmented_outputs/cell_segmentations.geojson,...}`:
+//!   files mixed with named members of one or more tar archives. Each tar
+//!   archive is streamed once, unwanted members (such as `cloupe.cloupe`) are
+//!   never written to disk, and streaming stops as soon as every named member
+//!   has been extracted.
 //! - `https://host/a.tar.gz#{}`: an archive that can't be read in parts. All
 //!   of it is downloaded, and what a run needs is kept.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
@@ -45,15 +51,15 @@ const NEEDED: [&str; 9] = [
 #[derive(Debug, PartialEq, Eq)]
 enum Run<'a> {
     /// Each file's name in the run, and its address: of a file, or of a file
-    /// in a zip archive (`<zip>#<name there>`).
+    /// in a zip or tar archive (`<archive>#<name there>`).
     Files(Vec<(&'a str, String)>),
     /// A tar archive, and what the names in it start with.
     Tar(&'a str, &'a str),
 }
 
 impl LockRow {
-    /// Whether this is a Xenium run, which is fetched whole and then opened
-    /// with its cells.
+    /// Whether this is a spatial run (Xenium or Visium HD), which is fetched
+    /// whole and then opened with its cells.
     pub fn is_run(&self) -> bool {
         self.role == "slide" && split(&self.url).is_some()
     }
@@ -64,17 +70,22 @@ impl LockRow {
         self.role == "series" || self.is_run()
     }
 
-    /// The files on the web that a run comes from, an archive once.
+    /// The files on the web that a run comes from, each archive once.
     pub(crate) fn run_files(&self) -> Vec<String> {
-        let mut files: Vec<String> = match split(&self.url) {
-            Some(Run::Files(files)) => files
-                .iter()
-                .map(|(_, url)| url.split('#').next().unwrap_or(url).to_owned())
-                .collect(),
-            Some(Run::Tar(tar, _)) => vec![tar.to_owned()],
-            None => Vec::new(),
-        };
-        files.dedup();
+        let mut seen = BTreeSet::new();
+        let mut files = Vec::new();
+        match split(&self.url) {
+            Some(Run::Files(entries)) => {
+                for (_, url) in entries {
+                    let base = url.split('#').next().unwrap_or(&url).to_owned();
+                    if seen.insert(base.clone()) {
+                        files.push(base);
+                    }
+                }
+            }
+            Some(Run::Tar(tar, _)) => files.push(tar.to_owned()),
+            None => {}
+        }
         files
     }
 }
@@ -169,19 +180,35 @@ pub(crate) fn fetch(row: &LockRow, dest: &Path, w: Watch<'_>) -> Result<FetchOut
         Run::Tar(tar, inside) => from_tar(tar, inside, dest, w)?,
         Run::Files(files) => {
             let mut zips = Zips::default();
+            let mut done_tars = BTreeSet::new();
             for (to, url) in &files {
-                let to = dest.join(to);
-                if let Some((zip, name)) = url.split_once('#') {
-                    let m = zips.find(zip, name)?;
-                    file(&to, m.size, w, |out| {
-                        copy(open_member(zip, &m)?, out, w, zip, true)
+                let to_path = dest.join(to);
+                if let Some((archive, name)) = url.split_once('#') {
+                    if is_tar(archive) {
+                        if !done_tars.insert(archive.to_owned()) {
+                            continue;
+                        }
+                        let wanted: Vec<(&str, &str)> = files
+                            .iter()
+                            .filter_map(|(t, u)| {
+                                u.split_once('#')
+                                    .filter(|(a, _)| *a == archive)
+                                    .map(|(_, m)| (*t, m))
+                            })
+                            .collect();
+                        from_tar_members(archive, &wanted, dest, w)?;
+                        continue;
+                    }
+                    let m = zips.find(archive, name)?;
+                    file(&to_path, m.size, w, |out| {
+                        copy(open_member(archive, &m)?, out, w, archive, true)
                     })?;
                     continue;
                 }
                 let url = https(url).map_err(FetchError::File)?;
-                let packed = url.ends_with(".gz") && to.extension().is_none_or(|e| e != "gz");
+                let packed = url.ends_with(".gz") && to_path.extension().is_none_or(|e| e != "gz");
                 let from = Steady::whole(&url)?;
-                file(&to, from.left(), w, |out| {
+                file(&to_path, from.left(), w, |out| {
                     let from = Counted(from, w);
                     match packed {
                         true => copy(flate2::read::MultiGzDecoder::new(from), out, w, &url, false),
@@ -316,6 +343,67 @@ fn from_tar(url: &str, inside: &str, dest: &Path, w: Watch<'_>) -> Result<(), Fe
     Ok(())
 }
 
+/// Stream a tar archive once, keeping only the named `wanted` members
+/// (`(dest_rel_path, archive_member_path)`), and stopping as soon as every
+/// requested member has been extracted.
+fn from_tar_members(
+    url: &str,
+    wanted: &[(&str, &str)],
+    dest: &Path,
+    w: Watch<'_>,
+) -> Result<(), FetchError> {
+    let url = https(url).map_err(FetchError::File)?;
+    let steady = Steady::whole(&url)?;
+    let total = steady.left();
+    let mut remaining: BTreeMap<&str, &str> = BTreeMap::new();
+    for &(to, member) in wanted {
+        if !dest.join(to).is_file() {
+            remaining.insert(member.trim_start_matches("./"), to);
+        }
+    }
+    if remaining.is_empty() {
+        (w.bytes)(total);
+        return Ok(());
+    }
+    let e = |e: std::io::Error| match (w.stop)() {
+        true => FetchError::Stopped,
+        false => FetchError::Network(format!("{url}: {e}")),
+    };
+    let mut from = BufReader::with_capacity(256 << 10, Counted(steady, w));
+    let packed = from.fill_buf().map_err(e)?.starts_with(&[0x1f, 0x8b]);
+    let from: Box<dyn Read> = match packed {
+        true => Box::new(flate2::bufread::MultiGzDecoder::new(from)),
+        false => Box::new(from),
+    };
+    let mut tar = tar::Archive::new(from);
+    for f in tar.entries().map_err(e)? {
+        let mut f = f.map_err(e)?;
+        let path = f.path().map_err(e)?.into_owned();
+        if !f.header().entry_type().is_file() {
+            continue;
+        }
+        let key = path.to_string_lossy();
+        let norm = key.trim_start_matches("./");
+        let Some(to) = remaining.remove(norm) else {
+            continue;
+        };
+        file(&dest.join(to), 0, w, |out| {
+            copy(&mut f, out, w, &url, false)
+        })?;
+        if remaining.is_empty() {
+            break;
+        }
+    }
+    if !remaining.is_empty() {
+        let missing: Vec<&str> = remaining.into_keys().collect();
+        return Err(FetchError::File(format!(
+            "{url}: missing {} in archive",
+            missing.join(", ")
+        )));
+    }
+    Ok(())
+}
+
 /// How many bytes the run at `url` is now, at its publisher's; none if it
 /// is not the address of a run.
 pub(crate) fn size(url: &str) -> Option<Result<u64, FetchError>> {
@@ -324,11 +412,19 @@ pub(crate) fn size(url: &str) -> Option<Result<u64, FetchError>> {
         Run::Tar(tar, _) => whole(tar),
         Run::Files(files) => {
             let mut zips = Zips::default();
-            let size = |(_, url): &(&str, String)| match url.split_once('#') {
+            let mut seen_tars = BTreeSet::new();
+            let mut size = |(_, url): &(&str, String)| match url.split_once('#') {
+                Some((archive, _)) if is_tar(archive) => {
+                    if seen_tars.insert(archive.to_owned()) {
+                        whole(archive)
+                    } else {
+                        Ok(0)
+                    }
+                }
                 Some((zip, name)) => zips.find(zip, name).map(|m| m.size),
                 None => whole(url),
             };
-            files.iter().map(size).sum()
+            files.iter().map(&mut size).sum()
         }
     })
 }
@@ -558,6 +654,151 @@ mod tests {
         let both = row(format!("{host}/a.tar.gz#{{}}"), size);
         let e = crate::fetch(&both, dir.path()).unwrap_err();
         assert!(e.contains("more than one"), "{e}");
+    }
+
+    #[test]
+    fn a_visium_hd_run_mixes_image_and_named_tar_members() {
+        let mut tar = tar::Builder::new(Vec::new());
+        let img = image();
+        let cloupe = vec![b'x'; 50_000];
+        let trailing = vec![b'z'; 50_000];
+        let entries: [(&str, &[u8]); 6] = [
+            ("segmented_outputs/analysis/pca.csv", b"skip-analysis"),
+            (
+                "segmented_outputs/cell_segmentations.geojson",
+                b"cells-json",
+            ),
+            ("segmented_outputs/cloupe.cloupe", &cloupe),
+            (
+                "segmented_outputs/filtered_feature_cell_matrix.h5",
+                b"counts-h5",
+            ),
+            (
+                "segmented_outputs/spatial/scalefactors_json.json",
+                b"{\"microns_per_pixel\":0.27}",
+            ),
+            ("segmented_outputs/zzz_trailing_unused.bin", &trailing),
+        ];
+        for (name, data) in entries {
+            let mut h = tar::Header::new_gnu();
+            h.set_size(data.len() as u64);
+            h.set_mode(0o644);
+            tar.append_data(&mut h, name, data).unwrap();
+        }
+        let packed = gz(&tar.into_inner().unwrap());
+        let expected_size = (img.len() + packed.len()) as u64;
+        let host = serve(vec![
+            ("Run_tissue_image.btf", img.clone()),
+            ("Run_segmented_outputs.tar.gz", packed),
+        ]);
+        let url = format!(
+            "{host}/Run_{{tissue_image.btf=tissue_image.btf,\
+             outs/segmented_outputs/cell_segmentations.geojson=segmented_outputs.tar.gz#segmented_outputs/cell_segmentations.geojson,\
+             outs/segmented_outputs/filtered_feature_cell_matrix.h5=segmented_outputs.tar.gz#segmented_outputs/filtered_feature_cell_matrix.h5,\
+             outs/segmented_outputs/spatial/scalefactors_json.json=segmented_outputs.tar.gz#segmented_outputs/spatial/scalefactors_json.json}}"
+        );
+        // Size counts the shared tar archive once, not once per member.
+        assert_eq!(super::size(&url).unwrap().unwrap(), expected_size);
+        let r = row(url.clone(), expected_size);
+        assert_eq!(r.run_files().len(), 2);
+
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = AtomicU64::new(0);
+        let w = Watch {
+            stop: &|| false,
+            bytes: &|n| {
+                bytes.fetch_add(n, Ordering::Relaxed);
+            },
+        };
+        let got = crate::fetch_watched(&r, dir.path(), w).unwrap();
+        assert!(got.downloaded && crate::complete(&r, &got.path));
+        assert_eq!(
+            std::fs::read(got.path.join("tissue_image.btf")).unwrap(),
+            img
+        );
+        assert_eq!(
+            std::fs::read(
+                got.path
+                    .join("outs/segmented_outputs/cell_segmentations.geojson")
+            )
+            .unwrap(),
+            b"cells-json"
+        );
+        assert_eq!(
+            std::fs::read(
+                got.path
+                    .join("outs/segmented_outputs/filtered_feature_cell_matrix.h5")
+            )
+            .unwrap(),
+            b"counts-h5"
+        );
+        assert_eq!(
+            std::fs::read(
+                got.path
+                    .join("outs/segmented_outputs/spatial/scalefactors_json.json")
+            )
+            .unwrap(),
+            b"{\"microns_per_pixel\":0.27}"
+        );
+        // cloupe.cloupe and analysis files are never written to disk.
+        assert!(
+            !got.path
+                .join("outs/segmented_outputs/cloupe.cloupe")
+                .exists()
+        );
+        assert!(
+            !got.path
+                .join("outs/segmented_outputs/analysis/pca.csv")
+                .exists()
+        );
+        assert_eq!(
+            run_name(&got.path.join("tissue_image.btf")).as_deref(),
+            Some("Patient 1, before")
+        );
+        assert!(bytes.into_inner() <= expected_size);
+
+        // Partial resume: if patina-run.txt and one extracted tar member are
+        // missing, fetching again keeps already-landed files and restores only
+        // the missing member.
+        std::fs::remove_file(got.path.join(DONE)).unwrap();
+        std::fs::remove_file(
+            got.path
+                .join("outs/segmented_outputs/filtered_feature_cell_matrix.h5"),
+        )
+        .unwrap();
+        assert!(!crate::complete(&r, &got.path));
+        let resumed = crate::fetch(&r, dir.path()).unwrap();
+        assert!(resumed.downloaded && crate::complete(&r, &resumed.path));
+        assert_eq!(
+            std::fs::read(
+                resumed
+                    .path
+                    .join("outs/segmented_outputs/filtered_feature_cell_matrix.h5")
+            )
+            .unwrap(),
+            b"counts-h5"
+        );
+        assert!(
+            !resumed
+                .path
+                .join("outs/segmented_outputs/cloupe.cloupe")
+                .exists()
+        );
+
+        // A missing member in the archive fails cleanly.
+        let missing = row(
+            url.replace(
+                "scalefactors_json.json}",
+                "scalefactors_json.json,outs/segmented_outputs/nope.geojson=segmented_outputs.tar.gz#segmented_outputs/nope.geojson}",
+            ),
+            expected_size,
+        );
+        let dir2 = tempfile::tempdir().unwrap();
+        let err = crate::fetch(&missing, dir2.path()).unwrap_err();
+        assert!(
+            err.contains("missing") && err.contains("nope.geojson"),
+            "{err}"
+        );
     }
 
     #[test]

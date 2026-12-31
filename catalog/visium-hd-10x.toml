@@ -1,0 +1,25 @@
+# Visium HD Space Ranger 4+ runs, one row each in tables/visium-hd-10x.tsv.
+# Each row names the full-resolution H&E image and the files Patina extracts
+# on the fly from segmented_outputs.tar.gz; docs/reference/catalog.md explains
+# the address format and what was left out. Made from 10x Genomics' public
+# dataset files on 2026-12-31.
+schema = 1
+id = "visium-hd-10x"
+version = "2026-12-31"
+title = "10x Genomics: example Visium HD runs of human cancers"
+homepage = "https://www.10xgenomics.com/datasets"
+citation = "10x Genomics, https://www.10xgenomics.com/datasets"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["spatial transcriptomics"]
+stains = ["H&E"]
+slides = 13
+size_bytes = 201953053090
+description = "13 Visium HD and Visium HD 3' runs analysed with Space Ranger 4.0.1 and 4.1.0 (H&E with segmented cells and whole-transcriptome gene counts): cancers of the brain, breast, colon, lung, ovary, pancreas and prostate, across 6.5 mm and 11 mm capture areas. The diagnoses are the publisher's. Runs without cancer or cell outlines are left out. The largest run (colon, 1.3 million cells) opens, but after closing it only the genes you coloured by are kept."
+organs = ["brain", "breast", "colon", "lung", "ovary", "pancreas", "prostate"]
+contents = ["slides", "cell-outlines", "gene-counts"]
+kb = "visium-hd"
+
+[source]
+adapter = "visium-hd"
+table = "visium-hd-10x.tsv"

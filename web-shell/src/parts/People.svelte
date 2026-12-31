@@ -79,7 +79,7 @@
             <li>
               <div class="line"><button onclick={() => go(a)}><i class="dot" style:background={color(a.login)}></i><span>Only {called(a.login) === "You" ? "you" : called(a.login)}</span><small>{size(a)}</small></button>
               {#if !viewOnly()}<button class="quiet" onclick={() => (go(a), (noting = a.rect.join()))}>Discuss</button>{/if}</div>
-              {#if noting === a.rect.join()}<NoteBox draft={draft(`area ${a.rect.join()}`)} label="Write a note about this area" placeholder="What should they look at?" send="Add note" ready={!!viewer.page?.slide} oncancel={() => (noting = null)} onsend={(t, m) => discuss(a, t, m)} />{/if}
+              {#if noting === a.rect.join()}<NoteBox draft={draft(`area ${a.rect.join()}`)} label="Write a note about this area" placeholder="What should they look at?" send="Add note" ready={!!viewer.page?.slide} oncancel={() => { draft(`area ${a.rect.join()}`).text = ""; noting = null; }} onsend={(t, m) => discuss(a, t, m)} />{/if}
             </li>
           {:else}<li class="facts">They differ only along the edges.</li>{/each}
         </ul>

@@ -3791,6 +3791,58 @@ const BEHAVIOURS = [
   },
   {
     rule: "UNDO-1",
+    title: "reloading asks when a note is half written, and not when the box is empty",
+    async play(t) {
+      const { page } = t;
+      const asked = [];
+      page.on("dialog", (d) => (asked.push(d.type()), d.dismiss()));
+      const box = page.getByRole("textbox", { name: "Write a note", exact: true });
+      await t.task("Review");
+      // An empty note box reloads without asking.
+      await box.click();
+      await t.reload();
+      same([], asked, "reloading with an empty note box should not ask");
+      // A half-written note asks before reloading, and staying keeps the words.
+      await t.task("Review");
+      await box.fill("Check the margin near the duct");
+      await page.evaluate(() => void setTimeout(() => location.reload(), 0));
+      await t.until("it asks", async () => asked.length > 0);
+      same(["beforeunload"], asked, "what it asked");
+      same("Check the margin near the duct", await box.inputValue(), "the draft stays when staying on the page");
+      // Once cleared back to empty, reloading does not ask.
+      asked.length = 0;
+      await box.fill("");
+      await t.reload();
+      same([], asked, "reloading after clearing the note box should not ask");
+    },
+  },
+  {
+    rule: "UNDO-1",
+    title: "reloading asks when a finding's words were changed, and not when Edit was only opened",
+    async play(t) {
+      const { page } = t;
+      const asked = [];
+      page.on("dialog", (d) => (asked.push(d.type()), d.dismiss()));
+      await t.run("notes.post", { kind: "finding", text: "Atypical nuclei", anchor: { region: [20000, 15000, 24000, 18000] } });
+      const edit = async () => {
+        await t.task("Review");
+        await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+      };
+      const words = page.getByRole("textbox", { name: "Your words", exact: true });
+      await edit();
+      same("Atypical nuclei", await words.inputValue(), "the words to edit");
+      await t.reload();
+      same([], asked, "reloading with nothing changed should not ask");
+      await edit();
+      await words.fill("Atypical nuclei, focal");
+      await page.evaluate(() => void setTimeout(() => location.reload(), 0));
+      await t.until("it asks", async () => asked.length > 0);
+      same(["beforeunload"], asked, "what it asked");
+      same("Atypical nuclei, focal", await words.inputValue(), "the words stay when staying on the page");
+    },
+  },
+  {
+    rule: "UNDO-1",
     title: "a change is saved at once when the page goes out of sight",
     async play(t) {
       await t.page.evaluate(() => {
