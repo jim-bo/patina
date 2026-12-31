@@ -1,0 +1,18 @@
+rule = "WORD-3"
+title = "Dropping a Space Ranger 4+ Visium HD run folder opens its H&E with cells, colours by a gene, and hides single transcripts"
+start = "nothing"
+
+[[steps]]
+drop = "../patina-analysis/tests/fixtures/visium-hd-run"
+expect = { "open" = "Visium_HD_Made_Up_tissue_image.btf", "place" = "viewer" }
+see = ["Visium HD cells"]
+not_see = ["Transcripts", "Add a gene…"]
+
+[[steps]]
+click = "Colour by Class"
+type = "epc"
+
+[[steps]]
+click = "EPCAM"
+see = ["Colour by EPCAM", "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted."]
+not_see = ["Add a gene…"]

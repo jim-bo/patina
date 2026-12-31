@@ -67,6 +67,7 @@ fn command_shows(id: &str) -> Shows {
         "file.demo"
         | "file.open-path"
         | "file.open-xenium"
+        | "file.open-visium-hd"
         | "catalog.open"
         | "catalog.section"
         | "catalog.next-section"

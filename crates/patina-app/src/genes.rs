@@ -25,8 +25,22 @@ pub struct Coloring {
     pub genes: Option<Arc<Genes>>,
     /// The measurements there are.
     pub columns: Vec<String>,
-    /// The Xenium run that the image is of, while its cells are not on it.
-    pub offer: Option<String>,
+    /// The spatial run (Xenium or Visium HD) that the image is of, while its
+    /// cells are not on it.
+    pub offer: Option<RunOffer>,
+    /// Brightfield RGB slide (such as H&E): 0-count cells are drawn as outline
+    /// without fill so tissue shows through.
+    pub brightfield: bool,
+}
+
+/// An offer card to attach cells and gene counts from a spatial run beside
+/// the open slide.
+#[derive(Debug, Clone)]
+pub struct RunOffer {
+    pub title: &'static str,
+    pub note: &'static str,
+    pub command: &'static str,
+    pub args: Value,
 }
 
 /// The colours of genes shown as points, bright on a dark image and apart for
@@ -270,10 +284,21 @@ fn title(by: &ColorBy, afar: bool) -> String {
 }
 
 /// The key to the colours, over the image at its bottom left; `up` moves it
-/// over another. From afar the colours are averages, with their own bright
-/// end: `afar`.
-pub fn legend(painter: &egui::Painter, by: &ColorBy, afar: &[f32], canvas: Rect, up: bool) {
-    let y = if up { -154.0 } else { -102.0 };
+/// over a density map legend, and `status_up` clears the bottom-left status
+/// pill ("Saving…", "Saved", etc.). From afar the colours are averages, with
+/// their own bright end: `afar`.
+pub fn legend(
+    painter: &egui::Painter,
+    by: &ColorBy,
+    afar: &[f32],
+    canvas: Rect,
+    up: bool,
+    status_up: bool,
+) {
+    let mut y = if up { -154.0 } else { -102.0 };
+    if status_up {
+        y -= 38.0;
+    }
     let o = canvas.left_bottom() + Vec2::new(12.0, y);
     if !by.with.is_empty() {
         return legend_together(painter, by, afar, o + Vec2::new(0.0, 46.0));
@@ -380,7 +405,7 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     });
     let Some(by) = &c.by else { return };
     if !by.with.is_empty() {
-        return gene_rows(ui, by, run);
+        return gene_rows(ui, by, c.brightfield, run);
     }
     if !by.groups.is_empty() {
         for (g, (name, [r, g2, b])) in by.groups.iter().enumerate() {
@@ -407,17 +432,31 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
             });
         });
     });
-    let what = if is_counts(&by.column) {
-        "Transcripts per cell; from afar, their average. Grey: not counted."
-    } else {
-        "Grey: no value."
+    let whole_transcriptome = c
+        .genes
+        .as_ref()
+        .is_some_and(|g| g.features().iter().filter(|f| f.is_gene()).count() >= 5_000);
+    let what = match (is_counts(&by.column), c.brightfield, whole_transcriptome) {
+        (true, true, true) => {
+            "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
+        }
+        (true, true, false) => {
+            "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted."
+        }
+        (true, false, true) => {
+            "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Grey: not counted."
+        }
+        (true, false, false) => {
+            "Transcripts per cell; from afar, their average. Grey: not counted."
+        }
+        (false, _, _) => "Grey: no value.",
     };
     ui.label(egui::RichText::new(what).small().weak());
 }
 
 /// A line for each gene shown at once: its colour, the count that has it in
 /// full, and a button to take it away.
-fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, run: &mut Vec<Edit>) {
+fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, brightfield: bool, run: &mut Vec<Edit>) {
     for (column, max, color) in by.together() {
         ui.horizontal(|ui| {
             let (at, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
@@ -439,8 +478,11 @@ fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, run: &mut Vec<Edit>) {
             });
         });
     }
-    let what =
-        "Transcripts per cell for the full colour. A cell with several genes mixes their colours.";
+    let what = if brightfield {
+        "Transcripts per cell for the full colour. A cell with several genes mixes their colours. Outline only: 0. Grey: not counted."
+    } else {
+        "Transcripts per cell for the full colour. A cell with several genes mixes their colours. Grey: not counted."
+    };
     ui.label(egui::RichText::new(what).small().weak());
 }
 
@@ -693,6 +735,21 @@ impl Extension for GeneCommands {
         #[cfg(not(target_arch = "wasm32"))]
         r.add(
             Command::with_args(
+                "file.open-visium-hd",
+                "Open Visium HD run…",
+                Menu::File,
+                json!({"type": "object", "properties": {
+                    "path": {"type": "string", "description": "The Space Ranger 4+ run folder (containing outs/segmented_outputs/ or segmented_outputs/). Without it, a folder dialog opens."},
+                    "image": {"type": "string", "description": "The matching full-size H&E slide image, when it is not uniquely placed beside outs/"},
+                    "again": {"type": "boolean", "description": "Read the cells again, in place of those on the slide"}
+                }}),
+                |v, args| v.open_visium_hd(args),
+            )
+            .describe("Open a Space Ranger 4+ Visium HD run (10x Genomics): its full-size H&E image, and on it the cells that Space Ranger outlined, each with its counts of transcripts of every gene. Outlines without a matrix row stay as no counts, never zero. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene."),
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        r.add(
+            Command::with_args(
                 "genes.transcripts",
                 "Show transcripts",
                 Menu::Analyze,
@@ -744,12 +801,45 @@ impl Extension for GeneCommands {
     }
 }
 
-/// The folder of a Xenium run that is being read.
+/// Cells read in the background from a Xenium or Visium HD run folder.
+#[cfg(not(target_arch = "wasm32"))]
+pub enum SpatialCells {
+    Xenium(patina_analysis::xenium::Cells),
+    VisiumHd(patina_analysis::visium_hd::Cells),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl SpatialCells {
+    pub fn without_outline(&self) -> usize {
+        match self {
+            SpatialCells::Xenium(c) => c.without_outline,
+            SpatialCells::VisiumHd(c) => c.without_outline,
+        }
+    }
+
+    pub fn uncounted_outlines(&self) -> usize {
+        match self {
+            SpatialCells::Xenium(_) => 0,
+            SpatialCells::VisiumHd(c) => c.uncounted_outlines,
+        }
+    }
+
+    pub fn add_to(self, dets: &mut patina_core::Detections, time: &str) -> usize {
+        match self {
+            SpatialCells::Xenium(c) => c.add_to(dets, time),
+            SpatialCells::VisiumHd(c) => c.add_to(dets, time),
+        }
+    }
+}
+
+/// The folder of a Xenium or Visium HD run that is being read.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Reading {
+    pub task: &'static str,
+    pub label: &'static str,
     pub source: Arc<dyn patina_core::TileSource>,
     pub started: std::time::Instant,
-    pub job: crate::loader::Job<Result<patina_analysis::xenium::Cells, String>>,
+    pub job: crate::loader::Job<Result<SpatialCells, String>>,
 }
 
 #[cfg(test)]

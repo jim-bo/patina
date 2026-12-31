@@ -1,0 +1,107 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "ID_1",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       92.0,
+       102.0
+      ],
+      [
+       128.0,
+       102.0
+      ],
+      [
+       128.0,
+       138.0
+      ],
+      [
+       92.0,
+       138.0
+      ],
+      [
+       92.0,
+       102.0
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "cell_id": 1
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "ID_3",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       92.0,
+       302.0
+      ],
+      [
+       128.0,
+       302.0
+      ],
+      [
+       128.0,
+       338.0
+      ],
+      [
+       92.0,
+       338.0
+      ],
+      [
+       92.0,
+       302.0
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "cell_id": 3
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "ID_4",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       292.0,
+       302.0
+      ],
+      [
+       328.0,
+       302.0
+      ],
+      [
+       328.0,
+       338.0
+      ],
+      [
+       292.0,
+       338.0
+      ],
+      [
+       292.0,
+       302.0
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "cell_id": 4
+   }
+  }
+ ]
+}

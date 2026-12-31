@@ -1,0 +1,6 @@
+{
+  "microns_per_pixel": 0.2738,
+  "tissue_hires_scalef": 0.25,
+  "tissue_lowres_scalef": 0.125,
+  "bin_size_um": 8.0
+}
