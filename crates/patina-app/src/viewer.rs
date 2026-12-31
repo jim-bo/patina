@@ -1439,7 +1439,7 @@ fn withdraw_controls(
         if ui.button("Withdraw sign-off…").clicked() {
             ui.data_mut(|d| d.insert_temp(id, Some(String::new())));
         }
-        ui.weak("Changing an answer also ends the sign-off.");
+        ui.weak("Changing an answer also ends the sign-off, and the record says so.");
         return;
     };
     egui::Frame::group(ui.style()).show(ui, |ui| {
@@ -6544,6 +6544,7 @@ impl Viewer for State {
                     &str_list(&args["slides"]),
                     note,
                 ));
+                #[cfg(not(target_arch = "wasm32"))]
                 if let Ok(r) = &r {
                     self.signed_together(&project, r);
                 }

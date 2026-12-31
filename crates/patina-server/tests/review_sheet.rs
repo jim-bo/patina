@@ -478,6 +478,14 @@ fn the_server_makes_a_deidentified_copy() {
     answer(&bob, Answer::Keep);
     assert_eq!(outcome(), None);
     assert_eq!(phi(), "flagged");
+    // The record says that it ended, who did it and what changed.
+    let now = pollster::block_on(alice.get_slide(&p, &id)).unwrap();
+    let ended = patina_core::review_sheet::withdrawals(&now);
+    let last = ended.last().unwrap();
+    assert_eq!(last.by, "bob");
+    assert_eq!(last.signed_by.as_deref(), Some("alice"));
+    let why = "changed from \"PHI: strip\" to \"Not PHI: keep\".";
+    assert!(last.reason.ends_with(why), "{}", last.reason);
     let e = pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap_err();
     assert!(e.to_string().contains("not signed off"), "{e}");
     answer(&alice, Answer::Strip);

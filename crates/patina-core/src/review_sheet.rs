@@ -2106,7 +2106,23 @@ pub async fn write_withdrawal(
     Ok(status)
 }
 
-/// Record an answer on `store`, ending the sign-off it changes. Returns the
+/// "The answer to Label changed from \"No PHI: keep\" to \"Unsure\"."
+fn answer_changed(slide: &Slide, sheet: &Sheet, key: &str, given: Option<Answer>) -> String {
+    let item = sheet.items.iter().find(|i| i.key == key);
+    let title = item.map_or(key, |i| i.title.as_str());
+    let said = |a: Option<Answer>| match (a, item) {
+        (Some(a), Some(i)) => format!("\"{}\"", a.label(i.section)),
+        (Some(a), None) => format!("\"{}\"", a.short()),
+        (None, _) => "none".to_owned(),
+    };
+    format!(
+        "The answer to {title} changed from {} to {}.",
+        said(answers(slide).get(key).copied()),
+        said(given)
+    )
+}
+
+/// Record an answer on `store` as `by`, ending the sign-off it changes. Returns the
 /// PHI status to set, if any, as [`write_second_check`] does.
 pub async fn write_answer(
     store: &dyn ProjectStore,
@@ -2114,10 +2130,20 @@ pub async fn write_answer(
     slide: &SlideId,
     key: &str,
     given: Option<Answer>,
+    by: &str,
 ) -> crate::Result<Option<&'static str>> {
     let (s, sheet) = load(store, project, slide).await?;
-    let (pairs, ended, status) =
+    let (mut pairs, ended, status) =
         write_of_answer(&s, &sheet, key, given).map_err(crate::PatinaError::Forbidden)?;
+    if status.is_some() {
+        // The record says what became of the sign-off, as when a person
+        // withdraws it.
+        let why = answer_changed(&s, &sheet, key, given);
+        let at = crate::time::now_rfc3339();
+        let (kept, ..) =
+            withdraw(&s, &sheet, by, at, &why).map_err(crate::PatinaError::Forbidden)?;
+        pairs.extend(kept);
+    }
     let one = std::slice::from_ref(slide);
     // The sign-off goes first: a failure between the two leaves no
     // sign-off on answers it was not given to.

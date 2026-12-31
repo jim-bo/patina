@@ -945,6 +945,33 @@ fn a_case_is_seen_whole_and_approved_with_one_key() {
     shot(&mut h, "case-approved.png");
     let s = run(&mut h, "review.sheet", json!({"slide": id("s1")}));
     assert_eq!(s["items"][0]["answer"], "keep", "{s}");
+
+    // #1113: a sign-off that ends is counted out at once, whichever way.
+    let s1 = id("s1");
+    person(
+        &mut h,
+        "review.withdraw",
+        json!({ "slide": s1, "reason": "Too fast" }),
+    );
+    settle(&mut h);
+    let p = position(&mut h);
+    assert_eq!(p["counts"]["signed_off"], 2, "{p}");
+    person(
+        &mut h,
+        "review.sign-off",
+        json!({ "slide": s1, "advance": false }),
+    );
+    settle(&mut h);
+    assert_eq!(position(&mut h)["counts"]["signed_off"], 3);
+    let items = run(&mut h, "review.sheet", json!({ "slide": s1 }))["items"].clone();
+    let key = items[0]["key"].clone();
+    person(
+        &mut h,
+        "review.answer",
+        json!({ "slide": s1, "key": key, "answer": "unsure" }),
+    );
+    settle(&mut h);
+    assert_eq!(position(&mut h)["counts"]["signed_off"], 2);
 }
 
 /// Writing can be in one channel only, so the case view and the decision

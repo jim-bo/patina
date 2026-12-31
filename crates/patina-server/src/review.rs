@@ -589,7 +589,7 @@ pub(crate) async fn answer(
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
     let one = std::slice::from_ref(&s.id);
-    let status = sheet::write_answer(&*h.store, &p_id(&h), &s.id, &b.key, a)
+    let status = sheet::write_answer(&*h.store, &p_id(&h), &s.id, &b.key, a, &c.user.login)
         .await
         .map_err(|e| match e {
             patina_core::PatinaError::Forbidden(why) => ApiError::bad(why),

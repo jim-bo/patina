@@ -486,9 +486,18 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
             "The sign-off of {} ended because an answer changed. Sign it off again",
             s.name
         ));
+        recount(v)?;
     }
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
+}
+
+/// Review mode counts the slides again: one is not signed off any more.
+fn recount(v: &mut dyn Viewer) -> Result<(), String> {
+    if v.in_work_mode() {
+        v.work_mode("position", &json!({ "refresh": true }))?;
+    }
+    Ok(())
 }
 
 /// An agent's (or anyone's) suggested answers on the sheet: kept as
@@ -790,7 +799,7 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
 pub fn signed(v: &mut dyn Viewer, slide: Option<&Slide>) {
     let what = slide.map_or_else(|| "the slides".to_owned(), |s| called(v, s));
     v.remember_final(
-        format!("Sign off {what}"),
+        format!("Sign off {what} (can't be undone)"),
         format!(
             "Undo doesn't take back a sign-off. To withdraw it, open the decision sheet of {}, press Withdraw sign-off and give a reason",
             if slide.is_some() { &what } else { "each slide" }
@@ -819,13 +828,15 @@ fn withdraw(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     v.slides_changed(std::slice::from_ref(&s.id));
     let name = called(v, &s);
     v.remember_final(
-        format!("Withdraw the sign-off of {name}"),
+        format!("Withdraw the sign-off of {name} (can't be undone)"),
         format!("Undo doesn't bring back a withdrawn sign-off. Sign {name} off again on its decision sheet"),
     );
     v.notify(format!(
         "Sign-off withdrawn: {name} waits for a new decision"
     ));
-    let mut out = after_slide_done(v, &s.id, "Sign-off withdrawn:", Some(false))?;
+    recount(v)?;
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    let mut out = sheet_reply(v, &s, &built);
     out["phi"] = json!(status);
     Ok(out)
 }
