@@ -5,7 +5,8 @@
 use patina_core::Action;
 use patina_remote::http::parting;
 
-use super::State;
+use super::{State, ViewerApp, defers};
+use crate::automation::Cmd;
 use crate::loader::block_on;
 
 impl State {
@@ -53,5 +54,27 @@ impl State {
             }
         });
         whole && !told
+    }
+}
+
+impl ViewerApp {
+    /// Do what the page around the viewer just asked for as the person, such
+    /// as taking the name being typed as the page goes: no frame comes to do
+    /// it any more.
+    pub(super) fn run_asked(&mut self) {
+        if let Some(rx) = &self.auto.rx {
+            self.auto.queue.extend(rx.try_iter());
+        }
+        let ctx = self.state.ctx.clone();
+        while self.deferred.is_none()
+            && let Some(i) = (self.auto.queue.iter())
+                .position(|(cmd, _)| matches!(cmd, Cmd::RunAsPerson(..)))
+            // What waits for the server is too late now, and so is what
+            // was asked for after it.
+            && !matches!(&self.auto.queue[i].0, Cmd::RunAsPerson(id, _) if defers(id))
+            && let Some((cmd, reply)) = self.auto.queue.remove(i)
+        {
+            self.run_one(&ctx, cmd, reply);
+        }
     }
 }

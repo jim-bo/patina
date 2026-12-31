@@ -55,6 +55,17 @@ export function knownCases(slides = [], patients = []) {
   return [...byLower.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
+/// A scan's title where it is shown by itself: the patient, what kind of scan
+/// it is, and its own name (`called`), each unless the name says it already.
+/// Two patients' studies can have the same name.
+export function scanTitle({ name, label }, patient, called = name) {
+  if (name === label) return [patient === label ? null : patient, called].filter(Boolean).join(" ");
+  const words = (t) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
+  const says = (part) => !part || ` ${words(name)} `.includes(` ${words(part)} `);
+  const first = [patient, label].filter((part) => !says(part)).join(" ");
+  return first ? `${first} · ${called}` : called;
+}
+
 const caseEntries = (slide) => (slide.metadata ?? []).filter((kv) => kv.key.toLowerCase() === "case");
 
 /// Group `(slideId, source, key, value)` entries into minimal `metadata/set`

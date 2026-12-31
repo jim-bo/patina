@@ -38,7 +38,7 @@
     into = id;
     if (offer && !offer.patients.length && !unread) {
       put();
-      dialog.close();
+      dialog?.close();
     }
   }
   function put() {

@@ -94,6 +94,14 @@ impl Toast {
         };
         !self.kind.stays() && now - self.since >= secs
     }
+
+    /// It offered to take back a change that `undo`, the step Undo takes back
+    /// next, no longer is: without its button it is only in the way, and a
+    /// tap meant for that lands on the slide (#1110). What an agent did is
+    /// said all the same.
+    fn passed(&self, undo: Option<u64>) -> bool {
+        self.by.is_none() && self.step.is_some() && self.step != undo
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -179,11 +187,12 @@ impl Toasts {
         self.items.iter().filter(|t| !t.kind.stays()).count()
     }
 
-    /// Let go of the news whose time is up, where a page shows the messages
-    /// ([`Self::page_json`]). True when some went.
-    pub fn pass(&mut self, ctx: &egui::Context, now: f64) -> bool {
+    /// Let go of the news whose time is up, and of what was said of a change
+    /// that is no longer the last ([`Toast::passed`]), where a page shows the
+    /// messages ([`Self::page_json`]). True when some went.
+    pub fn pass(&mut self, ctx: &egui::Context, now: f64, undo: Option<u64>) -> bool {
         let before = self.items.len();
-        self.items.retain(|t| !t.over(now));
+        self.items.retain(|t| !t.over(now) && !t.passed(undo));
         if self.passing() > 0 {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
@@ -203,7 +212,9 @@ impl Toasts {
                 "undo": t.step.is_some() && t.step == undo,
             })
         };
-        self.items.iter().map(one).collect()
+        (self.items.iter().filter(|t| !t.passed(undo)))
+            .map(one)
+            .collect()
     }
 
     /// Show the messages in the bottom-right corner, `right` points in
@@ -217,7 +228,7 @@ impl Toasts {
         [right, below]: [f32; 2],
         undo: Option<u64>,
     ) -> bool {
-        self.items.retain(|t| !t.over(now));
+        self.items.retain(|t| !t.over(now) && !t.passed(undo));
         if self.items.is_empty() {
             return false;
         }
@@ -353,7 +364,7 @@ mod tests {
         t.push(Notice { text, kind }, 0.0);
         t.push(Notice::news("Copied"), 0.0);
         let ctx = egui::Context::default();
-        assert!(t.pass(&ctx, 600.0));
+        assert!(t.pass(&ctx, 600.0, None));
         let up: Vec<_> = t.items.iter().map(|t| t.text.as_str()).collect();
         assert_eq!(up, ["Not verified"]);
     }
@@ -405,8 +416,23 @@ mod tests {
         let said = |k: usize| (page[k]["text"].as_str().unwrap(), page[k]["undo"] == true);
         assert_eq!(page.as_array().unwrap().len(), 2);
         assert_eq!([said(0), said(1)], [("Moved two", true), ("Copied", false)]);
-        assert_eq!(t.page_json(Some(5))[0]["undo"], false);
-        assert_eq!(t.page_json(None)[1]["undo"], false);
+    }
+
+    /// #1110: it stayed for its ten seconds, without its Undo.
+    #[test]
+    fn what_was_said_of_a_change_goes_with_the_next_one() {
+        let ctx = egui::Context::default();
+        let mut t = Toasts::default();
+        t.did("Moved two".into(), Some(4), 0.0);
+        t.push(Notice::news("Copied"), 0.0);
+        assert!(!t.pass(&ctx, 1.0, Some(4)));
+        for next in [Some(5), None] {
+            let mut t = t.clone();
+            assert_eq!(t.page_json(next).as_array().unwrap().len(), 1);
+            assert_eq!(t.page_json(next)[0]["text"], "Copied");
+            assert!(t.pass(&ctx, 1.0, next));
+            assert_eq!(t.items.len(), 1);
+        }
     }
 
     #[test]
@@ -435,10 +461,10 @@ mod tests {
         assert_eq!(page[2]["agent"], "Claude");
         assert_eq!(page[2]["undo"], true);
         assert_eq!(t.page_json(Some(8))[2]["undo"], false);
-        assert!(!t.pass(&ctx, 1.0));
-        assert!(t.pass(&ctx, INFO_SECS));
+        assert!(!t.pass(&ctx, 1.0, None));
+        assert!(t.pass(&ctx, INFO_SECS, None));
         assert_eq!(t.page_json(None).as_array().unwrap().len(), 2);
-        assert!(t.pass(&ctx, AGENT_SECS));
+        assert!(t.pass(&ctx, AGENT_SECS, None));
         assert_eq!(t.page_json(None)[0]["text"], "The disk is full");
     }
 

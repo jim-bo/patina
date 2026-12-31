@@ -8,7 +8,7 @@
   let dialog;
   let busy = $state(false);
   $effect(() => dialog.showModal());
-  export const close = () => dialog.close();
+  export const close = () => dialog?.close();
   async function submit(e) {
     e.preventDefault();
     if (!action || !ready || busy) return;

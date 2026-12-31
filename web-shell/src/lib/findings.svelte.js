@@ -17,6 +17,7 @@ import { images, nameOf } from "./images.svelte.js";
 import { flip, inExam, keepLevel, levelNow } from "./flip.svelte.js";
 import { viewer, run } from "./viewer.svelte.js";
 import { ui, act, say, tell, size } from "./shell.svelte.js";
+import { outlives } from "./typed.js";
 
 export const SHAPES = [
   // On a scan (series.draw) and on a slide (tools.*).
@@ -343,7 +344,8 @@ export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow
 export async function change(f, what) {
   const { name, color, marks } = $state.snapshot(f);
   try {
-    const now = await api(path(route.project, f.id), { method: "PUT", body: { base_revision: f.revision, finding: { name, color, marks, ...what } } });
+    const body = { base_revision: f.revision, finding: { name, color, marks, ...what } };
+    const now = await api(path(route.project, f.id), { method: "PUT", body, keepalive: outlives(body) });
     findings.list = findings.list.map((x) => (x.id === now.id ? now : x));
   } catch (e) {
     say(e);

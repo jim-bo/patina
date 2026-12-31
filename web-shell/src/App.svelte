@@ -28,6 +28,7 @@
   import { hf, ownAccounts } from "./lib/huggingface.svelte.js";
   import AgentAsk from "./parts/AgentAsk.svelte";
   import { preloadViewer, viewer } from "./lib/viewer.svelte.js";
+  import { ui } from "./lib/shell.svelte.js";
 
   let viewerMounted = $state(false);
   let menuOpen = $state(false);
@@ -89,9 +90,15 @@
   const closeMenu = (e) => {
     if (!e.target.closest?.(".account")) menuOpen = false;
   };
+  // Back, or a phone's Back key, takes what lies over the page away with it,
+  // as Cancel would (rule DLG-1 in docs/design.md).
+  function closeTop() {
+    menuOpen = ui.palette = false;
+    for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+  }
 </script>
 
-<svelte:window onclick={closeMenu} />
+<svelte:window onclick={closeMenu} onpopstate={closeTop} />
 
 <header class="top" hidden={ready && route.name === "viewer"}>
   <a class="brand" href={publicSite() ? "/" : href.home()} title={publicSite() ? "Patina's front page" : "Home"}><img src={logo} alt="Patina" width="81" height="22"></a>

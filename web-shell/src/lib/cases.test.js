@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CASE_KEY, caseState, knownCases, pairValue, planCaseChange } from "./cases.js";
+import { CASE_KEY, caseState, knownCases, pairValue, planCaseChange, scanTitle } from "./cases.js";
 
 test("pairValue follows Slide::value precedence: user > imported/catalog > reader", () => {
   const slide = {
@@ -91,4 +91,21 @@ test("planCaseChange removes Case from every source and undoes by restoring exac
     { path: "/metadata/set", body: { slides: ["s1"], source: "catalog:tcga", pairs: [["Case", "TCGA-01"]] } },
     { path: "/metadata/set", body: { slides: ["s1"], source: "user", pairs: [["case", "P-01"]] } },
   ]);
+});
+
+// #1121: two patients' CTs were both titled "Phantom study".
+test("scanTitle names the patient and the kind of scan, once each", () => {
+  const ct = (name) => ({ label: "CT", name });
+  assert.equal(scanTitle(ct("Phantom study"), "PHANTOM-001"), "PHANTOM-001 CT · Phantom study");
+  assert.equal(scanTitle(ct("Phantom study"), "PHANTOM-001", "Phantom study (2nd with this name)"), "PHANTOM-001 CT · Phantom study (2nd with this name)");
+  assert.equal(scanTitle(ct("CT Chest"), "P-1"), "P-1 · CT Chest");
+  assert.equal(scanTitle(ct("Doctor's study"), "P-1"), "P-1 CT · Doctor's study");
+  assert.equal(scanTitle(ct("P-1 CT chest"), "P-1"), "P-1 CT chest");
+  assert.equal(scanTitle(ct("P-10 CT chest"), "P-1"), "P-1 · P-10 CT chest");
+  assert.equal(scanTitle(ct("CT"), "P-1"), "P-1 CT");
+  assert.equal(scanTitle(ct("CT"), "P-1", "CT (2nd with this name)"), "P-1 CT (2nd with this name)");
+  // One of a patient the slides don't name goes by its own name.
+  assert.equal(scanTitle(ct("CT"), "CT"), "CT");
+  // A patient the project doesn't name.
+  assert.equal(scanTitle(ct("Phantom study"), null), "CT · Phantom study");
 });

@@ -48,7 +48,7 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A slide from the catalog or from a file opens by itself, with an **Add to** button for the open project. | The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. It shows the slide or project that was open there, at the same place and zoom, with the second slide if two were compared. | |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. It shows the slide or project that was open there, at the same place and zoom, with the second slide if two were compared; the browser's address holds that one too, so loading the page again or opening a copied link brings back both. What is open over the page, such as the search or a dialog, goes with it, as if cancelled. | |
 | NAV-6 | Home's title says where your projects are, this computer or a server, and is the menu that switches between them. In the browser, whose page belongs to one server, it is only a title. | |
 
 ## Menus
@@ -91,7 +91,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | When | Where, and for how long | Gaps |
 | --- | --- | --- | --- |
-| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, removing points, finding cells again when that replaces cells that had a class, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds | |
+| MSG-1 | You can see it worked | No message, except for what may not have been meant: a drag that moved a shape (VIEW-4), another class for a counted set of points, removing points, finding cells again when that replaces cells that had a class, or Undo taking the lock off an annotation (UNDO-1), about 10 seconds. One that offers Undo goes as soon as its change is no longer the last | |
 | MSG-2 | It worked, but you can't see it, such as a copy, an export, or a command from **Find anything** that changed nothing you see | Short, bottom right above the overview map, or at the bottom middle in the browser, about 5 seconds | |
 | MSG-3 | Something is running | Bottom left, with progress and **Cancel**, until it ends. A slide that is still loading says so on the slide itself, until every part is sharp and every channel is there; cells on their way say how much of them is here | Cell detection and registration do; downloads, catalog jobs and runs on a cluster show progress elsewhere |
 | MSG-4 | Something failed | Stays until you close it. Says what happened, what it means and what to do; technical details sit behind a click | Only what happened is said, often in the code's own words |
@@ -103,7 +103,7 @@ The weight of a message matches what it asks of you.
 
 | Rule | What you can rely on | Gaps |
 | --- | --- | --- |
-| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. While you draw corner by corner, it takes back the last corner. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. When Undo or Redo takes the lock off an annotation, a message names it. A change made just before the browser's page is loaded again or closed is kept; if it can't be sent in time, the browser asks before it goes. | |
+| UNDO-1 | Any change to your work can be undone with ⌘Z, and Undo names what it will undo. While you draw corner by corner, it takes back the last corner. In the browser, Undo and Redo are in the same place in every task; on a phone they show once there is something to undo. When Undo or Redo takes the lock off an annotation, a message names it. A change made just before the browser's page is loaded again or closed is kept, a name still being typed too; if it can't be sent in time, the browser asks before it goes. | |
 | UNDO-2 | What can't be undone asks first, names the thing and its size, and has a button that says what it does. | |
 | UNDO-3 | "Moved to the trash" means you can open the trash and put it back. | |
 | DLG-1 | A dialog appears only when you asked for it. It has one main button named for the action, only settings that change what that does, and Esc cancels it. | |

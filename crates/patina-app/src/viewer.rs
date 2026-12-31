@@ -11579,6 +11579,10 @@ impl ViewerApp {
                         compare::OnCanvas::Pane(k) => serde_json::json!(k),
                         compare::OnCanvas::Overlay => serde_json::json!("overlay"),
                     },
+                    "slide": match w {
+                        compare::OnCanvas::Pane(k) => s.pane_slide_id(k),
+                        compare::OnCanvas::Overlay => None,
+                    },
                     "place": place,
                     "name": s.name_on_canvas(w),
                     "display": display_json(sl, s.shown_adjust(w)),
@@ -14462,12 +14466,14 @@ fn to_erect(r: Rect) -> ERect {
 impl ViewerApp {
     /// The page is closed or loaded again: see [`State::send_unsaved`].
     pub(crate) fn send_unsaved(&mut self, try_only: bool) -> bool {
+        self.run_asked();
         self.state.send_unsaved(try_only)
     }
 
     /// The page is out of sight, where it draws nothing and may be thrown
     /// away: save now.
     pub(crate) fn save_now(&mut self) {
+        self.run_asked();
         self.state.project_autosave(f64::INFINITY, true);
     }
 }
@@ -14958,7 +14964,7 @@ impl eframe::App for ViewerApp {
         };
         let undo = self.state.undo_step();
         if self.options.shell {
-            if self.state.toasts.pass(&ctx, now) {
+            if self.state.toasts.pass(&ctx, now, undo) {
                 ctx.request_repaint();
             }
         } else if self.state.toasts.show(&ctx, now, [side, below], undo) {

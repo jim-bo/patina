@@ -33,7 +33,7 @@
     saved(await o.editProject(project, { name: name.trim(), description: description.trim(), ...(movable && group !== project.access.group && { group }) }));
   const newDataset = async () => saved(await o.makeDataset(name.trim(), slides));
   async function into(d) {
-    if (saved(await o.link(d, slides))) dialog.close();
+    if (saved(await o.link(d, slides))) dialog?.close();
   }
 
   // ---- case: one study code for one slide or several ----
@@ -44,7 +44,7 @@
   const hasMeasured = $derived(what === "case" && initialCase.any && pts.project === org.project && (pts.numbers?.length > 0 || pts.tables?.some((t) => t.measured)));
   const saveCase = async () => saved(await o.setCase(slides, trimmedCase));
   async function clearCase() {
-    if (saved(await o.setCase(slides, ""))) dialog.close();
+    if (saved(await o.setCase(slides, ""))) dialog?.close();
   }
 
   // ---- tags: on all of the slides, on some, or on none ----
