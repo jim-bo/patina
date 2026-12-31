@@ -6,8 +6,10 @@ Space Ranger 4.0 onwards, its software segments cells on the H&E image and count
 transcripts of each gene in each cell. Patina opens the run's folder, puts the cells on
 the full-size H&E image and colours them by a gene.
 
-Patina is a separate project: 10x Genomics doesn't make or endorse it. This works in the
-desktop app. It was tried on 10x Genomics' public human colon cancer run
+Patina is a separate project: 10x Genomics doesn't make or endorse it. Opening your own
+run folder works in the desktop app, and prepared public runs also open in a browser and
+on a phone ([view-only site](view-only.md#xenium-and-visium-hd-runs)). It was tried on 10x
+Genomics' public human colon cancer run
 (`Visium_HD_Human_Colon_Cancer`, Space Ranger 4.0.1, CC BY 4.0: 220,704 cell outlines,
 18,132 genes and an 11 GB H&E `.btf` image) and human brain cancer run
 (`Visium_HD_6p5mm_Human_Brain_Cancer`, Space Ranger 4.1.0, anaplastic oligodendroglioma,

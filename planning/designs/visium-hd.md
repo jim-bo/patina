@@ -1,10 +1,9 @@
 # Visium HD: cells and genes on the H&E
 
-**Being built.** Designed 2026-12-30, agreed 2026-12-31. Owned by the collaborator track
-(reviewed and integrated by Claude); Step 0 is done, #1134 merged in
-[#1148](https://github.com/jim-bo/patina/pull/1148), and Step 1 is in review in
-[#1160](https://github.com/jim-bo/patina/pull/1160). It is the next platform after
-[Xenium](../../docs/xenium.md), and ends the line "Visium is on hold" in the
+**Being built.** Designed 2026-12-30, agreed 2026-12-31. Steps 0, 1 ([#1148](https://github.com/jim-bo/patina/pull/1148),
+[#1160](https://github.com/jim-bo/patina/pull/1160), [#1164](https://github.com/jim-bo/patina/pull/1164))
+and 2 ([#1167](https://github.com/jim-bo/patina/pull/1167)) are merged, and Step 3 is built.
+It is the next platform after [Xenium](../../docs/xenium.md), and ends the line "Visium is on hold" in the
 [spatial transcriptomics plan](../spatial-transcriptomics.md).
 
 **Why.** Patina reads Xenium only. Of the other platforms that outline cells, Visium HD
@@ -144,8 +143,8 @@ and verified on the real CRC 4.0.1 run (2026-12-31):
 | --- | --- |
 | 0. Pre-flight check on one real H&E `.btf` | **Done (CRC 4.0.1, 2026-12-31):** confirmed tiled 512 × 512 uncompressed RGB OME-TIFF without pyramid levels (11 GB, 75,250 × 48,740 px; OME-XML 0.2738 µm/px vs 96 dpi `XResolution`), 220,704 Polygon outlines (98 MB) vs 220,703 counted cells, `cell_id` ↔ `cellid_…` match, and filed #1134 |
 | 1. Fix #1134 and open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | **Done ([#1148](https://github.com/jim-bo/patina/pull/1148), [#1160](https://github.com/jim-bo/patina/pull/1160), [#1164](https://github.com/jim-bo/patina/pull/1164) merged):** 11 GB CRC `.btf` opens cleanly without speckling (0.3 s smallest overview, ~1.2–1.6 mean error vs exact box average); real CRC 4.0.1 run (220,704 outlines / 220,703 counted cells, 18,132 genes) opens aligned on H&E, counted `0` cells draw outline-only on H&E, and unmatched outlines stay grey (`no counts`) |
-| 2. The runs in the [data catalog](../../docs/datasets.md) | **Built (`visium-hd-10x`, 13 runs, 202.0 GB):** every openly downloadable CC BY 4.0 human cancer Space Ranger 4.0.1 and 4.1.0 run with cell outlines (7 organs, 6.5 mm and 11 mm), audited against 10x Genomics and all 66 human Visium HD GEO series; Space Ranger 4.1.0 verified end-to-end on `Visium_HD_6p5mm_Human_Brain_Cancer` (104,369 outlines / 104,359 counted cells, 18,085 genes); `runs.rs` streams `segmented_outputs.tar.gz` once per run and writes only the 5 needed files (~206 MB vs >3.5 GB unpacked), skipping `cloupe.cloupe` on disk |
-| 3. A few runs in the browser and on a phone | As step 7 for Xenium |
+| 2. The runs in the [data catalog](../../docs/datasets.md) | **Done ([#1167](https://github.com/jim-bo/patina/pull/1167) merged, `visium-hd-10x`, 13 runs, 202.0 GB):** every openly downloadable CC BY 4.0 human cancer Space Ranger 4.0.1 and 4.1.0 run with cell outlines (7 organs, 6.5 mm and 11 mm), audited against 10x Genomics and all 66 human Visium HD GEO series; Space Ranger 4.1.0 verified end-to-end on `Visium_HD_6p5mm_Human_Brain_Cancer` (104,369 outlines / 104,359 counted cells, 18,085 genes); `runs.rs` streams `segmented_outputs.tar.gz` once per run and writes only the 5 needed files (~206 MB vs >3.5 GB unpacked), skipping `cloupe.cloupe` on disk |
+| 3. A few runs in the browser and on a phone | **Built (`deploy/cloudflare/visium-hd.tsv`, 3 CC BY 4.0 runs):** `patina-server pack-tiles` packs Visium HD runs into RGB H&E tile packs (preserving OME-XML / scalefactors pixel size) and per-gene cell packs (keeping unmatched outlines as `no counts`); Cloudflare Worker (`cells.js` 128 KB initial read for ~18,000-gene headers), `catalog.py`, `prepare-xenium.mjs`, and `web-shell` brightfield wording/`no counts` cards verified on laptop and phone via `e2e/shell/visium-hd.mjs`; real 3.1 GB `Visium_HD_FF_Human_Breast_Cancer` run (38,993 cells, 18,132 genes) packs to 160 MB tiles + 99 MB cells and opens on a phone at 10 Mbit/s in 1.5 s (image) / 7.2 s (cells + 18k gene list) / 10 KB for EPCAM |
 | 4. Squares of 8 and 16 µm as a map by a gene | Not agreed |
 
 Each step comes with a behaviour file and a tryout by an agent that did not build it.

@@ -472,6 +472,9 @@ jobs:
       - name: Xenium runs on the view-only site
         if: matrix.part == 'view-only site'
         run: timeout 300 node e2e/shell/xenium.mjs target/release/patina-server crates/patina-app/dist
+      - name: Visium HD runs on the view-only site
+        if: matrix.part == 'view-only site'
+        run: timeout 300 node e2e/shell/visium-hd.mjs target/release/patina-server crates/patina-app/dist
       # The guided tour a visitor clicks through there.
       - name: Guided tour in the browser
         if: matrix.part == 'view-only site'

@@ -1,7 +1,7 @@
-// The cells and gene counts of a Xenium run (docs/view-only.md, "Xenium
-// runs"): one R2 object per run, written by `patina-server pack-tiles`
-// beside its tile pack (crates/patina-server/src/cell_packs.rs describes the
-// file).
+// The cells and gene counts of a Xenium or Visium HD run (docs/view-only.md,
+// "Xenium and Visium HD runs"): one R2 object per run, written by
+// `patina-server pack-tiles` beside its tile pack
+// (crates/patina-server/src/cell_packs.rs describes the file).
 //
 //   packs/cells/<version>/<image>.cells
 //
@@ -11,8 +11,9 @@
 /** Raise it with a change to what the parts hold; then prepare the runs
  * again (scripts/prepare-xenium.mjs). */
 export const CELLS = 1;
-/** Read first: the whole header, also of a panel of 5,000 genes. */
-const FIRST = 64 * 1024;
+/** Read first: the whole header, also of a whole-transcriptome Visium HD run
+ * (~18,000 genes). */
+const FIRST = 128 * 1024;
 /** Headers kept in one isolate. */
 const KEEP = 64;
 const MISSING_MS = 60_000;

@@ -25,11 +25,11 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
                                id's first two digits
 
 Only slides under CC0 or CC BY that are kept in a public bucket open here
-(docs/view-only.md, "The catalog"), and the Xenium runs in ../xenium.tsv, which
-scripts/prepare-xenium.mjs prepares. A head scan can show a face, so only the
-scans in ../scans.tsv are offered (scripts/make-scan-list.py at the top of the
-repository). An image id is missing here exactly when the site must not serve
-it.
+(docs/view-only.md, "The catalog"), and the Xenium and Visium HD runs in
+../xenium.tsv and ../visium-hd.tsv, which scripts/prepare-xenium.mjs prepares.
+A head scan can show a face, so only the scans in ../scans.tsv are offered
+(scripts/make-scan-list.py at the top of the repository). An image id is missing
+here exactly when the site must not serve it.
 
 Needs Python 3.11 and nothing else.
 """
@@ -48,7 +48,10 @@ from filter_terms import terms
 
 ROOT = Path(__file__).resolve().parents[3] / "catalog"
 SCANS = Path(__file__).resolve().parents[1] / "scans.tsv"
-RUNS = Path(__file__).resolve().parents[1] / "xenium.tsv"
+RUNS = (
+    Path(__file__).resolve().parents[1] / "xenium.tsv",
+    Path(__file__).resolve().parents[1] / "visium-hd.tsv",
+)
 # Slides per page; a page is also what the viewer's strip shows.
 PAGE = 60
 # Licences that let anyone show the slides with credit.
@@ -96,8 +99,9 @@ def slides(entry):
 
 
 def runs(entry, prepared):
-    """The entry's Xenium runs that were prepared for the site, in the shape
-    of `slides`. The others open only where a run can be downloaded whole."""
+    """The entry's Xenium or Visium HD runs that were prepared for the site,
+    in the shape of `slides`. The others open only where a run can be
+    downloaded whole."""
     for r in read_tsv(ROOT / "tables" / entry["source"]["table"]):
         if r["series"] in prepared:
             yield r | {"uri": r["url"], "marks": "Cells and genes"}
@@ -256,8 +260,10 @@ def main():
     for r in read_tsv(SCANS):
         offered[r["dataset"]].add(r["series"])
     prepared = collections.defaultdict(set)
-    for r in read_tsv(RUNS):
-        prepared[r["dataset"]].add(r["series"])
+    for run_list in RUNS:
+        if run_list.exists():
+            for r in read_tsv(run_list):
+                prepared[r["dataset"]].add(r["series"])
     for path in sorted(ROOT.glob("*.toml")):
         entry = tomllib.loads(path.read_text())
         if not entry.get("slides"):
@@ -267,8 +273,8 @@ def main():
             continue
         # Zenodo and other archives limit how often a file may be read, which
         # a public site would use up; and the server reads only buckets.
-        # A Xenium run is prepared beforehand, all of it.
-        ready = prepared[entry["id"]] if entry["source"]["adapter"] == "xenium" else None
+        # A Xenium or Visium HD run is prepared beforehand, all of it.
+        ready = prepared[entry["id"]] if entry["source"]["adapter"] in ("xenium", "visium-hd") else None
         if entry["source"]["adapter"] not in ("s3", "idc") and not ready:
             elsewhere.append(away(entry))
             continue
@@ -282,7 +288,7 @@ def main():
             s["stain"] = s.get("stain") or stain
             rows.append((image, s))
         if ready and len(rows) != len(ready):
-            raise SystemExit(f"{RUNS.name} names runs that {entry['id']} does not have")
+            raise SystemExit(f"prepared run list names runs that {entry['id']} does not have")
         rows.sort(key=lambda r: (r[1]["case"], r[1]["slide"], r[0]))
         base = args.out / entry["id"]
         layer = outline_layer(entry)
@@ -335,6 +341,11 @@ def main():
             "slides": len(rows),
             "pages": (len(rows) + PAGE - 1) // PAGE,
         })
+        if ready:
+            prepared.pop(entry["id"], None)
+    unknown = sorted(k for k, v in prepared.items() if v)
+    if unknown:
+        raise SystemExit(f"prepared run list names unknown or non-open dataset(s): {', '.join(unknown)}")
     shards = {f"{i:02x}": {} for i in range(256)}
     for image, where in images.items():
         shards[image[:2]][image] = where

@@ -1,7 +1,7 @@
 <script>
-  // Colour the cells by a gene that was counted in them (a Xenium run): find
-  // it, choose it, and read the scale. The viewer fetches only that gene's
-  // counts, so any of a few thousand is a moment away on a phone too.
+  // Colour the cells by a gene that was counted in them (a Xenium or Visium HD
+  // run): find it, choose it, and read the scale. The viewer fetches only that
+  // gene's counts, so any of thousands is a moment away on a phone too.
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { act, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
@@ -11,6 +11,8 @@
 
   const s = $derived(viewer.page?.slide);
   const genes = $derived(s?.genes ?? 0);
+  const brightfield = $derived(!(s?.display?.channels?.length));
+  const whole = $derived(genes >= 10000);
   const by = $derived(s?.color_by ?? null);
   const bare = (column) => column.replace(/^Gene: /, "");
   const name = $derived(by ? bare(by.column) : null);
@@ -25,6 +27,24 @@
   // From afar the colours are averages, on a scale of their own.
   const afar = $derived(s?.color_afar ?? null);
   const counts = $derived(/^(Gene|Control): /.test(by?.column ?? ""));
+  const singleNote = $derived(
+    !counts
+      ? "Grey: no value."
+      : afar
+        ? "Average transcripts per cell in each place. Zoom in for single cells."
+        : brightfield
+          ? whole
+            ? "Transcripts per cell, not normalised. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
+            : "Transcripts per cell, not normalised. Outline only: 0. Grey: not counted."
+          : "Transcripts per cell, not normalised. A dark cell is not proof that the gene is off.",
+  );
+  const togetherNote = $derived(
+    afar
+      ? "Average transcripts per cell that give the full colour. Few cells with much and many with little look alike from here: zoom in for single cells."
+      : brightfield
+        ? "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. Outline only: 0. Grey: not counted."
+        : "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. A dark cell is not proof that a gene is off.",
+  );
   let chips = $state();
   let find = $state("");
   let found = $state([]);
@@ -103,14 +123,14 @@
       <div class="line"><span class="grow">Coloured by <b>{name}</b></span><button class="quiet" onclick={() => show([])}>Clear</button></div>
       <i class="ramp" aria-hidden="true"></i>
       <div class="ends"><small>{text(afar ? 0 : by.min)}</small><small>{afar ? Number(afar.toPrecision(2)).toLocaleString() : text(by.max)} or more</small></div>
-      <p class="facts">{!counts ? "Grey: no value." : afar ? "Average transcripts per cell in each place. Zoom in for single cells." : "Transcripts per cell, not normalised. A dark cell is not proof that the gene is off."}</p>
+      <p class="facts">{singleNote}</p>
     {/if}
     <input type="search" bind:value={find} onkeydown={enter} placeholder={many && by ? "Add a gene" : "Colour cells by a gene"} aria-label="Find a gene to colour the cells by" autocomplete="off" autocapitalize="off" spellcheck="false" />
-    <p class="facts" role="status">{reading && reading !== "class" ? "Reading its counts…" : all.length >= MOST ? `${MOST} genes at most. Take one away to add another.` : many && all.length < 2 && !find.trim() ? "Add up to 5 genes. Each gets a colour of its own:" : find.trim() ? (found.length ? "" : `None of the ${genes.toLocaleString()} genes of this panel has that in its name. Try the symbol of the gene.`) : `Most found of ${genes.toLocaleString()} genes:`}</p>
+    <p class="facts" role="status">{reading && reading !== "class" ? "Reading its counts…" : all.length >= MOST ? `${MOST} genes at most. Take one away to add another.` : many && all.length < 2 && !find.trim() ? "Add up to 5 genes. Each gets a colour of its own:" : find.trim() ? (found.length ? "" : `None of the ${genes.toLocaleString()} genes of this ${whole ? "run" : "panel"} has that in its name. Try the symbol of the gene.`) : `Most found of ${genes.toLocaleString()} genes:`}</p>
     <div class="chips" role="group" aria-label="Genes" bind:this={chips}>
       {#each found as g (g.id)}<button aria-pressed={all.some((o) => bare(o.column) === g.name)} disabled={!!reading || (many && (all.length >= MOST || all.some((o) => bare(o.column) === g.name)))} title="{g.id}: {g.total.toLocaleString()} transcripts in {g.cells.toLocaleString()} cells" onclick={() => choose(g.id)}>{g.name}</button>{/each}
     </div>
-    {#if together}<p class="facts">{afar ? "Average transcripts per cell that give the full colour. Few cells with much and many with little look alike from here: zoom in for single cells." : "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. A dark cell is not proof that a gene is off."}</p>{/if}
-    {#if publicSite()}<p class="facts"><a href="/docs/xenium.html#what-the-colours-mean" target="_blank" rel="noopener">What the colours and counts mean</a></p>{/if}
+    {#if together}<p class="facts">{togetherNote}</p>{/if}
+    {#if publicSite()}<p class="facts"><a href={brightfield ? "/docs/visium-hd.html#what-the-colours-mean" : "/docs/xenium.html#what-the-colours-mean"} target="_blank" rel="noopener">What the colours and counts mean</a></p>{/if}
   </section>
 {/if}

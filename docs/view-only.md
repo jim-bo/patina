@@ -338,8 +338,8 @@ December 2026. They come after the ones that open here, under **For the desktop
 app**, and a filter tells them apart:
 
 - **Download required**: the slides are inside zip files, are sent only by IBM Aspera,
-  are of a kind that can't be read in parts, or are Xenium runs that were not
-  prepared for the site. ACROBAT is one.
+  are of a kind that can't be read in parts, or are Xenium or Visium HD runs that were
+  not prepared for the site. ACROBAT is one.
 - **Desktop app only**: the app reads them from the publisher, but this site does not.
   Their licence is for non-commercial use only or not stated, or the archive that
   keeps them limits how often it may be read.
@@ -381,13 +381,14 @@ pictures in a project too: the browser reads one slice near the middle of each
 scan on screen, about half a megabyte, and draws it small
 (`web-shell/src/lib/scanpicture.js`). The site keeps and serves none.
 
-### Xenium runs
+### Xenium and Visium HD runs
 
-The site shows the [Xenium runs](xenium.md) in `deploy/cloudflare/xenium.tsv`: their image, the
-outlines of their cells, and the cells coloured by any gene of the panel. The dataset's page in the
-catalog says how many of its runs open here. The others open in the Mac app.
+The site shows the [Xenium runs](xenium.md) in `deploy/cloudflare/xenium.tsv` and the Space Ranger 4+
+[Visium HD runs](visium-hd.md) in `deploy/cloudflare/visium-hd.tsv`: their image (multiplex fluorescence
+for Xenium, full-size H&E for Visium HD), the outlines of their cells, and the cells coloured by any gene.
+The dataset's page in the catalog says how many of its runs open here. The others open in the desktop app.
 
-A run is not read when somebody looks at it, because its publisher offers one archive of up to 40 GB.
+A run is not read when somebody looks at it, because its publisher offers archives of up to 40 GB.
 `patina-server pack-tiles` prepares it beforehand and writes two files, which are kept in R2:
 
 - `packs/overview/VERSION/IMAGE.pack`: its tiles, as for any slide, but of every level
@@ -397,21 +398,30 @@ A run is not read when somebody looks at it, because its publisher offers one ar
 
 The Worker (`src/cells.js`) answers each request with one range of that file, passed on as it is stored.
 The tile server is never asked, so a run costs storage and nothing per look. The browser colours the
-cells itself: choosing a gene fetches that gene's counts only, 2 to 4 KB for a typical one.
+cells itself: choosing a gene fetches that gene's counts only (2 to 4 KB for a typical Xenium gene;
+about 5 KB on average and at most 65 KB on the 38,993-cell Visium HD breast cancer run).
 
 To add a run:
 
-1. Put its line in `xenium.tsv`. Its dataset has to be under CC0 or CC BY.
-2. Start the workflow *Prepare Xenium runs* from the Actions tab with **run** ticked, or run
+1. Put its line in `deploy/cloudflare/xenium.tsv` or `deploy/cloudflare/visium-hd.tsv`. Its dataset has to be under CC0 or CC BY.
+2. Start the workflow *Prepare spatial runs (Xenium and Visium HD)* from the Actions tab with **run** ticked, or run
    `node deploy/cloudflare/scripts/prepare-xenium.mjs --bucket NAME --run` with R2's keys
-   ([Preparing the catalog](#preparing-the-catalog)). Without `run` it lists what is missing.
+   ([Preparing the catalog](#preparing-the-catalog)). Pass `--dataset visium-hd-10x` to prepare only Visium HD runs.
+   Without `run` it lists what is missing.
 3. Deploy the site.
 
-The lung run has 150,365 cells. Its tiles take 118 MB of storage and its cells and genes 15 MB, where the publisher's
+The Xenium lung run has 150,365 cells. Its tiles take 118 MB of storage and its cells and genes 15 MB, where the publisher's
 files take 1.1 GB. On a phone-sized screen at 10 Mbit/s, with the viewer already loaded, the image is there
-after 2.5 seconds and the cells after 10 (7.7 MB). A gene takes 0.6 seconds (at most 0.1 MB). These were measured in Chromium
-on a computer with four processor cores, against a local copy of the site (December 2026).
-`e2e/shell/xenium.mjs` measures it and checks the counts of a small made-up run.
+after 2.5 seconds and the cells after 10 (7.7 MB). A gene takes 0.6 seconds (at most 0.1 MB).
+
+The Visium HD fresh-frozen breast cancer run (`Visium_HD_FF_Human_Breast_Cancer`) has 38,993 cells and
+18,132 genes. Its H&E tiles (6 levels, 1,253 tiles) take 160 MB of storage and its cells and all 18,132
+genes 99 MB (3.0 MB outlines, 0.32 MB measurements, 0.25 MB gene list, 85 KB header fitting in one initial
+range read), where the publisher's files take 3.1 GB. On a phone-sized screen at 10 Mbit/s, with the viewer
+already loaded, the H&E image is there after 1.5 seconds (0.19 MB), the cells and gene list after 7.2 seconds
+(6.2 MB), and EPCAM's counts are 10 KB. These were measured in Chromium on a computer with four processor
+cores, against a local copy of the site (December 2026). `e2e/shell/xenium.mjs` and `e2e/shell/visium-hd.mjs`
+measure them and check the counts of small made-up runs (including Visium HD's uncounted outlines).
 
 The daily clean-up leaves these files alone. A run can't be added to a project of one's own yet,
 and single transcripts are not on the site.
@@ -559,7 +569,7 @@ plan's included hours (`tiles/cost.js`), so it should stop early rather than
 late. It covers tile servers only: storage has the limits above, and requests
 have none but the visitor's. Set a budget alert in the Cloudflare dashboard as
 well. The example slides are under the money limit too, but the clean-up never
-deletes their tiles or counts them, nor those of the Xenium runs.
+deletes their tiles or counts them, nor those of the Xenium and Visium HD runs.
 
 ## The tile server
 

@@ -353,13 +353,15 @@ test("published outlines become the features the apps make of them", () => {
   assert.ok(rows.some((r) => r[at("organ")] === "head of pancreas" && r[at("organs")] === "pancreas"));
   assert.deepEqual(read("datasets.json").datasets.find((d) => d.id === "xenium-10x").methods, ["DAPI", "Cell segmentation stains", "Multiplex IF"]);
 
-  // Of the Xenium runs, only those prepared for the site.
-  const runs = read("xenium-10x/0.json");
-  assert.deepEqual(runs.length, file("../xenium.tsv").split("\n").filter((l) => l.startsWith("xenium-10x\t")).length);
-  const of = read("datasets.json").datasets.find((d) => d.id === "xenium-10x");
-  assert.equal(of.slides, runs.length);
-  assert.match(of.description, new RegExp(`^${runs.length} of these \\d+ runs open here\\.`));
-  assert.ok(runs.every((r) => isRun(read(`images/${r.image.slice(0, 2)}.json`)[r.image][2])));
+  // Of the Xenium and Visium HD runs, only those prepared for the site.
+  for (const [id, listFile] of [["xenium-10x", "../xenium.tsv"], ["visium-hd-10x", "../visium-hd.tsv"]]) {
+    const runs = read(`${id}/0.json`);
+    assert.deepEqual(runs.length, file(listFile).split("\n").filter((l) => l.startsWith(`${id}\t`)).length);
+    const of = read("datasets.json").datasets.find((d) => d.id === id);
+    assert.equal(of.slides, runs.length);
+    assert.match(of.description, new RegExp(`^${runs.length} of these \\d+ runs open here\\.`));
+    assert.ok(runs.every((r) => isRun(read(`images/${r.image.slice(0, 2)}.json`)[r.image][2])));
+  }
 
   // The scans of a slide's patient, and only those on the list.
   const found = read("cmb-lca/scans.json");
@@ -413,7 +415,6 @@ test("datasets that don't open on the site are listed apart, with why, and none 
   const of = (id) => elsewhere.find((d) => d.id === id);
   assert.deepEqual([of("acrobat").needs, of("acrobat").why], ["download", ["zip"]]);
   assert.deepEqual([of("nadt-prostate").needs, of("nadt-prostate").why], ["download", ["aspera"]]);
-  assert.deepEqual([of("visium-hd-10x").needs, of("visium-hd-10x").why], ["download", ["visium-hd"]]);
   // CZI files can't be read in parts, though its rule names no action.
   assert.equal(of("surgen").needs, "download");
   assert.deepEqual([of("tiger").needs, of("tiger").why], ["app", ["non-commercial"]]);

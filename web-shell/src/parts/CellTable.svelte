@@ -32,7 +32,8 @@
   });
   const setColumn = (i, name) => { const c = [...columns]; c[i] = name; columns = c; };
   const selectCell = (row) => act("detections.select", { index: row.index, center: true });
-  const num = (x) => (x == null ? "" : Number.isInteger(x) || Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
+  const isCountCol = (c) => c === "Transcripts" || /^(Gene|Control): /.test(c);
+  const num = (x, c) => (x == null ? (isCountCol(c) ? "no counts" : "") : Number.isInteger(x) || Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
 </script>
 <details class="fold-sec" bind:open>
   <summary>Table <small>{(s?.detections ?? 0).toLocaleString()} rows</small></summary>
@@ -54,7 +55,7 @@
             <tr class={{ current: s?.cell === row.index }} onclick={() => selectCell(row)}>
               <td><button class="link" aria-label={`Go to ${cellsWord(1)} ${row.index + 1}`} onclick={(e) => { e.stopPropagation(); selectCell(row); }}>{row.index + 1}</button></td>
               <td><i class="dot" style:background={classColor(row.class)}></i> {row.class ?? "–"}</td>
-              {#each columns as c}<td class="num">{num(row.measurements?.[c])}</td>{/each}
+              {#each columns as c}<td class="num">{num(row.measurements?.[c], c)}</td>{/each}
             </tr>
           {/each}
         </tbody>
