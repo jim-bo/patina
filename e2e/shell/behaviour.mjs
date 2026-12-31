@@ -3927,6 +3927,108 @@ const BEHAVIOURS = [
       same(0, await bar.count(), "bars left");
     },
   },
+  // #1140: Back with a phone tray open left the slide instead of closing it.
+  {
+    rule: "NAV-5",
+    title: "Back on a phone puts an open tray away before leaving the slide",
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t, { id } = t.project;
+      const go = (hash) => page.evaluate((h) => void (location.hash = h), hash);
+      const slide = await page.evaluate(() => location.hash.split("?")[0]);
+      const tray = page.locator("section.sheet");
+      await go(`#/projects/${id}`);
+      const edit = page.getByRole("button", { name: "Edit project" });
+      await edit.waitFor();
+      await go(slide);
+      await page.locator(".slidename").waitFor();
+      same(0, await tray.count(), "tray starts closed");
+      // Opening the already-selected task's tray, then pressing Back.
+      await page.locator("nav.dock").getByRole("button", { name: "Look", exact: true }).tap();
+      await tray.waitFor();
+      await page.goBack();
+      await tray.waitFor({ state: "detached" });
+      await page.locator(".slidename").waitFor();
+      // Opening another task's tray, then pressing Back.
+      await page.locator("nav.dock").getByRole("button", { name: "Annotate", exact: true }).tap();
+      await tray.waitFor();
+      await page.goBack();
+      await tray.waitFor({ state: "detached" });
+      await page.locator(".slidename").waitFor();
+      // Opening and putting away Look three times by hand leaves no extra Back presses.
+      const look = page.locator("nav.dock").getByRole("button", { name: "Look", exact: true });
+      for (let i = 0; i < 3; i++) {
+        await look.tap();
+        await tray.waitFor();
+        await look.tap();
+        await tray.waitFor({ state: "detached" });
+      }
+      // One Back leaves the slide to the project page.
+      await page.goBack();
+      await edit.waitFor();
+    },
+  },
+  // #1155: switching slides in the strip with Cells open left the scatter plot blank.
+  {
+    rule: "VIEW-2",
+    title: "the plot of two measurements follows the slide when switching in the strip",
+    slide: "H&E",
+    async play(t) {
+      const { page } = t;
+      const ink = () => page.locator(".explore .plot canvas").evaluate((c) => {
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+        return n;
+      });
+      await t.run("analysis.detect", { detector: "nuclei-threshold", rect: [20000, 15000, 1500, 1000] });
+      await t.until("H&E has cells", async () => (await t.look()).cells > 0, 60000);
+      await t.task("Cells");
+      await t.until("H&E plot has dots", async () => (await ink()) > 0, 15000);
+      // Switch to Multiplex in the strip, detect cells there too, and verify plot draws.
+      const strip = page.locator(".filmstrip");
+      await strip.getByRole("button", { name: /Multiplex/ }).click();
+      await t.until("Multiplex is open", async () => (await t.look()).open?.includes("Multiplex"), 20000);
+      await t.run("analysis.detect", { detector: "tiny-stardist", rect: [20000, 15000, 1500, 1000] });
+      await t.until("Multiplex has cells", async () => (await t.look()).cells > 0, 60000);
+      await t.until("Multiplex plot has dots", async () => (await ink()) > 0, 15000);
+      // Now switch back to H&E in the strip while Cells stays open — plot must follow.
+      await strip.getByRole("button", { name: /H&E/ }).click();
+      await t.until("H&E is open again", async () => (await t.look()).open?.includes("H&E"), 20000);
+      await t.until("H&E plot redraws after switching slides", async () => (await ink()) > 0, 15000);
+      // And back to Multiplex in the strip while Cells stays open.
+      await strip.getByRole("button", { name: /Multiplex/ }).click();
+      await t.until("Multiplex is open again", async () => (await t.look()).open?.includes("Multiplex"), 20000);
+      await t.until("Multiplex plot redraws after switching slides", async () => (await ink()) > 0, 15000);
+    },
+  },
+  // #1156: a project without cases said to set them in the Mac app.
+  {
+    rule: "WORD-2",
+    title: "a project without cases says how to set them here, with a button to Images",
+    async play(t) {
+      const { page } = t, { id } = t.project;
+      // Clear any cases on the project's slides first.
+      const slides = await api("GET", `/projects/${id}/slides`);
+      for (const s of slides) {
+        const meta = await api("GET", `/projects/${id}/slides/${s.id}/metadata`).catch(() => ({ entries: [] }));
+        for (const e of meta.entries ?? []) {
+          if (e.key.toLowerCase() === "case") {
+            await api("DELETE", `/projects/${id}/slides/${s.id}/metadata/${encodeURIComponent(e.key)}?source=${encodeURIComponent(e.source)}`).catch(() => {});
+          }
+        }
+      }
+      await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/summary`);
+      const card = page.locator("div.empty", { has: page.getByRole("heading", { name: "No patient data yet" }) });
+      await card.waitFor({ timeout: 15000 });
+      const text = await card.innerText();
+      check(!/Mac app/i.test(text), `still mentions Mac app: ${text}`);
+      check(/Set case/i.test(text), `does not mention Set case: ${text}`);
+      await page.getByRole("button", { name: "Go to Images" }).click();
+      await t.until("went to Images tab", async () => page.url().endsWith(`#/projects/${id}`));
+    },
+  },
 ];
 
 // ---- the server, with the slides the behaviours use ----

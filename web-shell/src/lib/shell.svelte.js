@@ -213,7 +213,10 @@ export async function setTask(id) {
   }
   // Compare is on for as long as there is a second slide.
   const from = viewer.page?.mode === "compare" ? "compare" : ui.task;
-  if (from !== id) pushTask(from, id);
+  const openingSheet = ui.phone && !ui.sheet;
+  if (from !== id || openingSheet) {
+    pushTask(from, id, ui.phone ? ui.sheet : undefined, ui.phone ? true : undefined);
+  }
   ui.card = true;
   if (ui.phone) ui.sheet = true;
   await enter(id);
@@ -228,7 +231,11 @@ export function openNote({ id, n }) {
   if (ui.task !== "review" || viewer.page?.mode === "compare" || (ui.phone && !ui.sheet)) setTask("review");
   else ui.card = true;
 }
-onTask((id) => tasks().some(([t]) => t === id) && enter(id));
+onTask((id, sheet) => {
+  if (ui.phone && sheet === false && !ui.sheet && id === ui.task) return false;
+  if (ui.phone && typeof sheet === "boolean") ui.sheet = sheet;
+  if (tasks().some(([t]) => t === id)) enter(id);
+});
 
 async function enter(id) {
   ui.task = id;

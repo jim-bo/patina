@@ -48,7 +48,7 @@ ones.
 | NAV-2 | The breadcrumb shows what is open, and each part takes you there. | |
 | NAV-3 | Opening a slide never adds it to a project unless you asked. A slide from the catalog or from a file opens by itself, with an **Add to** button for the open project. | The button is missing while a server's project is open |
 | NAV-4 | In a list you can select from, a click selects and a double-click opens. In a strip that only switches slides, one click opens. | Nothing says which kind of list you are in |
-| NAV-5 | Back undoes a move between places or tasks, never a change to your data. It shows the slide or project that was open there, at the same place and zoom, with the second slide if two were compared; the browser's address holds that one too, so loading the page again or opening a copied link brings back both. What is open over the page, such as the search or a dialog, goes with it, as if cancelled. | |
+| NAV-5 | Back undoes a move between places or tasks, never a change to your data. It shows the slide or project that was open there, at the same place and zoom, with the second slide if two were compared; the browser's address holds that one too, so loading the page again or opening a copied link brings back both. What is open over the page, such as the search, a dialog, or a phone's open tray (leaving the slide open behind it), goes with it, as if cancelled. | |
 | NAV-6 | Home's title says where your projects are, this computer or a server, and is the menu that switches between them. In the browser, whose page belongs to one server, it is only a title. | |
 
 ## Menus

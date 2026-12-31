@@ -281,10 +281,20 @@ export function replaceQuery(query) {
 let restore = () => {};
 export const onTask = (f) => (restore = f);
 
-/// A person went from one task to another.
-export function pushTask(from, to) {
-  history.replaceState({ ...history.state, task: from }, "");
-  history.pushState({ task: to, ...(route.list && { list: route.list }) }, "");
+/// A person went from one task to another, or opened a task's tray on a phone.
+export function pushTask(from, to, fromSheet, toSheet) {
+  history.replaceState(
+    { ...history.state, task: from, ...(fromSheet !== undefined && { sheet: fromSheet }) },
+    "",
+  );
+  history.pushState(
+    {
+      task: to,
+      ...(toSheet !== undefined && { sheet: toSheet }),
+      ...(route.list && { list: route.list }),
+    },
+    "",
+  );
 }
 
 /// The address without the view, or the slide compared with, which comes and
@@ -301,10 +311,12 @@ let shown = null;
 addEventListener("popstate", (e) => {
   const task = e.state?.task;
   if (!task) return;
-  // Only the task changes: the slide stays where it is now, not where it
-  // was when the task was left.
-  if (image() === shown?.image) history.replaceState(e.state, "", shown.address);
-  restore(task);
+  // Only the task (or phone tray) changes: the slide stays where it is now,
+  // not where it was when the task was left.
+  const here = image() === shown?.image;
+  if (here) history.replaceState(e.state, "", shown.address);
+  // A tray that was put away by hand leaves nothing to undo: go on back.
+  if (restore(task, e.state?.sheet) === false && here) history.back();
 });
 addEventListener("hashchange", () => {
   // A sign-in link pasted into the open tab: only a fresh page uses its code.
