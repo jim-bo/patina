@@ -13,7 +13,7 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView, replaceGene, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
+  import { route, href, replaceView, replaceGene, replaceChannels, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { checks as slideChecks, isBlind, loadChecks, waits } from "../lib/checks.svelte.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
@@ -100,8 +100,11 @@
   // How wide the buttons beside the name are, on a phone.
   let beside = $state(46);
   let opening = $state(false);
-  // What the address asks for that isn't there: "project" or "slide".
+  // What the address asks for that isn't there, "project" or "slide", or a
+  // "scan" that can't be opened. Then why, and how often it was tried again.
   let missing = $state(null);
+  let why = $state("");
+  let again = $state(0);
   let sharingNow = $state(false);
   let acctOpen = $state(false);
   // The slide name opens a menu: the way out, and the project's other slides.
@@ -141,6 +144,7 @@
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
     const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, check: route.check, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
+    again;
     let left = false;
     opening = true;
     missing = null;
@@ -167,11 +171,27 @@
       if (left) return;
       const gone = at.slide ? await notThere(at.project, at.slide) : null;
       if (left) return;
+      // As it is now: `viewer.page` hears of it a little later.
+      const now = window.patina?.page?.();
       if (gone) missing = gone;
-      else say(e);
+      else if (at.scan && !at.slide && !now?.series) {
+        // The canvas still has the image before, which can be of someone else.
+        why = String(e?.message || e);
+        missing = "scan";
+      } else {
+        say(e);
+        // The slide is up by itself: the address and the cards say so too.
+        if (at.scan && !now?.series && now?.place?.slide === at.slide) return readdress(href.slide(at.project, at.slide));
+      }
       opening = false;
     });
     return () => (left = true);
+  });
+
+  // One that an agent asked for says it here: the page went nowhere.
+  const scanFailed = $derived(viewer.page?.series_failed ?? null);
+  $effect(() => {
+    if (scanFailed && !untrack(() => opening || route.scan)) untrack(() => say(scanFailed, null));
   });
 
   // Until the viewer draws the first image, a still of it is in its place
@@ -421,7 +441,7 @@
   const scanName = $derived(flip.scan ? (flip.scan.name === flip.scan.label ? [flip.patient?.name, flip.scan.label].filter(Boolean).join(" ") : nameOf(flip.scan)) : seriesName);
   // Which of the scans with its name: on the line above, where it isn't cut off.
   const numbered = $derived(scanOnly && !missing && flip.scan && flip.scan.name !== flip.scan.label ? flip.scan.which : null);
-  const slideName = $derived(missing ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
+  const slideName = $derived(missing && missing !== "scan" ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
   // What an error now would be about. The patient is named too: two can have
   // scans of one name.
   $effect(() => {
@@ -565,9 +585,45 @@
     if (came) replaceGene(gene);
   });
 
+  // On a site that keeps no changes, the address also holds the channels that
+  // show and their colours, once they aren't those the slide opens with.
+  const channelsNow = $derived(
+    viewOnly() && !opening && route.slide && viewer.page?.place?.slide === route.slide
+      ? (s?.display?.channels ?? []).map((c, i) => c.visible && `${i}:${c.color.replace("#", "")}`).filter(Boolean).join() || (multichannel() ? "none" : null)
+      : null,
+  );
+  // The slide they are of, what it opened with, and the link followed.
+  let channelsOf = null, opened = null, followed = null, following = $state(false);
+  async function showChannels(text) {
+    following = true;
+    const want = new Map(text === "none" ? [] : text.split(",").map((c) => [Number(c.split(":")[0]), `#${c.split(":")[1]}`]));
+    try {
+      for (const [index, c] of viewer.page.slide.display.channels.entries()) {
+        const color = want.get(index);
+        if (c.visible === !!color && (!color || c.color === color)) continue;
+        await run("image.set-channel", { index, pane: 0, visible: !!color, ...(color ? { color } : {}) });
+      }
+    } catch (e) {
+      say(e);
+    } finally {
+      following = false;
+    }
+  }
+  $effect(() => {
+    if (!channelsNow || following) return;
+    if (channelsOf !== route.slide) [channelsOf, opened, followed] = [route.slide, channelsNow, null];
+    const link = route.channels;
+    if (link && link !== followed) {
+      followed = link;
+      if (/^(none|\d+:[0-9a-f]{6}(,\d+:[0-9a-f]{6})*)$/.test(link) && link !== channelsNow) return void untrack(() => showChannels(link));
+    }
+    replaceChannels(channelsNow === opened ? null : channelsNow);
+  });
+
   // Which task the viewer is in: the tabs, and Compare whenever the viewer
   // shows a second pane.
   const now = $derived(scanOnly ? "look" : viewer.page?.mode === "compare" ? "compare" : ui.task);
+  const cellsRead = $derived(s?.detections_read ?? null);
   const tool = $derived(s?.tool ?? "move");
   const drawing = $derived(tool !== "move" && !scanOnly);
   // Shapes pick what lies in them instead of being drawn.
@@ -863,11 +919,13 @@
           {/if}
         {:else if s?.detections_loading || (!s && !canDetect())}
           <p class="empty" role="status">Loading the cells on this slide…</p>
+          {#if cellsRead?.percent != null}<div class="opacity"><progress max="100" value={cellsRead.percent} aria-label="Cells loaded"></progress><span>{cellsRead.percent}%</span></div>
+          {:else if cellsRead?.mb}<p class="facts">{cellsRead.mb} MB so far</p>{/if}
         {:else if !canDetect()}
-          <p class="empty">No cells on this slide.</p>
+          <p class="empty">No cells have been detected or outlined on this slide.</p>
           <CellSets />
         {:else}
-          <p class="empty">No cells on this slide yet.{publicSite() ? "" : " Find them with a cell detector:"}</p>
+          <p class="empty">No cells have been detected or outlined on this slide yet.{publicSite() ? "" : " Find them with a cell detector:"}</p>
           <Detect {stage} {cover} />
           <CellSets />
         {/if}
@@ -920,8 +978,16 @@
     {#if missing}
       <!-- Over the canvas, which may still hold the slide before. -->
       <section class="missing" role="alert">
-        <h1>{missing === "project" ? "This project isn't here" : "This slide isn't here"}</h1>
-        <p>It may have been removed, or it isn't shared with you.</p>
+        {#if missing === "scan"}
+          <h1>{slideName ? `“${slideName}”` : "This scan"} can't be opened</h1>
+          <p>Its images could not be loaded, so nothing is shown here.</p>
+          <details><summary>Technical details</summary><p>{why}</p></details>
+          <button class="button primary" onclick={() => again++}>Try again</button>
+          {#if route.project}<a class="button" href={href.project(route.project)}>All images in {project?.name ?? "the project"}</a>{/if}
+        {:else}
+          <h1>{missing === "project" ? "This project isn't here" : "This slide isn't here"}</h1>
+          <p>It may have been removed, or it isn't shared with you.</p>
+        {/if}
         {#if missing === "project"}<AskAccess project={route.project} />{/if}
         {#if missing === "slide"}<a class="button primary" href={href.project(route.project)}>All slides in {project?.name ?? "the project"}</a>{/if}
         <a class={["button", { primary: missing === "project" }]} href={href.home()}>{home}</a>
@@ -1021,7 +1087,9 @@
         <Slides compare done={() => (slideMenu = false)} />
       </div>
     {/if}
-    {#if !ui.phone}
+    {#if missing}
+      <!-- Nothing is up that a card or a tool could be about. -->
+    {:else if !ui.phone}
       {#if now === "annotate"}<div class="float subbar"><Tools /></div>{/if}
       {#if ui.card}
         <section class="float card left" aria-label={title}>

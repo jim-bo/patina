@@ -352,6 +352,15 @@ comes first in the page.
   `patina_page_state`, a JSON snapshot the UI thread keeps current (the
   place and every command's state), which `patina.js` reads four times a
   second.
+- On a view-only site the address also carries the channels someone chose,
+  `channels=0:0000ff,5:12ab9f` (number and colour, or `none`), once they
+  differ from what the slide opened with: nothing is saved there, so the link
+  and a reload are what keeps them. Brightness ranges are not in it.
+- Changes are saved a second after they are made. A page that goes sends what
+  is not saved yet as it leaves (`patina_leave`, a `fetch` with `keepalive`),
+  and one that goes out of sight saves at once (`patina_save_now`). Browsers
+  take only 64 KiB from a page that is leaving: with more, or after a save
+  that failed, the browser asks before it goes (`patina_may_leave`).
 - Multichannel tiles travel as `application/x-patina-channels`
   (`patina_core::wire`) with only the visible channels: tile URLs carry
   `?c=0,3,5`, which the server passes to `TileSource::tile_channels`.

@@ -51,6 +51,8 @@ mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
+#[cfg(target_arch = "wasm32")]
+mod leaving;
 mod log_window;
 #[cfg(not(target_arch = "wasm32"))]
 mod method_batch;
@@ -432,6 +434,20 @@ fn merge_and_save(
         ));
     }
     Ok(note)
+}
+
+/// Whether someone changed how `s` is shown, which is `now`, since `saved`.
+fn display_edited(
+    s: &OpenSlide,
+    saved: Option<&patina_core::DisplaySettings>,
+    now: Option<&patina_core::DisplaySettings>,
+) -> bool {
+    now.is_some_and(|now| {
+        Some(now) != saved
+            && (s.displays_edited
+                || saved.map(|d| d.adjust) != Some(now.adjust)
+                || saved.map(|d| &d.views[..]).unwrap_or_default() != &now.views[..])
+    })
 }
 
 /// Annotation changes that could not be saved, and what the person was told.
@@ -939,6 +955,8 @@ struct PendingDetections {
     slide: String,
     /// For a slide that shows cells already: the fingerprint of those.
     again: Option<Option<String>>,
+    /// Bytes read so far, and of how many where the server says.
+    read: std::rc::Rc<std::cell::Cell<(u64, Option<u64>)>>,
     result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetectionsWithPrint>>>,
 }
 
@@ -1047,6 +1065,8 @@ pub(crate) struct State {
     want_open_folder: bool,
     /// A series source still listing its series (a fetch in the browser).
     series_pending: Option<Box<crate::series::PendingSeries>>,
+    /// Why the scan last asked for could not be opened.
+    series_failed: Option<String>,
     /// How the open series shares the canvas with an open slide, and
     /// whether opening one leaves the other open (`series.open` with
     /// `show`; only in shell mode).
@@ -2007,6 +2027,7 @@ impl State {
         source: crate::series::Source,
         start: Option<usize>,
     ) -> Result<(), String> {
+        self.series_failed = None;
         match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
             crate::series::Opened::Ready(view) => self.show_series(*view, start.is_some()),
             crate::series::Opened::Pending(p) => {
@@ -2190,6 +2211,21 @@ impl State {
         return self.pending_detections.is_some();
         #[cfg(not(target_arch = "wasm32"))]
         false
+    }
+
+    /// How far they are: the part read, or how much where the whole isn't
+    /// known.
+    fn detections_read(&self) -> Option<Value> {
+        #[cfg(target_arch = "wasm32")]
+        return self.pending_detections.as_ref().map(|p| {
+            // No finer than what is said: each change makes the page look.
+            match p.read.get() {
+                (read, Some(of)) => serde_json::json!({ "percent": (100 * read / of).min(100) }),
+                (read, None) => serde_json::json!({ "mb": read / 1_000_000 }),
+            }
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        None
     }
 
     /// The open project, if any, may be annotated by whoever is here.
@@ -3200,13 +3236,7 @@ impl State {
         let waits = !force && open.refused_generation == Some(generation);
         let unchanged =
             |open: &crate::project::OpenEntry| waits || generation == open.saved_generation;
-        let display_changed = display.is_some()
-            && display != open.saved_display
-            && (s.displays_edited || {
-                let saved = open.saved_display.as_ref();
-                saved.map(|d| d.adjust) != Some(self.adjust)
-                    || saved.map(|d| &d.views[..]).unwrap_or_default() != &s.views[..]
-            });
+        let display_changed = display_edited(s, open.saved_display.as_ref(), display.as_ref());
         let det_generation = s.detections.generation();
         if unchanged(open) && !display_changed && det_generation == open.saved_detections {
             open.dirty_since = None;
@@ -3762,11 +3792,17 @@ impl State {
     #[cfg(target_arch = "wasm32")]
     fn fetch_detections(&self, slide: String, url: String) -> PendingDetections {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let read = std::rc::Rc::new(std::cell::Cell::new((0, None)));
         let (out, ctx) = (result.clone(), self.ctx.clone());
+        let far = read.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let r = match patina_remote::http::fetch_bytes_with_header(
                 &url,
                 Some(patina_remote::http::FINGERPRINT_HEADER),
+                |n, of| {
+                    far.set((n, of));
+                    ctx.request_repaint();
+                },
             )
             .await
             {
@@ -3782,6 +3818,7 @@ impl State {
         PendingDetections {
             slide,
             again: None,
+            read,
             result,
         }
     }
@@ -7485,6 +7522,7 @@ impl ViewerApp {
                 want_open_file: false,
                 want_open_folder: false,
                 series_pending: None,
+                series_failed: None,
                 series_show: Default::default(),
                 series_project: None,
                 series_keep: false,
@@ -11236,8 +11274,13 @@ impl ViewerApp {
                     self.state.show_series(view, asked);
                 }
                 Some(Err(e)) => {
-                    self.state.notice =
-                        Some(Notice::error(format!("Could not open {}: {e}", p.name)));
+                    let why = format!("Could not open {}: {e}", p.name);
+                    // The page says it in the scan's place, not over the
+                    // image from before.
+                    if !self.options.shell {
+                        self.state.notice = Some(Notice::error(why.clone()));
+                    }
+                    self.state.series_failed = Some(why);
                     self.state.series_pending = None;
                 }
                 None => {
@@ -11431,6 +11474,8 @@ impl ViewerApp {
             });
             // The corners of the outline being clicked.
             slide["corners"] = s.draw.corners().into();
+            // How far the cells are that are on their way.
+            slide["detections_read"] = s.detections_read().into();
             // The point picked by itself, counted from 1.
             let point = s.draw.picked_point(&sl.annotations);
             slide["point"] = point.map(|(_, i)| i + 1).into();
@@ -11495,6 +11540,7 @@ impl ViewerApp {
             "active": s.active_pane_json(),
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
             "series": series,
+            "series_failed": s.series_failed,
             // Where each is on the canvas, [left, top, right, bottom].
             "parts": {
                 "series": s.series_rect.map(corners),
@@ -14326,7 +14372,28 @@ fn to_erect(r: Rect) -> ERect {
     )
 }
 
+#[cfg(target_arch = "wasm32")]
+impl ViewerApp {
+    /// The page is closed or loaded again: see [`State::send_unsaved`].
+    pub(crate) fn send_unsaved(&mut self, try_only: bool) -> bool {
+        self.state.send_unsaved(try_only)
+    }
+
+    /// The page is out of sight, where it draws nothing and may be thrown
+    /// away: save now.
+    pub(crate) fn save_now(&mut self) {
+        self.state.project_autosave(f64::INFINITY, true);
+    }
+}
+
 impl eframe::App for ViewerApp {
+    /// For the page to reach the viewer between two frames
+    /// (`eframe::WebRunner::app_mut`).
+    #[cfg(target_arch = "wasm32")]
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     /// Save the open project slide before the window closes.
     fn on_exit(&mut self) {
         self.state.project_autosave(f64::INFINITY, true);

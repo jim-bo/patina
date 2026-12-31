@@ -1755,7 +1755,7 @@ fn home_lays_projects_out_as_cards_that_fit() {
     for (name, description) in [
         (
             "ORION colorectal cancer: 19-plex immunofluorescence and H&E",
-            "One section imaged twice: 19-channel Orion immunofluorescence with its cell marker table, and the H&E registered to it.",
+            "One section imaged twice: 19-channel Orion immunofluorescence with its cell marker table, and the H&E of the same section.",
         ),
         (
             "TCGA uveal melanoma: 177,000 nuclei",
