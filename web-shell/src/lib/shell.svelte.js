@@ -64,6 +64,8 @@ export const ui = $state({
   /// How tall its bar was dragged, in points (null: as it comes): now, and
   /// as it was let go, which is what the slide makes room for.
   tray: { tall: null, kept: null },
+  /// The annotation that stays selected with its details put away, on a phone.
+  away: null,
   /// A phone goes through a prediction layer's top tiles: { slide, layer }.
   stepping: null,
   /// What a phone showed before its tray opened over it: { slide, view,
@@ -374,6 +376,7 @@ function inSight(f, zoom) {
 /// Select an annotation and show it: closer when it is too small to judge,
 /// from further away when it doesn't fit, or always as near as that with `close`. One that can be seen well is left where it is.
 export async function pick(f, { add = false, go = true, close = false } = {}) {
+  ui.away = null;
   await act("objects.select", { ids: [f.id], toggle: add });
   const c = centre(f);
   if (!c || !go || add) return;
