@@ -161,6 +161,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::review::sign_off_clean,
         crate::review::approve_case,
         crate::review::second_check,
+        crate::review::withdraw,
         crate::review::make_copy,
         crate::workflows::list,
         crate::workflows::create,

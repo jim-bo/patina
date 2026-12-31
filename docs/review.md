@@ -72,6 +72,16 @@ drop the label and redact 1 region."
   On a server, whoever may annotate can do this, and the audit log says who did
   and whose sign-off it was. An answer to a question that came up after the
   sign-off changes nothing that was signed.
+- **A sign-off made by mistake can be withdrawn.** Press **Withdraw
+  sign-off…** on the sheet and give the reason. Anyone who may sign off may do
+  this, whoever signed. The answers stay, and the slide goes back to
+  **To review**, its PHI status to `flagged`, until someone signs it off again;
+  "sign off slides with nothing found" leaves it out. `review.withdrawn` and the
+  sheet keep who signed it off, who withdrew that, when and why. A
+  de-identified copy already made stays in the project: don't share it until the
+  slide is signed off again. A copy nobody signed off itself has nothing to
+  withdraw. Undo doesn't take back a sign-off: right after one it says how to
+  withdraw it, and changes nothing else.
 - **Send for a second look** records the decision `unsure` with the note
   and leaves the PHI status as it is. The sheet then says "Sent for a
   second look", by whom and when, with the note, and the case shows as a
@@ -381,6 +391,7 @@ run a review or read one:
 | `review.accept-suggestions` | Optional `keys`, `slide`: take the suggestions on unanswered items as answers; a person only |
 | `review.sign-off-clean` | Optional `slides` (default every slide of the open project), `note`: sign off the slides whose check found nothing; a person only |
 | `review.second-check` | `verdict` `confirm` or `send_back` (with a `note`), optional `slide`: a second reviewer's check of a sign-off ([workflows.md](workflows.md)); a person only |
+| `review.withdraw` | `reason`, optional `slide`: withdraw a sign-off, anyone's; a person only |
 | `review.make-copy` | Optional `slide`: make a de-identified copy of a signed-off slide and add it to the project |
 | `review.show-item` | `key`: zoom to a mark and select its box |
 
@@ -410,6 +421,7 @@ can be finished in the desktop viewer and the other way round.
 | `POST .../review/sign-off` | (none) | `slide`, optional `note`: checks the sheet, writes the sign-off pairs and sets the PHI status in `server.db`; the reply carries `phi` |
 | `POST .../review/copy` | (none) | `slide`: make a de-identified copy of a signed-off slide in the server's data folder and add it to the project as `deidentified`; needs the right to organise; audited as `review_copy`. The reply names the file, never the folder |
 | `POST .../review/second-check` | (none) | `slide`, `verdict`, `note`: someone other than the signer (for a copy, other than its maker) confirms the sign-off, once every question has an answer, or sends it back (status back to `flagged`); audited as `review_second_check` |
+| `POST .../review/withdraw` | (none) | `slide`, `reason`: withdraw a sign-off (status back to `flagged`), keeping both steps in `review.withdrawn`; needs the right to annotate, refused to agents; audited as `review_withdraw` |
 
 Answering and signing off have no MCP tools: a person does them, in the
 desktop viewer (which calls these routes for a server project) or a script

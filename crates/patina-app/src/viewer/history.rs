@@ -117,6 +117,12 @@ enum What {
         project: (String, String),
         edits: Vec<ProjectEdit>,
     },
+    /// What Undo can't take back, such as signing a slide off. Undo says
+    /// why, once, and leaves what came before alone.
+    Final {
+        project: (String, String),
+        why: String,
+    },
 }
 
 #[derive(Default)]
@@ -164,7 +170,9 @@ impl State {
             What::Classifier { .. } => true,
             #[cfg(not(target_arch = "wasm32"))]
             What::Anatomy { series, .. } => self.has_series(series),
-            What::Project { project, .. } => self.this_project().as_ref() == Some(project),
+            What::Project { project, .. } | What::Final { project, .. } => {
+                self.this_project().as_ref() == Some(project)
+            }
         }
     }
 
@@ -344,7 +352,7 @@ impl State {
             | What::Prediction { slide, .. } => slide.strong_count() > 0,
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } | What::Anatomy { .. } => true,
-            What::Project { .. } => true,
+            What::Project { .. } | What::Final { .. } => true,
         });
         #[cfg(not(target_arch = "wasm32"))]
         keep(&mut h.done, SWAPPED_STEPS, |w| {
@@ -559,6 +567,13 @@ impl State {
             && !edits.is_empty()
         {
             self.add_step(label, What::Project { project, edits });
+        }
+    }
+
+    /// A person did what Undo can't take back.
+    pub(super) fn remember_for_good(&mut self, label: String, why: String) {
+        if let Some(project) = self.this_project() {
+            self.add_step(label, What::Final { project, why });
         }
     }
 
@@ -891,6 +906,14 @@ impl State {
                         return Err(format!("\"{label}\" could not be {verb}: {e}"));
                     }
                 }
+            }
+            What::Final { why, .. } => {
+                let why = why.clone();
+                // It is for the person to read; an agent's Undo stops here.
+                if self.actor == crate::Source::Agent {
+                    self.history.done.insert(i, s);
+                }
+                return Err(why);
             }
             What::Project { edits, .. } => {
                 let taken = std::mem::take(edits);

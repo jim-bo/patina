@@ -24,7 +24,9 @@
 //!   case's slides and sign every one off, or none (a person's step,
 //!   refused to agents);
 //! - `POST .../review/second-check` confirm someone else's sign-off, or send
-//!   the slide back to them with a note.
+//!   the slide back to them with a note;
+//! - `POST .../review/withdraw` withdraw a sign-off, with the reason (a
+//!   person's step, refused to agents).
 //!
 //! Decisions and order are slide key-value pairs from the source `review`,
 //! so a review started here can be finished in the desktop viewer, and the
@@ -587,7 +589,7 @@ pub(crate) async fn answer(
     let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
     let s = any_slide(&h, &b.slide).await?;
     let one = std::slice::from_ref(&s.id);
-    let status = sheet::write_answer(&*h.store, &p_id(&h), &s.id, &b.key, a)
+    let status = sheet::write_answer(&*h.store, &p_id(&h), &s.id, &b.key, a, &c.user.login)
         .await
         .map_err(|e| match e {
             patina_core::PatinaError::Forbidden(why) => ApiError::bad(why),
@@ -1096,6 +1098,69 @@ pub(crate) async fn second_check(
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
+pub(crate) struct WithdrawBody {
+    slide: String,
+    /// Why; it stays on the slide's record.
+    reason: String,
+}
+
+/// Withdraw a slide's sign-off, one's own or someone else's: the slide
+/// waits for a decision again (PHI status back to `flagged`), its answers
+/// stay, and its record keeps who signed it off and who withdrew that.
+/// Anyone who may sign off may do it. Like sign-off, a person's step: not
+/// an MCP tool.
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{p}/review/withdraw",
+    tag = "review",
+    summary = "Withdraw a slide's PHI sign-off, with a reason",
+    params(("p" = String, Path, description = "Project id")),
+    request_body = WithdrawBody,
+    responses((status = 200, body = serde_json::Value), (status = 400, description = "Bad request", body = ErrorBody), (status = 401, description = "Not signed in", body = ErrorBody), (status = 403, description = "Not allowed", body = ErrorBody), (status = 404, description = "Not found", body = ErrorBody))
+)]
+pub(crate) async fn withdraw(
+    State(st): St,
+    c: Caller,
+    headers: axum::http::HeaderMap,
+    UrlPath(p): UrlPath<String>,
+    Json(b): Json<WithdrawBody>,
+) -> ApiResult<Json<Value>> {
+    person_only(&headers, "withdrawing a sign-off")?;
+    let (h, _g, _) = st.writable(&c.user, &p, Action::Annotate).await?;
+    let id = any_slide(&h, &b.slide).await?.id;
+    let (s, built) = sheet::load(&*h.store, &p_id(&h), &id).await?;
+    let by = &c.user.login;
+    let (pairs, ended, status) =
+        sheet::withdraw(&s, &built, by, Some(db::now()), &b.reason).map_err(ApiError::bad)?;
+    let ids = std::slice::from_ref(&s.id);
+    // The record goes first: no sign-off disappears without one.
+    h.store.set_metadata(&p_id(&h), ids, SOURCE, &pairs).await?;
+    h.store
+        .remove_metadata(&p_id(&h), ids, Some(SOURCE), &ended)
+        .await?;
+    let mut old = Vec::new();
+    if let Some(state) = status {
+        old = st.db.set_phi(&p, ids, state, by).await?;
+    }
+    st.audit(
+        &c.user,
+        "review_withdraw",
+        Some(&p),
+        Some(&s.id),
+        json!({
+            "signed_off": built.signed_off,
+            "reason": b.reason.trim(),
+            "from": old.first(),
+            "to": status,
+        }),
+    )
+    .await;
+    let mut v = sheet_json(&h, &s.id).await?;
+    v["phi"] = json!(status);
+    Ok(Json(v))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
 pub(crate) struct CopyBody {
     slide: String,
 }
@@ -1174,6 +1239,7 @@ pub(crate) fn routes() -> Router<Arc<Server>> {
         .route(&format!("{base}/sign-off-clean"), post(sign_off_clean))
         .route(&format!("{base}/approve-case"), post(approve_case))
         .route(&format!("{base}/second-check"), post(second_check))
+        .route(&format!("{base}/withdraw"), post(withdraw))
         .route(&format!("{base}/copy"), post(make_copy))
 }
 
