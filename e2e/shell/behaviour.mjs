@@ -161,6 +161,135 @@ const BEHAVIOURS = [
       await until("it is gone", async () => !(await api("GET", "/projects")).some((p) => p.id === id));
     },
   })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "PAR-1",
+    title: `a slide's case is set, changed, removed, undone and counted in the browser, on ${on}`,
+    size,
+    async play(t) {
+      const { page, until } = t, { id, slides } = t.project;
+      const press = (name) => page.getByRole("button", { name, exact: true }).click();
+      const said = (text) => page.getByRole("status").filter({ hasText: text }).waitFor();
+      const undo = () => page.locator(".said").getByRole("button", { name: "Undo" }).click();
+      const record = async (name) => (await api("GET", `/projects/${id}/slides/query`)).find((s) => s.id === slides[name]);
+      const caseOf = async (name) => (await record(name))?.metadata?.find((kv) => kv.source === "user" && kv.key === "Case")?.value ?? (await record(name))?.metadata?.find((kv) => kv.key.toLowerCase() === "case")?.value ?? null;
+      const tick = (name) => page.getByLabel(`Tick ${name}`).check();
+      await page.goto(`${page.url().split("#")[0]}#/projects/${id}`);
+      await page.getByRole("link", { name: /^H&E/ }).waitFor();
+
+      // Set a single slide's case; check study-code hint and no horizontal overflow.
+      await tick("H&E");
+      await press("Set case");
+      const dlg = page.locator("dialog[open]").last();
+      await dlg.getByText("Use a study code, not a patient's name or medical record number.").waitFor();
+      check(await dlg.getByRole("button", { name: "Save case" }).isDisabled(), "Save case is disabled while blank");
+      check(!(await dlg.getByRole("button", { name: "Remove case" }).count()), "Remove case is hidden when slide has no case");
+      await dlg.getByLabel("Case").fill("CASE-01");
+      await dlg.getByRole("button", { name: "Save case" }).click();
+      await said("Set case of H&E to CASE-01");
+      await page.getByRole("link", { name: /H&E.*Case: CASE-01/ }).waitFor();
+      same("CASE-01", await caseOf("H&E"), "H&E case");
+
+      // Set two slides at once; existing cases are offered as datalist suggestions.
+      await tick("Multiplex");
+      await tick("Damaged");
+      await press("Set case");
+      const offered = await page.locator("dialog[open] datalist option").evaluateAll((all) => all.map((o) => o.value));
+      check(offered.includes("CASE-01"), `existing cases should suggest CASE-01, got ${JSON.stringify(offered)}`);
+      await dlg.getByLabel("Case").fill("CASE-02");
+      await dlg.getByRole("button", { name: "Save case" }).click();
+      await said("Set case of 2 slides to CASE-02");
+      same("CASE-02", await caseOf("Multiplex"), "Multiplex case");
+      same("CASE-02", await caseOf("Damaged"), "Damaged case");
+
+      // Mixed cases: change both to CASE-01, then undo restores each slide's prior case.
+      await tick("H&E");
+      await tick("Multiplex");
+      await press("Set case");
+      await dlg.getByText(/do not all have the same case/).waitFor();
+      check(await dlg.getByRole("button", { name: "Save case" }).isDisabled(), "Save case stays disabled when mixed-case input is blank");
+      check(await dlg.getByRole("button", { name: "Remove case" }).isVisible(), "Remove case stays available as a secondary action on mixed cases");
+      await dlg.getByLabel("Case").fill("CASE-01");
+      await dlg.getByRole("button", { name: "Save case" }).click();
+      await said("Set case of 2 slides to CASE-01");
+      same("CASE-01", await caseOf("Multiplex"), "Multiplex changed to CASE-01");
+      await undo();
+      await until("Multiplex reverts to CASE-02", async () => (await caseOf("Multiplex")) === "CASE-02" && (await caseOf("H&E")) === "CASE-01");
+
+      // Remove a slide's case (including an imported/catalog source), undo it, then remove via clearing.
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides.Damaged], source: "catalog:demo", pairs: [["Case", "CAT-99"]] });
+      await page.reload();
+      await page.getByRole("link", { name: /Damaged.*Case: CASE-02/ }).waitFor();
+      await tick("Damaged");
+      await press("Set case");
+      check(await dlg.getByRole("button", { name: "Save case" }).isDisabled(), "Save case is disabled until value changes");
+      await dlg.getByRole("button", { name: "Remove case" }).click();
+      await said("Removed case from Damaged");
+      same(null, await caseOf("Damaged"), "Damaged case removed from all sources");
+      await undo();
+      await until("Damaged case restored", async () => (await caseOf("Damaged")) === "CASE-02");
+      await tick("Damaged");
+      await press("Set case");
+      await dlg.getByLabel("Case").fill("");
+      await dlg.getByRole("button", { name: "Remove case" }).click();
+      await said("Removed case from Damaged");
+      same(null, await caseOf("Damaged"), "Damaged case removed by clearing field");
+      await until("the page is no wider than the window", () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+      // Put detected cells on Damaged (which has no case) and H&E (which has CASE-01),
+      // verify both the 0-slide no-case error recovery AND the left-out report recovery.
+      const u32 = (v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+      const text = (s) => (s == null ? u32(0xffffffff) : Buffer.concat([u32(Buffer.byteLength(s)), Buffer.from(s)]));
+      const ring = (pts) => Buffer.concat([u32(pts.length), Buffer.from(new Float32Array(pts.flat()).buffer)]);
+      const oneCell = (k) => {
+        const at = Buffer.alloc(8);
+        at.writeUInt32LE(k + 1);
+        return Buffer.concat([at, text("Lymphocyte"), text(null), ring([[20 + k * 20, 20], [28 + k * 20, 20], [20 + k * 20, 28]]), ring([])]);
+      };
+      const pdet = Buffer.concat([Buffer.from("PDET"), u32(3), u32(0), u32(5), ...Array.from({ length: 5 }, (_, k) => oneCell(k)), text(JSON.stringify([{ model: "Test", region: [0, 0, 512, 512] }])), text(null), text(null)]);
+      const putCells = async (slideName) => {
+        const put = await fetch(`${origin}/api/v1/projects/${id}/slides/${slides[slideName]}/detections`, {
+          method: "PUT",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" },
+          body: pdet,
+        });
+        check(put.ok, `put detections (${slideName}): ${put.status}`);
+      };
+      await putCells("Damaged");
+
+      // 1) All slides with cells lack a case -> inline Set case right under the error, then Count succeeds.
+      await page.getByRole("link", { name: "Summary", exact: true }).click();
+      await page.getByRole("button", { name: "Count cells on slides…" }).click();
+      const countDlg = page.locator("dialog[open]").first();
+      await countDlg.getByRole("button", { name: "Count", exact: true }).click();
+      await countDlg.getByText(/it has no case/).waitFor({ timeout: 30000 });
+      await countDlg.getByRole("button", { name: "Set case for Damaged" }).click();
+      const caseDlg = page.locator("dialog[open]").last();
+      await caseDlg.getByLabel("Case").fill("CASE-03");
+      await caseDlg.getByRole("button", { name: "Save case" }).click();
+      await countDlg.getByRole("button", { name: "Count", exact: true }).click();
+      await countDlg.getByText("Counted the cells of 1 slide.").waitFor({ timeout: 30000 });
+      same("CASE-03", await caseOf("Damaged"), "Damaged case set from 0-slide error");
+      await countDlg.getByRole("button", { name: "Close", exact: true }).click();
+
+      // 2) One slide counted and another with cells has no case -> set case from "left out" and Count again.
+      await api("POST", `/projects/${id}/metadata/remove`, { slides: [slides.Multiplex], keys: ["Case"] });
+      await putCells("Multiplex");
+      await page.reload();
+      await page.getByRole("button", { name: "Patient data…" }).click();
+      await page.locator("dialog[open]").first().getByRole("button", { name: "Count cells on slides…" }).click();
+      await page.locator("dialog[open]").first().getByRole("button", { name: "Count", exact: true }).click();
+      const report = page.locator("dialog[open]").first();
+      await report.getByText("Counted the cells of 1 slide.").waitFor({ timeout: 30000 });
+      await report.getByText("2 slides left out").click();
+      await report.getByRole("button", { name: "Set case for Multiplex" }).click();
+      await page.locator("dialog[open]").last().getByLabel("Case").fill("CASE-04");
+      await page.locator("dialog[open]").last().getByRole("button", { name: "Save case" }).click();
+      await report.getByText("Case: CASE-04").waitFor();
+      await report.getByRole("button", { name: "Count again", exact: true }).click();
+      await report.getByText("Counted the cells of 2 slides.").waitFor({ timeout: 30000 });
+      same("CASE-04", await caseOf("Multiplex"), "Multiplex case set from left-out report");
+    },
+  })),
   {
     rule: "PAR-1",
     title: "a project made elsewhere is listed, and has its name when it is opened",
