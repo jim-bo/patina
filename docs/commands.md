@@ -250,6 +250,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
 | `file.open-xenium` | Open Xenium run… | yes |  |  | Open the output folder of a Xenium run (10x Genomics): its image with a channel for each stain, and on it the cells that the Xenium software outlined, each with its counts of transcripts of every gene. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene. |
+| `file.open-visium-hd` | Open Visium HD run… | yes |  |  | Open a Space Ranger 4+ Visium HD run (10x Genomics): its full-size H&E image, and on it the cells that Space Ranger outlined, each with its counts of transcripts of every gene. Outlines without a matrix row stay as no counts, never zero. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene. |
 | `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
 | `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
 

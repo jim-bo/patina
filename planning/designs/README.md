@@ -67,6 +67,7 @@ Some of each is built. The page says what is left.
 | [Quality checks for whole multiplex slides](mxif-slide-qc.md) | 2026-12-29 | A detector for folds and single markers (not agreed) | [plan](https://claude.ai/artifact/RJsjnHpuFd8F6yKFELcQSd) |
 | [Cell types on H&E](cell-types-on-he.md) | 2026-12-28 | Correcting a cell's type, more of the authors' models, evening out stains, a pathologist's check, demos | |
 | [Adoption gaps review](adoption-gaps.md) | 2026-12-28 | Review notes (not an agreed plan): major missing features for pathologists, scientists and method developers | |
+| [Visium HD: cells and genes on the H&E](visium-hd.md) | 2026-12-30 | Proposal, not agreed; nothing built. Why Visium HD before MERSCOPE, CosMx and Visium spots | |
 
 ## Kept elsewhere in this repository
 

@@ -22,6 +22,7 @@
 - [Your cluster over SSH](clusters.md)
 - [Trident folders](trident.md)
 - [Xenium runs: cells and genes](xenium.md)
+- [Visium HD runs: cells and genes](visium-hd.md)
 - [Pixel classifier](pixel-classifier.md)
 - [Multiplex](multiplex.md)
 - [Compare mode: comparing slides](compare.md)

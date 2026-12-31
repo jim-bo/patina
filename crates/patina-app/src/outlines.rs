@@ -153,6 +153,7 @@ struct SetKey {
     len: usize,
     filter: u64,
     fill: bool,
+    brightfield: bool,
 }
 
 /// The squares built for one detection set.
@@ -269,6 +270,7 @@ impl OutlineGpu {
         vp: &Viewport,
         screen: Rect,
         fill: bool,
+        brightfield: bool,
         opacity: f32,
         filter: &DetectionFilter,
     ) {
@@ -280,6 +282,7 @@ impl OutlineGpu {
             len: dets.len(),
             filter: hash_of(&(&filter.hidden_sources, &filter.hidden_classes)),
             fill,
+            brightfield,
         };
         let device = self.device.clone();
         let set = self.set_for(&key, dets, classes);
@@ -319,6 +322,7 @@ impl OutlineGpu {
                 filter,
                 sources.as_deref(),
                 fill,
+                brightfield,
                 *k,
                 &mut set.colours,
             );
@@ -474,6 +478,7 @@ fn chunk_geometry(
     filter: &DetectionFilter,
     sources: Option<&[String]>,
     fill: bool,
+    brightfield: bool,
     k: (i32, i32),
     colours: &mut Vec<(Option<String>, [u8; 3])>,
 ) -> (Vec<Segment>, Vec<FillVertex>) {
@@ -500,7 +505,7 @@ fn chunk_geometry(
         let rgb = if measured {
             // A change of the scale is a change of the detections, which
             // builds the squares again.
-            let (rgb, f) = cell_look(dets, &palette, i);
+            let (rgb, f) = cell_look(dets, &palette, i, brightfield);
             filled = f;
             rgb
         } else {
@@ -526,7 +531,7 @@ fn chunk_geometry(
                 coats[1] = Some((&d.nucleus, rgba(bright, filled)));
             }
         }
-        for (ring, col) in coats.into_iter().flatten().filter(|_| fill) {
+        for (ring, col) in coats.into_iter().flatten().filter(|_| fill && filled > 0.0) {
             let c = if std::ptr::eq(ring, d.outline()) {
                 c
             } else {
@@ -568,7 +573,7 @@ fn chunk_geometry(
                 segs.push(Segment { a, b, colour: col });
             }
         };
-        if together && fill {
+        if together && fill && filled > 0.0 {
             ring(d.outline(), [8, 10, 20, 230]);
         } else if d.is_cell() {
             ring(&d.cell, rgba(rgb, 0.9));
@@ -588,10 +593,20 @@ fn build_chunk(
     filter: &DetectionFilter,
     sources: Option<&[String]>,
     fill: bool,
+    brightfield: bool,
     k: (i32, i32),
     colours: &mut Vec<(Option<String>, [u8; 3])>,
 ) -> (Chunk, usize) {
-    let (segs, fills) = chunk_geometry(dets, classes, filter, sources, fill, k, colours);
+    let (segs, fills) = chunk_geometry(
+        dets,
+        classes,
+        filter,
+        sources,
+        fill,
+        brightfield,
+        k,
+        colours,
+    );
     let upload = |label: &str, bytes: &[u8]| {
         (!bytes.is_empty()).then(|| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -721,7 +736,8 @@ mod tests {
         // The cells span 1000 px: squares (0,0) and around it.
         for r in -1..=1 {
             for c in -1..=1 {
-                let (s, f) = chunk_geometry(&dets, &[], &filter, None, true, (c, r), &mut colours);
+                let (s, f) =
+                    chunk_geometry(&dets, &[], &filter, None, true, false, (c, r), &mut colours);
                 segs += s.len();
                 assert_eq!(f.len() % 3, 0);
             }
@@ -744,6 +760,7 @@ mod tests {
             &filter,
             Some(&sources),
             true,
+            false,
             (0, 0),
             &mut colours,
         );

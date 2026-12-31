@@ -1110,6 +1110,7 @@ pub fn moves(id: &str, args: &Value, project_open: bool) -> Moves {
         "go.where" | "go.find-command" => false,
         "file.open-path"
         | "file.open-xenium"
+        | "file.open-visium-hd"
         | "file.demo"
         | "file.demo-multiplex"
         | "catalog.browse"
