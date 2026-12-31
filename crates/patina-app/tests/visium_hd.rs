@@ -132,7 +132,9 @@ fn a_visium_hd_run_opens_with_its_cells_and_colours_by_gene() {
     );
     h.get_by_label("EPCAM").click();
     settle(&mut h);
-    h.get_by_label("Transcripts per cell; from afar, their average. Grey: not counted.");
+    h.get_by_label(
+        "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted.",
+    );
     maybe_screenshot(&mut h, "visium_hd_epcam.png");
 
     // Load the other three genes too and verify exact counts vs filtered_feature_cell_matrix.h5,

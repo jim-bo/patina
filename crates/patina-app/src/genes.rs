@@ -28,6 +28,9 @@ pub struct Coloring {
     /// The spatial run (Xenium or Visium HD) that the image is of, while its
     /// cells are not on it.
     pub offer: Option<RunOffer>,
+    /// Brightfield RGB slide (such as H&E): 0-count cells are drawn as outline
+    /// without fill so tissue shows through.
+    pub brightfield: bool,
 }
 
 /// An offer card to attach cells and gene counts from a spatial run beside
@@ -402,7 +405,7 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     });
     let Some(by) = &c.by else { return };
     if !by.with.is_empty() {
-        return gene_rows(ui, by, run);
+        return gene_rows(ui, by, c.brightfield, run);
     }
     if !by.groups.is_empty() {
         for (g, (name, [r, g2, b])) in by.groups.iter().enumerate() {
@@ -433,19 +436,27 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
         .genes
         .as_ref()
         .is_some_and(|g| g.features().iter().filter(|f| f.is_gene()).count() >= 5_000);
-    let what = if is_counts(&by.column) && whole_transcriptome {
-        "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Grey: not counted."
-    } else if is_counts(&by.column) {
-        "Transcripts per cell; from afar, their average. Grey: not counted."
-    } else {
-        "Grey: no value."
+    let what = match (is_counts(&by.column), c.brightfield, whole_transcriptome) {
+        (true, true, true) => {
+            "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
+        }
+        (true, true, false) => {
+            "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted."
+        }
+        (true, false, true) => {
+            "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Grey: not counted."
+        }
+        (true, false, false) => {
+            "Transcripts per cell; from afar, their average. Grey: not counted."
+        }
+        (false, _, _) => "Grey: no value.",
     };
     ui.label(egui::RichText::new(what).small().weak());
 }
 
 /// A line for each gene shown at once: its colour, the count that has it in
 /// full, and a button to take it away.
-fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, run: &mut Vec<Edit>) {
+fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, brightfield: bool, run: &mut Vec<Edit>) {
     for (column, max, color) in by.together() {
         ui.horizontal(|ui| {
             let (at, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
@@ -467,7 +478,11 @@ fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, run: &mut Vec<Edit>) {
             });
         });
     }
-    let what = "Transcripts per cell for the full colour. A cell with several genes mixes their colours. Grey: not counted.";
+    let what = if brightfield {
+        "Transcripts per cell for the full colour. A cell with several genes mixes their colours. Outline only: 0. Grey: not counted."
+    } else {
+        "Transcripts per cell for the full colour. A cell with several genes mixes their colours. Grey: not counted."
+    };
     ui.label(egui::RichText::new(what).small().weak());
 }
 

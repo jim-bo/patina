@@ -277,45 +277,71 @@ const FILL: f32 = 0.3;
 /// And in the colour of its group.
 const GROUPED: f32 = 0.6;
 
+/// Outline colour for a counted zero cell on brightfield (drawn without fill so
+/// the H&E stain shows through, distinct from grey "not counted" cells).
+const BRIGHTFIELD_ZERO_OUTLINE: [u8; 3] = [96, 86, 116];
+/// Colour and fill for a cell without a value ("not counted").
+const UNCOUNTED_COLOR: [u8; 3] = [134, 138, 148];
+const UNCOUNTED_FILL: f32 = 0.48;
+
 /// How one cell is drawn: its colour, and how strongly it is filled. By a
-/// measurement if the person chose one, else by its class.
-pub fn cell_look(dets: &Detections, palette: &ClassColors<'_>, i: usize) -> ([u8; 3], f32) {
+/// measurement if the person chose one, else by its class. On brightfield
+/// slides, cells with a gene count of `0` are drawn as an outline without fill
+/// so tissue shows through and grey stays unambiguously for uncounted cells.
+pub fn cell_look(
+    dets: &Detections,
+    palette: &ClassColors<'_>,
+    i: usize,
+    brightfield: bool,
+) -> ([u8; 3], f32) {
     let Some((by, column)) = dets.colored_by() else {
         let class = dets.items()[i].class.as_deref();
         return (palette.color(class), FILL);
     };
     if !by.with.is_empty() {
-        let (rgb, _) = genes_look(dets, by, i);
+        let (rgb, counted, any_positive) = genes_look(dets, by, i);
+        if brightfield && counted && !any_positive {
+            return (BRIGHTFIELD_ZERO_OUTLINE, 0.0);
+        }
         return (rgb, crate::genes::TOGETHER_FILL);
     }
     let v = dets.value(i, column);
     if !by.groups.is_empty() {
         return by.group(v).map_or((UNTYPED_COLOR, 0.15), |c| (c, GROUPED));
     }
+    if brightfield && patina_core::genes::is_counts(&by.column) && v.is_finite() && v <= 0.0 {
+        return (BRIGHTFIELD_ZERO_OUTLINE, 0.0);
+    }
     measured_look(by.place(v))
 }
 
-/// The colour of a cell in which several genes are shown, and whether it
-/// has a count of any.
+/// The colour of a cell in which several genes are shown, whether it has a
+/// count of any, and whether any shown gene has a positive count.
 pub fn genes_look(
     dets: &Detections,
     by: &patina_core::genes::ColorBy,
     i: usize,
-) -> ([u8; 3], bool) {
+) -> ([u8; 3], bool, bool) {
     let mut counted = false;
+    let mut any_positive = false;
     let places = by.together().filter_map(|(column, max, color)| {
         let v = dets.value(i, dets.column_index(column)?);
         counted |= v.is_finite();
+        any_positive |= v.is_finite() && v > 0.0;
         v.is_finite().then(|| ((v / max).clamp(0.0, 1.0), color))
     });
     let (rgb, _) = crate::genes::together(places);
-    (if counted { rgb } else { UNTYPED_COLOR }, counted)
+    (
+        if counted { rgb } else { UNTYPED_COLOR },
+        counted,
+        any_positive,
+    )
 }
 
 /// The look of a cell at this place of the scale; grey without a value.
 /// The more there is, the less the image shows through.
 fn measured_look(place: Option<f32>) -> ([u8; 3], f32) {
-    place.map_or(([134, 138, 148], 0.48), |t| {
+    place.map_or((UNCOUNTED_COLOR, UNCOUNTED_FILL), |t| {
         (crate::explore_ui::viridis(t), 0.35 + 0.5 * t)
     })
 }
@@ -1183,6 +1209,7 @@ pub fn paint(
     vp: &Viewport,
     screen: Rect,
     fill: bool,
+    brightfield: bool,
     opacity: f32,
     filter: &DetectionFilter,
     gpu: Option<&mut crate::outlines::OutlineGpu>,
@@ -1232,7 +1259,17 @@ pub fn paint(
     if let Some(gpu) = gpu
         && cells.count() <= 1
     {
-        gpu.paint(painter, dets, classes, vp, screen, fill, opacity, filter);
+        gpu.paint(
+            painter,
+            dets,
+            classes,
+            vp,
+            screen,
+            fill,
+            brightfield,
+            opacity,
+            filter,
+        );
         let mut top = egui::Mesh::default();
         let line =
             |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
@@ -1263,12 +1300,12 @@ pub fn paint(
     let palette = ClassColors::of(dets, classes);
     for &i in &idx {
         let d = &dets.items()[i];
-        let (c, filled) = cell_look(dets, &palette, i);
+        let (c, filled) = cell_look(dets, &palette, i, brightfield);
         let is_sel = selected == Some(i) || cells.contains(i);
         let alpha = |c: [u8; 3], a: f32| alpha(c, if is_sel { a } else { a * fade });
         let line =
             |r: &[[f32; 2]]| -> Vec<Pos2> { r.iter().map(|p| to_screen(vp, screen, *p)).collect() };
-        if fill {
+        if fill && filled > 0.0 {
             // Most outlines are star-shaped about the nucleus centroid, so
             // a fan from it fills them exactly.
             let ring = line(d.outline());
@@ -2230,7 +2267,7 @@ mod tests {
                 let _ = ctx.run_ui(Default::default(), |ui| {
                     let painter = ui.ctx().layer_painter(egui::LayerId::background());
                     paint(
-                        &painter, &dets, &classes, &vp, screen, true, 1.0, &filter, None,
+                        &painter, &dets, &classes, &vp, screen, true, false, 1.0, &filter, None,
                     );
                 });
                 times.push(t.elapsed().as_secs_f64() * 1000.0);
@@ -2415,7 +2452,10 @@ mod tests {
             assert_eq!(*rgb, palette.color(opt));
         }
         for (idx, &name) in four.iter().enumerate() {
-            assert_eq!(cell_look(&d, &palette, idx).0, palette.color(Some(name)));
+            assert_eq!(
+                cell_look(&d, &palette, idx, false).0,
+                palette.color(Some(name))
+            );
         }
 
         // Adding more classes while the slide is open keeps existing classes'
@@ -2458,5 +2498,57 @@ mod tests {
         for name in four {
             assert!(!colors_near(mixed_p.color(Some(name)), tumor_rgb));
         }
+    }
+
+    #[test]
+    fn brightfield_zero_gene_counts_are_outline_only_while_uncounted_stay_grey() {
+        let cell = |epcam: f32, ptprc: f32| {
+            (
+                patina_core::Detection {
+                    nucleus: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+                    ..Default::default()
+                },
+                vec![epcam, ptprc],
+            )
+        };
+        let mut d = Detections::new();
+        d.append(
+            &["Gene: EPCAM".into(), "Gene: PTPRC".into()],
+            vec![
+                cell(12.0, 0.0),          // positive EPCAM
+                cell(0.0, 0.0),           // counted 0 for both
+                cell(f32::NAN, f32::NAN), // not counted
+            ],
+        );
+        // Single gene: on brightfield, 0 is outline-only, NaN is grey filled, positive is filled.
+        d.color_by(Some("Gene: EPCAM"), Some(0.0), Some(12.0))
+            .unwrap();
+        let palette = ClassColors::of(&d, &[]);
+        let (pos_rgb, pos_fill) = cell_look(&d, &palette, 0, true);
+        let (zero_rgb, zero_fill) = cell_look(&d, &palette, 1, true);
+        let (nan_rgb, nan_fill) = cell_look(&d, &palette, 2, true);
+        assert!(pos_fill > 0.3, "positive cell should be filled");
+        assert_ne!(pos_rgb, UNCOUNTED_COLOR);
+        assert_eq!(zero_fill, 0.0, "brightfield 0 count must have no fill");
+        assert_eq!(zero_rgb, BRIGHTFIELD_ZERO_OUTLINE);
+        assert_eq!(nan_rgb, UNCOUNTED_COLOR);
+        assert!(nan_fill > 0.3, "uncounted cell must stay filled grey");
+
+        // Fluorescence keeps 0 filled as before.
+        let (_, fl_zero_fill) = cell_look(&d, &palette, 1, false);
+        assert!(fl_zero_fill > 0.3, "fluorescence 0 count stays filled");
+
+        // Multi-gene: on brightfield, 0 in all shown genes is outline-only; NaN stays grey filled.
+        d.color_by_genes(&["Gene: EPCAM".into(), "Gene: PTPRC".into()], None)
+            .unwrap();
+        let palette = ClassColors::of(&d, &[]);
+        assert!(cell_look(&d, &palette, 0, true).1 > 0.5);
+        assert_eq!(
+            cell_look(&d, &palette, 1, true),
+            (BRIGHTFIELD_ZERO_OUTLINE, 0.0)
+        );
+        let (multi_nan_rgb, multi_nan_fill) = cell_look(&d, &palette, 2, true);
+        assert_eq!(multi_nan_rgb, UNTYPED_COLOR);
+        assert!(multi_nan_fill > 0.5);
     }
 }

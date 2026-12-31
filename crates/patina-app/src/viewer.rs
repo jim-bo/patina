@@ -11284,6 +11284,7 @@ impl ViewerApp {
                 &vp,
                 screen,
                 !st.hidden.contains(&Layer::DetectionFill),
+                info.channels.is_rgb(),
                 st.draw.opacity,
                 &st.det_filter,
                 st.outlines.as_mut(),
@@ -12228,6 +12229,7 @@ impl ViewerApp {
             genes: s.detections.genes().cloned(),
             columns: s.detections.columns().to_vec(),
             offer,
+            brightfield: s.info().channels.is_rgb(),
         };
         let generation = (s.detections.generation(), s.detections.len());
         if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {

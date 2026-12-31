@@ -156,7 +156,7 @@ case numbers in it.
 - It opens the image in focus. Where only the stack of focal planes was published, it shows the middle plane, so parts can be out of focus.
 - On a [server](server.md), the cells and the genes you coloured by are kept, but not the counts of the
   other genes. Read the run again to choose another.
-- It reads Xenium only. Visium, CosMx and MERSCOPE have other files.
+- This page covers Xenium only. For Space Ranger 4+ Visium HD runs, see [Visium HD runs](visium-hd.md); older Visium, CosMx and MERSCOPE have other files.
 
 Agents do all of this with `file.open-xenium`, `genes.list`, `detections.color-by` and
 `genes.transcripts` ([commands](commands.md)).
