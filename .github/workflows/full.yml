@@ -404,7 +404,14 @@ jobs:
       # The rules in docs/design.md, in the browser.
       - name: Expected behaviour in the browser
         if: matrix.part == 'app and browser'
-        run: timeout 1200 node e2e/shell/behaviour.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
+        # 17 minutes on a usual machine of GitHub's, and half as long again on a
+        # slow one.
+        run: |
+          timeout 1800 node e2e/shell/behaviour.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell || {
+            code=$?
+            [ $code != 124 ] || echo "::error::The behaviours ran out of their 30 minutes: the last ones were not played, and those cut short count as failed."
+            exit $code
+          }
       # The HTML shell on a shared server: sign-in, guests, terms of use,
       # Home, Sign out, and the viewer's Layers tray at laptop and phone
       # sizes.
