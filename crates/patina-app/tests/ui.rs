@@ -56,6 +56,42 @@ fn snapshot(h: &mut Harness<'_, ViewerApp>, name: &str) {
     }
 }
 
+/// #891: with more tiles in view than Patina likes to keep, those loaded
+/// ahead gave way to each other and were read again without end.
+#[test]
+fn many_tiles_in_view_are_read_once() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    h.state_mut().automate(Cmd::Open(
+        "patina:synthetic?size=60000x40000&tile=64".into(),
+    ));
+    settle(&mut h);
+    // About 400 tiles in view, before any ahead.
+    let near = serde_json::json!({ "center": [30000, 20000], "zoom": 0.4 });
+    h.state_mut()
+        .invoke("view.set", &near, patina_app::Source::User)
+        .unwrap();
+    settle(&mut h);
+    let read = |h: &Harness<'_, ViewerApp>| h.state().state_json()["tiles_read"].as_u64().unwrap();
+    // What is ahead may still be on its way.
+    for _ in 0..400 {
+        if h.state().state_json()["tiles_loading"] == false {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        h.step();
+    }
+    let st = h.state().state_json();
+    assert_eq!(st["tiles_loading"], false, "{st}");
+    let before = read(&h);
+    assert!(before > 384, "too few tiles to tell: {before}");
+    for _ in 0..40 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(read(&h), before, "read again");
+}
+
 /// Drag with the primary button over several frames, like a person would.
 fn drag(h: &mut Harness<'_, ViewerApp>, from: egui::Pos2, to: egui::Pos2) {
     let button = |pos, pressed| egui::Event::PointerButton {

@@ -45,7 +45,7 @@ mod cell_sets;
 mod cells_elsewhere;
 #[cfg(not(target_arch = "wasm32"))]
 mod clinical_project;
-mod compare;
+pub(crate) mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod features;
 #[cfg(not(target_arch = "wasm32"))]
@@ -2087,11 +2087,26 @@ impl State {
 
     /// Why a command cannot run right now, allowing zoom/fit commands when an
     /// open scan is the only image on screen.
-    fn command_disabled_reason(&self, c: &patina_api::Command) -> Option<String> {
+    pub(super) fn command_disabled_reason(&self, c: &patina_api::Command) -> Option<String> {
         if self.series_only() && series_zoom_args(c.id).is_some() {
             return None;
         }
+        // The page around the canvas asks for itself (`publish_page_state`).
+        if !self.shell
+            && let Some(why) = crate::in_page::why_not_here(c.id)
+        {
+            return Some(why);
+        }
         c.disabled_reason(self)
+    }
+
+    /// Why Find anything can't run a command now. It can be opened anywhere,
+    /// so what decides on a slide needs that slide on screen.
+    fn why_not_found(&self, c: &patina_api::Command) -> Option<String> {
+        let decides = c.id == "review.sign-off" || c.id.starts_with("review.mark-");
+        let seen = self.current_place() == crate::nav::Place::Viewer;
+        self.command_disabled_reason(c)
+            .or_else(|| (decides && !seen).then(|| "Go to the slide first (Viewer)".into()))
     }
 
     /// Why a drawing tool can't be picked now: they draw on slides, and only
@@ -5653,9 +5668,9 @@ impl Viewer for State {
             "back" | "forward" => {
                 let mut nav = std::mem::take(&mut self.nav);
                 let to = if place == "back" {
-                    nav.take_back(|s| self.return_to(s))
+                    nav.take_back(|s, was| self.return_to(s, was))
                 } else {
-                    nav.take_forward(|s| self.return_to(s))
+                    nav.take_forward(|s, was| self.return_to(s, was))
                 };
                 self.nav = nav;
                 let to = to.ok_or_else(|| format!("nothing to go {place} to"))?;
@@ -8280,7 +8295,12 @@ impl ViewerApp {
                     });
                 }
                 ui.menu_button("Help", |ui| {
-                    if ui.button("Guided demos…").clicked() {
+                    let why = crate::in_page::why_not_here("guide.open");
+                    if ui
+                        .add_enabled(why.is_none(), egui::Button::new("Guided demos…"))
+                        .on_disabled_hover_text(why.unwrap_or_default())
+                        .clicked()
+                    {
                         self.invoke_ui("guide.open", &serde_json::json!({}));
                         ui.close();
                     }
@@ -8440,15 +8460,60 @@ impl ViewerApp {
             return;
         };
         let st = &self.state;
-        let (run, close) = crate::palette::window(ctx, &mut p, &self.registry, &|c| {
-            st.command_disabled_reason(c)
-        });
+        let (run, close) =
+            crate::palette::window(ctx, &mut p, &self.registry, &|c| st.why_not_found(c));
         if !close {
             self.state.palette = Some(p);
         }
         if let Some(id) = run {
-            self.invoke_ui(id, &Value::Object(Default::default()));
+            self.run_found(id);
         }
+    }
+
+    /// Run a command picked in Find anything. The search closes whatever
+    /// happens, so where nothing else on screen tells, a message does (#1005).
+    /// Returns whether there is a message.
+    pub fn run_found(&mut self, id: &'static str) -> bool {
+        let seen = |app: &Self| {
+            let st = &app.state;
+            let mut s = st.state_json();
+            if let Some(s) = s.as_object_mut() {
+                s.remove("cursor");
+                s.remove("tiles_read");
+            }
+            let open = (st.log_open, st.help, st.place());
+            (s, open)
+        };
+        let (before, was_on) = (seen(self), self.command_on(id));
+        let step = self.state.undo_step();
+        self.state.notice = None;
+        self.invoke_ui(id, &Value::Object(Default::default()));
+        if self.state.notice.is_some() {
+            return true;
+        }
+        let label = self.registry.get(id).map_or(id, |c| c.label);
+        // What it changed may be on another tab: name it, with Undo beside.
+        if id.starts_with("project.")
+            && self.state.undo_step() != step
+            && let Some(did) = self.state.label_of_undo()
+        {
+            self.state.say_did(format!("Done: {did}"));
+            return true;
+        }
+        // "…" opens a window, or asks for a file.
+        if label.ends_with('…') || seen(self) != before {
+            return false;
+        }
+        self.state.notice = Some(Notice::news(match self.command_on(id) {
+            Some(on) if was_on != Some(on) => {
+                format!("“{label}” is now {}.", if on { "on" } else { "off" })
+            }
+            _ if STATE_TELLS.contains(&id) => format!("{label}: there was nothing to do."),
+            _ => format!(
+                "Ran “{label}”. If nothing looks different, it had nothing to change or is still working."
+            ),
+        }));
+        true
     }
 
     /// Settings (⌘, on the Mac): the viewer preferences kept between
@@ -10688,9 +10753,11 @@ impl ViewerApp {
         let mut missing_target = Vec::new();
         let mut missing_coarse = Vec::new();
         let mut holes = 0usize;
+        let mut shown = 0;
         let generation = s.generation;
         for level in (target..=coarsest).rev() {
             for t in vp.visible_tiles(&info, level, screen) {
+                shown += 1;
                 if renderer.touch(&t.key, frame) {
                     quads.push((t.key, to_erect(t.screen_rect)));
                     if renderer.is_current(&t.key, generation) {
@@ -10728,8 +10795,10 @@ impl ViewerApp {
         } else {
             let mut wanted = missing_coarse;
             wanted.extend(missing_target);
+            let ahead = vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN);
             wanted.extend(
-                vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
+                renderer
+                    .prefetch(ahead, shown, MAX_TEXTURES, frame)
                     .into_iter()
                     .filter(|k| !renderer.is_current(k, generation) && !s.failed.waiting(k)),
             );
@@ -11471,6 +11540,20 @@ impl ViewerApp {
         self.state.annotations()
     }
 
+    /// What Find anything can offer: ids, and why one is greyed now. For
+    /// tests.
+    pub fn found_by_search(&self) -> Vec<(&'static str, Option<String>)> {
+        let all = self.registry.commands().iter();
+        all.filter(|c| crate::palette::runnable(c))
+            .map(|c| (c.id, self.state.why_not_found(c)))
+            .collect()
+    }
+
+    /// What a command is called, for tests.
+    pub fn command_label(&self, id: &str) -> &'static str {
+        self.registry.get(id).map_or("", |c| c.label)
+    }
+
     /// The active tool, for tests.
     pub fn tool(&self) -> Tool {
         self.state.tool
@@ -11488,13 +11571,21 @@ impl ViewerApp {
         self.auto.shot_done.store(true, Ordering::Relaxed);
     }
 
-    /// True once `quit` has run (or a script failed).
     /// The next frame's injected input (automation `key`, `click`, `drag`
     /// and so on), if any.
     pub fn take_input_frame(&mut self) -> Option<Vec<egui::Event>> {
         self.auto.input.pop_front()
     }
 
+    /// Headless: free the memory of uploads, as drawing the frame would.
+    #[cfg(feature = "headless")]
+    pub fn flush_gpu(&self) {
+        if let Some(r) = &self.state.renderer {
+            r.flush();
+        }
+    }
+
+    /// True once `quit` has run (or a script failed).
     pub fn quit_requested(&self) -> bool {
         self.quit
     }
@@ -11973,6 +12064,11 @@ impl ViewerApp {
             );
             self.state.analysis_dialog = keep;
             self.pending.extend(run);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if self.state.analysis_file.take().is_some() {
+            let why = "Opening and saving files is not available in the browser";
+            self.state.notice = Some(Notice::error(why));
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(kind) = self.state.analysis_file.take() {
@@ -13231,7 +13327,9 @@ impl ViewerApp {
                     let dir = enclosing_zarr(&dir);
                     let found =
                         crate::project::expand_slide_paths(&[dir.to_string_lossy().into_owned()]);
-                    if found.slides.is_empty() {
+                    if let Err(e) = found.check() {
+                        self.state.notice = Some(Notice::error(e));
+                    } else if found.slides.is_empty() {
                         let place = dir.display().to_string();
                         self.state.notice = Some(Notice::error(found.why_none(&place)));
                     } else if let Some(p) = &mut self.state.project {
@@ -13391,10 +13489,13 @@ impl ViewerApp {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn project_dialog(&mut self, _kind: &str) {
-        self.state.notice = Some(Notice::error(
-            "Projects are not available in the browser yet",
-        ));
+    fn project_dialog(&mut self, kind: &str) {
+        // Home has the field for a new project's name.
+        if kind == "new" {
+            self.invoke_ui("go.home", &serde_json::json!({}));
+            return;
+        }
+        self.state.notice = Some(Notice::error("This is not available in the browser yet"));
     }
 
     /// Show what a file of patient data would add, to import it from there.
@@ -13621,6 +13722,18 @@ fn draw_rgb_histogram(ui: &mut egui::Ui, h: &[Vec<u32>; 3]) {
         painter.add(egui::Shape::line(pts, egui::Stroke::new(1.5, c)));
     }
 }
+
+/// Commands whose every effect is in [`State::state_json`]: when that is as
+/// it was, there was nothing for them to do.
+const STATE_TELLS: &[&str] = &[
+    "analysis.cancel",
+    "compare.link-off",
+    "detections.clear",
+    "edit.delete",
+    "edit.select-all",
+    "selection.clear",
+    "series.close",
+];
 
 /// Undo and Redo in a menu: with the change they are about, or why they
 /// can't run. `None` for other commands.
@@ -14334,7 +14447,8 @@ impl eframe::App for ViewerApp {
         self.state.nav.follow(shown);
         let stop = self.state.current_stop();
         let place = stop.place;
-        self.state.nav.observe(stop);
+        let canvas = self.state.canvas_at(place);
+        self.state.nav.observe(stop, canvas);
         if self.options.shell {
             self.shell_ui(ui, &ctx);
         } else {

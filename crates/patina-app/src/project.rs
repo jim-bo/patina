@@ -133,7 +133,9 @@ pub struct BrowserUi {
     pub thumb_size: f32,
     /// Last clicked slide, for shift-click ranges.
     pub anchor: Option<SlideId>,
-    pub new_dataset: String,
+    /// The name typed for a new project or dataset, while there is a field
+    /// for it.
+    pub new_dataset: Option<String>,
     pub new_tag: String,
     pub new_key: String,
     pub new_value: String,
@@ -219,7 +221,7 @@ impl Default for BrowserUi {
             list: false,
             thumb_size: 140.0,
             anchor: None,
-            new_dataset: String::new(),
+            new_dataset: None,
             new_tag: String::new(),
             new_key: String::new(),
             new_value: String::new(),
@@ -1306,9 +1308,20 @@ pub struct SlideFiles {
     /// How many files of scans (CT, MRI, PET, their masks and reports) were
     /// left out: a project here holds slides.
     pub scan_files: usize,
+    /// Paths on this computer with nothing there.
+    pub missing: Vec<String>,
 }
 
 impl SlideFiles {
+    /// Refuse paths that lead nowhere, before anything is added.
+    pub fn check(&self) -> Result<(), String> {
+        match self.missing.as_slice() {
+            [] => Ok(()),
+            [one] => Err(format!("There is no file or folder {one}")),
+            all => Err(format!("There are no files or folders {}", all.join(", "))),
+        }
+    }
+
     /// Why nothing under `place` can be added.
     pub fn why_none(&self, place: &str) -> String {
         match scans_left_out(self.scan_files) {
@@ -1389,6 +1402,8 @@ pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
             walk(path, &mut found, &is_slide, 0);
         } else if patina_radiology::is_scan_file(path) {
             found.scan_files += 1;
+        } else if !p.starts_with("patina:") && !p.contains("://") && !path.exists() {
+            found.missing.push(p.clone());
         } else {
             found.slides.push(p.clone());
         }
@@ -1401,7 +1416,7 @@ pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
 pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
     SlideFiles {
         slides: paths.to_vec(),
-        scan_files: 0,
+        ..Default::default()
     }
 }
 

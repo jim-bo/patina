@@ -191,11 +191,16 @@ impl RegJob {
     }
 }
 
-/// Compare as the person left it for another task: which slides were beside
-/// the main one and where, to come back to.
+/// Compare as the person left it for another task, to come back to.
 struct Left {
     /// The main slide: with another one open there is nothing to come back to.
     main: Weak<dyn TileSource>,
+    beside: Beside,
+}
+
+/// Which slides are beside the main one, and where.
+#[derive(Clone)]
+struct Beside {
     rows: usize,
     cols: usize,
     link: LinkMode,
@@ -205,7 +210,17 @@ struct Left {
     panes: Vec<Option<LeftPane>>,
 }
 
+/// What is on the canvas at a stop of the history (#1026).
+#[derive(Clone)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) struct Canvas {
+    /// The main slide's view, unless it is still the opening fit.
+    view: Option<Viewport>,
+    beside: Option<Beside>,
+}
+
 /// The slide a pane had, its view and its offset.
+#[derive(Clone)]
 struct LeftPane {
     slide: String,
     view: Option<Viewport>,
@@ -420,6 +435,18 @@ impl RegPath {
             Self::Forward(r) | Self::Inverse(r) => Some(r.verified_error_um()?.0),
             Self::Via(a, b) => Some(a.verified_error_um()?.0.max(b.verified_error_um()?.0) * 1.4),
         }
+    }
+
+    /// That the slide is registered and how far to trust it, or that
+    /// registering it failed: never both (#1027).
+    fn says(&self) -> String {
+        let trust = self.trust();
+        if self.status() != RegistrationStatus::Failed {
+            return format!("Registered, {trust}");
+        }
+        let mut c = trust.chars();
+        let first = c.next().map(|f| f.to_uppercase().to_string());
+        first.unwrap_or_default() + c.as_str()
     }
 
     /// How far to trust it, in words.
@@ -663,8 +690,10 @@ fn plan_tiles(
     let mut draw = Vec::new();
     let mut missing_target = Vec::new();
     let mut missing_coarse = Vec::new();
+    let mut shown = 0;
     for level in (target..=coarsest).rev() {
         for t in vp.visible_tiles(info, level, screen) {
+            shown += 1;
             if renderer.touch(&t.key, frame) {
                 draw.push((t.key, t.screen_rect));
                 if renderer.is_current(&t.key, s.generation) {
@@ -684,8 +713,10 @@ fn plan_tiles(
     let loaded = missing_coarse.is_empty() && missing_target.is_empty();
     let mut wanted = missing_coarse;
     wanted.extend(missing_target);
+    let ahead = vp.prefetch_tiles(info, target, screen, PREFETCH_MARGIN);
     wanted.extend(
-        vp.prefetch_tiles(info, target, screen, PREFETCH_MARGIN)
+        renderer
+            .prefetch(ahead, shown, MAX_TEXTURES, frame)
             .into_iter()
             .filter(|k| !renderer.is_current(k, s.generation) && !s.failed.waiting(k)),
     );
@@ -1432,9 +1463,18 @@ impl State {
 
     /// Go from Compare to another task, and keep what was compared.
     pub(super) fn leave_compare(&mut self) -> Result<(), String> {
-        let c = &self.compare;
         let left = self.slide.as_ref().map(|s| Left {
             main: Arc::downgrade(&s.source),
+            beside: self.beside(),
+        });
+        self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))?;
+        self.compare.left = left.filter(|l| l.beside.panes.iter().any(Option::is_some));
+        Ok(())
+    }
+
+    fn beside(&self) -> Beside {
+        let c = &self.compare;
+        Beside {
             rows: c.rows,
             cols: c.cols,
             link: c.link,
@@ -1452,10 +1492,39 @@ impl State {
                     })
                 })
                 .collect(),
-        });
-        self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))?;
-        self.compare.left = left.filter(|l| l.panes.iter().any(Option::is_some));
-        Ok(())
+        }
+    }
+
+    /// What `place` has on the canvas, for the history to come back to.
+    pub(super) fn canvas_at(&self, place: crate::nav::Place) -> Option<Canvas> {
+        let s = self.slide.as_ref()?;
+        (place == crate::nav::Place::Viewer).then(|| Canvas {
+            view: s
+                .viewport
+                .filter(|v| s.auto_fit.is_none_or(|(_, fit)| fit != *v)),
+            beside: (self.compare.panes.iter().any(Option::is_some)).then(|| self.beside()),
+        })
+    }
+
+    /// The slide just opened again as it was: the part in view and, for when
+    /// Compare is gone to next, the slides beside it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn put_canvas_back(&mut self, was: &Canvas) {
+        let Some(s) = &mut self.slide else { return };
+        if was.view.is_some() {
+            s.viewport = was.view;
+        }
+        let main = Arc::downgrade(&s.source);
+        let Some(beside) = was.beside.clone() else {
+            return;
+        };
+        // Whatever is beside it now belongs to the place being left.
+        if self.compare.pane_count() > 1
+            && let Err(e) = self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))
+        {
+            log::warn!("closing the panes: {e}");
+        }
+        self.compare.left = Some(Left { main, beside });
     }
 
     /// Whether going to Compare brings back the slides it had.
@@ -1470,7 +1539,7 @@ impl State {
     /// open slide.
     pub(super) fn enter_compare(&mut self) -> Result<(), String> {
         let kept = self.compare_is_kept();
-        let Some(l) = self.compare.left.take().filter(|_| kept) else {
+        let Some(Left { beside: l, .. }) = self.compare.left.take().filter(|_| kept) else {
             self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 2 }))?;
             return Ok(());
         };
@@ -3386,7 +3455,7 @@ fn pane_header(st: &State, k: usize) -> String {
                 .and_then(|(a, b)| c.path(&a, &b));
             path.as_ref().map_or_else(
                 || "Not registered yet, moves by position".to_owned(),
-                |p| format!("Registered, {}", p.trust()),
+                RegPath::says,
             )
         }
         // Said only while they do move together: the card has the rest.
@@ -3572,6 +3641,11 @@ mod tests {
         c.registrations.truncate(1);
         assert_eq!(used(&c), ("bad".to_owned(), None));
         assert!(c.path("a", "b").unwrap().trust().contains("failed"));
+        // And never registered in the same breath (#1027).
+        let says = c.path("a", "b").unwrap().says();
+        assert_eq!(says, "Registration failed, a rough guess only");
+        c.registrations = vec![reg("new", "a", "b", "not_verified", "2026-01-02")];
+        assert!(c.path("a", "b").unwrap().says().starts_with("Registered, "));
     }
 
     /// #982: the end of a registration says how it went, for each outcome,

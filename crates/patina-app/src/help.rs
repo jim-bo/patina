@@ -29,6 +29,11 @@ then add slides (with their layers) to a project.
 Public data is not checked for PHI unless you tick **Scan for PHI as they
 load**. Agents can search and load from the catalog over MCP.";
 
+/// The pages are about the whole app, so in a browser this comes before them.
+const ONLY_IN_APP: &str = "Only the desktop app has the Data catalog, the slide \
+library, guided demos, registration and figures, and opens or saves files on \
+your computer. The menus show what works here; the rest is grey.";
+
 /// The page for what is shown: the Viewer's mode, or the place.
 pub fn page(place: Place, mode: Mode) -> Page {
     match (place, mode) {
@@ -126,6 +131,9 @@ pub fn panel(ui: &mut Ui, page: &Page, pending: &mut Vec<Edit>) -> bool {
                     pending.push(("guide.open", json!({})));
                 }
             });
+            if cfg!(target_arch = "wasm32") {
+                ui.label(ONLY_IN_APP);
+            }
             ui.separator();
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])

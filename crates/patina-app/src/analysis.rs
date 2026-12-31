@@ -1793,7 +1793,12 @@ pub fn dialog(
             }
             if detectors.is_empty() {
                 ui.label("No detection models are installed.");
-                if ui.button("Download models…").clicked() {
+                let why = crate::in_page::why_not_here("analysis.download-models-dialog");
+                if ui
+                    .add_enabled(why.is_none(), egui::Button::new("Download models…"))
+                    .on_disabled_hover_text(why.unwrap_or_default())
+                    .clicked()
+                {
                     run = Some(("analysis.download-models-dialog", json!({})));
                 }
                 ui.weak("Or put a model card (.json) and its weights in one of:");

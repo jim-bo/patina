@@ -147,8 +147,12 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<(&'static
         .default_width(520.0)
         .show(ctx, |ui| {
             let plan = d.plan.clone();
+            // At once as tall as it may get: taking what room the window had
+            // left the buttons below it no room of their own (#1039).
+            let tallest = (crate::dialog::room(ctx).height() - 180.0).max(120.0);
             egui::ScrollArea::vertical()
-                .max_height((ctx.content_rect().height() - 180.0).max(120.0))
+                .min_scrolled_height(tallest)
+                .max_height(tallest)
                 .show(ui, |ui| match &plan {
                     Err(e) => {
                         ui.colored_label(ERROR, e);

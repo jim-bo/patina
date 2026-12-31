@@ -766,6 +766,77 @@ fn project_changes_can_be_undone_and_redone() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// #1032: a folder that isn't there is said to be missing, not added.
+#[test]
+fn a_folder_that_is_not_there_is_not_a_slide() {
+    let dir = temp_dir("no-folder");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    let gone = dir.join("no such folder").to_string_lossy().into_owned();
+    let paths = json!({ "paths": ["patina:demo", gone] });
+    let e = h
+        .state_mut()
+        .invoke("project.add-slides", &paths, Source::User)
+        .unwrap_err();
+    assert!(e.contains("no file or folder") && e.contains(&gone), "{e}");
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(slides["count"], 0, "{slides}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// #1039: a long list of columns leaves Cancel and Import whole below it.
+#[test]
+fn the_patient_data_window_shows_its_buttons_whole() {
+    for size in [egui::vec2(1440.0, 900.0), egui::vec2(720.0, 480.0)] {
+        let dir = temp_dir("clinical-buttons");
+        let options = StartOptions {
+            config_dir: Some(dir.clone()),
+            ..Default::default()
+        };
+        let mut h = Harness::builder()
+            .with_size(size)
+            .with_pixels_per_point(1.0)
+            .wgpu_setup(common::shared_gpu())
+            .build_eframe(move |cc| ViewerApp::new(cc, options));
+        settle(&mut h);
+        run(&mut h, "project.new", json!({ "name": "Lung study" }));
+        run(
+            &mut h,
+            "project.add-slides",
+            json!({ "paths": ["patina:demo"] }),
+        );
+        let pairs = json!({ "slides": ["Demo slide"], "pairs": { "Case": "P1" } });
+        run(&mut h, "project.set-metadata", pairs);
+        // Each of these columns gets a line of its own.
+        let days: String = (0..60).map(|i| format!(",Seen on {i}")).collect();
+        let file = dir.join("clinical.csv");
+        let row = ",2020-01-02".repeat(60);
+        std::fs::write(&file, format!("id,Sex{days}\nP1,F{row}\n")).unwrap();
+        h.state_mut().preview_patients(&file);
+        settle(&mut h);
+        if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+            let name = format!("patient-window-{}.png", size.x);
+            let out = std::path::Path::new(&out).join(name);
+            h.render().unwrap().save(out).unwrap();
+        }
+        let window = h
+            .get_by_role_and_label(Role::Window, "Import patient data")
+            .rect();
+        for name in ["Cancel", "Import"] {
+            let b = h.get_by_role_and_label(Role::Button, name).rect();
+            assert!(
+                window.shrink(2.0).contains_rect(b) && b.max.y <= size.y,
+                "{name} at {b:?} is cut off by {window:?} in {size:?}"
+            );
+        }
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
 /// Patient data from a file: what it would add is told first, a column that
 /// may identify a person stays out, and every change can be undone.
 #[test]

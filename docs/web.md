@@ -107,7 +107,10 @@ drawing the slide and nothing else, and every button runs a registry
 command through `window.patina`. `/app/` is the shell wherever the build
 has one (`scripts/build-web.sh` makes both); the classic version, drawn
 wholly in egui, is `/app/classic.html`, linked from the account menu, and
-`/app/shell/` still works. On a view-only site such as patina.bio nobody
+`/app/shell/` still works. In the classic version, menu items and buttons for
+what a browser can't do are grey and say **Needs the desktop app**: opening and
+saving files on your computer, adding slides, the slide library, guided demos
+and registration. On a view-only site such as patina.bio nobody
 signs in, and only Look, Cells and Compare are offered (see [A view-only
 site](view-only.md)).
 
@@ -392,7 +395,9 @@ comes first in the page.
   checks the cookie is HttpOnly and unreadable from script, lists and calls
   tools through `window.patina` and a stand-in `document.modelContext`, opens
   a project slide and a 16-bit multiplex slide (and fails if it stays dark or
-  any tile request fails), checks the address bar, reload and Back, takes
+  any tile request fails), presses every menu item that isn't grey in an empty
+  project and on a slide (and fails if one can't be done there), checks the
+  address bar, reload and Back, takes
   screenshots, draws an annotation and finds it on the server, checks a
   forged write is refused, uses the accessible layer from the keyboard
   (disabled and pressed states included), signs out, opens a spent link,

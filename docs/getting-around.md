@@ -90,7 +90,8 @@ Next to the menus (in the title bar on a Mac) are **Back** and **Forward**
 (⌘[ and ⌘]) and a breadcrumb that says where you are, such as
 `Tonsil cohort › CRC-033 H&E`. Back returns to the place or the Viewer's
 task you were in before, with the slide or project that was open there, and
-changes nothing you did there. A slide or project that is gone is passed over. Click the project in the breadcrumb to go
+changes nothing you did there. A slide that has to be opened again comes back
+at the same place and zoom, with the second slide if you were comparing two. A slide or project that is gone is passed over. Click the project in the breadcrumb to go
 to its browser. A slide opened from the Data catalog is by itself, in no
 project, and reads `Catalog › its name`; **Add to** your open project is
 beside it.
@@ -107,7 +108,8 @@ slide QC), **Compare** (panes, linking, lenses, registration) and **Review**
 Press **⌘K**, or click **Find anything** at the top right, and type what you want to do, such as
 `zoom in`, `detect cells` or `export`. The list shows each command's menu
 and shortcut; ↑ and ↓ move, Enter runs it, Esc closes. It also finds
-commands that have no menu item.
+commands that have no menu item. When nothing on screen shows what a command
+did, a message says that it ran.
 
 **View > Action log** lists what was done since the window opened, newest first:
 by you, by a script or by an agent, and what could not be done.
@@ -118,7 +120,7 @@ by you, by a script or by an agent, and what could not be done.
 whatever is shown, with this manual's page for that place or task:
 Projects, Compare, Cells, Figure, Review mode, Work. The pages are
 bundled with the app, so they work offline and match your version. Menu
-items say what they do when you hover over them, and ⌘K finds any
+items say what they do when you hover over them, and a grey one says why, and ⌘K finds any
 command by what it does.
 
 ## For agents and scripts

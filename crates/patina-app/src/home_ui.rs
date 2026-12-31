@@ -36,8 +36,10 @@ pub fn start_screen(
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+            let why = crate::in_page::why_not_here("file.open");
             if ui
-                .add(crate::theme::primary_button("Open a slide…"))
+                .add_enabled(why.is_none(), crate::theme::primary_button("Open a slide…"))
+                .on_disabled_hover_text(why.unwrap_or_default())
                 .clicked()
             {
                 pending.push(("file.open", json!({})));
@@ -52,7 +54,10 @@ pub fn start_screen(
             }
             buttons.push(("Try the demo slide", "file.demo"));
             for (label, id) in buttons {
-                let b = ui.button(label);
+                let why = crate::in_page::why_not_here(id);
+                let b = ui
+                    .add_enabled(why.is_none(), egui::Button::new(label))
+                    .on_disabled_hover_text(why.unwrap_or_default());
                 let b = match (id, library) {
                     ("library.open", Some(lib)) => b.on_hover_text(format!(
                         "Every slide opened or added on this computer: {}",

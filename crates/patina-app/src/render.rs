@@ -1108,8 +1108,38 @@ impl TileRenderer {
         }
     }
 
+    /// Tiles worth loading before they are needed, as many as `max` leaves
+    /// room for beside the `shown` ones. Those already here are kept this
+    /// frame as if drawn: dropped, they would be read again at once, and so
+    /// on without end (#891).
+    pub fn prefetch(
+        &mut self,
+        mut ahead: Vec<TileKey>,
+        shown: usize,
+        max: usize,
+        frame: u64,
+    ) -> Vec<TileKey> {
+        ahead.truncate(max.saturating_sub(shown));
+        for k in &ahead {
+            if let Some(t) = self.tiles.get_mut(k) {
+                t.last_used = frame;
+            }
+        }
+        ahead
+    }
+
+    /// Hand the GPU what was uploaded and free what it is done with. Drawing
+    /// a frame does that; without a window most frames are not drawn (#891).
+    #[cfg(feature = "headless")]
+    pub fn flush(&self) {
+        self.queue.submit([]);
+        if let Err(e) = self.device.poll(wgpu::PollType::Poll) {
+            log::debug!("polling the GPU: {e}");
+        }
+    }
+
     /// Drop the least recently drawn tiles beyond `max`, never dropping
-    /// tiles for which `keep` is true.
+    /// one drawn this frame or for which `keep` is true.
     pub fn evict(&mut self, max: usize, keep: impl Fn(&TileKey) -> bool) {
         if self.tiles.len() <= max {
             return;
@@ -1117,7 +1147,7 @@ impl TileRenderer {
         let mut old: Vec<(u64, TileKey)> = self
             .tiles
             .iter()
-            .filter(|(k, _)| !keep(k))
+            .filter(|(k, t)| t.last_used < self.frame && !keep(k))
             .map(|(k, t)| (t.last_used, *k))
             .collect();
         old.sort_unstable();

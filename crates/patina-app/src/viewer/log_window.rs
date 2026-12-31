@@ -9,20 +9,6 @@ use patina_api::{Command, Extension, Menu, Registry};
 /// The most entries drawn: the log keeps a thousand.
 const SHOWN: usize = 300;
 
-/// How long ago an entry was made. Its time is in UTC, which few people's
-/// clocks show.
-fn ago(time: &str) -> String {
-    use patina_core::time::{now_secs, parse_rfc3339};
-    let Some((now, then)) = now_secs().zip(parse_rfc3339(time)) else {
-        return String::new();
-    };
-    match (now - then).max(0) {
-        s if s < 60 => "just now".into(),
-        s if s < 3600 => format!("{} min ago", s / 60),
-        s => format!("{} h {} min ago", s / 3600, s % 3600 / 60),
-    }
-}
-
 /// Who ran a command, as a person reads it.
 fn who(source: &str) -> (&'static str, Color32) {
     match source {
@@ -75,7 +61,7 @@ impl ViewerApp {
         let label = self.registry.get(id).map_or(id, |c| c.label);
         let (name, colour) = who(text("source"));
         let line = ui.horizontal(|ui| {
-            ui.weak(ago(text("time")));
+            ui.weak(crate::ago::ago(text("time")));
             ui.label(RichText::new(name).color(colour).strong());
             ui.add(egui::Label::new(label.trim_end_matches('…')).truncate());
         });

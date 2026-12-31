@@ -94,8 +94,13 @@ pub fn browser(
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
                 ui.label(format!("This {} has no slides yet.", p.words().container));
-                ui.label("Drop slide files or folders here, or use File > Add slides….");
-                let why = p.check(Action::Organise).err();
+                ui.label(if cfg!(target_arch = "wasm32") {
+                    "Slides are added in the desktop app."
+                } else {
+                    "Drop slide files or folders here, or use File > Add slides…."
+                });
+                let why = crate::in_page::why_not_here("project.add-slides")
+                    .or_else(|| p.check(Action::Organise).err());
                 if ui
                     .add_enabled(why.is_none(), egui::Button::new("Add slides…"))
                     .on_disabled_hover_text(why.unwrap_or_default())
@@ -138,6 +143,11 @@ pub(crate) fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Respo
             .truncate()
             .min_size(egui::vec2(width, 0.0)),
     )
+}
+
+/// Set for one frame when the field for a new group's name opens.
+fn new_group_id() -> egui::Id {
+    egui::Id::unique("new-group-opened")
 }
 
 fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
@@ -193,27 +203,31 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 .on_disabled_hover_text(why.unwrap_or_default())
                 .clicked()
             {
-                p.ui.new_dataset = format!("New {}", w.group_lc);
+                p.ui.new_dataset = Some(String::new());
+                ui.data_mut(|d| d.insert_temp(new_group_id(), true));
             }
         });
     });
-    if !p.ui.new_dataset.is_empty() {
+    if let Some(name) = &mut p.ui.new_dataset {
         let r = ui
-            .add(
-                egui::TextEdit::singleline(&mut p.ui.new_dataset)
-                    .hint_text(format!("{} name", w.group)),
-            )
+            .add(egui::TextEdit::singleline(name).hint_text(format!("{} name", w.group)))
             .accessible_name(format!("{} name", w.group));
+        // Typing goes there at once, as in File > New project… (#1033).
+        if ui
+            .data_mut(|d| d.remove_temp::<bool>(new_group_id()))
+            .is_some()
+        {
+            r.request_focus();
+        }
         if r.lost_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !p.ui.new_dataset.trim().is_empty()
-            {
-                let mut args = json!({ "name": p.ui.new_dataset.trim() });
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !name.trim().is_empty() {
+                let mut args = json!({ "name": name.trim() });
                 if !p.selection.is_empty() {
                     args["slides"] = list(&p.selection);
                 }
                 pending.push(("project.create-dataset", args));
             }
-            p.ui.new_dataset.clear();
+            p.ui.new_dataset = None;
         }
     }
     let datasets = p.datasets.clone();
@@ -1177,7 +1191,7 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         if p.library_view && id.starts_with("clinical.") {
             continue;
         }
-        let why = p.check(action).err();
+        let why = crate::in_page::why_not_here(id).or_else(|| p.check(action).err());
         if ui
             .add_enabled(why.is_none(), egui::Button::new(label))
             .on_disabled_hover_text(why.unwrap_or_default())
