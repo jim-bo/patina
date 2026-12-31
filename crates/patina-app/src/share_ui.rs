@@ -122,6 +122,10 @@ pub struct ShareBox {
 pub fn open(p: &mut Session, ctx: &egui::Context) -> Result<(), String> {
     let server = p.server.clone().filter(|s| !s.is_anonymous());
     let server = server.ok_or("only a project on a server can be shared")?;
+    if server.single_user() {
+        p.together.share = Some(ShareBox::default());
+        return Ok(());
+    }
     let id = p.id.clone();
     p.together.share = Some(ShareBox {
         job: Some((None, Job::spawn(ctx, move || read(&server, &id)))),
@@ -522,7 +526,11 @@ impl ShareBox {
         let (name, small) = match private {
             true => (
                 format!("Owners of the group {}", g.name),
-                "Other members can't, unless it is shared with them".to_owned(),
+                if now.sharing == Sharing::Off {
+                    "Only group owners can open it".to_owned()
+                } else {
+                    "Other members can't, unless it is shared with them".to_owned()
+                },
             ),
             false => (
                 format!("The group {}", g.name),
@@ -556,6 +564,7 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<(&'static 
     let (Some(server), Some(mut d)) = (p.server.clone(), p.together.share.take()) else {
         return;
     };
+    let single_user = server.single_user();
     let me = server.login_name().to_owned();
     let read_before = d.job.is_some();
     if d.take() {
@@ -568,7 +577,9 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<(&'static 
     {
         p.together.learn(&me, now.people(), reading.clone());
     }
-    d.look_for(ctx, &server, &p.id);
+    if !single_user {
+        d.look_for(ctx, &server, &p.id);
+    }
     let mut close = crate::dialog::escape(ctx);
     let mut change = None;
     crate::dialog::window(format!("Share {}", p.info.name), ctx)
@@ -580,6 +591,17 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<(&'static 
         .resizable(false)
         .show(ctx, |ui| {
             ui.set_width(400.0);
+            if single_user {
+                ui.label("This server has one account and answers only on this computer, so projects on it can't be shared with other people.");
+                ui.add_space(6.0);
+                ui.weak("To work with others, sign in to a shared Patina server (File > Servers).");
+                ui.add_space(8.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    close |= ui.button("Close").clicked();
+                });
+                return;
+            }
             let most = (crate::dialog::room(ctx).height() - 140.0).max(160.0);
             egui::ScrollArea::vertical()
                 .max_height(most)

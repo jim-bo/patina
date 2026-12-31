@@ -31,6 +31,14 @@ pub trait CatalogHost: Viewer {
     fn catalog_config_dir(&self) -> Option<PathBuf>;
     /// Open a slide by itself, in no project.
     fn open_public(&mut self, url: &str) -> Result<(), String>;
+    /// Find or create a project named `name` in this computer's slide library
+    /// without replacing any currently open project.
+    fn library_project(
+        &mut self,
+        name: &str,
+    ) -> Result<(Arc<dyn patina_core::ProjectStore>, String, String), String>;
+    /// Refresh the slide library summary on Home after modifying it.
+    fn refresh_library(&mut self);
 }
 
 /// The catalog window and the locks resolved this session.
@@ -540,8 +548,8 @@ fn chosen_rows<H: CatalogHost>(
 /// `catalog.stop` follow and stop it.
 fn run_layers<H: CatalogHost>(
     h: &mut H,
-    entry: &Entry,
-    lock: &Lock,
+    target: (Arc<dyn patina_core::ProjectStore>, String),
+    (entry, lock): (&Entry, &Lock),
     chosen: &[patina_catalog::Layer],
     on: &[(String, String)],
     config: Option<&std::path::Path>,
@@ -552,7 +560,7 @@ fn run_layers<H: CatalogHost>(
     if load.background {
         let dir = files_dir(config, &entry.id);
         h.save_open_annotations();
-        let (store, p) = h.project().ok_or("no project is open")?;
+        let (store, p) = target;
         let who = if h.by_person() { "you" } else { "an agent" };
         let label = format!(
             "Adding {} to {} {} slides (started by {who})",
@@ -583,7 +591,9 @@ fn run_layers<H: CatalogHost>(
             "status": "catalog.job shows progress; catalog.stop stops it",
         }))
     } else {
-        Ok(json!(apply_layers(h, entry, lock, chosen, on, config)?))
+        Ok(json!(apply_layers(
+            h, target, entry, lock, chosen, on, config
+        )?))
     }
 }
 
@@ -661,10 +671,14 @@ fn plan<H: CatalogHost>(
     let (entry, lock, picked) = chosen_rows(h, args, config)?;
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
     let layers = pick_layers(&entry, args)?;
-    let target = match (h.project(), h.project_server_url()) {
-        (None, _) => json!({"kind": "library"}),
-        (Some(_), Some(url)) => json!({"kind": "server project", "server": url}),
-        (Some(_), None) => json!({"kind": "project on this computer"}),
+    let target = if args["library"].as_bool().unwrap_or(false) {
+        json!({"kind": "library"})
+    } else {
+        match (h.project(), h.project_server_url()) {
+            (None, _) => json!({"kind": "library"}),
+            (Some(_), Some(url)) => json!({"kind": "server project", "server": url}),
+            (Some(_), None) => json!({"kind": "project on this computer"}),
+        }
     };
     Ok(patina_catalog::api::plan_json(
         &entry,
@@ -691,14 +705,19 @@ fn add_to_project<H: CatalogHost>(
 
     let id = need(args, "id")?;
     let group = args["group"].as_bool().unwrap_or(true);
+    let to_library = args["library"].as_bool().unwrap_or(false);
     // Public data is not checked for PHI unless asked (the slides are
     // marked public_source instead).
     let phi_check = args["phi_check"].as_bool().unwrap_or(false);
     let (listed, lock, picked) = chosen_rows(h, args, config)?;
     access::need_access(
         &listed,
-        h.project_server_url()
-            .map(|_| h.project_server_own_accounts()),
+        if to_library {
+            None
+        } else {
+            h.project_server_url()
+                .map(|_| h.project_server_own_accounts())
+        },
     )?;
     let picked: Vec<&patina_catalog::LockRow> = picked.iter().collect();
     let (rows, skipped): (Vec<_>, Vec<_>) = picked
@@ -723,10 +742,30 @@ fn add_to_project<H: CatalogHost>(
     let chosen = pick_layers(&listed, args)?;
     let names: Vec<&str> = rows.iter().map(|r| r.slide.as_str()).collect();
     layer_load(h, &listed, &lock, &chosen, &names, config, args)?;
-    if h.project().is_none() {
-        h.open_library()?;
-    }
-    let (store, p) = h.project().ok_or("no project is open")?;
+    let dataset_title = if listed.title.trim().is_empty() {
+        id.clone()
+    } else {
+        listed.title.trim().to_owned()
+    };
+    let (store, p, project_name, in_library) = if to_library {
+        let (store, p, name) = h.library_project(&dataset_title)?;
+        (store, p, name, true)
+    } else if h
+        .project()
+        .is_none_or(|(_, pid)| pid == crate::project::LIBRARY_ID)
+    {
+        let (store, p, name) = h.library_project(&dataset_title)?;
+        h.open_project(&p, None)?;
+        (store, p, name, true)
+    } else {
+        let (store, p) = h.project().ok_or("no project is open")?;
+        let name = block_on(store.project_info(&p))
+            .ok()
+            .flatten()
+            .map(|i| i.name)
+            .unwrap_or_default();
+        (store, p, name, false)
+    };
     let e = |err: patina_core::PatinaError| err.to_string();
     let source = metadata_source(&id);
     let catalog = format!("{} {}", lock.catalog, lock.version);
@@ -799,7 +838,15 @@ fn add_to_project<H: CatalogHost>(
                 .collect();
             let views = patina_catalog::views_onto(store.as_ref(), &p, entry, &lock, &on);
             (
-                run_layers(h, entry, &lock, &chosen, &on, config, args)?,
+                run_layers(
+                    h,
+                    (store.clone(), p.clone()),
+                    (entry, &lock),
+                    &chosen,
+                    &on,
+                    config,
+                    args,
+                )?,
                 views,
             )
         }
@@ -809,10 +856,9 @@ fn add_to_project<H: CatalogHost>(
     // computer the check runs here, one slide after another.
     let phi = if !phi_check {
         json!({"checked": false, "state": patina_core::setup::PUBLIC_SOURCE})
-    } else if h.project_server_url().is_some() {
+    } else if !to_library && h.project_server_url().is_some() {
         json!({"checked": "by the server, in the background"})
     } else {
-        let (store, p) = h.project().ok_or("no project is open")?;
         let mut flagged = 0;
         let mut failed = Vec::new();
         for (sid, r) in ids.iter().zip(&rows) {
@@ -827,13 +873,19 @@ fn add_to_project<H: CatalogHost>(
         }
         json!({"checked": ids.len() - failed.len(), "flagged": flagged, "failed": failed})
     };
-    h.project_changed();
-    let missing = match h.project() {
-        Some(ctx) => crate::clinical_cmds::missing(&ctx)?,
-        None => Vec::new(),
-    };
+    if in_library {
+        h.refresh_library();
+    }
+    if !to_library
+        || h.project()
+            .is_some_and(|(_, open_id)| open_id == p || open_id == crate::project::LIBRARY_ID)
+    {
+        h.project_changed();
+    }
+    let missing = crate::clinical_cmds::missing(&(store.clone(), p.clone()))?;
     Ok(json!({
         "patient_data_missing": missing.iter().filter(|m| m["study"] == *id).collect::<Vec<_>>(),
+        "project": { "id": p, "name": project_name, "library": in_library },
         "added": added,
         "existing": ids.len() - added,
         "ids": ids,
@@ -913,6 +965,7 @@ fn fetched(row: &patina_catalog::LockRow, dir: &std::path::Path) -> Option<PathB
 /// viewer's unsaved edits are saved first and the open slide refreshed.
 fn apply_layers<H: CatalogHost>(
     h: &mut H,
+    target: (Arc<dyn patina_core::ProjectStore>, String),
     entry: &Entry,
     lock: &Lock,
     layers: &[patina_catalog::Layer],
@@ -923,7 +976,7 @@ fn apply_layers<H: CatalogHost>(
         return Ok(Vec::new());
     }
     h.save_open_annotations();
-    let (store, p) = h.project().ok_or("no project is open")?;
+    let (store, p) = target;
     let dir = files_dir(config, &entry.id);
     let (out, touched) = layers_onto(
         store.as_ref(),
@@ -1007,7 +1060,7 @@ fn add_layer<H: CatalogHost>(
             if wanted.is_empty() { "" } else { " of those" }
         ));
     }
-    let out = run_layers(h, &entry, &lock, &layers, &on, config, args)?;
+    let out = run_layers(h, (store, p), (&entry, &lock), &layers, &on, config, args)?;
     h.project_changed();
     Ok(json!({"slides": on.len(), "layers": out}))
 }
@@ -1247,6 +1300,7 @@ impl Extension for CatalogCommands {
         to_project["layers"] = json!({"type": "array", "items": {"type": "string"}, "description": "Annotation layers to add with the slides, by id from catalog.show (default: all but those catalog.show marks on_request, whose files are large; [] for none)"});
         to_project["background"] = json!({"type": "boolean", "description": "Fetch and add the annotation layers in the background, with a strip across the window that can stop them; follow with catalog.job, stop with catalog.stop. Default: in the background when a person asks, or when the layer files are more than 20 MB in all"});
         to_project["phi_check"] = json!({"type": "boolean", "description": "Check the slides for PHI as they are added (default false: a public dataset's slides were released by their publisher, so they are marked public_source instead)"});
+        to_project["library"] = json!({"type": "boolean", "description": "Add to the slide library on this computer (in a library project named after the dataset) even when another project is open (default false)"});
         r.add(
             Command::with_args(
                 "catalog.job",
@@ -1364,10 +1418,36 @@ impl Extension for CatalogCommands {
 /// Where the window's Add button puts slides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddTarget {
-    /// The open project (or the slide library when none is open).
-    Here,
+    /// The slide library on this computer.
+    Library,
+    /// The project currently open in Patina (identified by project id and
+    /// server URL so opening a different project doesn't silently retarget
+    /// an earlier choice).
+    OpenProject { id: String, server: Option<String> },
     /// A project on a signed-in server, found or created by name.
     Server(String),
+}
+
+/// The project currently open in Patina, when it is not the slide library view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenProjectChoice {
+    pub id: String,
+    pub name: String,
+    /// Where it lives ("This computer" or a server's name).
+    pub source: String,
+    /// The server's URL, when it is on a server.
+    pub server: Option<String>,
+    /// That server takes slides each person opens with their own account.
+    pub own_accounts: bool,
+}
+
+/// A project the Data catalog outcome bar can open directly: on a server
+/// (`server: Some(url)`) or in this computer's slide library (`server: None`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenProject {
+    pub server: Option<String>,
+    pub id: String,
+    pub name: String,
 }
 
 /// A server the window can add to: its key (URL) and name.
@@ -1382,13 +1462,8 @@ pub struct ServerChoice {
 /// What the app tells the window about where slides can go.
 #[derive(Debug, Clone, Default)]
 pub struct Targets {
-    /// The open project's name and where it lives ("This computer" or a
-    /// server's name); `None` with only the library open.
-    pub project: Option<(String, String)>,
-    /// The open project is on a server: its URL.
-    pub project_server: Option<String>,
-    /// That server takes slides each person opens with their own account.
-    pub project_own_accounts: bool,
+    /// The open project, when one is open; `None` with only the library open.
+    pub project: Option<OpenProjectChoice>,
     pub servers: Vec<ServerChoice>,
 }
 
@@ -1416,6 +1491,8 @@ pub struct CatalogJob {
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// What was done before the job began, said again with its outcome.
     pub before: String,
+    /// The project slides were added to before a background layer job began.
+    pub opened: Option<OpenProject>,
     /// The server the job adds slides to: its projects are listed again
     /// when it ends.
     server: Option<String>,
@@ -1448,8 +1525,8 @@ struct JobProgress {
     part_failed: bool,
     /// A fetched scan to open.
     open: Option<PathBuf>,
-    /// A server project slides were added to: `(server_url, project_id, name)`.
-    opened_project: Option<(String, String, String)>,
+    /// A project slides were added to, for the outcome bar's Open button.
+    opened_project: Option<OpenProject>,
 }
 
 impl CatalogJob {
@@ -1463,6 +1540,7 @@ impl CatalogJob {
             })),
             cancel: Default::default(),
             before: String::new(),
+            opened: None,
             server: None,
         }
     }
@@ -1543,10 +1621,10 @@ pub struct Browse {
     pub want_projects: Option<String>,
     /// An add the window asked for.
     pub want_add_to: Option<AddRequest>,
-    /// The server project a finished add wrote to: `(server_url, project_id, name)`.
-    pub opened_project: Option<(String, String, String)>,
-    /// Request to open a server project from the catalog outcome bar.
-    pub want_open_project: Option<(String, String)>,
+    /// The project a finished add wrote to, for the outcome bar's Open button.
+    pub opened_project: Option<OpenProject>,
+    /// Request to open a project from the catalog outcome bar.
+    pub want_open_project: Option<OpenProject>,
     /// Annotation layers (`<dataset>/<layer>`) ticked or unticked by hand;
     /// the rest come with Add unless they are on request.
     layer_ticks: BTreeMap<String, bool>,
@@ -1630,7 +1708,11 @@ impl CatalogPanel {
                 let (pid, created) = crate::catalog_add::server_project(&store, &project, &entry)?;
                 let server_url = store.url().to_owned();
                 set(&|p| {
-                    p.opened_project = Some((server_url.clone(), pid.clone(), project.clone()))
+                    p.opened_project = Some(OpenProject {
+                        server: Some(server_url.clone()),
+                        id: pid.clone(),
+                        name: project.clone(),
+                    })
                 });
                 let out = crate::catalog_add::register_rows(
                     &store,
@@ -1863,7 +1945,7 @@ impl CatalogPanel {
                 self.browse.want_projects.clone_from(&job.server);
             }
             self.browse.opened_project = if done.is_ok() {
-                p.opened_project.clone()
+                p.opened_project.clone().or_else(|| job.opened.clone())
             } else {
                 None
             };
@@ -3214,8 +3296,18 @@ fn action_bar(
         .iter()
         .filter(|s| !refuses(s.own_accounts))
         .collect();
-    let to_server = targets.project_server.is_some() && refuses(targets.project_own_accounts);
-    let ready = !chosen.is_empty() && !busy && !to_server && panel.access.granted(e);
+    let open_choice = targets
+        .project
+        .as_ref()
+        .filter(|p| p.server.is_none() || !refuses(p.own_accounts));
+    let open_target = open_choice.map(|p| AddTarget::OpenProject {
+        id: p.id.clone(),
+        server: p.server.clone(),
+    });
+    let open_refused = targets
+        .project
+        .as_ref()
+        .is_some_and(|p| p.server.is_some() && refuses(p.own_accounts));
     let ticked = if panel.browse.ticked.is_empty() {
         ""
     } else {
@@ -3229,26 +3321,31 @@ fn action_bar(
         .filter(|r| r.action == "stream" || (!r.is_run() && on_disk(panel, &e.id, r)))
         .collect();
     let what_added = format!("{ticked}{}", counts(streams.len(), 0));
-    // Where Add puts slides.
-    let here_label = match &targets.project {
-        Some((name, source)) => format!("Open project: {name} ({source})"),
-        None => "Slide library on this computer".to_owned(),
-    };
+    // Where Add puts slides: default once to an open project if allowed, else
+    // the slide library. Never silently retarget a choice when projects change.
     if panel.browse.target.is_none() {
-        panel.browse.target = Some(match &targets.project_server {
-            // An open server project: adding there is the usual wish.
-            Some(_) => AddTarget::Here,
-            None => AddTarget::Here,
-        });
+        panel.browse.target = Some(open_target.clone().unwrap_or(AddTarget::Library));
     }
-    if own
-        && matches!(&panel.browse.target, Some(AddTarget::Server(u)) if !servers.iter().any(|s| s.url == *u))
-    {
-        panel.browse.target = Some(AddTarget::Here);
+    let still_valid = match panel.browse.target.as_ref() {
+        Some(AddTarget::Library) => true,
+        Some(AddTarget::OpenProject { id, server }) => {
+            open_choice.is_some_and(|p| p.id == *id && p.server == *server)
+        }
+        Some(AddTarget::Server(u)) => servers.iter().any(|s| s.url == *u),
+        None => false,
+    };
+    if !still_valid {
+        panel.browse.target = Some(AddTarget::Library);
     }
-    let target = panel.browse.target.clone().unwrap_or(AddTarget::Here);
+    let target = panel.browse.target.clone().unwrap_or(AddTarget::Library);
+    let ready = !chosen.is_empty() && !busy && panel.access.granted(e);
+    let library_label = "Slide library on this computer";
+    let open_label = open_choice.map(|p| format!("Open project: {} ({})", p.name, p.source));
     let target_label = match &target {
-        AddTarget::Here => here_label.clone(),
+        AddTarget::Library => library_label.to_owned(),
+        AddTarget::OpenProject { .. } => open_label
+            .clone()
+            .unwrap_or_else(|| library_label.to_owned()),
         AddTarget::Server(url) => format!(
             "New or existing project on {}",
             targets
@@ -3277,12 +3374,16 @@ fn action_bar(
     } else {
         ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new("Add to").strong());
+        let before = panel.browse.target.clone();
         egui::ComboBox::from_id_salt("catalog-target")
             .width(300.0_f32.min(ui.available_width() - 20.0))
             .truncate()
             .selected_text(target_label)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut panel.browse.target, Some(AddTarget::Here), here_label.clone());
+                ui.selectable_value(&mut panel.browse.target, Some(AddTarget::Library), library_label);
+                if let (Some(ot), Some(ol)) = (&open_target, &open_label) {
+                    ui.selectable_value(&mut panel.browse.target, Some(ot.clone()), ol.clone());
+                }
                 for s in &servers {
                     ui.selectable_value(
                         &mut panel.browse.target,
@@ -3291,6 +3392,10 @@ fn action_bar(
                     );
                 }
             }).response.accessible_name("Add to");
+        if panel.browse.target != before {
+            panel.browse.message = None;
+            panel.browse.opened_project = None;
+        }
         if matches!(target, AddTarget::Server(_)) {
             let l = ui.label("named");
             ui.add(egui::TextEdit::singleline(&mut panel.browse.project_name).desired_width(220.0)).labelled_by(l.id);
@@ -3341,7 +3446,9 @@ fn action_bar(
                 },
                 if refuses(true) {
                     " Servers do not take them yet."
-                } else if own && (to_server || servers.is_empty()) && !targets.project_own_accounts
+                } else if own
+                    && (open_refused || servers.is_empty())
+                    && !targets.project.as_ref().is_some_and(|p| p.own_accounts)
                 {
                     " They can go only on a server where each person connects their own account."
                 } else if own {
@@ -3383,10 +3490,10 @@ fn action_bar(
                 Ok(t) => ui.colored_label(egui::Color32::from_rgb(110, 190, 120), t),
                 Err(t) => ui.colored_label(egui::Color32::from_rgb(220, 120, 60), t),
             };
-            if let Some((url, pid, name)) = open_target
-                && ui.button(format!("Open {name}")).clicked()
+            if let Some(open) = open_target
+                && ui.button(format!("Open {}", open.name)).clicked()
             {
-                panel.browse.want_open_project = Some((url, pid));
+                panel.browse.want_open_project = Some(open);
             }
         });
     }

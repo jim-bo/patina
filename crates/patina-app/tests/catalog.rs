@@ -772,11 +772,23 @@ fn public_datasets_window_adds_a_study() {
     // The add itself is synchronous; no settling, which would wait for
     // the library to stream 110 thumbnails.
     h.run_steps(4);
-    let st = h.state().state_json();
-    assert_eq!(st["project"]["library"], true, "{st}");
-    assert_eq!(st["project"]["slides"], 110, "{st}");
     let msg = h.state().catalog_message().expect("an outcome in the bar");
     assert!(msg.contains("Added 110 slides"), "{msg}");
+    assert!(msg.contains("(in your slide library)"), "{msg}");
+    let recent = run(&mut h, "project.recent", json!({}));
+    let study = recent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| {
+            p["name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("TCGA-CHOL"))
+        })
+        .unwrap_or_else(|| panic!("expected TCGA-CHOL project in library: {recent}"));
+    assert_eq!(study["slides"], 110, "{study}");
+    let open_label = format!("Open {}", study["name"].as_str().unwrap());
+    assert!(h.query_by_label(&open_label).is_some(), "{msg}");
     if let Some(out) = &shots {
         h.render()
             .unwrap()
@@ -1513,8 +1525,14 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
     h.get_by_label("Add 1 slide").click();
     h.run_steps(4);
     assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
-    let st = h.state().state_json();
-    assert_eq!(st["project"]["slides"], 1, "{st}");
+    let recent = run(&mut h, "project.recent", json!({}));
+    let study = recent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "Our study")
+        .unwrap_or_else(|| panic!("expected Our study in library: {recent}"));
+    assert_eq!(study["slides"], 1, "{study}");
     let part = config.join("catalog-files/ours/a.csv.part");
     let end = Instant::now() + Duration::from_secs(20);
     let job = loop {
@@ -1739,4 +1757,133 @@ fn a_link_shows_a_dataset() {
         let h = open(link);
         assert!(h.query_by_label_contains(says).is_some(), "{link}");
     }
+}
+
+/// Issues 1074 & 1075: adding a catalog slide to the slide library puts it in a
+/// project named after the dataset (not after the slide's label), offers an
+/// Open button to go straight there, and keeps "Slide library on this computer"
+/// selected even after another project is opened.
+#[test]
+fn catalog_library_add_names_project_and_keeps_choice() {
+    use egui_kittest::kittest::Queryable;
+    let config = temp_dir("lib-target-1074-1075");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/tumor_005.tif\ts3://camelyon-dataset/CAMELYON16/images/tumor_005.tif\t1255854916\tmd5:00\ttumor_005\ttumor_005\tslide\ttumor\tH&E\tCC0-1.0\tstream\nimages/normal_001.tif\ts3://camelyon-dataset/CAMELYON16/images/normal_001.tif\t1255854916\tmd5:01\tnormal_001\tnormal_001\tslide\tnormal\tH&E\tCC0-1.0\tstream\n",
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+
+    let add_to = |h: &Harness<'_, ViewerApp>| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+            .value()
+            .unwrap_or_default()
+    };
+
+    // Open CAMELYON16 in the Data catalog with no project open.
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(
+        add_to(&h),
+        "Slide library on this computer",
+        "Add to should start on the slide library"
+    );
+
+    // Add the slides to the slide library; outcome names the dataset project
+    // and offers an Open button.
+    h.get_by_label("Add 2 slides").click();
+    h.run_steps(8);
+    let title = "CAMELYON16: lymph node metastases in breast cancer";
+    assert!(
+        h.query_by_label_contains(&format!(
+            "Added 2 slides to {title} (in your slide library)"
+        ))
+        .is_some(),
+        "outcome should name the dataset project in the slide library"
+    );
+    let open_label = format!("Open {title}");
+    assert!(
+        h.query_by_label(&open_label).is_some(),
+        "outcome should offer an Open button for the library project"
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        h.render()
+            .unwrap()
+            .save(std::path::Path::new(&out).join("catalog-library-outcome.png"))
+            .unwrap();
+    }
+
+    // Clicking Open leads straight to the CAMELYON16 project with Tumor/Normal datasets.
+    h.get_by_label(&open_label).click();
+    settle(&mut h);
+    let info = run(&mut h, "project.info", json!({}));
+    assert_eq!(info["name"], title, "{info}");
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(slides["slides"].as_array().unwrap().len(), 2, "{slides}");
+    let datasets: Vec<&str> = info["datasets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["name"].as_str())
+        .collect();
+    assert!(datasets.contains(&"Tumor"), "{info}");
+    assert!(datasets.contains(&"Normal"), "{info}");
+
+    // Home lists the dataset project and never a stray project called "Tumor".
+    let projects = run(&mut h, "project.recent", json!({}));
+    let names: Vec<&str> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["name"].as_str())
+        .collect();
+    assert!(names.contains(&title), "library projects: {names:?}");
+    assert!(!names.contains(&"Tumor"), "stray Tumor project: {names:?}");
+
+    // Issue 1074: open another project and return to the Data catalog;
+    // "Slide library on this computer" stays selected, and both targets are
+    // available in the Add to dropdown.
+    run(&mut h, "project.new", json!({"name": "Separate study"}));
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(
+        add_to(&h),
+        "Slide library on this computer",
+        "opening another project must not switch Add to away from the slide library"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("Open project: Separate study (This computer)")
+            .is_some(),
+        "the open project should be its own choice beside the slide library"
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        h.render()
+            .unwrap()
+            .save(std::path::Path::new(&out).join("catalog-add-to-choices.png"))
+            .unwrap();
+    }
+    // Pick the slide library choice to close the popup, then click Add:
+    // slides stay out of "Separate study".
+    h.query_all_by_label("Slide library on this computer")
+        .last()
+        .expect("Slide library choice in popup")
+        .click();
+    h.run_steps(3);
+    h.get_by_label("Add 2 slides").click();
+    h.run_steps(8);
+    let separate = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(
+        separate["slides"].as_array().unwrap().len(),
+        0,
+        "adding to the slide library must not touch the open project: {separate}"
+    );
 }
