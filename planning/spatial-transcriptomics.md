@@ -42,5 +42,6 @@ How it works today: [Xenium runs](../docs/xenium.md).
 - All genes of a run on a Patina server. It keeps the cells and the genes someone
   coloured by, not the counts of the others.
 - Single transcripts in the browser.
-- Visium, CosMx and MERSCOPE.
+- Visium, CosMx and MERSCOPE. A proposal to start with Visium HD, and why:
+  [Visium HD](designs/visium-hd.md).
 - A guided demo.
