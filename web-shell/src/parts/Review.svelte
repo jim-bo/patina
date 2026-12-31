@@ -18,6 +18,9 @@
   const blind = $derived(isBlind(checks.list));
   // What waits comes first. Another check's results wait until the areas are judged.
   const asked = $derived(checks.list.filter((c) => !blind || c.items.some((i) => i.type === "areas")).sort((a, b) => waits(b) - waits(a)));
+  // The answer a run waits for can be given here, and a phone has room for one
+  // of the two. Patient information is only explained here, so it goes below.
+  const answering = $derived(asked.some((c) => c.may_answer && waits(c)));
   const list = $derived(blind ? drawn() : ui.features);
   const sel = $derived(selectedIds());
   const i = $derived(list.findIndex((f) => sel.has(f.id)));
@@ -47,9 +50,10 @@
   }
 </script>
 <div class="review">
-  {#if toDecide(slide)}<PhiWhy {slide} />{/if}
+  {#if toDecide(slide) && !answering}<PhiWhy {slide} />{/if}
   {#if checks.error}<p class="error" role="alert">What workflows ask about this slide could not be read: {checks.error}</p>{/if}
   {#each asked as c (route.slide + c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
+  {#if toDecide(slide) && answering}<PhiWhy {slide} />{/if}
   {#if blind && asked.length < checks.list.length}<p class="facts">Another check of this slide is shown once you have judged its areas.</p>{/if}
   <div class="line">
     <button class="icon" aria-label="Previous annotation" disabled={!list.length} onclick={() => step(-1)}><Icon name="left" /></button>
