@@ -322,12 +322,16 @@ class MetricsV2Tests(unittest.TestCase):
         settings_rows, pairs_rows = handover_v2.build_handover_tables(
             runs, pairs_meta, {'he-01': 'CASE1', 'he-02': 'CASE2'}, pairs_dir='/nonexistent'
         )
-        # Untested real gap rows have n_pairs == 0
+        # Untested real gap rows have n_pairs == 0; ACROBAT is CC BY 4.0 and listed first
+        self.assertEqual(settings_rows[0]['setting_id'], 'real-acrobat-breast')
+        self.assertIn('CC BY 4.0', settings_rows[0]['licence'])
         self.assertTrue(any(s['setting_id'] == 'real-hyreco-consecutive' and s['n_pairs'] == 0 for s in settings_rows))
-        # Per-pair organ, cancer, and label_source are populated from sources.json
+        # Per-pair organ, cancer, label_source, and stains are populated from sources.json
         a01_pat = next(r for r in pairs_rows if r['pair_id'] == 'A01' and r['tool'] == 'patina')
         self.assertEqual(a01_pat['organ'], 'colon')
         self.assertEqual(a01_pat['cancer'], 'normal')
+        self.assertEqual(a01_pat['stain_fixed'], 'H&E')
+        self.assertEqual(a01_pat['stain_moving'], 'H&E')
         self.assertIn('dataset table', a01_pat['label_source'])
         org_mx, can_mx, src_mx = handover_v2.pair_organ_cancer_source(['mx-01'], handover_v2.load_source_map())
         self.assertEqual(org_mx, 'colon')
@@ -344,12 +348,17 @@ class MetricsV2Tests(unittest.TestCase):
         b01_val = next(r for r in pairs_rows if r['pair_id'] == 'B01' and r['tool'] == 'valis-default')
         self.assertEqual(b01_val['status'], 'crashed')
         self.assertIn('oom', b01_val['failure_reason'])
-        # Figure SVG renders cleanly with planned real rows and synthetic rows
+        # Figure SVG renders cleanly with planned real rows, median-to-p90 tails, plain words, and rigid note
         svg = handover_v2.render_figure_svg(settings_rows, pairs_rows)
         self.assertTrue(svg.startswith('<svg'))
+        self.assertIn('human 67.0 µm', svg)
         self.assertIn('human 1.1 µm', svg)
         self.assertIn('human 0.57 µm', svg)
-        self.assertIn('SYNTHETIC DEV CHECK', svg)
+        self.assertIn('Median to 90th percentile', svg)
+        self.assertIn('too few so far', svg)
+        self.assertIn('rigid step verified', svg)
+        self.assertNotIn('0 ver. wrong', svg)
+        self.assertNotIn('not_verified', svg)
 
 
 if __name__ == '__main__':

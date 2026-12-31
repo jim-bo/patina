@@ -2,7 +2,9 @@
 
 > **Scope:** This is a **harness verification check** on the 80 synthetic `dev` pairs (same-slide synthetic transforms and clear mismatches), **not** a quotable benchmark claim. Benchmark claims belong on real neighbouring sections; see [`planning/designs/registration-benchmark-v2.md`](../../planning/designs/registration-benchmark-v2.md).
 
-![Registration benchmark figure sketch: one row per setting, real planned rows and synthetic dev rows.](v2_dev/figure.svg)
+![Alignment error by setting: planned real sections and synthetic dev check.](v2_dev/figure.svg)
+
+*Figure shows the final non-rigid result (dot = median, thin line = 90th percentile). At the rigid step, Patina verified 9 of 39 synthetic Part A pairs with a 90th-percentile error over 25 µm (including all 4 verified torn slides, and 6 of 39 with median over 25 µm). All synthetic rows have 5 patients ("too few so far" under the 15-patient rule).*
 
 Hand-over data files (plain CSV/JSON + rule-selected swipe examples): [`v2_dev/settings.csv`](v2_dev/settings.csv), [`v2_dev/pairs.csv`](v2_dev/pairs.csv), [`v2_dev/run.json`](v2_dev/run.json), and [`v2_dev/examples/`](v2_dev/examples/).
 

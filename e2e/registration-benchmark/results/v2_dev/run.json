@@ -3,7 +3,7 @@
   "patina_commit_80_pairs": "6434dfc",
   "patina_register_last_change": "a829735",
   "crosscheck_and_repeat_commit": "3a6914c",
-  "harness_commit": "53df2d3",
+  "harness_commit": "d084dd8",
   "provenance_note": "The 80 cached synthetic dev pairs ran on 2026-12-31 prior to the harness metadata commit (Patina binary built from crates/patina-register at a829735 / base 6434dfc). The Rust-vs-Python crosscheck (A03, A05, A07) and 3x uncached repeats (A03, A07, B29) ran at crosscheck_and_repeat_commit. All new runs store per-record commit, machine, and versions.",
   "machine": {
     "os": "Linux 6.18.65 (x86_64)",

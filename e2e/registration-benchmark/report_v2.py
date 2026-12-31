@@ -191,7 +191,13 @@ def build_report(
         '[`planning/designs/registration-benchmark-v2.md`](../../planning/designs/registration-benchmark-v2.md).\n'
     )
     say(
-        '![Registration benchmark figure sketch: one row per setting, real planned rows and synthetic dev rows.](v2_dev/figure.svg)\n'
+        '![Alignment error by setting: planned real sections and synthetic dev check.](v2_dev/figure.svg)\n'
+    )
+    say(
+        '*Figure shows the final non-rigid result (dot = median, thin line = 90th percentile). '
+        'At the rigid step, Patina verified 9 of 39 synthetic Part A pairs with a 90th-percentile error '
+        'over 25 µm (including all 4 verified torn slides, and 6 of 39 with median over 25 µm). '
+        'All synthetic rows have 5 patients ("too few so far" under the 15-patient rule).*\n'
     )
     say(
         'Hand-over data files (plain CSV/JSON + rule-selected swipe examples): '
