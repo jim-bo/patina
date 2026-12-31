@@ -493,7 +493,7 @@
     void route.slide;
     if (session.me && !viewOnly()) untrack(askDetection);
   });
-  const cellKey = $derived(s ? `${route.slide}|${s.detections}|${s.cells_rev}` : "");
+  const cellKey = $derived(s ? `${viewer.page?.place?.slide ?? ""}|${s.detections}|${s.cells_rev}|${s.detections_loading ? 1 : 0}|${s.measurements_pending ? 1 : 0}` : "");
   $effect(() => {
     if (!cellKey || !untrack(() => s?.detections)) {
       ui.summary = null;

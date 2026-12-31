@@ -289,7 +289,7 @@
     {:else if !pts.tables || !ready}
       {#if images.error}<p class="error" role="alert">{images.error}</p>{:else}<p class="muted" role="status">Loading patients…</p>{/if}
     {:else if !known}
-      <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} />
+      <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} onimages={() => go(href.tab(id, "images"))} />
     {:else}
       <PatientFilter />
       {#if alone.slides + alone.scans}<p class="offered">{[alone.slides && how(alone.slides, "slide"), alone.scans && how(alone.scans, "scan")].filter(Boolean).join(" and ")} {alone.slides + alone.scans === 1 ? "has no patient and is" : "have no patient and are"} not counted here. <button onclick={showAlone}>{alone.slides + alone.scans === 1 ? "Show it" : "Show them"}</button></p>{/if}

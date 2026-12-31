@@ -15,18 +15,19 @@
   let box = $state(null), start = null;
   let picked = $state(null);
 
+  let lastSlide = null;
   $effect(() => {
-    keys.slide;
-    ax = [null, null];
-    pts = null;
-    box = null;
-    picked = null;
-  });
-
-  $effect(() => {
+    const slide = keys.slide;
+    const switched = slide !== lastSlide;
+    lastSlide = slide;
+    if (switched) {
+      pts = null;
+      box = null;
+      picked = null;
+    }
     // Default to the first two markers, else the first two measurements.
-    // If a new detection drops a chosen measurement, fall back to what the
-    // current cells have.
+    // On a new slide, or if a new detection drops a chosen measurement,
+    // pick from what the current cells have.
     if (measurements.length < 2) {
       ax = [null, null];
       pts = null;
@@ -35,7 +36,7 @@
       return;
     }
     const names = new Set(measurements.map((m) => m.name));
-    const cur = untrack(() => ax);
+    const cur = switched ? [null, null] : untrack(() => ax);
     const ok0 = cur[0] && names.has(cur[0]);
     const ok1 = cur[1] && names.has(cur[1]);
     if (ok0 && ok1) return;
@@ -48,9 +49,11 @@
     picked = null;
   });
 
+  const slideRev = $derived(keys.slide);
   const cellsRev = $derived(keys.cells);
   const rev = $derived(keys.cellSelection);
   $effect(() => {
+    slideRev;
     cellsRev;
     rev;
     const [x, y] = ax;
@@ -76,7 +79,7 @@
   };
   const sx = $derived(scale(ax[0])), sy = $derived(scale(ax[1]));
 
-  let cv, W = $state(260);
+  let cv = $state(), W = $state(260);
   const H = 200;
   const X = (v) => ((sx.f(v) - sx.lo) / (sx.hi - sx.lo || 1)) * W;
   const Y = (v) => H - ((sy.f(v) - sy.lo) / (sy.hi - sy.lo || 1)) * H;
