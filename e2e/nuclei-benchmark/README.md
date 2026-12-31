@@ -134,4 +134,5 @@ Each was made after scores had been seen, for a fault in the labels or in our ow
   than 15 patients, a number chosen after their scores had been seen, so the front page has 898 of the 960 images.
 - **31 December 2026: Pan-Cancer-Nuclei-Seg added,** for lung, bowel, pancreas, cervix, brain and eye, and because the same people marked all
   its cancers, so they can be compared. The rule for choosing images, the 3 µm and the settings are the ones used for OCELOT. While preparing it
-  we saw the scores of StarDist's original program, and changed nothing after that.
+  we saw the scores of StarDist's original program, and changed nothing after that. Its 15 scored cancers are now the figure, and the nine cancers scored before are a second table.
+  Patina's runs on it have the fix for the edge of an image ([issue 996](https://github.com/jim-bo/patina/issues/996)), the runs on the other sets don't.
