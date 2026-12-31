@@ -14,7 +14,7 @@ OUT = "web-shell/src/benchmarks/results.json"
 IMAGES = "web-shell/src/benchmarks/img"
 NUCLEI = "e2e/nuclei-benchmark/results/"
 # Each word of build.WORDS as the page's marks have it.
-MARK = {"Matches original": "same", "Tried": "tried", "Tested, seen before": "tested", "Tested, fresh": "tested"}
+MARK = {"Matches original": "same", "Tried": "tried", "Tested, seen before": "seen", "Tested, fresh": "tested"}
 METHODS = {
     "stardist-he": ("StarDist", "patina-shipped"),
     "kongnet-he": ("KongNet", "patina-same"),  # shipped with these settings
@@ -22,14 +22,14 @@ METHODS = {
 }
 # The nuclei sets: an organ leads with the first that has it. Pan-Cancer is first, because the
 # same people marked all its cancers, so that they can be compared.
-SETS = {"pancan": "Pan-Cancer", "puma": "PUMA", "nucls": "NuCLS", "ocelot": "OCELOT", "pannuke": "PanNuke", "nuinsseg": "NuInsSeg"}
+SETS = {"pancan": "Pan-Cancer-Nuclei-Seg", "puma": "PUMA", "nucls": "NuCLS", "ocelot": "OCELOT", "pannuke": "PanNuke", "nuinsseg": "NuInsSeg"}
 CASES = {"puma": 100}  # it numbers cases, and names no patients
 ENOUGH = 15  # patients of one organ in one set, for a score that isn't early
 UNNAMED = 50  # images, where a set names no patients: this many or fewer are early
 SCORE = 20  # images: with fewer there is no score at all
 WORDS = "no one two three four five six seven eight nine ten eleven twelve".split()
 TASK = {"type", "records", "sources", "name", "line", "title", "lead"}
-TASK_MAY = {"chart", "axis", "gap", "gap_title", "image", "watch", "reported", "how", "rows", "pairs", "no_method"}
+TASK_MAY = {"chart", "axis", "gap", "gap_title", "image", "watch", "reported", "how", "rows", "pairs", "no_method", "lines"}
 NUMBER = r"\d[\d,]*(?:\.\d+)?"
 
 
@@ -41,11 +41,6 @@ def table(root, name):
 def spread(values):
     low, high = f"{min(values):.2f}", f"{max(values):.2f}"
     return low if low == high else f"{low}–{high}"
-
-
-def percent(values):
-    low, high = round(min(values) * 100), round(max(values) * 100)
-    return f"{low}%" if low == high else f"{low}–{high}%"
 
 
 def early(patients, images):
@@ -93,7 +88,8 @@ def nuclei(root, organs):
         n, images = int(r[0]["patients"] or 0), int(r[0]["images"])
         return {
             "name": name, "state": "early" if early(n or patients, images) else "ok",
-            "text": spread([float(x["f1"]) for x in r]), "found": percent([float(x["share_found"]) for x in r]),
+            "text": spread([float(x["f1"]) for x in r]), "f1": {m: float(x["f1"]) for m, x in zip(METHODS, r)},
+            "tuned": [METHODS[m][0] for m, x in zip(METHODS, r) if x["seen_before"].startswith("threshold")],
             "count": counted(n, patients, images),
         }
 
@@ -126,10 +122,36 @@ def types(root, organs):
         r = next((rows[n] for n in o["organs"] if n in rows), None)
         if r:
             out[o["id"]] = {
-                "state": "early" if early(0, int(r["images"])) else "ok", "text": f"{float(r['right_type']):.0%}",
-                "note": "right type", "set": f"PanNuke, {r['images']} images", "value": float(r["right_type"]),
+                "early": early(0, int(r["images"])), "images": int(r["images"]), "of": r["organ"],
+                "value": float(r["right_type"]), "low": float(r["right_type_low"]), "high": float(r["right_type_high"]),
             }
     return out
+
+
+def by_organ(organs, found, named, Bad):
+    """The table by organ and tumour: one F1 for each method, under the set that it comes from."""
+    groups = {}
+    for o in organs:
+        e = found.get(o["id"])
+        if not e or e["state"] == "few":
+            continue
+        row = {"id": o["id"], "name": o["name"], "about": o.get("about") or e.get("about", ""), "early": e["state"] == "early",
+               "n": re.match(r"\d+", e["count"])[0], "f1": {m: x["f1"] for m, x in e["methods"].items()}}
+        kinds = [{"name": k["name"], "early": k["state"] == "early", "n": re.match(r"\d+", k["count"])[0], "f1": k["f1"]} for k in e.get("kinds", [])]
+        if t := named.get(o["id"]):  # a score of the colon isn't one of the colon and rectum
+            at = next((k for k in kinds if k["name"].lower() == t["of"]), row)
+            at["class"] = t["value"]
+        if kinds:
+            row["kinds"] = kinds
+        g = groups.setdefault(e["set"], {"set": e["set"], "unit": e["count"].split()[-1], "rows": []})
+        g["rows"].append(row)
+    # A sign in the head of a column stands for the whole column, so it has to be true of all of it.
+    seen = {m: {found[r["id"]]["methods"][m]["seen"] != "no" for g in groups.values() for r in g["rows"]} for m in METHODS}
+    if any(len(x) > 1 for x in seen.values()) or not all(t["early"] for t in named.values()):
+        raise Bad("the table by organ: a sign in the head of a column isn't true of every row")
+    for g in groups.values():
+        g["rows"].sort(key=lambda r: r["name"])
+    return {"overlap": [m for m in METHODS if True in seen[m]], "groups": list(groups.values())}
 
 
 def people(root):
@@ -215,6 +237,7 @@ def words_of(task):
     """Every sentence of a task, for the check of its numbers."""
     for k in ("name", "line", "title", "lead", "chart", "axis", "gap", "gap_title", "how"):
         yield task.get(k, "")
+    yield from task.get("lines", {}).values()
     yield from task.get("watch", [])
     yield from (r["text"] for r in task.get("reported", []))
     yield from (f"{r['text']} {r.get('note', '')}" for r in task.get("rows", []))
@@ -225,6 +248,8 @@ def make(root, records, build):
     Bad, page = build.Bad, tomllib.loads((root / "evidence/benchmarks.toml").read_text(encoding="utf-8"))
     by_id = {r["id"]: r for r in records}
     organs, tasks, kinds = page["organ"], page["task"], page["type"]
+    if not {"id", "name", "organs"} >= set().union(*organs) - {"about"}:
+        raise Bad("benchmarks.toml: an organ has a field that isn't known")
 
     def number_check(where, text, sources):
         """Each number is in one of the sources, so that a result that changes there can't stay behind here."""
@@ -256,6 +281,8 @@ def make(root, records, build):
     whole = lambda x: str(round(x * 100))
     fill = {
         "organs": WORDS[len(scored)] if len(scored) < len(WORDS) else str(len(scored)), "images": f"{sum(e['images'] for e in scored):,}",
+        **{f"{k}_{end}": show(pick(m[k] for e in scored for m in e["methods"].values()))
+           for k, show in (("f1", "{:.2f}".format), ("right", whole)) for end, pick in (("low", min), ("high", max))},
         "found_low": whole(min(shares)), "found_high": whole(max(shares)),
         "threshold_low": whole(min(lost)), "threshold_high": whole(max(lost)),
         "types_low": whole(min(right)), "types_high": whole(max(right)),
@@ -309,33 +336,15 @@ def make(root, records, build):
             cells[kind] = {"task": i, "state": mark(tasks[i], kind)}
         glance.append({"name": g["name"], "cells": cells})
 
-    rows = []
-    for o in organs:
-        cells = {}
-        for c in page["column"]:
-            i = c["task"]
-            cell = o.get(i) or c.get("every")
-            if cell and i in o:
-                number_check(f"benchmarks.toml organ {o['id']}", " ".join([cell["text"], cell.get("note", ""), cell.get("set", "")]), tasks[i]["sources"])
-            elif i == "nuclei" and o["id"] in found:
-                e = found[o["id"]]
-                if e["state"] == "few":
-                    cell = {"state": "few", "text": f"{e['images']} images", "note": "too few for a score"}
-                else:
-                    m = e["methods"].values()
-                    cell = {"state": e["state"], "text": spread([x["f1"] for x in m]), "note": f"found {percent([x['found'] for x in m])}", "set": f"{e['set']}, {e['count']}"}
-            elif i == "celltypes":
-                t = named.get(o["id"])
-                cell = {k: v for k, v in t.items() if k != "value"} if t else {"state": "gap", "text": "Not tested"}
-            if cell:
-                cells[i] = cell
-        rows.append({"id": o["id"], "name": o["name"], "about": o.get("about") or found.get(o["id"], {}).get("about", ""), "cells": cells,
-                     "kinds": found.get(o["id"], {}).get("kinds", [])})
+    for x in page["single"]:
+        build.keys("benchmarks.toml single", x, {"task", "organ", "text", "note"}, set())
+        number_check(f"benchmarks.toml single {x['task']}", f"{x['text']} {x['note']}", tasks[x["task"]]["sources"])
 
     data = {
         "note": "Made by evidence/build.py. Change evidence/benchmarks.toml or the scores, not this file.",
-        "types": kinds, "tasks": out, "glance": glance,
-        "columns": [{k: c[k] for k in ("task", "name", "image")} for c in page["column"]],
-        "organs": rows, "nuclei": {i: e for i, e in found.items()}, "people": people(root),
+        "types": kinds, "tasks": out, "glance": glance, "singles": page["single"],
+        "organs": [{"id": o["id"], "name": o["name"], "about": o.get("about") or found.get(o["id"], {}).get("about", "")} for o in organs],
+        "table": by_organ(organs, found, named, Bad), "classes": named,
+        "nuclei": found, "people": people(root),
     }
     return json.dumps(data, ensure_ascii=False, indent=1) + "\n"

@@ -837,24 +837,24 @@ const BEHAVIOURS = [
       const names = async (where) => (await controls(page, where)).filter((w) => !w.endsWith("is out of reach"));
       await page.goto(`${origin}/app/#/`);
       await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "Benchmarks" }).click();
-      await page.getByRole("heading", { name: "How will it do on my images?" }).waitFor();
+      await page.getByRole("heading", { name: "Method performance by image type and tissue" }).waitFor();
       await page.getByRole("button", { name: "CT", exact: true }).click();
-      await page.getByRole("link", { name: /^Outline anatomy/ }).waitFor();
-      await page.getByRole("button", { name: "By organ and cancer" }).click();
-      const table = page.getByRole("region", { name: "Methods by organ and cancer" });
+      await page.getByRole("link", { name: /^Organ segmentation/ }).waitFor();
+      await page.getByRole("button", { name: "By organ and tumour" }).click();
+      const table = page.getByRole("region", { name: "Scores by organ and tumour" });
       await table.getByRole("rowheader", { name: "Kidney" }).waitFor();
       same([], await names("Benchmarks"), "these break CTRL-3 or CTRL-4");
       await page.screenshot({ path: join(out, `benchmarks-${size.width}.png`), fullPage: true });
       await table.getByRole("row", { name: /^Lung/ }).getByRole("link").first().click();
       await page.getByRole("heading", { name: "Lung" }).waitFor();
-      await page.getByText("Compare it only with other organs").waitFor();
+      await page.getByText(/^Pan-Cancer-Nuclei-Seg, \d+ patients/).waitFor();
       // The pictures come with their outlines, and a method can be chosen.
-      await page.getByLabel("Your tissue").selectOption("breast");
-      const caption = page.getByText(/^Scores about as the middle image/);
+      await page.getByLabel("Organ").selectOption("breast");
+      const caption = page.getByText(/^About the median F1/);
       await caption.waitFor();
-      check(/StarDist found \d+ of \d+ marked nuclei/.test(await caption.innerText()), "the picture doesn't say how StarDist did");
+      check(/StarDist detected \d+ of \d+ annotated nuclei/.test(await caption.innerText()), "the picture doesn't say how StarDist did");
       await page.getByRole("button", { name: "KongNet", exact: true }).click();
-      await page.getByText(/KongNet found \d+ of \d+ marked nuclei/).waitFor();
+      await page.getByText(/KongNet detected \d+ of \d+ annotated nuclei/).waitFor();
       same([], await names("Finding nuclei"), "these break CTRL-3 or CTRL-4");
       await page.goBack();
       await table.waitFor();
@@ -864,8 +864,8 @@ const BEHAVIOURS = [
       const [head, box] = [await table.getByRole("columnheader").first().boundingBox(), await table.boundingBox()];
       check(Math.abs(head.y - box.y) < 4, "the names of the columns scrolled away");
       // What the table says of an organ comes first on the page behind it.
-      await row.getByRole("link", { name: /Name cell types/ }).click();
-      await page.getByRole("heading", { name: /^Lung: \d+% right type/ }).waitFor();
+      await row.getByRole("link", { name: /accuracy of classification/ }).click();
+      await page.getByRole("heading", { name: /^Lung: accuracy \d+%/ }).waitFor();
       await page.goBack();
       await table.waitFor();
       check(await page.getByRole("button", { name: "CT", exact: true }).getAttribute("aria-pressed") === "true", "the kind of image was forgotten");

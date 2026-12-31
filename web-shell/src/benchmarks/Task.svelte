@@ -1,6 +1,6 @@
 <script>
   // One task: how it did, pictures, what to know, and where the numbers are from.
-  import { results, picture, MARKS } from "./data.js";
+  import { results, picture, MARKS, SMALL, OVERLAP } from "./data.js";
   import { route } from "../lib/router.svelte.js";
   import Mark from "./Mark.svelte";
   import Nuclei from "./Nuclei.svelte";
@@ -9,7 +9,8 @@
   // Come here from an organ in the table: its own result goes first, because
   // the rest of the page may be about another organ.
   const organ = $derived(results.organs.find((o) => o.id === route.bench.organ));
-  const cell = $derived(organ?.cells[id]);
+  const own = $derived(id === "celltypes" ? results.classes[organ?.id] : null);
+  const pc = (v) => Math.round(v * 100);
   const groups = $derived([...new Set(t.rows.map((r) => r.group))]);
 
   // The CT slice, with what Patina outlined on it.
@@ -29,10 +30,10 @@
 {#if id === "nuclei"}
   <Nuclei task={t} />
 {:else}
-  {#if cell}
+  {#if own}
     <section class="box">
-      <h2>{organ.name}: {cell.text}{cell.note ? ` ${cell.note}` : ""}</h2>
-      <p>{[cell.state === "early" && "Small sample", cell.set].filter(Boolean).join(". ")}{cell.set ? ". " : ""}The rest of this page is not about this organ alone.</p>
+      <h2>{organ.id === "colon" ? "Colon" : organ.name}: accuracy {pc(own.value)}% (95% CI {pc(own.low)} to {pc(own.high)}%)</h2>
+      <p>{SMALL} Small sample: {own.images} PanNuke images. {OVERLAP} KongNet was trained on other images of PanNuke. The scores below are from the external test, on melanoma.</p>
     </section>
   {/if}
   <div class="two">
@@ -45,7 +46,7 @@
             {#each t.rows.filter((r) => r.group === g) as r (r.name)}
               <li class="line">
                 <span><strong>{r.name}</strong>{#if r.note}<small class="muted">{r.note}{r.early ? ", small sample" : ""}</small>{/if}</span>
-                <span class="amount">{#if r.value != null}<i><b class={{ weak: r.weak }} style:width="{r.value * 100}%"></b></i>{/if}<small class={{ muted: r.value == null }}>{r.text}</small></span>
+                <span class="amount">{#if r.value != null}<i><b style:width="{r.value * 100}%"></b></i>{/if}<small class={{ muted: r.value == null }}>{r.text}</small></span>
               </li>
             {/each}
           </ul>
@@ -62,11 +63,11 @@
           {:catch}{/await}
         </div>
         <div class="chips">{#each Object.entries(ORGANS) as [n, c] (n)}<button aria-pressed={!!on[n]} onclick={() => (on[n] = !on[n])}><span style:color={c} aria-hidden="true">●</span>{n}</button>{/each}</div>
-        <p class="muted small">What Patina outlined on one slice. Nobody has checked this scan: it shows what the method does, not how right it is. StageII-Colorectal-CT, CC BY 4.0.</p>
+        <p class="muted small">Patina’s segmentation on one slice. This scan was not scored. StageII-Colorectal-CT, CC BY 4.0.</p>
       {:else if id === "align"}
-        <div class="pic"><img src={picture("pair-he.jpg")} alt="One section of pancreas: H&E on the left, multiplex on the right, lined up"><img class="over" src={picture("pair-mx.jpg")} alt="" style:clip-path="inset(0 0 0 {swipe}%)"><span class="edge" style:left="{swipe}%"></span></div>
+        <div class="pic"><img src={picture("pair-he.jpg")} alt="One section of pancreas: H&E on the left, multiplex on the right, registered"><img class="over" src={picture("pair-mx.jpg")} alt="" style:clip-path="inset(0 0 0 {swipe}%)"><span class="edge" style:left="{swipe}%"></span></div>
         <label class="swipe">Move to compare H&E with multiplex<input type="range" min="0" max="100" bind:value={swipe}></label>
-        <p class="muted small">One section of pancreas, stained twice, lined up by Patina. This is an easy pair: the same section, whole and flat. Domanskyi 2025, CC BY 4.0.</p>
+        <p class="muted small">One section of pancreas, stained twice, registered by Patina. An easy pair: the same section, intact. Domanskyi 2025, CC BY 4.0.</p>
       {:else if t.image}
         <div class="pic"><img src={picture(t.image.file)} alt={t.image.alt}></div>
         <p class="muted small">{t.image.caption}</p>
@@ -76,7 +77,7 @@
 {/if}
 
 <section class="know">
-  <h2>Worth knowing</h2>
+  <h2>Limitations and notes</h2>
   <ul>
     {#each t.watch ?? [] as w (w)}<li>{w}</li>{/each}
     {#each t.reported ?? [] as r (r.text)}<li>{r.text}<small class="muted">{r.by}</small></li>{/each}
@@ -84,5 +85,5 @@
 </section>
 <section class="small muted">
   {#if t.how}<p>{t.how}</p>{/if}
-  <p>Where the numbers come from: {#each t.sources as s, i (s)}{i ? ", " : ""}<a href={s} target="_blank" rel="noopener">{file(s)}</a>{/each}. <a href="https://patina.bio/docs/evidence" target="_blank" rel="noopener">All methods and their tests</a></p>
+  <p>Sources: {#each t.sources as s, i (s)}{i ? ", " : ""}<a href={s} target="_blank" rel="noopener">{file(s)}</a>{/each}. <a href="https://patina.bio/docs/evidence" target="_blank" rel="noopener">All methods and their evaluation</a></p>
 </section>

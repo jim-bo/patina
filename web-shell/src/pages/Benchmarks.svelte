@@ -1,5 +1,5 @@
 <script>
-  // Benchmarks: how the methods in Patina did on images with a known answer.
+  // Benchmarks: how the methods in Patina score against reference annotations.
   // To read only, for now. planning/designs/benchmarks-page.md has the rest.
   import { route, href } from "../lib/router.svelte.js";
   import { bench } from "../lib/benchmarks.svelte.js";
@@ -27,5 +27,5 @@
   {:else}
     <Overview />
   {/if}
-  <footer class="muted small">No pathologist or radiologist has checked these results. For research, not for diagnosis.</footer>
+  <footer class="muted small">No pathologist or radiologist has reviewed these results. For research use only, not for diagnosis.</footer>
 </main>

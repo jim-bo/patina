@@ -54,7 +54,7 @@ The word in the grid ("Tried", "Tested, fresh") follows from these. Nobody choos
 | --- | --- |
 | [`benchmarks.toml`](benchmarks.toml) | The words, the kinds of image, the tasks and the organs |
 | `methods/` | How strong the evidence for a task is: its mark follows from its records |
-| [The nuclei benchmark](../e2e/nuclei-benchmark/results/README.md) | Scores by organ and cancer, KongNet's types by organ, and how far people agree |
+| [The nuclei benchmark](../e2e/nuclei-benchmark/results/README.md) | Scores by organ and cancer, KongNet's classification by organ, and interobserver agreement |
 | [The alignment benchmark](../e2e/registration-benchmark/README.md) | `settings.csv` and `pairs.csv`: a setting shows its result once it has pairs |
 
 - **After new scores**, run the script and commit what it writes. CI fails until you do.
