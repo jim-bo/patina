@@ -26,6 +26,11 @@ pub const CSRF_HEADER: &str = "x-patina-csrf";
 /// when the response body was re-encoded in compact `format=4` form (#753).
 pub const FINGERPRINT_HEADER: &str = "x-patina-fingerprint";
 
+/// Response header carrying how many bytes the body is once unpacked, which
+/// Content-Length doesn't say of a compressed one: for a page to show how far
+/// a long download is.
+pub const BYTES_HEADER: &str = "x-patina-bytes";
+
 /// A reply: status, content type and body.
 pub struct Reply {
     pub status: u16,
@@ -220,6 +225,9 @@ impl Agent {
         if method == "GET" && DEFER.get() > 0 {
             return deferred_get(url, token);
         }
+        if let Some(left) = PARTING.get() {
+            return send_parting(method, url, token, body, content_type, left);
+        }
         let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
         let xhr = web_sys::XmlHttpRequest::new().map_err(js)?;
         xhr.open_with_async(method, url, false).map_err(js)?;
@@ -262,6 +270,8 @@ thread_local! {
     static FETCHED: std::cell::RefCell<std::collections::HashMap<String, std::result::Result<Reply, String>>> =
         Default::default();
     static IN_FLIGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Inside [`parting`].
+    static PARTING: std::cell::Cell<Option<Parting>> = const { std::cell::Cell::new(None) };
     /// A GET in the current deferred run had to be fetched first.
     static MISSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -357,18 +367,86 @@ pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
-/// One call with `fetch`, the page's cookie riding along.
+/// What a page that goes away may still send in all: browsers take 64 KiB,
+/// and a little is left for what the page itself sends.
 #[cfg(target_arch = "wasm32")]
-async fn fetch_reply(
+const PARTING_BYTES: usize = 60 * 1024;
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy)]
+struct Parting {
+    /// Only find out whether it would go.
+    try_only: bool,
+    left: usize,
+    /// Everything so far was sent, or would be.
+    whole: bool,
+}
+
+/// Run `f`, whose writes are the last of a page that is closed or loaded
+/// again. No browser lets such a page wait for an answer, but it carries a
+/// small request through after the page is gone, so each write inside is
+/// started that way and answers with an error at once. Returns whether all
+/// of them were small enough. `try_only`: send nothing, only say that.
+#[cfg(target_arch = "wasm32")]
+pub fn parting(try_only: bool, f: impl FnOnce()) -> bool {
+    PARTING.set(Some(Parting {
+        try_only,
+        left: PARTING_BYTES,
+        whole: true,
+    }));
+    blocking(f);
+    PARTING.take().is_some_and(|p| p.whole)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn send_parting(
     method: &str,
     url: &str,
     token: Option<&str>,
     body: Option<&[u8]>,
     content_type: &str,
+    mut p: Parting,
 ) -> Result<Reply> {
-    use wasm_bindgen::JsCast;
-    let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
-    let window = web_sys::window().ok_or_else(|| http_err("no window"))?;
+    let size = body.map_or(0, <[u8]>::len);
+    let keepalive = wasm_bindgen::JsValue::from_str("keepalive");
+    // An older browser would drop the request with the page.
+    let able = js_sys::Reflect::get(&js_sys::global(), &"Request".into())
+        .and_then(|r| js_sys::Reflect::get(&r, &"prototype".into()))
+        .and_then(|r| js_sys::Reflect::has(&r, &keepalive))
+        .unwrap_or(false);
+    let goes = able && size <= p.left;
+    if goes {
+        p.left -= size;
+        if !p.try_only {
+            let (init, js) = request_init(method, token, body, content_type)?;
+            js_sys::Reflect::set(&init, &keepalive, &true.into()).map_err(js)?;
+            let window = web_sys::window().ok_or_else(|| http_err("no window"))?;
+            let sent = window.fetch_with_str_and_init(url, &init);
+            // Nobody is left to hear how it went.
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = wasm_bindgen_futures::JsFuture::from(sent).await;
+            });
+        }
+    }
+    p.whole &= goes;
+    PARTING.set(Some(p));
+    Err(http_err("the page is closing"))
+}
+
+/// What a `fetch` with the page's cookie is made with, and how its errors
+/// read.
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::type_complexity)]
+fn request_init(
+    method: &str,
+    token: Option<&str>,
+    body: Option<&[u8]>,
+    content_type: &str,
+) -> Result<(
+    web_sys::RequestInit,
+    fn(wasm_bindgen::JsValue) -> PatinaError,
+)> {
+    let js: fn(wasm_bindgen::JsValue) -> PatinaError = |e| http_err(format!("{e:?}"));
     let init = web_sys::RequestInit::new();
     init.set_method(method);
     init.set_credentials(web_sys::RequestCredentials::SameOrigin);
@@ -384,6 +462,21 @@ async fn fetch_reply(
         init.set_body(&js_sys::Uint8Array::from(b));
     }
     init.set_headers(&headers);
+    Ok((init, js))
+}
+
+/// One call with `fetch`, the page's cookie riding along.
+#[cfg(target_arch = "wasm32")]
+async fn fetch_reply(
+    method: &str,
+    url: &str,
+    token: Option<&str>,
+    body: Option<&[u8]>,
+    content_type: &str,
+) -> Result<Reply> {
+    use wasm_bindgen::JsCast;
+    let window = web_sys::window().ok_or_else(|| http_err("no window"))?;
+    let (init, js) = request_init(method, token, body, content_type)?;
     let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await
         .map_err(|_| http_err(format!("could not reach {url}")))?;
@@ -410,16 +503,18 @@ pub fn page_origin() -> Option<String> {
 /// bytes.
 #[cfg(target_arch = "wasm32")]
 pub async fn fetch_bytes(url: &str) -> Result<(Option<String>, Vec<u8>)> {
-    let (ctype, _, bytes) = fetch_bytes_with_header(url, None).await?;
+    let (ctype, _, bytes) = fetch_bytes_with_header(url, None, |_, _| {}).await?;
     Ok((ctype, bytes))
 }
 
 /// Fetch `url` asynchronously with the page's cookies: content type, an
-/// optional response header's value, and bytes.
+/// optional response header's value, and bytes. `on_read` hears how many
+/// bytes have come, and of how many where the server says so.
 #[cfg(target_arch = "wasm32")]
 pub async fn fetch_bytes_with_header(
     url: &str,
     header: Option<&str>,
+    on_read: impl Fn(u64, Option<u64>),
 ) -> Result<(Option<String>, Option<String>, Vec<u8>)> {
     use wasm_bindgen::JsCast;
     let js = |e: wasm_bindgen::JsValue| http_err(format!("{e:?}"));
@@ -432,10 +527,7 @@ pub async fn fetch_bytes_with_header(
     let resp: web_sys::Response = resp.dyn_into().map_err(js)?;
     let ctype = resp.headers().get("content-type").ok().flatten();
     let extra = header.and_then(|name| resp.headers().get(name).ok().flatten());
-    let buf = wasm_bindgen_futures::JsFuture::from(resp.array_buffer().map_err(js)?)
-        .await
-        .map_err(js)?;
-    let bytes = js_sys::Uint8Array::new(&buf).to_vec();
+    let bytes = read_body(&resp, on_read).await.map_err(js)?;
     if !resp.ok() {
         return Err(status_error(
             resp.status(),
@@ -443,4 +535,35 @@ pub async fn fetch_bytes_with_header(
         ));
     }
     Ok((ctype, extra, bytes))
+}
+
+/// The bytes of `resp`, as they come.
+#[cfg(target_arch = "wasm32")]
+async fn read_body(
+    resp: &web_sys::Response,
+    on_read: impl Fn(u64, Option<u64>),
+) -> std::result::Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use wasm_bindgen::JsCast;
+    let Some(body) = resp.body() else {
+        return Ok(Vec::new());
+    };
+    let header = |name: &str| resp.headers().get(name).ok().flatten();
+    // A compressed body's own length is not that of what is read here.
+    let total = header(BYTES_HEADER)
+        .or_else(|| header("content-length").filter(|_| header("content-encoding").is_none()))
+        .and_then(|n| n.parse::<u64>().ok())
+        .filter(|n| *n > 0);
+    let reader: web_sys::ReadableStreamDefaultReader = body.get_reader().unchecked_into();
+    let mut bytes = Vec::new();
+    loop {
+        let part = wasm_bindgen_futures::JsFuture::from(reader.read()).await?;
+        if js_sys::Reflect::get(&part, &"done".into())?.is_truthy() {
+            return Ok(bytes);
+        }
+        let chunk: js_sys::Uint8Array = js_sys::Reflect::get(&part, &"value".into())?.dyn_into()?;
+        let from = bytes.len();
+        bytes.resize(from + chunk.length() as usize, 0);
+        chunk.copy_to(&mut bytes[from..]);
+        on_read(bytes.len() as u64, total);
+    }
 }

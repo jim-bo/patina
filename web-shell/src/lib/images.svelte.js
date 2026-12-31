@@ -10,6 +10,7 @@
 // starts with the ID, as TCGA's do. Where nothing says who is who, the
 // images share one unnamed group.
 import { api, thumbnail } from "./api.js";
+import { pairValue as pair } from "./cases.js";
 import { href } from "./router.svelte.js";
 import { scanPicture } from "./scanpicture.js";
 import { publicSite, session } from "./session.svelte.js";
@@ -128,8 +129,6 @@ async function publicScansOf(project) {
     })),
   );
 }
-
-const pair = (s, key) => s.metadata?.find((kv) => kv.key.toLowerCase() === key)?.value?.trim() || null;
 
 /// What to call a slide on the button beside "CT": its stain when known.
 function stainOf(s, known) {

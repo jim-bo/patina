@@ -35,6 +35,7 @@ struct Bridge {
 
 thread_local! {
     static BRIDGE: RefCell<Option<Bridge>> = const { RefCell::new(None) };
+    static RUNNER: RefCell<Option<eframe::WebRunner>> = const { RefCell::new(None) };
     /// The tab in the server's viewer relay, as `patina.js` reports it:
     /// `off`, `connecting`, `connected <id>`, `busy <ms>`, `retrying <why>`.
     static RELAY: RefCell<String> = RefCell::new("off".into());
@@ -119,6 +120,34 @@ pub fn patina_saved_elsewhere(
     });
 }
 
+/// Do something with the viewer between two frames; `None` when it isn't
+/// running.
+fn with_app<T>(f: impl FnOnce(&mut ViewerApp) -> T) -> Option<T> {
+    let runner = RUNNER.with(|r| r.borrow().clone())?;
+    BRIDGE.with(|b| b.borrow().is_some()).then_some(())?;
+    let mut app = runner.app_mut::<ViewerApp>()?;
+    Some(f(&mut app))
+}
+
+/// Whether the page can go away now without losing a change: all are saved,
+/// or [`patina_leave`] can send what isn't.
+#[wasm_bindgen]
+pub fn patina_may_leave() -> bool {
+    with_app(|app| app.send_unsaved(true)).unwrap_or(true)
+}
+
+/// The page goes away: send off the changes that are not saved yet.
+#[wasm_bindgen]
+pub fn patina_leave() {
+    with_app(|app| app.send_unsaved(false));
+}
+
+/// The page is out of sight, where no frame saves what was just changed.
+#[wasm_bindgen]
+pub fn patina_save_now() {
+    with_app(ViewerApp::save_now);
+}
+
 /// Start the viewer on `<canvas id="patina">`. Called by `main`.
 pub fn start() {
     console_error_panic_hook::set_once();
@@ -136,7 +165,9 @@ pub fn start() {
         let shell = canvas.get_attribute("data-shell").as_deref() == Some("html");
         keep_the_cursor(&canvas);
         keep_in_bounds(&canvas);
-        let result = eframe::WebRunner::new()
+        let runner = eframe::WebRunner::new();
+        RUNNER.with(|r| *r.borrow_mut() = Some(runner.clone()));
+        let result = runner
             .start(
                 canvas,
                 eframe::WebOptions::default(),

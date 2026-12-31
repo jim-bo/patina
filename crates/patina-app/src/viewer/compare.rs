@@ -146,6 +146,16 @@ impl Pane {
             views: self.slide.views.clone(),
         }
     }
+
+    /// How it is shown, where that was changed since it was saved.
+    pub(super) fn display_to_save(&self) -> Option<patina_core::DisplaySettings> {
+        let d = self.display_settings();
+        let saved = self.saved.as_ref();
+        let adjusted = saved.map_or(DisplayAdjust::IDENTITY, |s| s.adjust);
+        let views = saved.map(|s| &s.views[..]).unwrap_or_default();
+        let edited = self.slide.displays_edited || d.adjust != adjusted || d.views != views;
+        (Some(&d) != saved && edited).then_some(d)
+    }
 }
 
 /// Another slide drawn over pane 0 through a registration.
@@ -1102,20 +1112,10 @@ impl State {
                 continue;
             }
             done.push(pane.slide_id.clone());
-            let d = pane.display_settings();
-            let adjusted = pane
-                .saved
-                .as_ref()
-                .map_or(DisplayAdjust::IDENTITY, |s| s.adjust);
-            let saved_views = pane.saved.as_ref().map(|s| &s.views[..]);
-            if Some(&d) == pane.saved.as_ref()
-                || !(pane.slide.displays_edited
-                    || d.adjust != adjusted
-                    || d.views != saved_views.unwrap_or_default())
-            {
+            let Some(d) = pane.display_to_save() else {
                 pane.dirty_since = None;
                 continue;
-            }
+            };
             let since = *pane.dirty_since.get_or_insert(now);
             if !force && now - since < 1.0 {
                 waiting = true;

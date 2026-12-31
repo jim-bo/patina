@@ -186,6 +186,10 @@ pub const AGENT_HEADER: &str = "x-patina-agent";
 /// stored fingerprint for conditional Undo saves (#753).
 pub const FINGERPRINT_HEADER: &str = "x-patina-fingerprint";
 
+/// How many bytes an answer is once unpacked, for a page to show how far a
+/// long download is.
+pub const BYTES_HEADER: &str = "x-patina-bytes";
+
 /// A project's contents, open for one person.
 pub(crate) struct Handle {
     /// The project's id.
@@ -3722,6 +3726,24 @@ pub(crate) async fn get_detections(
     Query(q): Query<DetectionsQuery>,
 ) -> ApiResult<Response> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
+    // Compressed on its way, so its length is said apart from it.
+    let answer = |data: Vec<u8>, fingerprint: &str| {
+        let bytes = data.len();
+        let mut resp = ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
+        for (name, value) in [
+            (
+                FINGERPRINT_HEADER,
+                header::HeaderValue::from_str(fingerprint).ok(),
+            ),
+            (BYTES_HEADER, Some(header::HeaderValue::from(bytes))),
+        ] {
+            if let Some(v) = value {
+                resp.headers_mut()
+                    .insert(header::HeaderName::from_static(name), v);
+            }
+        }
+        resp
+    };
     match h.store.load_detections(&p_id(&h), &s).await? {
         Some(data) if q.format == Some(4) => {
             let fingerprint = patina_core::Detections::fingerprint(&data);
@@ -3743,23 +3765,11 @@ pub(crate) async fn get_detections(
             .await
             .map_err(ApiError::internal)?
             .map_err(ApiError::internal)?;
-            let mut resp =
-                ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
-            if let Ok(v) = header::HeaderValue::from_str(&fingerprint) {
-                resp.headers_mut()
-                    .insert(header::HeaderName::from_static(FINGERPRINT_HEADER), v);
-            }
-            Ok(resp)
+            Ok(answer(data, &fingerprint))
         }
         Some(data) => {
             let fingerprint = patina_core::Detections::fingerprint(&data);
-            let mut resp =
-                ([(header::CONTENT_TYPE, "application/octet-stream")], data).into_response();
-            if let Ok(v) = header::HeaderValue::from_str(&fingerprint) {
-                resp.headers_mut()
-                    .insert(header::HeaderName::from_static(FINGERPRINT_HEADER), v);
-            }
-            Ok(resp)
+            Ok(answer(data, &fingerprint))
         }
         // None yet is the usual case, not an error: browsers log every
         // 404 as one.

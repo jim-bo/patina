@@ -241,6 +241,8 @@ const sameView = (a, b) => !!b && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - 
 /// Wait until the scan's series are listed and a slice is on screen.
 async function firstSlice(w) {
   let wl = w.scan.window;
+  // It was on its way: once it is gone again, that failed.
+  let coming = false;
   for (let i = 0; i < 1200 && want === w; i++) {
     const s = page()?.series;
     if (wl && s && !s.opening && !s.error) {
@@ -248,9 +250,10 @@ async function firstSlice(w) {
       wl = null;
     }
     if (s && !s.opening && (s.loaded > 0 || s.error)) break;
-    if (!s && i > 40) {
+    coming ||= !!s;
+    if (!s && (coming || i > 40)) {
       held = null;
-      throw new Error("the scan could not be opened");
+      throw new Error(page()?.series_failed ?? "The scan could not be opened");
     }
     await pause();
   }

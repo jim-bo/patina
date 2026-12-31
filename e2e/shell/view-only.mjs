@@ -473,6 +473,32 @@ try {
     check(!(await card.getByText("Find more cells").count()), "a view-only site offers the cell detector");
     await page.waitForTimeout(1500);
     await shot(page, "cells");
+    // The channels chosen are in the address, so they are there after a
+    // reload and in a link; those the slide opens with are not (#1091).
+    const showing = () => page.evaluate(() => window.patina.page().slide.display.channels.map((c) => (c.visible ? c.color : "")).join());
+    const before = await showing();
+    check(!page.url().includes("channels="), `the address of a slide as it opens holds its channels: ${page.url()}`);
+    await page.evaluate(async () => {
+      const on = window.patina.page().slide.display.channels.map((c) => c.visible);
+      await window.patina.act("image.set-channel", { index: on.indexOf(true), visible: false });
+      await window.patina.act("image.set-channel", { index: 5, visible: true, color: "#12ab9f" });
+    });
+    await waitFor(page, () => /channels=/.test(location.hash) && location.hash.includes("5:12ab9f"));
+    const chosen = await showing();
+    check(chosen !== before, "no channel changed");
+    await page.reload();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
+    await waitFor(page, (want) => window.patina.page().slide.display.channels.map((c) => (c.visible ? c.color : "")).join() === want, chosen, 15000);
+    check(page.url().includes("5:12ab9f"), `the address lost the channels: ${page.url()}`);
+    // Another slide has its own, and back to the usual ones the address is short again.
+    await page.evaluate(() => window.patina.act("image.reset-channels"));
+    await waitFor(page, () => !location.hash.includes("5:12ab9f"));
+    await page.locator(".strip").getByRole("button", { name: "Synthetic H&E" }).click();
+    await waitFor(page, (s) => window.patina.page().place?.slide === s, H);
+    check(!page.url().includes("channels="), `another slide has the channels in its address: ${page.url()}`);
+    // Nobody has looked for cells there: that is not to say it has none (#1094).
+    await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Cells", exact: true }).click();
+    await card.getByText("No cells have been detected or outlined on this slide.").waitFor({ timeout: 10000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }

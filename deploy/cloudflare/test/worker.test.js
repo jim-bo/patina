@@ -109,6 +109,8 @@ test("large binary blobs are gzipped for browsers that take it", async () => {
   const want = "cells ".repeat(1000);
   const zipped = await get(`${P}/slides/s2/detections`, { headers: { "accept-encoding": "gzip, deflate, br" } });
   assert.equal(zipped.headers.get("content-encoding"), "gzip");
+  // Its size once unpacked: the viewer says how far along it is.
+  assert.equal(Number(zipped.headers.get("x-patina-bytes")), (await (await get(`${P}/slides/s2/detections`)).arrayBuffer()).byteLength);
   const back = await new Response(zipped.body.pipeThrough(new DecompressionStream("gzip"))).text();
   assert.equal(back, want);
   const plain = await get(`${P}/slides/s2/detections`);

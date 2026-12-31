@@ -86,6 +86,8 @@
       {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>Registered</button>{/if}
     </div>
     <p class="facts">{link === "off" ? "The two slides pan and zoom independently." : link === "registered" ? "The two slides pan and zoom together through the registration, rotated to the same orientation." : "The two slides pan and zoom together, by position on the glass."}</p>
+    <!-- The viewer draws them on the main slide alone. -->
+    <p class="facts">Annotations and cells show on the {stacked ? "upper" : "left"} slide only. To see the other slide's, open it by itself.</p>
     {#if aligned.length}
       <h3>Registration</h3>
       <p class="facts">{best.method === "landmarks" ? "From landmarks" : `Automatic, ${best.method.replace("_", "-")}`}{best.trust ? `: ${best.trust}` : ""}.</p>
@@ -96,7 +98,7 @@
     {:else if ready}
       <button class="solid" onclick={register}>Register</button>
     {:else}
-      <p class="facts">Not registered yet. Register the two slides in the Patina app (Compare menu); the registration then shows here, and the two can be viewed in register.</p>
+      <p class="facts">These two slides are not registered in Patina.{link === "off" ? " Linked moves them together by position on the glass." : ""} The Patina app can register slides of a project kept on your computer; projects on a server don't hold registrations yet.</p>
     {/if}
     {#if others.length > 1 && !ui.phone}<p class="facts">To replace a slide, drag another from the strip onto it.</p>{/if}
     <h3>Lens</h3>

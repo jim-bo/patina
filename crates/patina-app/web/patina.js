@@ -636,6 +636,26 @@
     { capture: true },
   );
 
+  // ---- going away ----
+  //
+  // Changes are saved a second after they are made. A page that is closed or
+  // loaded again before that sends them off as it goes; where that can't be
+  // done the browser asks first. Out of sight no frame runs, and a phone may
+  // throw the page away without a word, so there they are saved at once.
+
+  let leaving = false;
+  addEventListener("beforeunload", (e) => {
+    if (bindings?.patina_may_leave && !bindings.patina_may_leave()) e.preventDefault();
+  });
+  addEventListener("pagehide", () => {
+    leaving = true;
+    bindings?.patina_leave?.();
+  });
+  addEventListener("pageshow", () => (leaving = false));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && !leaving) bindings?.patina_save_now?.();
+  });
+
   // ---- the viewer relay ----
   //
   // With "Let AI agents drive this tab" on (Settings), the tab joins the

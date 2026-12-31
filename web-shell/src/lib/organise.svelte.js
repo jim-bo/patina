@@ -3,6 +3,7 @@
 // taken back (rule UNDO-1 in docs/design.md): slides, datasets and tags that
 // are removed go to the project's trash.
 import { api } from "./api.js";
+import { planCaseChange } from "./cases.js";
 import { loadImages } from "./images.svelte.js";
 import { changeScans, loadProjects } from "./projects.svelte.js";
 import { forget } from "./router.svelte.js";
@@ -217,6 +218,21 @@ export function tagSlides(slides, add, remove) {
       // A tag made for this goes too.
       for (const t of await api(at("/tags"))) if (fresh.some((f) => f.toLowerCase() === t.name.toLowerCase()) && !t.slide_count) await drop(`/tags/${one(t.id)}`);
     };
+  });
+}
+
+/// Set `slides` to `value` as their Case, or remove Case when `value` is blank.
+export function setCase(slides, value) {
+  const to = (value ?? "").trim();
+  const plan = planCaseChange(slides, to);
+  const label = to ? `Set case of ${these(slides)} to ${to}` : `Remove case from ${these(slides)}`;
+  const text = to ? `Set case of ${these(slides)} to ${to}` : `Removed case from ${these(slides)}`;
+  const run = async (steps) => {
+    for (const s of steps) await post(s.path, s.body);
+  };
+  return change(label, text, async () => {
+    await run(plan.forward);
+    return () => run(plan.undo);
   });
 }
 

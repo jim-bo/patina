@@ -1,6 +1,7 @@
 <script>
   // Classify every cell by one measurement against a threshold, as
   // QuPath's single-measurement classifier.
+  import { viewer } from "../lib/viewer.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
   const measurements = $derived(ui.summary?.measurements ?? []);
   let by = $state("");
@@ -36,8 +37,18 @@
     if (first) return;
     const at = Number(threshold);
     const r = await act("detections.classify", { measurement: by, threshold: at, above, below });
-    if (r) result = { by, at, counts: Object.entries(r) };
+    if (r) result = { by, at, counts: Object.entries(r), cells: viewer.page?.slide?.detections };
   }
+  // It says what is on the slide: finding cells again, another class for one
+  // or Undo can end that, and Redo brings it back.
+  const holds = $derived.by(() => {
+    if (!result || !ui.summary || ui.summary.count !== result.cells) return false;
+    // Cells left as they were can have had one of the two names before.
+    const split = result.counts.filter(([k]) => !k.startsWith("not measured"));
+    const some = split.length < result.counts.length;
+    const now = (k) => ui.summary.classes[k] ?? 0;
+    return split.every(([k, n]) => (some ? now(k) >= n : now(k) === n));
+  });
 </script>
 {#if measurements.length}
   <details class="fold-sec">
@@ -61,7 +72,7 @@
         <label>Below <input onfocus={all} bind:value={() => below, (v) => (written[1] = v)} /></label>
       </div>
       <button class="solid" disabled={!!first} title={first} onclick={classify}>Classify cells</button>
-      {#if result}<p class="facts">{result.by.replace("^2", "²")}, split at {result.at.toLocaleString(undefined, { maximumSignificantDigits: 6 })}: {result.counts.map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}
+      {#if holds}<p class="facts">{result.by.replace("^2", "²")}, split at {result.at.toLocaleString(undefined, { maximumSignificantDigits: 6 })}: {result.counts.map(([k, n]) => `${n.toLocaleString()} ${k}`).join(", ")}.</p>{/if}
     </div>
   </details>
 {/if}
