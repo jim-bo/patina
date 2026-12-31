@@ -32,6 +32,8 @@ answer to "how will it do on my slides?". The rules below are how we do it. They
    tissue without cancer, and a blank where the source doesn't say.
 2. **A score needs 15 different patients** of one organ and cancer, in one set. Below that, or where patients aren't named, the row
    says "too few so far" and how many there are. Images don't count, and patients of different sets aren't added together.
+   One exception, melanoma: PUMA doesn't name patients, but has one image from each of 100 cases, 50 primary and 50 metastatic. Even if
+   everybody gave one of each, that is 50 people.
    Why 15: drawing patients of seven cancers at random, F1 was within 0.05 of the full result 95 times in 100 with 15 patients,
    but only within 0.06 with 10 and 0.09 with 5. A share of cases, such as "usable alignments", needs more, so its range is always shown.
 3. **Cancers are compared only within one set.** Each score names its set, because each set was marked by other people in another way.

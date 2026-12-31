@@ -56,6 +56,11 @@ def share(value):
     return "under 1%" if 0 < float(value) < 0.01 else f"{float(value):.0%}"
 
 
+def people(r):
+    """How many people a line of by-cancer.csv is about."""
+    return f"{r['patients']} patients" if r["patients"] else f"{r['cases']} cases"
+
+
 def load():
     scores = {(r["method"], r["run"], r["set"], r["part"], r["rule"]): r for r in read("scores")}
     agree = {(r["method"], r["set"], r["edge"]): r for r in read("agreement") if not r["part"]}
@@ -123,7 +128,7 @@ def figure():
         if i:
             out.append(f'<line x1="24" x2="725" y1="{y - 17}" y2="{y - 17}" stroke="#e6e6e6"/>')
         text(24, y + 17, title, 16, "#191919", 650)
-        text(24, y + 37, f"{size['patients']} patients, {NAMES[name]}", 13)
+        text(24, y + 37, f"{people(size)}, {NAMES[name]}", 13)
         for j, (m, colour) in enumerate(COLOURS.items()):
             ours, theirs = (x(cancers[(m, run, name, organ, cancer)]["f1"]) for run in ("patina-shipped", "original"))
             line = y + 3 + 21 * j
@@ -149,18 +154,19 @@ def front():
         images += int(size["images"])
         pairs = [(f1(m, "patina-shipped", *place), f1(m, "original", *place)) for m in COLOURS]
         gaps += [round(theirs, 2) - round(ours, 2) for ours, theirs in pairs]  # as the table shows them
-        rows.append([title, NAMES[place[0]], size["patients"], *(f"{ours:.2f} ({theirs:.2f})" for ours, theirs in pairs)])
+        rows.append([title, NAMES[place[0]], people(size), *(f"{ours:.2f} ({theirs:.2f})" for ours, theirs in pairs)])
     few = [f"{r['organ']}, {r['cancer'].removesuffix(' carcinoma')} ({r['patients']})" for k, r in sorted(cancers.items())
            if k[:3] == ("stardist-he", "original", "ocelot") and r["scored"] == "no"]
     low = [f1("nuclei-threshold", "patina-shipped", *p) for *p, _ in MAIN]
-    people = sorted(float(r["f1"]) for r in read("people"))
+    pairs = sorted(float(r["f1"]) for r in read("people"))
     worst = max(gaps)
+    ours = [f1(m, "patina-shipped", *p) for *p, _ in MAIN for m in COLOURS]
     times = ", ".join(f"{METHODS[m]} {speed[(m, 'patina-shipped', 'puma')]:.0f}" for m in COLOURS)
-    return f"""# Finding nuclei on H&E: Patina against the original programs
+    return f"""# How well Patina finds nuclei on H&E
 
 <!-- Made by report.py from the tables in this folder. Change that, not this page. -->
 
-**On nine cancers, Patina finds nuclei about as well as the programs its methods come from.**
+**On nine cancers, the three methods score F1 {min(ours):.2f} to {max(ours):.2f}. Each does about as well in Patina as in its authors' own program.**
 
 ![Nine cancers, three methods each. Patina's score is at most {worst:.2f} below the original program's.](figure.svg)
 
@@ -168,15 +174,17 @@ def front():
 authors' own programs. Where a dot is left of its ring, the gap is {worst:.2f} at most. StarDist often scores higher in Patina
 because Patina starts with other settings.*
 
-{table(["Cancer", "Images from", "Patients", *(METHODS[m] for m in COLOURS)], rows)}
+{table(["Cancer", "Images from", "People", *(METHODS[m] for m in COLOURS)], rows)}
 
 F1 for Patina, with the original program in brackets. 1 is perfect. **Compare cancers only where the images are from the same set:**
 other people marked the others.
 
 **People don't score 1 either.** Six pathologists who marked the same breast cancer fields on their own agreed with each other
-at F1 {people[len(people) // 2]:.2f} (from {people[0]:.2f} to {people[-1]:.2f} for the 15 pairs, 5 patients).
+at F1 {pairs[len(pairs) // 2]:.2f} (from {pairs[0]:.2f} to {pairs[-1]:.2f} for the 15 pairs, 5 patients).
 
 **Too few patients so far** for a score of their own: {"; ".join(few)}. We ask for 15.
+PUMA counts cases, 50 primary and 50 metastatic, and doesn't name patients. Even if everybody gave one of each, that is 50 people.
+
 **No images of named patients yet** for lung, colorectal, ovarian, pancreatic, liver, thyroid and brain cancer, or for lymphoma.
 
 **What we can't say**
@@ -247,9 +255,9 @@ def details():
                 found = {m: cancers.get((m, run, name, organ, cancer)) for m in METHODS}
                 size = found["stardist-he"]
                 rows.append([f"{organ[0].upper()}{organ[1:]}, {cancer}" + ("" if size["scored"] == "yes" else " (too few so far)"),
-                             NAMES[name], size["patients"], size["images"],
+                             NAMES[name], people(size), size["images"],
                              *(score(r) + f", {share(r['share_found'])}" if r else "" for r in found.values())])
-        return table(["Cancer", "Set", "Patients", "Images", *METHODS.values()], rows)
+        return table(["Cancer", "Set", "People", "Images", *METHODS.values()], rows)
 
     names = [m for m in METHODS if any(k[0] == m for k in agree)]
     pairs = [[SETS[s], *(f"{float(agree[(m, s, 'with')]['f1']):.3f}, {float(agree[(m, s, 'without')]['f1']):.3f}"
@@ -363,10 +371,18 @@ The original programs on the same images:
 
 {parts("patina-shipped", "pannuke", "centre")}
 
+## KongNet's types of nuclei by organ
+
+How many of the nuclei it found got the type people gave them, of five types, and F1 for finding them. PanNuke fold 3, 50 images for each organ or
+all there are. Patients aren't named and may be among those it learned from, so no organ has a score to lean on.
+
+{table(["Organ", "Images", "Right type", "F1, any type"], [[r["organ"][0].upper() + r["organ"][1:], r["images"],
+       f"{float(r['right_type']):.0%} ({float(r['right_type_low']):.0%} to {float(r['right_type_high']):.0%})", score(r)] for r in read("types-by-organ")])}
+
 ## The tables
 
 `scores.csv`, `agreement.csv` and `speed.csv` have every number, also by organ and by TCGA study, `by-cancer.csv` has
-every organ and cancer of every set, `people.csv` how pathologists agree with each other, and `images.csv` the counts of each image. [The scorer](../score.py) made them in
+every organ and cancer of every set, `types-by-organ.csv` KongNet's types, `people.csv` how pathologists agree with each other, and `images.csv` the counts of each image. [The scorer](../score.py) made them in
 [this run](https://github.com/jim-bo/patina/actions/runs/52699947949), and [this one](https://github.com/jim-bo/patina/actions/runs/52744637991) for OCELOT.
 """
 

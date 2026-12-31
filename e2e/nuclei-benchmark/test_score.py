@@ -119,7 +119,7 @@ class ByCancer(unittest.TestCase):
             kept = list(csv.DictReader(f))
         self.assertEqual(kept, [{k: str(v) for k, v in r.items()} for r in by_cancer.table()])
         for r in kept:
-            self.assertEqual(r["scored"] == "yes", int(r["patients"] or 0) >= 15, r)
+            self.assertEqual(r["scored"] == "yes", int(r["patients"] or 0) >= 15 or r["set"] == "puma", r)
 
     def test_a_patient_has_one_cancer_and_every_image_an_organ(self):
         where = by_cancer.places()

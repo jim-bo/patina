@@ -62,6 +62,7 @@ going and to see why outlines differed. No setting was chosen by its score.
 - `by-cancer.csv`: the same for each organ and cancer of each set, made by `by_cancer.py`. Patients' cancers are in
   `lists/cancers.csv`, looked up at the Genomic Data Commons by `cancers.py`.
 - `people.csv`: how closely six pathologists agree with each other on the same fields, made by `people.py`.
+- `types-by-organ.csv`: how often KongNet's type is right in each organ of PanNuke, made by `types_by_organ.py`.
 - `images.csv`: the counts of each image. `speed.csv`: seconds per image, which can only be
   compared within one machine's share.
 

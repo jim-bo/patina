@@ -4,7 +4,7 @@
 
 One line for each method, run, set, organ and cancer. `scored` says whether it has the
 15 patients we ask for. `patients` is empty where the makers don't name them, and then
-it isn't scored, however many images there are. No picture is needed for this.
+it isn't scored, however many images there are. PUMA is the exception: `cases`, not patients. No picture is needed for this.
 """
 import csv
 from collections import defaultdict
@@ -27,6 +27,9 @@ MARKED = {
     "pannuke": "a network, checked by pathologists",
     "cellbindb": "not stated on its download page",
 }
+# PUMA has one image from each of 100 cases, 50 primary and 50 metastatic. It doesn't name patients, and somebody
+# may have given one of each, so there are at least about 50.
+CASES = {"puma": 100}
 ORGANS = {  # PanNuke's, NuInsSeg's and CellBinDB's names, where ours differ
     "head & neck": "head and neck", "ovarian": "ovary", "pancreatic": "pancreas",
     "esophagus": "oesophagus", "salivory gland": "salivary gland", "tonsile": "tonsil", "cardia": "stomach, cardia",
@@ -45,7 +48,7 @@ def places():
                 patient = r["group"][:12]
                 at = (*known[name, patient], patient)
             elif name == "puma":
-                at = ("skin", "melanoma", r["id"])  # one image from each case, says the paper
+                at = ("skin", "melanoma", "")
             else:
                 part = r["part"].lower()
                 cancer = {"nuinsseg": "melanoma" if part == "melanoma" else "none", "cellbindb": "", "pannuke": ""}[name]
@@ -69,7 +72,7 @@ def table():
         lines.append({
             "task": "find nuclei", "image_type": "H&E", "method": method, "run": run, "set": name, "organ": organ,
             "cancer": cancer, "images": s["images"], "patients": patients or "",
-            "scored": "yes" if patients >= LEAST else "no", "score_name": "F1, centres within 3 µm",
+            "cases": CASES.get(name, ""), "scored": "yes" if patients >= LEAST or name in CASES else "no", "score_name": "F1, centres within 3 µm",
             **{k: round(float(s[k]), 4) for k in ("f1", "f1_low", "f1_high", "share_found", "share_right")},
             "labelled": s["labelled"], "marked_by": MARKED[name], "seen_before": SEEN.get((method, name), "no")})
     return lines

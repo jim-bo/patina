@@ -1,8 +1,8 @@
-# Finding nuclei on H&E: Patina against the original programs
+# How well Patina finds nuclei on H&E
 
 <!-- Made by report.py from the tables in this folder. Change that, not this page. -->
 
-**On nine cancers, Patina finds nuclei about as well as the programs its methods come from.**
+**On nine cancers, the three methods score F1 0.75 to 0.91. Each does about as well in Patina as in its authors' own program.**
 
 ![Nine cancers, three methods each. Patina's score is at most 0.02 below the original program's.](figure.svg)
 
@@ -10,17 +10,17 @@
 authors' own programs. Where a dot is left of its ring, the gap is 0.02 at most. StarDist often scores higher in Patina
 because Patina starts with other settings.*
 
-| Cancer | Images from | Patients | Cellpose-SAM | StarDist | KongNet |
+| Cancer | Images from | People | Cellpose-SAM | StarDist | KongNet |
 | --- | --- | --- | --- | --- | --- |
-| Melanoma | PUMA | 100 | 0.91 (0.93) | 0.91 (0.88) | 0.87 (0.87) |
-| Breast | NuCLS | 122 | 0.80 (0.79) | 0.83 (0.78) | 0.76 (0.76) |
-| Kidney, clear cell | OCELOT | 19 | 0.87 (0.87) | 0.83 (0.82) | 0.80 (0.79) |
-| Kidney, chromophobe | OCELOT | 41 | 0.83 (0.83) | 0.85 (0.85) | 0.85 (0.84) |
-| Endometrium, endometrioid | OCELOT | 39 | 0.78 (0.78) | 0.76 (0.71) | 0.75 (0.74) |
-| Stomach | OCELOT | 26 | 0.82 (0.82) | 0.79 (0.78) | 0.80 (0.79) |
-| Bladder | OCELOT | 25 | 0.81 (0.80) | 0.76 (0.77) | 0.78 (0.77) |
-| Head and neck | OCELOT | 20 | 0.80 (0.80) | 0.77 (0.73) | 0.76 (0.75) |
-| Prostate | OCELOT | 15 | 0.82 (0.82) | 0.81 (0.79) | 0.81 (0.81) |
+| Melanoma | PUMA | 100 cases | 0.91 (0.93) | 0.91 (0.88) | 0.87 (0.87) |
+| Breast | NuCLS | 122 patients | 0.80 (0.79) | 0.83 (0.78) | 0.76 (0.76) |
+| Kidney, clear cell | OCELOT | 19 patients | 0.87 (0.87) | 0.83 (0.82) | 0.80 (0.79) |
+| Kidney, chromophobe | OCELOT | 41 patients | 0.83 (0.83) | 0.85 (0.85) | 0.85 (0.84) |
+| Endometrium, endometrioid | OCELOT | 39 patients | 0.78 (0.78) | 0.76 (0.71) | 0.75 (0.74) |
+| Stomach | OCELOT | 26 patients | 0.82 (0.82) | 0.79 (0.78) | 0.80 (0.79) |
+| Bladder | OCELOT | 25 patients | 0.81 (0.80) | 0.76 (0.77) | 0.78 (0.77) |
+| Head and neck | OCELOT | 20 patients | 0.80 (0.80) | 0.77 (0.73) | 0.76 (0.75) |
+| Prostate | OCELOT | 15 patients | 0.82 (0.82) | 0.81 (0.79) | 0.81 (0.81) |
 
 F1 for Patina, with the original program in brackets. 1 is perfect. **Compare cancers only where the images are from the same set:**
 other people marked the others.
@@ -29,6 +29,8 @@ other people marked the others.
 at F1 0.79 (from 0.71 to 0.85 for the 15 pairs, 5 patients).
 
 **Too few patients so far** for a score of their own: endometrium, serous (13); kidney, papillary (12). We ask for 15.
+PUMA counts cases, 50 primary and 50 metastatic, and doesn't name patients. Even if everybody gave one of each, that is 50 people.
+
 **No images of named patients yet** for lung, colorectal, ovarian, pancreatic, liver, thyroid and brain cancer, or for lymphoma.
 
 **What we can't say**
