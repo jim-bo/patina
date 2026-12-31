@@ -65,6 +65,9 @@
   const column = ({ source, field, detail, values, scale }) => ({ source, field, detail, values, scale });
   const send = () => d.importTable({ name: name.trim(), text: file, columns: fields.filter((f) => f.on).map(column) });
 
+  /// Two columns can fill one field, such as clinical and pathologic stage.
+  const fieldsOf = (columns) => [...new Map(columns.map((c) => [c.field, c.label])).values()];
+
   // ---- the cells on the slides ----
   let within = $state("");
   let job = $state(null);
@@ -109,7 +112,8 @@
       <div class="offer">
         <label class="pick"><input type="checkbox" value={o.table} bind:group={picked} disabled={!o.plan} /><span><strong>{o.name}</strong>{@render origin(o)}</span></label>
         {#if o.plan}
-          <p>{many(o.plan.matched, "patient")} of this project {o.plan.matched === 1 ? "is" : "are"} in it{o.plan.without_row.length ? `, ${o.plan.without_row.length} not` : ""}. {many(o.plan.columns.length, "column")} can be compared with other studies: {o.plan.columns.map((c) => c.label).join(", ") || "none"}.</p>
+          {@const fields = fieldsOf(o.plan.columns)}
+          <p>{many(o.plan.matched, "patient")} of this project {o.plan.matched === 1 ? "is" : "are"} in it{o.plan.without_row.length ? `, ${o.plan.without_row.length} not` : ""}. {many(fields.length, "field")} can be compared with other studies{fields.length ? `: ${fields.join(", ")}` : ""}.</p>
         {:else}<p class="error">{o.error}</p>{/if}
         {#if o.notes?.length}<ul>{#each [o.notes].flat() as n (n)}<li>{n}</li>{/each}</ul>{/if}
         {#if o.citation}<p class="muted small">Cite: {o.citation}</p>{/if}

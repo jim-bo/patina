@@ -306,6 +306,9 @@ export function size(f) {
   if (um) return areaText(um);
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }
+/// Whether an outline runs past the slide's edge. Its area is then that of
+/// the part on the slide.
+export const pastEdge = (f) => !!sizes(f).past_edge && !isPlaceToCheck(f);
 
 export const pointsIn = (f) => sizes(f).num_points ?? 0;
 /// How many points were placed for each class, in the order they were begun,

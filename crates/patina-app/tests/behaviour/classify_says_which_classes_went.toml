@@ -1,0 +1,28 @@
+rule = "MSG-1"
+title = "Classifying by a measurement says how many cells had another class, with Undo"
+issue = 1120
+start = "multiplex"
+
+[[steps]]
+run = { command = "analysis.detect", args = { rect = [20000, 15000, 4000, 3000] } }
+expect = { analysis = "done", detections = 154 }
+
+# None had a class, so there is nothing to say.
+[[steps]]
+run = { command = "detections.classify", args = { measurement = "Nucleus: Area µm^2", threshold = 0, above = "Tumor" } }
+see = ["Tumor: 154"]
+not_see = ["Classifying replaced"]
+
+# Nor does another cut-off for the same measurement lose anything.
+[[steps]]
+run = { command = "detections.classify", args = { measurement = "Nucleus: Area µm^2", threshold = 1, above = "Large" } }
+not_see = ["Classifying replaced"]
+
+[[steps]]
+run = { command = "detections.classify", args = { measurement = "Nucleus: Circularity", threshold = 0, above = "Round" } }
+see = ["Round: 154", "Classifying replaced the classes that 154 cells had"]
+
+[[steps]]
+click = "Undo"
+see = ["Large: 154"]
+not_see = ["Round: "]

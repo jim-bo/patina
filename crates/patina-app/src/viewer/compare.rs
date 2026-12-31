@@ -1261,6 +1261,35 @@ impl State {
         }
     }
 
+    /// Of pane 0 and pane `k`, linked by position: the one whose slide has
+    /// nothing where the other one is. It stays at its edge, so the two show
+    /// different places (#1124).
+    fn ran_out(&self, k: usize) -> Option<usize> {
+        let (first, its) = (self.pane_viewport(0)?, self.pane_viewport(k)?);
+        let off = |pane: usize, p: Vec2| {
+            let [w, h] = crate::objects::slide_size(self.pane_info(pane)?);
+            Some(p.x < 0.0 || p.y < 0.0 || p.x > w || p.y > h)
+        };
+        let here = self.link_map(0, k, first.center)?;
+        // On screen, so that rounding is no difference.
+        if (here.x - its.center.x).hypot(here.y - its.center.y) * its.zoom < 2.0 {
+            return None;
+        }
+        if off(k, here)? {
+            return Some(k);
+        }
+        let there = self.link_map(k, 0, its.center)?;
+        off(0, there)?.then_some(0)
+    }
+
+    /// Whether pane `k` has nothing where the one it is linked to is.
+    fn pane_ran_out(&self, k: usize) -> bool {
+        match k {
+            0 => (1..self.compare.pane_count()).any(|j| self.ran_out(j) == Some(0)),
+            _ => self.ran_out(k) == Some(k),
+        }
+    }
+
     /// How pane `k` is turned: while the panes move through a registration,
     /// so that its tissue lies as in pane 0 and both move the same way.
     pub(super) fn pane_turn(&self, k: usize) -> Option<Turn> {
@@ -1828,6 +1857,9 @@ impl State {
                     "center_um": vp.zip(info).map(|(v, i)| [v.center.x * mpp(i), v.center.y * mpp(i)]),
                     // How the picture lies on screen, in degrees clockwise.
                     "turned": self.pane_turn(k).map(Turn::degrees),
+                    // Its slide ends before the position of the one it is
+                    // linked to, so the two show different places.
+                    "ran_out": self.pane_ran_out(k),
                     "offset_um": if k == 0 { Some(c.offset0_um) } else {
                         c.panes.get(k - 1).and_then(Option::as_ref).map(|p| p.offset_um)
                     },
@@ -3427,6 +3459,9 @@ const GIVEN: &str = "given-";
 /// slides of more than one patient.
 const TWO_PATIENTS: &str = " (different patients)";
 
+/// Said on a slide that ends before the position the linked one shows.
+const NOTHING_THERE: &str = "This slide does not reach the other's position";
+
 fn pane_header(st: &State, k: usize) -> String {
     let name = st.name_on_canvas(OnCanvas::Pane(k)).unwrap_or_default();
     let c = &st.compare;
@@ -3448,7 +3483,10 @@ fn pane_header(st: &State, k: usize) -> String {
     }
     // How they move belongs to the others: they follow the first.
     if k == 0 {
-        return name;
+        return match st.pane_ran_out(0) {
+            true => format!("{name}\n{NOTHING_THERE}"),
+            false => name,
+        };
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(j) = &c.job
@@ -3456,6 +3494,11 @@ fn pane_header(st: &State, k: usize) -> String {
     {
         return format!("{name}\n{}", j.doing());
     }
+    let ran_out = st.ran_out(k).map(|at| match at {
+        0 if c.pane_count() > 2 => "The main slide does not reach this position",
+        0 => "The other slide does not reach this position",
+        _ => NOTHING_THERE,
+    });
     let link = match c.link {
         LinkMode::Registered => {
             let path = st
@@ -3470,10 +3513,15 @@ fn pane_header(st: &State, k: usize) -> String {
         // Said only while they do move together: the card has the rest.
         LinkMode::Off => return name,
         LinkMode::Screen => "Moves the same way".into(),
+        LinkMode::Physical if ran_out.is_some() => String::new(),
         LinkMode::Physical => "Moves to the same position".into(),
         LinkMode::Offset => "Moves along, keeping its offset".into(),
     };
-    format!("{name}\n{link}")
+    let lines = [Some(&*link).filter(|l| !l.is_empty()), ran_out];
+    lines
+        .into_iter()
+        .flatten()
+        .fold(name, |all, line| format!("{all}\n{line}"))
 }
 
 fn draw_cursor(painter: &egui::Painter, p: Pos2) {

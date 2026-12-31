@@ -57,7 +57,8 @@
   .bar { display: grid; grid-template-columns: minmax(70px, 38%) 1fr 40px; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent; border-color: transparent; padding: 4px 6px; margin: 0; font-size: 14px; }
   .bar:hover, .hist button:hover { background: var(--raised); }
   .bar[aria-pressed="true"] { background: #0f3a33; border-color: #00a888; }
-  .l { overflow: hidden; text-overflow: ellipsis; } .n { text-align: right; font-variant-numeric: tabular-nums; }
+  /* Whole, on as many lines as it takes: cut short, two values can read the same. */
+  .l { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; } .n { text-align: right; font-variant-numeric: tabular-nums; }
   i { position: relative; height: 12px; display: block; }
   u, b { position: absolute; left: 0; background: #59606b; }
   i u, i b { top: 0; bottom: 0; border-radius: 0 4px 4px 0; } i b { background: #00a888; }
