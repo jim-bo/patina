@@ -26,7 +26,7 @@ Verified **CC BY 4.0** Space Ranger 4 human cancer datasets on 10x Genomics (eac
 states *"This dataset is licensed under the Creative Commons Attribution 4.0
 International (CC BY 4.0) license"*):
 
-- [Human Colorectal Cancer (FFPE), 6.5 mm, Space Ranger 4.0.1](https://www.10xgenomics.com/datasets/visium-hd-cytassist-gene-expression-libraries-of-human-crc-v4) (~215,000 segmented cells; good primary fixture for Step 1)
+- [Human Colorectal Cancer (FFPE), 6.5 mm, Space Ranger 4.0.1](https://www.10xgenomics.com/datasets/visium-hd-cytassist-gene-expression-libraries-of-human-crc-v4) (220,704 cell outlines / 220,703 counted cells; primary fixture for Step 1)
 - [Human Ovarian Cancer (Fresh Frozen), 6.5 mm, Space Ranger 4.0.1](https://www.10xgenomics.com/datasets/visium-hd-cytassist-gene-expression-ovarian-cancer-discovery-fresh-frozen) (also has adjacent Xenium v1 and Xenium Prime 5K sections)
 - [Human Breast Cancer (Fresh Frozen), Space Ranger 4.0.1](https://www.10xgenomics.com/datasets/visium-hd-cytassist-gene-expression-libraries-human-breast-cancer-ff-ultima-4)
 - [Human Colon Cancer (Fresh Frozen), 11 mm, Space Ranger 4.1.0](https://www.10xgenomics.com/datasets/visium-hd-cytassist-11mm-human-colon-cancer-HE)
@@ -35,21 +35,27 @@ International (CC BY 4.0) license"*):
 ## What Space Ranger writes
 
 Checked against 10x Genomics' documentation for
-[Space Ranger 4.0 / latest segmented outputs](https://www.10xgenomics.com/support/software/space-ranger/4.0/analysis/outputs/segmented-outputs),
-updated 2026-12-31:
+[Space Ranger 4.0 / latest segmented outputs](https://www.10xgenomics.com/support/software/space-ranger/4.0/analysis/outputs/segmented-outputs)
+and verified on the real CRC 4.0.1 run (2026-12-31):
 
-- `outs/segmented_outputs/`:
-  - `cell_segmentations.geojson` and `nucleus_segmentations.geojson`: cell and nucleus
+- `outs/segmented_outputs/` (9.5 GB compressed on the CRC run, of which 7.5 GB unpacked
+  is `cloupe.cloupe`, which Patina does not need):
+  - `cell_segmentations.geojson` (98 MB on the CRC run: 220,704 `Polygon` outlines,
+    averaging 17 vertices) and `nucleus_segmentations.geojson`: cell and nucleus
     outlines in **full-resolution microscope image pixels** (`Polygon` or
     `MultiPolygon` geometries; Space Ranger 4.1+ also includes `properties.centroid`
-    and `nucleus_instance_mask.tiff`).
+    and `nucleus_instance_mask.tiff`). Outlines near the tissue edge can extend
+    slightly outside `[0, width] × [0, height]` (e.g. `y = -28.8` on the CRC run).
   - `filtered_feature_cell_matrix.h5` (and MEX folder): sparse gene-by-cell counts in
     the same 10x HDF5 CSC layout as Xenium's `cell_feature_matrix.h5`.
-  - **Cell ID mapping:** cell IDs differ between the GeoJSON and the matrix. Integer
-    `cell_id: 1` in `cell_segmentations.geojson` corresponds to `cellid_000000001-1`
-    in `filtered_feature_cell_matrix.h5` (9-digit zero-padded integer plus `-1`
-    suffix). Step 1 must parse and verify this mapping with a dedicated unit test so
-    counts can never land on the wrong cells.
+  - **Cell ID mapping & unmatched outlines:** cell IDs differ between the GeoJSON and
+    the matrix. Integer `cell_id: 1` in `cell_segmentations.geojson` corresponds to
+    `cellid_000000001-1` in `filtered_feature_cell_matrix.h5` (9-digit zero-padded
+    integer plus `-1` suffix; confirmed `cell_id: 3` ↔ `cellid_000000003-1` on the
+    CRC run). Step 1 must parse and unit-test this join. Some outlines can have no
+    entry in the filtered count matrix (on the CRC run: 220,704 outlines vs 220,703
+    counted cells); Patina must keep those outlines and show them as **no counts**,
+    not as zero.
   - `analysis/`: graph-based clustering, PCA, UMAP, differential expression.
   - `cell_types/` / `celltype_annotated_segmentations/` (Space Ranger 4.1+): optional
     Pan-Human Azimuth cell-type calls.
@@ -59,9 +65,10 @@ updated 2026-12-31:
 - `outs/barcode_mappings.parquet`: maps each 2 µm square (`Square_002um`) to its
   8 µm / 16 µm bin and inferred `Cell_id`, plus `In_nucleus` / `In_cell`.
 - **The full-size H&E is not in `outs/`:** it is the microscope image that went into
-  Space Ranger (commonly a multi-GB `.btf` BigTIFF from an Olympus VS200 or similar
-  scanner), published beside the run as a separate download with a dataset-specific
-  filename. `outs/spatial/` has only small copies (`tissue_hires_image.png`,
+  Space Ranger, published beside the run as a separate download with a dataset-specific
+  filename (on the CRC run: 11 GB `.btf`, 75,250 × 48,740 px, tiled 512 × 512
+  uncompressed 8-bit RGB OME-TIFF with no pyramid levels plus a second 27 × 34 image).
+  `outs/spatial/` has only small copies (`tissue_hires_image.png`,
   `tissue_lowres_image.png`, and `cytassist_image.tiff`).
 
 ## Decisions proposed
@@ -71,18 +78,27 @@ updated 2026-12-31:
   squares come in a later step, as a map, because 2 µm squares are ~10.6 million
   objects on a 6.5 × 6.5 mm capture area (3,250 × 3,250) and ~30.25 million on an
   11 × 11 mm capture area (5,500 × 5,500), and look like noise one by one.
+- **Fix single-level tiled RGB OME-TIFF loading first (#1134).** `patina_slide::open`
+  currently hands every tiled RGB OME-TIFF to `wsi-rs`, which exposes no overview
+  levels when the file has none — causing the desktop app to exceed 13 GB RAM and get
+  killed on the 11 GB CRC `.btf`. `OmeTiffSlide` already builds 9 levels in ~350 MB
+  RAM (though building the smallest tile took ~95 s in debug, so first-view progress
+  or faster overview generation is needed too). Step 1 includes fixing #1134 (do not
+  hand level-less tiled RGB OME-TIFFs to `wsi-rs` when `OmeTiffSlide` must synthesise
+  levels) and adding `"btf"` to `supported_extensions()`.
 - **Reuse the Xenium path, not a copy of it.** The gene list, **Colour by**, several
   genes at once, zoomed-out averages, and compact delta/varint count storage in
   `patina_core::genes::Genes` are shared. What is new is:
-  - A Space Ranger 4+ run-folder reader and the `cell_id` ↔ `cellid_000000001-1` join.
+  - A Space Ranger 4+ run-folder reader and the `cell_id` ↔ `cellid_000000001-1` join,
+    preserving outlines that lack matrix rows as **no counts** (never as `0`).
   - Streaming typed GeoJSON outline parsing (supporting `Polygon` and `MultiPolygon`,
-    never loading a multi-hundred-MB `serde_json::Value` DOM).
+    never loading a 100+ MB `serde_json::Value` DOM).
   - Whole-transcriptome import memory discipline: `xenium::matrix_h5` currently
     transposes counts into `Vec<Vec<(u32, u32)>>` (8 bytes/non-zero) before encoding
-    into `Genes` (~2 bytes/non-zero). For ~18,000-gene sections (100–250M non-zeros),
-    Step 1 should encode directly into varint buffers or benchmark peak RAM and
-    library DB size on the CRC run so import stays fast and bounded.
-- **Full-size H&E pairing and coordinate-frame guard.**
+    into `Genes` (~2 bytes/non-zero). For ~18,000-gene sections, Step 1 should encode
+    directly into varint buffers or benchmark peak RAM and library DB size on the CRC
+    `.h5` so import stays fast and bounded.
+- **Full-size H&E pairing, pixel size, and alignment guard.**
   - Because the full-size H&E has an arbitrary filename beside `outs/`, opening a run
     folder looks for a single full-size slide image (`.btf`, `.tif`, `.tiff`,
     `.ome.tif`, etc.) next to `outs/` (or in the chosen folder). If none or more than
@@ -90,18 +106,17 @@ updated 2026-12-31:
     than failing silently or falling back to low-resolution `tissue_hires_image.png`.
   - GeoJSON outlines are already in full-resolution microscope image pixels (unlike
     Xenium's µm outlines), so they overlay directly on level-0 slide pixels. Before
-    attaching cells, Patina verifies that outline bounds fit inside the opened image's
-    pixel dimensions (and rejects mismatched or CytAssist-only images with a clear
-    explanation) so cells can never appear shifted.
+    attaching cells, Patina checks **both** that the opened image's dimensions match
+    the full-resolution size Space Ranger aligned to (derived from
+    `scalefactors_json.json` + `tissue_hires_image.png` / `tissue_lowres_image.png`,
+    since cells cover only part of the slide) **and** that nearly all cell centroids
+    fall within the image (allowing a small edge margin for expanded outlines like
+    `y = -28.8` on the CRC run).
   - Physical pixel size (`µm/px`, for areas, scale bar, and densities per mm²) is read
-    from TIFF `XResolution`/`ResolutionUnit` or OME-XML when present, falling back to
-    `microns_per_pixel` in `scalefactors_json.json` (and checking agreement when both
-    exist; never guessing from `spot_diameter_fullres` without knowing the bin size).
-- **BigTIFF (`.btf`) reader hardening.** `patina-slide` already decodes classic and
-  BigTIFF headers, tiles and strips, and single-level flat TIFFs (synthesizing
-  overview levels via `OmeTiffSlide`). Step 1 should ensure `"btf"` is listed in
-  `supported_extensions()` and fall back to `OmeTiffSlide::open` if `WsiSlide::open`
-  rejects a multi-IFD local `.btf`.
+    in strict priority order: **OME-XML `PhysicalSizeX` first** (0.2738 µm/px on the
+    CRC `.btf`), then `microns_per_pixel` in `scalefactors_json.json`, and **never**
+    from TIFF `XResolution` alone (the CRC `.btf` carries a screen default of 96 dpi
+    ≈ 265 µm/px).
 - **Needs a run of Space Ranger 4 or later.** Older runs have no cells. Patina says
   so and opens the image alone rather than making cells up from squares.
 - **Omit Space Ranger's guessed cell types in Step 1 (never shown by default).**
@@ -123,9 +138,9 @@ updated 2026-12-31:
 
 | Step | Done when |
 | --- | --- |
-| 0. Pre-flight check on one real H&E `.btf` | Open the downloaded full-size H&E `.btf` of `visium-hd-cytassist-gene-expression-libraries-of-human-crc-v4` in Patina as-is (confirming tile/strip layout, strip size, and TIFF pixel-size tags vs `scalefactors_json.json`) |
-| 1. Open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | The public CRC run (~215k cells) opens in Patina, cell outlines align on H&E, counts of four genes match `filtered_feature_cell_matrix.h5`, and peak import RAM / open time are measured |
-| 2. The runs in the [data catalog](../../docs/datasets.md) | Every openly downloadable human cancer Visium HD run with cells is listed, with what was left out and why |
+| 0. Pre-flight check on one real H&E `.btf` | **Done (CRC 4.0.1, 2026-12-31):** confirmed tiled 512 × 512 uncompressed RGB OME-TIFF without pyramid levels (11 GB, 75,250 × 48,740 px; OME-XML 0.2738 µm/px vs 96 dpi `XResolution`), 220,704 Polygon outlines (98 MB) vs 220,703 counted cells, `cell_id` ↔ `cellid_…` match, and filed #1134 |
+| 1. Fix #1134 and open a run folder: H&E pairing, Space Ranger's cells, `cell_id` ↔ `cellid_…` join, and gene counts coloured by a gene | #1134 is fixed so the 11 GB CRC `.btf` opens zoomed out with bounded memory; the public CRC run (220,704 outlines / 220,703 counted cells) opens in Patina with outlines aligned on H&E, counts of four genes match `filtered_feature_cell_matrix.h5`, unmatched outlines show "no counts", and peak import RAM / open time are measured |
+| 2. The runs in the [data catalog](../../docs/datasets.md) | Every openly downloadable human cancer Visium HD run with cells is listed, with what was left out and why (avoiding downloading the 7.5 GB `.cloupe` file where possible) |
 | 3. A few runs in the browser and on a phone | As step 7 for Xenium |
 | 4. Squares of 8 and 16 µm as a map by a gene | Not agreed |
 
@@ -133,10 +148,14 @@ Each step comes with a behaviour file and a tryout by an agent that did not buil
 
 ## Open questions
 
-- **Real `.btf` layout in the wild (Step 0):** `patina-slide` supports BigTIFF tiles,
-  strips, and single-level flat images in code, but needs a live open of one real
-  downloaded Olympus VS200 `.btf` from 10x's CDN to confirm compression, strip sizes,
-  and whether `XResolution` matches `scalefactors_json.json`'s `microns_per_pixel`.
+- **Real `.h5` matrix and Space Ranger 4.1 runs:** Step 0 verified the `.btf`,
+  GeoJSON, and clustering IDs on the 4.0.1 CRC run; Step 1 will verify reading
+  `filtered_feature_cell_matrix.h5` directly (peak RAM and speed on ~18k genes) and
+  check a 4.1.0 11 mm run.
+- **Catalog archive size (Step 2):** `segmented_outputs.tar.gz` is 9.5 GB compressed
+  largely because of `cloupe.cloupe` (7.5 GB unpacked); Step 2 should decide whether
+  catalog fetch extracts only the needed files on the fly or downloads individual
+  files where published separately.
 - **Whole sections in the browser:** A 6.5 mm or 11 mm Visium HD section holds
   hundreds of thousands of cells, as large as the largest Xenium run tried. The
   browser limits are the same as there (tiling outlines before streaming whole
