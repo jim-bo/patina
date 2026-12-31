@@ -1821,12 +1821,34 @@ impl ProjectStore for LocalStore {
         answer: Option<patina_core::review_sheet::Answer>,
     ) -> Result<bool> {
         let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let by = self.actor();
         let status =
-            patina_core::review_sheet::write_answer(self, project, slide, key, answer).await?;
+            patina_core::review_sheet::write_answer(self, project, slide, key, answer, &by).await?;
         if let Some(s) = status {
-            self.write_phi(&[id], s, "an answer changed after sign-off", &self.actor())?;
+            self.write_phi(&[id], s, "an answer changed after sign-off", &by)?;
         }
         Ok(true)
+    }
+
+    async fn withdraw_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        reason: &str,
+    ) -> Result<Option<String>> {
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let by = self.actor();
+        let status =
+            patina_core::review_sheet::write_withdrawal(self, project, slide, &by, reason).await?;
+        if let Some(s) = status {
+            self.write_phi(
+                &[id],
+                s,
+                &format!("sign-off withdrawn: {}", reason.trim()),
+                &by,
+            )?;
+        }
+        Ok(status.map(str::to_owned))
     }
 
     async fn second_check_phi(

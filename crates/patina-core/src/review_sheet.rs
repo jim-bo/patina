@@ -56,6 +56,9 @@ pub const KEY_SECOND_NOTE: &str = "review.second_note";
 /// What a copy would leave out as it was signed: the [`CopyPlan`] of the
 /// sign-off, as JSON. A copy is only made while the sheet still says this.
 pub const KEY_SIGNED_PLAN: &str = "review.signed_plan";
+/// Every sign-off of the slide that a person withdrew, as JSON, oldest
+/// first ([`Withdrawal`]). Later sign-offs leave it as it is.
+pub const KEY_WITHDRAWN: &str = "review.withdrawn";
 /// On a de-identified copy, whose sign-off it shows: [`SIGN_OFF_CARRIED`]
 /// for the one its original had, or [`SIGN_OFF_OWN`] once a person signs the
 /// copy itself off.
@@ -365,6 +368,9 @@ pub struct Sheet {
     /// no copy is made until the slide is signed off again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_again: Option<String>,
+    /// The sign-offs that were withdrawn, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub withdrawn: Vec<Withdrawal>,
     /// What a copy would leave out, going by the answers so far.
     #[serde(skip)]
     pub plan: CopyPlan,
@@ -448,6 +454,53 @@ pub struct SignedOff {
     pub by: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+}
+
+/// A sign-off that a person withdrew: both steps, who took each and why.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Withdrawal {
+    /// The PHI status the sign-off set.
+    pub outcome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_at: Option<String>,
+    /// Who had confirmed it in a second check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed_by: Option<String>,
+    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    pub reason: String,
+}
+
+impl Withdrawal {
+    /// "Signed off by ann on 2026-12-28, withdrawn by bob on 2026-12-29."
+    pub fn text(&self) -> String {
+        let on = |at: &Option<String>| {
+            let day = at.as_deref().and_then(|a| a.get(..10));
+            day.map(|d| format!(" on {d}")).unwrap_or_default()
+        };
+        let signer = self.signed_by.as_ref();
+        let signer = signer.map(|b| format!(" by {b}")).unwrap_or_default();
+        let checked = self.confirmed_by.as_ref();
+        let checked = checked
+            .map(|b| format!(", confirmed by {b}"))
+            .unwrap_or_default();
+        format!(
+            "Signed off{signer}{}{checked}, withdrawn by {}{}.",
+            on(&self.signed_at),
+            self.by,
+            on(&self.at)
+        )
+    }
+}
+
+/// The sign-offs of `slide` that were withdrawn, oldest first.
+pub fn withdrawals(slide: &Slide) -> Vec<Withdrawal> {
+    review::pair(slide, KEY_WITHDRAWN)
+        .and_then(|v| serde_json::from_str(v).ok())
+        .unwrap_or_default()
 }
 
 /// What the answers so far add up to.
@@ -867,7 +920,7 @@ pub fn accept_suggestions(
 }
 
 /// Whether a slide can be signed off with no questions asked: checked
-/// under the current rules, not yet signed off, and its check found
+/// under the current rules, never signed off, and its check found
 /// nothing, so the sheet has no items, and no agent's triage saw anything
 /// on it either. These are what a person may sign
 /// off together ("sign off clean slides"); a slide with any item is
@@ -877,6 +930,7 @@ pub fn clean(sheet: &Sheet) -> bool {
         && sheet.outdated.is_none()
         && sheet.signed_off.is_none()
         && sheet.items.is_empty()
+        && sheet.withdrawn.is_empty()
         && sheet.agent_tier.is_none_or(|t| t == Tier::None)
 }
 
@@ -890,6 +944,8 @@ pub fn not_clean_reason(sheet: &Sheet) -> &'static str {
         "checked under older rules: check it again"
     } else if !sheet.items.is_empty() {
         "its check found something: answer its sheet and sign it off on its own"
+    } else if !sheet.withdrawn.is_empty() {
+        "a sign-off of it was withdrawn: look at it and sign it off on its own"
     } else if sheet.agent_tier.is_some_and(|t| t != Tier::None) {
         "an agent's triage saw something on it: look at it and sign it off on its own"
     } else {
@@ -955,6 +1011,7 @@ pub fn build_under(
             signed_off,
             outdated: None,
             sign_again,
+            withdrawn: withdrawals(slide),
             plan,
             agent_tier: None,
             copy,
@@ -1213,6 +1270,7 @@ pub fn build_under(
         signed_off,
         outdated,
         sign_again,
+        withdrawn: withdrawals(slide),
         plan,
         agent_tier: crate::review_triage::of(slide).map(|t| t.tier),
         copy,
@@ -1954,6 +2012,12 @@ pub fn write_of_answer(
         pairs.push((KEY_SECOND.to_owned(), String::new()));
         return Ok((pairs, Vec::new(), None));
     }
+    Ok((pairs, sign_off_keys(slide), Some(SENT_BACK_STATUS)))
+}
+
+/// The pairs that make up the slide's sign-off, with its second check and
+/// case approval: what goes when it ends.
+fn sign_off_keys(slide: &Slide) -> Vec<String> {
     let ended = [
         KEY_OUTCOME,
         KEY_COPY,
@@ -1967,15 +2031,98 @@ pub fn write_of_answer(
         review::KEY_BY,
         review::KEY_AT,
     ];
-    let ended = ended
+    ended
         .into_iter()
         .filter(|k| review::pair(slide, k).is_some())
         .map(str::to_owned)
-        .collect();
-    Ok((pairs, ended, Some(SENT_BACK_STATUS)))
+        .collect()
 }
 
-/// Record an answer on `store`, ending the sign-off it changes. Returns the
+/// What withdrawing the slide's sign-off writes. Anyone who may sign off
+/// may withdraw a sign-off, their own or someone else's, and says why. The
+/// answers stay, the slide waits for a decision again, and
+/// [`KEY_WITHDRAWN`] keeps both steps.
+pub fn withdraw(
+    slide: &Slide,
+    sheet: &Sheet,
+    by: &str,
+    at: Option<String>,
+    reason: &str,
+) -> Result<Answered, String> {
+    let Some(done) = &sheet.signed_off else {
+        return Err("this slide is not signed off, so there is nothing to withdraw".into());
+    };
+    if sheet.copy.as_ref().is_some_and(|c| !c.signed_itself) {
+        return Err(
+            "nobody signed off this copy itself: withdraw the sign-off on the slide it was made from"
+                .into(),
+        );
+    }
+    let reason = reason.trim();
+    if reason.is_empty() {
+        return Err("say why the sign-off is withdrawn: the reason stays on the record".into());
+    }
+    let confirmed = review::pair(slide, KEY_SECOND) == Some(Verdict::Confirm.id());
+    let mut all = sheet.withdrawn.clone();
+    all.push(Withdrawal {
+        outcome: done.outcome.clone(),
+        signed_by: done.by.clone(),
+        signed_at: done.at.clone(),
+        confirmed_by: review::pair(slide, KEY_SECOND_BY)
+            .filter(|_| confirmed)
+            .map(str::to_owned),
+        by: by.to_owned(),
+        at,
+        reason: reason.to_owned(),
+    });
+    let record = serde_json::to_string(&all).map_err(|e| e.to_string())?;
+    Ok((
+        vec![(KEY_WITHDRAWN.to_owned(), record)],
+        sign_off_keys(slide),
+        Some(SENT_BACK_STATUS),
+    ))
+}
+
+/// Withdraw the slide's sign-off on `store`. Returns the PHI status to set,
+/// as [`write_second_check`] does.
+pub async fn write_withdrawal(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    slide: &SlideId,
+    by: &str,
+    reason: &str,
+) -> crate::Result<Option<&'static str>> {
+    let (s, sheet) = load(store, project, slide).await?;
+    let (pairs, ended, status) = withdraw(&s, &sheet, by, crate::time::now_rfc3339(), reason)
+        .map_err(crate::PatinaError::Forbidden)?;
+    let one = std::slice::from_ref(slide);
+    // The record goes first: no sign-off disappears without one.
+    store
+        .set_metadata(project, one, review::SOURCE, &pairs)
+        .await?;
+    store
+        .remove_metadata(project, one, Some(review::SOURCE), &ended)
+        .await?;
+    Ok(status)
+}
+
+/// "The answer to Label changed from \"No PHI: keep\" to \"Unsure\"."
+fn answer_changed(slide: &Slide, sheet: &Sheet, key: &str, given: Option<Answer>) -> String {
+    let item = sheet.items.iter().find(|i| i.key == key);
+    let title = item.map_or(key, |i| i.title.as_str());
+    let said = |a: Option<Answer>| match (a, item) {
+        (Some(a), Some(i)) => format!("\"{}\"", a.label(i.section)),
+        (Some(a), None) => format!("\"{}\"", a.short()),
+        (None, _) => "none".to_owned(),
+    };
+    format!(
+        "The answer to {title} changed from {} to {}.",
+        said(answers(slide).get(key).copied()),
+        said(given)
+    )
+}
+
+/// Record an answer on `store` as `by`, ending the sign-off it changes. Returns the
 /// PHI status to set, if any, as [`write_second_check`] does.
 pub async fn write_answer(
     store: &dyn ProjectStore,
@@ -1983,10 +2130,20 @@ pub async fn write_answer(
     slide: &SlideId,
     key: &str,
     given: Option<Answer>,
+    by: &str,
 ) -> crate::Result<Option<&'static str>> {
     let (s, sheet) = load(store, project, slide).await?;
-    let (pairs, ended, status) =
+    let (mut pairs, ended, status) =
         write_of_answer(&s, &sheet, key, given).map_err(crate::PatinaError::Forbidden)?;
+    if status.is_some() {
+        // The record says what became of the sign-off, as when a person
+        // withdraws it.
+        let why = answer_changed(&s, &sheet, key, given);
+        let at = crate::time::now_rfc3339();
+        let (kept, ..) =
+            withdraw(&s, &sheet, by, at, &why).map_err(crate::PatinaError::Forbidden)?;
+        pairs.extend(kept);
+    }
     let one = std::slice::from_ref(slide);
     // The sign-off goes first: a failure between the two leaves no
     // sign-off on answers it was not given to.
@@ -2056,6 +2213,61 @@ mod tests {
         );
         let e = copy_plan(&s, &boxes).unwrap_err();
         assert!(e.contains("changed since it was signed off"), "{e}");
+    }
+
+    #[test]
+    fn a_withdrawn_sign_off_stays_on_the_record() {
+        let (mut s, boxes) = signed("redact");
+        let sheet = build(&s, &boxes);
+        let e = withdraw(&s, &sheet, "bob", None, "  ").unwrap_err();
+        assert!(e.contains("say why"), "{e}");
+        put(
+            &mut s,
+            vec![
+                (KEY_SECOND.to_owned(), Verdict::Confirm.id().to_owned()),
+                (KEY_SECOND_BY.to_owned(), "cat".to_owned()),
+            ],
+        );
+        for (n, reason) in ["wrong slide", "wrong again"].into_iter().enumerate() {
+            let sheet = build(&s, &boxes);
+            let at = Some("2026-12-31T10:00:00Z".to_owned());
+            let (pairs, ended, status) = withdraw(&s, &sheet, "bob", at, reason).unwrap();
+            assert_eq!(status, Some(SENT_BACK_STATUS));
+            s.metadata.retain(|kv| !ended.contains(&kv.key));
+            put(&mut s, pairs);
+            let sheet = build(&s, &boxes);
+            assert_eq!(sheet.signed_off, None);
+            // The answers stay, and it can be signed off as it is.
+            assert_eq!(sheet.outcome().answered, 1);
+            assert_eq!(sheet.withdrawn.len(), n + 1);
+            assert_eq!(sheet.withdrawn[n].reason, reason);
+            assert_eq!(sheet.withdrawn[n].signed_by.as_deref(), Some("ann"));
+            assert!(withdraw(&s, &sheet, "bob", None, "x").is_err());
+            put(&mut s, sign_off(&sheet, "ann", None, None).unwrap().1);
+            assert_eq!(build(&s, &boxes).withdrawn.len(), n + 1);
+        }
+        let first = &withdrawals(&s)[0];
+        assert_eq!(
+            first.text(),
+            "Signed off by ann, confirmed by cat, withdrawn by bob on 2026-12-31."
+        );
+        assert_eq!(withdrawals(&s)[1].confirmed_by, None);
+    }
+
+    #[test]
+    fn a_slide_with_a_withdrawn_sign_off_is_not_signed_off_with_the_clean_ones() {
+        let mut s = slide(json!({"findings": [], "regions": []}), &[]);
+        let sheet = build(&s, &json!({}));
+        assert!(clean(&sheet));
+        put(&mut s, sign_off(&sheet, "ann", None, None).unwrap().1);
+        let sheet = build(&s, &json!({}));
+        let (pairs, ended, _) = withdraw(&s, &sheet, "ann", None, "too fast").unwrap();
+        s.metadata.retain(|kv| !ended.contains(&kv.key));
+        put(&mut s, pairs);
+        let sheet = build(&s, &json!({}));
+        assert!(!clean(&sheet));
+        assert!(not_clean_reason(&sheet).contains("withdrawn"));
+        assert!(sign_off(&sheet, "ann", None, None).is_ok());
     }
 
     #[test]

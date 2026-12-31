@@ -253,6 +253,7 @@ pub(crate) fn clean_slides(work: &MyWork) -> Vec<(String, String, Vec<String>)> 
                 s.stage == Stage::Review
                     && s.findings == 0
                     && !s.stale
+                    && !s.withdrawn
                     && s.tier
                         .is_none_or(|t| t == patina_core::review_triage::Tier::None)
             })
