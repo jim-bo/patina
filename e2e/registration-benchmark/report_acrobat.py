@@ -316,21 +316,40 @@ def _load_runs(run_key):
 def build_acrobat_report(runs_by_method, gc_by_method=None):
     """Render concise plain-language ACROBAT validation report (organ/cancer/stain/scanner)."""
     gc_by_method = gc_by_method or {}
+    any_scored = bool(gc_by_method)
     lines = [
-        '# ACROBAT validation benchmark (breast — primary breast cancer)',
+        '# ACROBAT validation run — operational & distortion check (breast — primary breast cancer)'
+        if not any_scored
+        else '# ACROBAT validation benchmark (breast — primary breast cancer)',
         '',
         '- **Organ & cancer:** Breast — primary breast cancer (female surgical resections, routine diagnostic H&E to IHC: ER, PGR, HER2, Ki-67).',
         '- **Source & licence:** SND 2022-190-1 (`doi:10.48723/w728-p041`), `valid.zip` (`100` distinct patients, CC BY 4.0 open access).',
-        f'- **Usable limit & human floor:** `{ACROBAT_USABLE_LIMIT_P90_UM:.0f} µm` 90th-percentile error (region-level tumour/margin/ROI transfer; above `{ACROBAT_HUMAN_P90_UM:.1f} µm` human annotator p90 floor from Weitz et al. 2024).',
+    ]
+    if not any_scored:
+        lines.append(
+            '- **Not an accuracy score:** nothing is uploaded to the ACROBAT scoring site and H&E target landmarks are private, so this run reports **operational behaviour only** (aligned, verified, unverified, refused, error, timeout, tissue distortion, runtime, and memory on real tissue from 100 patients) — **none of these numbers measure alignment accuracy in µm**.'
+        )
+    else:
+        lines.append(
+            f'- **Usable limit & human floor:** `{ACROBAT_USABLE_LIMIT_P90_UM:.0f} µm` 90th-percentile error (region-level tumour/margin/ROI transfer; above `{ACROBAT_HUMAN_P90_UM:.1f} µm` human annotator p90 floor from Weitz et al. 2024).'
+        )
+    lines.extend([
         f'- **Sample-size rule:** strata with fewer than `{MIN_PATIENTS_FOR_SCORE}` distinct patients are marked `"too few so far"`.',
         '- **Status note on VALIS:** VALIS has no pass/fail verification check of its own, so every alignment it returns is counted under `Unverified (no self-check)` ("returned an alignment, no check of its own"), not as a failure.',
-        '- **Pairs without an alignment:** refused or failed pairs are scored with their unaligned IHC position (scaled between pixel sizes) across both tools, and the exact aligned count (`aligned / 100`) is shown alongside every score.',
         '',
         '## 1. Overall summary (100 primary breast cancer patients)',
         '',
-        '| Method | N | Aligned | Verified | Unverified (no self-check) | Refused | Error | Timeout | Warp kept | Med p90 (µm, 95% CI) | Usable ≤100 µm p90 (95% CI) | Verified >100 µm | Med fold% / max | Med reg s | Med / max RSS (MB) |',
-        '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---:|---|',
-    ]
+    ])
+    if any_scored:
+        lines.extend([
+            '| Method | N | Aligned | Verified | Unverified (no self-check) | Refused | Error | Timeout | Warp kept | Med p90 (µm, 95% CI) | Usable ≤100 µm p90 (95% CI) | Verified >100 µm | Med fold% / max | Med reg s | Med / max RSS (MB) |',
+            '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---:|---|',
+        ])
+    else:
+        lines.extend([
+            '| Method | N | Aligned | Verified | Unverified (no self-check) | Refused | Error | Timeout | Warp kept | Med fold% / max | Med reg s | Med wall s | Med / max RSS (MB) |',
+            '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|',
+        ])
 
     for label, recs in runs_by_method.items():
         if not recs:
@@ -340,20 +359,26 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
         n_err = sum(1 for r in recs if r['status'] in ('error_internal', 'oom'))
         n_to = sum(1 for r in recs if r['status'] == 'timeout')
         n_aligned = s['verified'] + s['not_verified']
-        if s['scored']:
-            p90_str = f"{s['med_p90_um']:.1f} [{s['med_p90_ci_lo']:.1f}, {s['med_p90_ci_hi']:.1f}]"
-            use_str = f"{s['usable_n']}/{s['n_pairs']} ({s['usable_pct']:.1f}%, [{s['usable_ci_lo']:.1f}%, {s['usable_ci_hi']:.1f}%])"
-            vbad = f"{s['verified_beyond_usable']}/{s['verified']}"
-        else:
-            p90_str = 'pending Grand Challenge score'
-            use_str = 'pending'
-            vbad = 'pending'
         fold_str = f"{s['med_fold_pct']:.2f}% / {s['max_fold_pct']:.2f}%" if s['med_fold_pct'] is not None else '—'
         reg_str = f"{s['med_reg_s']:.1f}" if s['med_reg_s'] is not None else '—'
+        wall_str = f"{s['med_wall_s']:.1f}" if s['med_wall_s'] is not None else '—'
         rss_str = f"{s['med_rss_mb']:.0f} / {s['max_rss_mb']:.0f}" if s['med_rss_mb'] is not None else '—'
-        lines.append(
-            f"| {label} | {s['n_pairs']} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {n_err} | {n_to} | {s['warp_kept']} | {p90_str} | {use_str} | {vbad} | {fold_str} | {reg_str} | {rss_str} |"
-        )
+        if any_scored:
+            if s['scored']:
+                p90_str = f"{s['med_p90_um']:.1f} [{s['med_p90_ci_lo']:.1f}, {s['med_p90_ci_hi']:.1f}]"
+                use_str = f"{s['usable_n']}/{s['n_pairs']} ({s['usable_pct']:.1f}%, [{s['usable_ci_lo']:.1f}%, {s['usable_ci_hi']:.1f}%])"
+                vbad = f"{s['verified_beyond_usable']}/{s['verified']}"
+            else:
+                p90_str = 'not scored'
+                use_str = 'not scored'
+                vbad = 'not scored'
+            lines.append(
+                f"| {label} | {s['n_pairs']} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {n_err} | {n_to} | {s['warp_kept']} | {p90_str} | {use_str} | {vbad} | {fold_str} | {reg_str} | {rss_str} |"
+            )
+        else:
+            lines.append(
+                f"| {label} | {s['n_pairs']} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {n_err} | {n_to} | {s['warp_kept']} | {fold_str} | {reg_str} | {wall_str} | {rss_str} |"
+            )
 
     # Breakdown by IHC stain and by Hamamatsu scanner model for every completed method
     for title, field in (
@@ -361,8 +386,12 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
         ('## 3. Breakdown by scanner model (Hamamatsu NanoZoomer)', 'scanner_model'),
     ):
         lines.extend(['', title, ''])
-        lines.append('| Method | Stratum | Patients | Status note | Verified | Unverified | Refused | Failed | Med p90 (µm) | Usable ≤100 µm | Med fold% |')
-        lines.append('|---|---|---:|---|---:|---:|---:|---:|---|---|---:|')
+        if any_scored:
+            lines.append('| Method | Stratum | Patients | Status note | Verified | Unverified | Refused | Failed | Med p90 (µm) | Usable ≤100 µm | Med fold% |')
+            lines.append('|---|---|---:|---|---:|---:|---:|---:|---|---|---:|')
+        else:
+            lines.append('| Method | Stratum | Patients | Status note | Aligned | Verified | Unverified | Refused | Failed | Med fold% | Med reg s |')
+            lines.append('|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|')
         for label, recs in runs_by_method.items():
             if not recs:
                 continue
@@ -372,26 +401,36 @@ def build_acrobat_report(runs_by_method, gc_by_method=None):
                 sub = [r for r in recs if r[field] == v]
                 s = summarize_group(sub, p90_by_case=p90_map)
                 note = 'too few so far' if s['too_few_so_far'] else 'ok'
-                if s['scored'] and not s['too_few_so_far']:
-                    p90_str = f"{s['med_p90_um']:.1f} [{s['med_p90_ci_lo']:.1f}, {s['med_p90_ci_hi']:.1f}]"
-                    use_str = f"{s['usable_n']}/{s['n_pairs']} ({s['usable_pct']:.1f}%)"
-                elif s['scored']:
-                    p90_str = f"{s['med_p90_um']:.1f} (too few so far)"
-                    use_str = f"{s['usable_n']}/{s['n_pairs']} (too few so far)"
-                else:
-                    p90_str = 'pending'
-                    use_str = 'pending'
                 fold_str = f"{s['med_fold_pct']:.2f}%" if s['med_fold_pct'] is not None else '—'
-                lines.append(
-                    f"| {label} | {v} | {s['n_patients']} | {note} | {s['verified']} | {s['not_verified']} | {s['refused']} | {s['crashed']} | {p90_str} | {use_str} | {fold_str} |"
-                )
+                reg_str = f"{s['med_reg_s']:.1f}" if s['med_reg_s'] is not None else '—'
+                n_aligned = s['verified'] + s['not_verified']
+                if any_scored:
+                    if s['scored'] and not s['too_few_so_far']:
+                        p90_str = f"{s['med_p90_um']:.1f} [{s['med_p90_ci_lo']:.1f}, {s['med_p90_ci_hi']:.1f}]"
+                        use_str = f"{s['usable_n']}/{s['n_pairs']} ({s['usable_pct']:.1f}%)"
+                    elif s['scored']:
+                        p90_str = f"{s['med_p90_um']:.1f} (too few so far)"
+                        use_str = f"{s['usable_n']}/{s['n_pairs']} (too few so far)"
+                    else:
+                        p90_str = 'not scored'
+                        use_str = 'not scored'
+                    lines.append(
+                        f"| {label} | {v} | {s['n_patients']} | {note} | {s['verified']} | {s['not_verified']} | {s['refused']} | {s['crashed']} | {p90_str} | {use_str} | {fold_str} |"
+                    )
+                else:
+                    lines.append(
+                        f"| {label} | {v} | {s['n_patients']} | {note} | {n_aligned}/{s['n_pairs']} | {s['verified']} | {s['not_verified']} | {s['refused']} | {s['crashed']} | {fold_str} | {reg_str} |"
+                    )
 
     # Failure details (errors / OOM / timeouts)
     fail_rows = []
     for label, recs in runs_by_method.items():
         for r in recs:
             if r['status'] not in ('verified', 'not_verified', 'refused'):
-                msg = (r.get('error_msg') or '').splitlines()[0].strip()[:120]
+                if r['status'] == 'timeout':
+                    msg = f"timed out after {r.get('seconds')}s (peak RSS {r.get('peak_rss_mb')} MB)"
+                else:
+                    msg = (r.get('error_msg') or '').splitlines()[0].strip()[:120]
                 fail_rows.append((label, r['id'], r['stain_moving'], r['scanner_model'], r['status'], r.get('seconds'), r.get('peak_rss_mb'), msg))
     if fail_rows:
         lines.extend([
