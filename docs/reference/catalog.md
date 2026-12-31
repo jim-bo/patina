@@ -756,7 +756,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, general-commons, zip, aspera, xenium: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, general-commons, zip, aspera, xenium, visium-hd: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -793,6 +793,7 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
 | `aspera` | `table` | The entry's slide table | MD5, where the archive gives one | From a local copy |
 | `xenium` | `table` | The entry's table of Xenium runs | None in the lock; CRC-32 inside zip archives | The whole run is fetched, then opened |
+| `visium-hd` | `table` | The entry's table of Space Ranger 4+ Visium HD runs | None in the lock; tar headers and gzip stream checked as read | The run is fetched (only needed files kept on disk), then opened |
 
 A slide in a zip archive is downloaded by itself: Patina reads the archive's
 table of contents, then only that slide. Two ACROBAT slides came out of a
@@ -1018,6 +1019,26 @@ border on cancer, and the controls of those studies. Left out are:
 
 A run can be added to a project from its folder on disk (**File > Add slides…**), but not from the catalog
 or on a server yet.
+
+### Visium HD runs (`visium-hd`)
+
+A [Visium HD run](../visium-hd.md) from Space Ranger 4 or later is an H&E microscope image (`.btf` or `.tif`) paired with Space Ranger's `segmented_outputs/` folder (cell and nucleus outlines, gene-by-cell counts, and scale factors). The entry's table in `catalog/tables/` has the same columns as a Xenium table, and its `url` mixes plain files with named members of a `.tar.gz` archive under one common prefix:
+
+```text
+https://host/Run_{tissue_image.btf=tissue_image.btf,outs/segmented_outputs/cell_segmentations.geojson=segmented_outputs.tar.gz#segmented_outputs/cell_segmentations.geojson,…}
+```
+
+Each `.tar.gz` archive is streamed once: Patina extracts only the named members (cell outlines, nucleus outlines, `filtered_feature_cell_matrix.h5`, `spatial/scalefactors_json.json`, and `spatial/tissue_lowres_image.png`), stops reading once every named member has landed, and never writes `cloupe.cloupe`, secondary `analysis/` outputs, `cell_types/`, `raw_feature_cell_matrix/`, or `tissue_hires_image.png` to disk. Because `cloupe.cloupe` sits before `filtered_feature_cell_matrix.h5` and `nucleus_segmentations.geojson` inside Space Ranger's tar archive, `size` is the full download size (H&E image plus `segmented_outputs.tar.gz`), while what stays on disk is typically ~200–600 MB plus the H&E image. Space Ranger 4.0.1 and 4.1.0 both bundle `segmented_outputs/spatial/` inside `segmented_outputs.tar.gz`, so `_spatial.tar.gz` is not needed.
+
+The initial catalog entry (`visium-hd-10x`) was audited in December 2026 across 10x Genomics' public datasets (CC BY 4.0) and all 66 human Visium HD series on the Gene Expression Omnibus. It lists all 13 openly downloadable Space Ranger 4.0.1 and 4.1.0 human cancer runs with cell segmentations (brain, breast, colon, lung, ovary, pancreas, and prostate; both standard Visium HD and Visium HD 3'). Left out are:
+
+- Space Ranger 3.x and earlier binned-only runs, which have no `segmented_outputs/` cell outlines
+- immunofluorescence runs (such as 10x's 11 mm ovarian cancer IF example), which have no Space Ranger `segmented_outputs.tar.gz`
+- downsampled minimum-depth duplicates (`*_Min_Depth`) of runs already listed at full sequencing depth
+- non-cancer human tissues (normal kidney, pancreas, heart) and animal or xenograft studies
+- GEO human Visium HD series, none of which yet publish Space Ranger 4+ `cell_segmentations.geojson` alongside the full-resolution H&E image.
+
+Like Xenium runs, a fetched Visium HD run opens in the slide library and can be added to a project from disk (**File > Add slides…**), but cannot be added from the catalog or on a server yet.
 
 ### Challenge datasets
 

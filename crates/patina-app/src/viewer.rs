@@ -5156,6 +5156,7 @@ impl crate::catalog::CatalogHost for State {
 
     fn open_public(&mut self, url: &str) -> Result<(), String> {
         self.notice = None;
+        self.catalog.open = false;
         self.open_from_catalog(url);
         self.take_error()
     }

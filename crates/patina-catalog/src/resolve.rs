@@ -241,7 +241,16 @@ pub fn parse_checksums(text: &str) -> HashMap<String, String> {
 /// Ask the entry's source for its files and build the lock.
 pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     let s = &entry.source;
-    if ["idc", "aspera", "xenium", "synapse", "general-commons"].contains(&s.adapter.as_str()) {
+    if [
+        "idc",
+        "aspera",
+        "xenium",
+        "visium-hd",
+        "synapse",
+        "general-commons",
+    ]
+    .contains(&s.adapter.as_str())
+    {
         return crate::table::resolve_table(entry);
     }
     if s.adapter == "zenodo" {

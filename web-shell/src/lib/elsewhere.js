@@ -8,6 +8,7 @@ const WHY = {
   zip: "They are published inside large zip files, which a browser can't open slide by slide.",
   aspera: "The Cancer Imaging Archive sends them only by IBM Aspera, a way of sending files that browsers don't have.",
   xenium: "A Xenium run has to be downloaded whole before it opens.",
+  "visium-hd": "A Visium HD run has to be downloaded whole before it opens.",
   archive: "The archive that keeps them is not made for reading slides piece by piece from a public website.",
   "non-commercial": "The licence is for non-commercial use only. This site shows only what is free for any use, with credit.",
   "no-licence": "The publisher states no licence, so this site does not show them.",
