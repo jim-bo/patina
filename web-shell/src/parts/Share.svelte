@@ -76,7 +76,7 @@
   let sure = $state(false);
   async function leave() {
     if (await change("", () => unshare(project.id, { user: me() }))) {
-      dialog.close();
+      dialog?.close();
       location.hash = href.home();
     }
   }
@@ -164,7 +164,7 @@
       <li class="row">
         <span class="many"><Icon name="people" size={18} /></span>
         <span class="grow">{now.group.level === "private" ? `Owners of the group ${now.group.name}` : `The group ${now.group.name}`}
-          <small class="muted">{now.group.level === "private" ? "Other members can't, unless it is shared with them" : `${now.group_size} ${now.group_size === 1 ? "person" : "people"}`}{#if now.members.length}. <a href={href.group(now.group.id)} onclick={() => dialog.close()}>See who</a>{/if}</small></span>
+          <small class="muted">{now.group.level === "private" ? "Other members can't, unless it is shared with them" : `${now.group_size} ${now.group_size === 1 ? "person" : "people"}`}{#if now.members.length}. <a href={href.group(now.group.id)} onclick={() => dialog?.close()}>See who</a>{/if}</small></span>
         <span class="muted">{now.group.level === "private" ? "Can edit" : can(now.group.level)}</span>
       </li>
     </ul>

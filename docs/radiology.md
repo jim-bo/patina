@@ -58,6 +58,8 @@ tasks, card, strip of images and zoom buttons around them.
   scan's is its DICOM Patient ID. A slide without a case goes with a scan
   whose Patient ID its name starts with. A Patient ID that no slide carries is
   not shown.
+- A scan open by itself is titled with its patient, its kind and its own name, such as
+  *P-07 CT · Chest*. A Patient ID that no slide of the project has isn't shown.
 - The switch beside the name (above the tasks on a phone) goes between the
   patient's kinds of image, **CT | H&E** say. Both stay open, so each comes back at
   the slice, zoom and contrast it was left at. **X** goes to the next kind.

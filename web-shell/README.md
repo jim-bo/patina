@@ -45,7 +45,8 @@ filter across the tabs, a patient's page and undo.
 |------|--------------|
 | `src/lib/api.js` | REST calls with the session cookie and the server's error codes; `#sign-in=CODE` links |
 | `src/lib/session.svelte.js` | who is signed in; the stage: sign-in, terms, ready; sign in, guest, sign out |
-| `src/lib/router.svelte.js` | hash routes: `#/`, `#/projects/P`, `#/projects/P/slides/S?view=x,y,z` |
+| `src/lib/router.svelte.js` | hash routes: `#/`, `#/projects/P`, `#/projects/P/slides/S?view=x,y,z`, `&with=slide:ID` or a scan's key for what is beside it |
+| `src/lib/typed.js` | hands over a name still being typed when the page goes, so that it is saved |
 | `src/lib/viewer.svelte.js` | starts the wasm once, keeps `page()` reactive, opens slides |
 | `src/lib/usage.svelte.js` | patina.bio only: counts where people look, and shows the privacy notice; does nothing on a Patina server |
 | `src/pages/SignIn.svelte` | providers, password, "Try it as a guest" |

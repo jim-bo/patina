@@ -4,6 +4,7 @@
   import { href } from "../lib/router.svelte.js";
   import { nameOf, images, linkTo } from "../lib/images.svelte.js";
   import { pts, loadPatient, filtering, many, studySaid } from "../lib/patients.svelte.js";
+  import { measuredText, publishedText } from "../lib/numbers.js";
   import Picture from "../parts/Picture.svelte";
   import WideTable from "../parts/WideTable.svelte";
   let { project, id, study } = $props();
@@ -27,6 +28,10 @@
   const at = $derived((pts.list ?? []).findIndex((p) => p.id === id && (p.study ?? "") === (study ?? "")));
   // What a table was measured on, if this patient has it.
   const onImage = (t) => t.image && [...scans, ...slides].find((i) => i.key === t.image);
+  // What a table says, as read here; the rest of a rounded number is in its
+  // tooltip.
+  const text = (t, v) => (t.measured ? measuredText : publishedText)(v);
+  const whole = (t, v) => (text(t, v) === v ? null : v);
   // The tables that say the patient was treated. The one shared field about
   // treatment is only about what came before surgery or sampling, so without
   // these its "No" would read as untreated.
@@ -98,9 +103,9 @@
     {#each all as t, k (k)}
       <details bind:this={tables[found.published.indexOf(t)]}>
         <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{t.rows?.length ? many(t.rows.length, "row") : many(t.values.length, "value")}</small></summary>
-        <table><tbody>{#each t.values as [column, value], n (n)}{@const on = column === t.image_column && onImage(t)}<tr><th scope="row">{column}</th><td>{#if on}<a href={linkTo(project, on)}>{value}</a>{:else}{value}{/if}</td></tr>{/each}</tbody></table>
+        <table><tbody>{#each t.values as [column, value], n (n)}{@const on = column === t.image_column && onImage(t)}<tr><th scope="row">{column}</th>{#if on}<td><a href={linkTo(project, on)}>{nameOf(on)}</a></td>{:else}<td title={whole(t, value)}>{text(t, value)}</td>{/if}</tr>{/each}</tbody></table>
         {#if t.columns?.length}
-          <WideTable label="{t.table}, row by row"><table><thead><tr>{#each t.columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead><tbody>{#each t.rows as r, n (n)}<tr>{#each r as v, i (i)}<td>{v}</td>{/each}</tr>{/each}</tbody></table></WideTable>
+          <WideTable label="{t.table}, row by row"><table><thead><tr>{#each t.columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead><tbody>{#each t.rows as r, n (n)}<tr>{#each r as v, i (i)}<td title={whole(t, v)}>{text(t, v)}</td>{/each}</tr>{/each}</tbody></table></WideTable>
         {:else if t.rows?.length}<p class="muted small">All {t.rows.length} rows say the same.</p>{/if}
         {#if t.measured}<p class="muted small">{t.origin.from}. For research, not for care.</p>{:else}{#each t.notes ?? [] as note, n (n)}<p class="muted small">{note}</p>{/each}<p class="muted small">{t.origin.licence || "Licence not stated"}{#if safe(t.origin.page)}{" · "}<a href={t.origin.page} target="_blank" rel="noopener">Source</a>{/if}{#if t.origin.citation}{" · "}Cite: {t.origin.citation}{/if}</p>{/if}
       </details>

@@ -15,7 +15,8 @@
 //          [?channels=N:RRGGBB,...]   with these channels showing (N from 0)
 //                                       in these colours, on a view-only site
 //          [?with=SCAN]               with a scan beside it: study:ST or
-//                                       idc:UUID, as below
+//                                       idc:UUID, as below, or compared with
+//                                       another slide: slide:ID
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
 //                                       project's DICOM archive
 //   #/projects/P/scans/UUID[?slice=N][&window=W,L] the slice viewer on a
@@ -48,6 +49,8 @@ export const route = $state({
   /// The scan shown, alone or beside the slide: study:<UID> in the
   /// project's archive, or idc:<CRDC series UUID> (or idc-nc:, idc-2:).
   scan: null,
+  /// The slide that a link compares this one with, until it is there.
+  compare: null,
   series: null,
   /// The project page's tab, and the patient whose page it is.
   tab: "images",
@@ -96,6 +99,9 @@ function sliceOf(q) {
   route.window = w.length === 2 && w.every(Number.isFinite) && w[0] > 0 ? w : null;
 }
 
+/// The slide that an address compares its own with (`with=slide:ID`).
+const besideSlide = (q) => q.get("with")?.match(/^slide:(.+)$/)?.[1] ?? null;
+
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
   // shared from patina.bio, open the same slide here.
@@ -113,7 +119,7 @@ function parse() {
     const q = new URLSearchParams(location.hash.slice(1));
     route.scan = q.get("radiology");
     sliceOf(q);
-    route.project = route.slide = route.series = route.view = route.note = null;
+    route.project = route.slide = route.series = route.view = route.note = route.compare = null;
     route.name = "viewer";
     return;
   }
@@ -128,7 +134,7 @@ function parse() {
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
     route.query = query ?? "";
     if (!route.dataset) datasetFilters = route.query;
-    route.project = route.slide = route.scan = route.series = route.view = route.note = null;
+    route.project = route.slide = route.scan = route.series = route.view = route.note = route.compare = null;
     route.name = "catalog";
     return;
   }
@@ -140,7 +146,8 @@ function parse() {
   route.scan =
     parts[2] === "studies" && parts[3] ? `study:${parts[3]}`
     : parts[2] === "scans" && parts[3] ? (parts[3].includes(":") ? parts[3] : `idc:${parts[3]}`)
-    : route.slide ? q.get("with") : null;
+    : route.slide && !besideSlide(q) ? q.get("with") : null;
+  route.compare = route.slide ? besideSlide(q) : null;
   route.tab = parts[0] === "patients" ? (parts[1] === "list" ? "patients" : "summary") : ["summary", "patients"].includes(parts[2]) ? parts[2] : "images";
   route.patient = parts[2] === "patients" ? parts[3] ?? null : null;
   route.study = route.patient ? q.get("study") ?? "" : "";
@@ -226,6 +233,8 @@ const genes = (names) => names.split(",").map(encodeURIComponent).join(",");
 export const replaceGene = (gene) => replaceShown("gene", gene && genes(gene));
 /// Keep the channels that show in the address, or none.
 export const replaceChannels = (channels) => replaceShown("channels", channels);
+/// Keep the slide that this one is compared with in the address, or none.
+export const replaceCompare = (slide) => replaceShown("with", slide && encodeURIComponent(`slide:${slide}`));
 
 function replaceShown(key, value) {
   if (image() !== shown?.image) return;
@@ -267,11 +276,13 @@ export function pushTask(from, to) {
   history.pushState({ task: to, ...(route.list && { list: route.list }) }, "");
 }
 
-/// The address without the view: which image is on screen.
+/// The address without the view, or the slide compared with, which comes and
+/// goes with the task: which image is on screen.
 function image() {
   const [base, query] = location.hash.split("?");
   const q = new URLSearchParams(query || "");
   q.delete("view");
+  if (besideSlide(q)) q.delete("with");
   return `${base}?${q}`;
 }
 let shown = null;
