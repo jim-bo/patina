@@ -47,8 +47,8 @@ export async function catalogProject(env, id) {
   return slides && dataset ? { id, dataset, page: Number(m[2]), slides } : null;
 }
 
-/** Whether this is the address of a Xenium run: an archive and the files to
- * take from it (crates/patina-catalog/src/runs.rs). */
+/** Whether this is the address of a Xenium or Visium HD run: archives and
+ * files to take from them (crates/patina-catalog/src/runs.rs). */
 export const isRun = (uri) => /^https:.*\}$/.test(uri ?? "");
 
 /** What a project of someone's own keeps of a catalog slide: `{ dataset, uri,

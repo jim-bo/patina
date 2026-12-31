@@ -1,10 +1,11 @@
-# Prepare the Xenium runs that the view-only site shows
-# (docs/view-only.md, "Xenium runs"). Runs only when someone starts it from the
-# Actions tab, and by default only says which runs are missing.
+# Prepare the Xenium and Visium HD runs that the view-only site shows
+# (docs/view-only.md, "Xenium and Visium HD runs"). Runs only when someone
+# starts it from the Actions tab, and by default only says which runs are
+# missing.
 #
 # It writes under packs/ in the site's storage. The site is not redeployed.
 # Needs the same secrets as "Deploy view-only site".
-name: Prepare Xenium runs
+name: Prepare spatial runs (Xenium and Visium HD)
 
 on:
   workflow_dispatch:
@@ -17,6 +18,9 @@ on:
         description: Make the runs again even if they are there
         type: boolean
         default: false
+      dataset:
+        description: Only this dataset (empty for all, e.g. visium-hd-10x or xenium-10x)
+        default: ""
       bucket:
         description: R2 bucket holding the snapshot
         default: patina-public
@@ -55,6 +59,7 @@ jobs:
           BUCKET: ${{ inputs.bucket }}
           RUN: ${{ inputs.run && '--run' || '' }}
           REDO: ${{ inputs.redo && '--redo' || '' }}
+          DATASET: ${{ inputs.dataset }}
         run: |
           set -o pipefail
           # R2's keys come from the token, as in view-only-warm.yml.
@@ -68,4 +73,4 @@ jobs:
           AWS_SECRET_ACCESS_KEY="$(printf %s "$TOKEN" | sha256sum | cut -d' ' -f1)"
           export AWS_SECRET_ACCESS_KEY
           export R2_ENDPOINT="https://$ACCOUNT.r2.cloudflarestorage.com"
-          node deploy/cloudflare/scripts/prepare-xenium.mjs --bucket "$BUCKET" $RUN $REDO | tee -a "$GITHUB_STEP_SUMMARY"
+          node deploy/cloudflare/scripts/prepare-xenium.mjs --bucket "$BUCKET" ${DATASET:+--dataset "$DATASET"} $RUN $REDO | tee -a "$GITHUB_STEP_SUMMARY"

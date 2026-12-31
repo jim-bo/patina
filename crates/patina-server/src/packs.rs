@@ -51,8 +51,8 @@ LIST has one slide address per line (s3://... of a public dataset). Each
 slide becomes DIR/<image id>.pack, and one line of JSON on stdout says how it
 went, as soon as it is written.
 
-A Xenium run's address in the catalog (https://...zip#{...}) is fetched whole
-and deleted again. Every level of it is packed, and DIR/<image id>.cells gets
+A Xenium or Visium HD run's address in the catalog is fetched whole and
+deleted again. Every level of it is packed, and DIR/<image id>.cells gets
 its cells and gene counts.
 
   --max-mpx N     pack the coarsest levels that hold at most N megapixels
@@ -60,7 +60,7 @@ its cells and gene counts.
   --all           pack every level, down to full resolution
   --files         each line of LIST is a file on this computer, a tab, and the
                   public address it is a copy of, which gives the image's id.
-                  A Xenium run is its folder
+                  A Xenium or Visium HD run is its folder
   --slides N      slides made at once (default 4)
   --jobs N        tiles made at once in each slide (default 8)";
 
@@ -184,8 +184,25 @@ pub fn pack(
     max: Option<u64>,
     jobs: usize,
 ) -> Result<Packed, String> {
+    pack_with_mpp(from, uri, path, max, jobs, None)
+}
+
+/// Like [`pack`], overriding `Header.info.microns_per_pixel` when `mpp` is
+/// `Some` (for Visium HD runs whose plain-TIFF `XResolution` is untrusted and
+/// whose true pixel size comes from `scalefactors_json.json`).
+pub fn pack_with_mpp(
+    from: &str,
+    uri: &str,
+    path: &Path,
+    max: Option<u64>,
+    jobs: usize,
+    mpp: Option<Option<f64>>,
+) -> Result<Packed, String> {
     let source = again(|| crate::server::open_uri(from).map_err(|e| e.to_string()))?;
-    let info = source.info().clone();
+    let mut info = source.info().clone();
+    if let Some(override_mpp) = mpp {
+        info.microns_per_pixel = override_mpp;
+    }
     let (per_tile, levels) = choose(&info, max)?;
     let multi = !info.channels.is_rgb();
     let last = levels.last().expect("choose returns a level");
@@ -399,7 +416,9 @@ pub fn main(args: &[String]) -> Result<(), String> {
                         crate::publish::publishable(uri, patina_core::setup::PUBLIC_SOURCE, &[]);
                     let run = if o.files {
                         let folder = Path::new(from);
-                        patina_analysis::xenium::is_run(folder).then(|| folder.to_owned())
+                        (patina_analysis::xenium::is_run(folder)
+                            || patina_analysis::visium_hd::is_run(folder))
+                        .then(|| folder.to_owned())
                     } else {
                         catalog_run(uri).map(|_| o.out.join(format!("{id}.run")))
                     };
