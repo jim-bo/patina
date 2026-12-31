@@ -567,6 +567,9 @@ pub trait Viewer {
     /// A command changed the open project: `back` takes the change back, in
     /// this order. `label` names the change in Undo ("Add tag Rescan").
     fn remember(&mut self, _label: String, _back: Vec<undo::ProjectEdit>) {}
+    /// The person did something to the open project that Undo can't take
+    /// back. Undo then says `why`, once, instead of undoing what came before.
+    fn remember_final(&mut self, _label: String, _why: String) {}
     /// What Undo would take back and Redo would do again.
     fn undo_label(&self) -> Option<String> {
         None

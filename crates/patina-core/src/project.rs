@@ -1785,6 +1785,19 @@ pub trait ProjectStore: MaybeSendSync {
         unsupported("second checks of a PHI review")
     }
 
+    /// Withdraw a slide's sign-off, giving the reason
+    /// ([`crate::review_sheet::withdraw`]): the slide waits for a decision
+    /// again, and the record keeps both steps. Returns the new PHI status.
+    /// Anyone who may sign off may do this; only a person does.
+    async fn withdraw_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _reason: &str,
+    ) -> Result<Option<String>> {
+        unsupported("withdrawing a PHI sign-off")
+    }
+
     /// Make a de-identified copy of a signed-off slide from its reviewer's
     /// answers and add it to the project as a new slide with PHI status
     /// `deidentified`; the original is only read. Returns the copy's slide

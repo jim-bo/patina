@@ -1109,6 +1109,7 @@ fn sign_off_records_change_only_through_the_review() {
             ("review.second_by", "alice"),
             ("review.copy_profile", "patina-basic-1"),
             ("review.case_approval", "C-1"),
+            ("review.withdrawn", "[]"),
             ("Review.Outcome", "contains_phi"),
             ("review.not_known_yet", "x"),
             forged_pair(&forged),
@@ -1177,6 +1178,8 @@ fn sign_off_records_change_only_through_the_review() {
     assert_eq!(agent("review/sign-off", json!({"slide": open})), 403);
     let body = json!({"slide": signed, "verdict": "confirm"});
     assert_eq!(agent("review/second-check", body), 403);
+    let body = json!({"slide": signed, "reason": "x"});
+    assert_eq!(agent("review/withdraw", body), 403);
 
     // A queue decision can't put another name on a signed-off slide.
     let r = call(
@@ -1205,6 +1208,36 @@ fn sign_off_records_change_only_through_the_review() {
     pollster::block_on(done).unwrap();
     assert!(kept(&signed).contains(&("review.second_by".to_owned(), "sam".to_owned())));
     assert!(kept(&signed).contains(&("review.by".to_owned(), "alice".to_owned())));
+
+    // #1113: withdrawing it takes the right to sign off, a sign-off and a
+    // reason; the record and the log keep both steps.
+    admin.create_user("eve", PASSWORD, false).unwrap();
+    let eve = ServerStore::login(&t.url, "eve", PASSWORD, &opts).unwrap();
+    let withdraw = |who: &ServerStore, id: &String, reason: &str| {
+        pollster::block_on(who.withdraw_phi(&p, id, reason))
+    };
+    assert!(withdraw(&eve, &signed, "x").is_err());
+    let why = withdraw(&sam, &signed, " ").unwrap_err().to_string();
+    assert!(why.contains("say why"), "{why}");
+    let why = withdraw(&sam, &open, "x").unwrap_err().to_string();
+    assert!(why.contains("not signed off"), "{why}");
+    let phi = withdraw(&sam, &signed, "Wrong slide").unwrap();
+    assert_eq!(phi.as_deref(), Some("flagged"));
+    let now = kept(&signed);
+    assert!(
+        !now.iter()
+            .any(|(k, _)| k == "review.outcome" || k == "review.by")
+    );
+    let record = now.iter().find(|(k, _)| k == "review.withdrawn").unwrap();
+    let record: Value = serde_json::from_str(&record.1).unwrap();
+    assert_eq!(record[0]["signed_by"], "alice", "{record}");
+    assert_eq!(record[0]["confirmed_by"], "sam", "{record}");
+    assert_eq!(record[0]["by"], "sam", "{record}");
+    assert_eq!(record[0]["reason"], "Wrong slide", "{record}");
+    let gone = [("review.withdrawn", "[]")];
+    assert!(set(&alice, &signed, "review", &gone).is_err());
+    let log = call(&t, alice.token(), "audit_log", json!({"project": p})).to_string();
+    assert!(log.contains("review_withdraw"), "{log}");
 }
 
 fn forged_pair(p: &(String, String)) -> (&str, &str) {

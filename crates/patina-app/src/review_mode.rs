@@ -1056,6 +1056,7 @@ mod tests {
             tier: None,
             is_copy: false,
             copy_made: false,
+            withdrawn: false,
             problem: None,
         }
     }

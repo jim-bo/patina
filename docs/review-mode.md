@@ -177,7 +177,7 @@ second check to the person who signed the slide off, and the sheet shows
 no second-check buttons to the signer.
 
 The mode adds no way to sign off or second-check: those stay
-`review.sign-off` and `review.second-check`, which only a person may run
+`review.sign-off`, `review.withdraw` and `review.second-check`, which only a person may run
 (`person_only`). Agents may enter the mode, move between cases and read the
 position, as they may read the sheet.
 

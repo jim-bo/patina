@@ -453,6 +453,10 @@ pub struct SlideRow {
     /// sign-off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copy_made: bool,
+    /// Its sign-off was withdrawn and nobody has signed it off since: it is
+    /// looked at on its own, not signed off with the clean ones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
     /// Why the last automatic step failed, when it did and nothing has run
     /// since: the slide waits (`check`) for a person, not for a job. Jobs are
     /// the server's, so [`case_rows`] leaves it out.
@@ -555,6 +559,7 @@ pub fn case_rows(
                             tier: None,
                             is_copy: false,
                             copy_made: false,
+                            withdrawn: false,
                             problem: None,
                         };
                     }
@@ -573,6 +578,8 @@ pub fn case_rows(
                         tier: review_triage::of(s).map(|t| t.tier),
                         is_copy: copy,
                         copy_made: !copy && has_copy(s),
+                        withdrawn: review::pair(s, review_sheet::KEY_OUTCOME).is_none()
+                            && !review_sheet::withdrawals(s).is_empty(),
                         problem: None,
                     }
                 })

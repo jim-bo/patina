@@ -1375,6 +1375,22 @@ impl ProjectStore for ServerStore {
         Ok(true)
     }
 
+    async fn withdraw_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        reason: &str,
+    ) -> Result<Option<String>> {
+        let v: serde_json::Value = self
+            .req_a(
+                "POST",
+                &format!("{}/review/withdraw", Self::p(project)),
+                Some(json!({ "slide": slide, "reason": reason })),
+            )
+            .await?;
+        Ok(v["phi"].as_str().map(str::to_owned))
+    }
+
     async fn second_check_phi(
         &self,
         project: &ProjectId,

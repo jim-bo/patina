@@ -1423,6 +1423,95 @@ fn slide_photo(ui: &mut egui::Ui, tex: &egui::TextureHandle, size: egui::Vec2, f
     );
 }
 
+/// The control that withdraws a sign-off: a button, and once it is pressed
+/// a field for the reason.
+#[cfg(not(target_arch = "wasm32"))]
+fn withdraw_controls(
+    ui: &mut egui::Ui,
+    slide: &patina_core::Slide,
+    run: &mut Option<(&'static str, Value)>,
+) {
+    // The reason so far, for this sign-off only; None until asked for.
+    let at = patina_core::review::pair(slide, patina_core::review::KEY_AT);
+    let id = ui.make_persistent_id(("withdraw-sign-off", &slide.id, at));
+    let reason: Option<String> = ui.data(|d| d.get_temp(id)).flatten();
+    let Some(mut reason) = reason else {
+        if ui.button("Withdraw sign-off…").clicked() {
+            ui.data_mut(|d| d.insert_temp(id, Some(String::new())));
+        }
+        ui.weak("Changing an answer also ends the sign-off.");
+        return;
+    };
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.strong("Withdraw this sign-off?");
+        ui.weak("The answers stay, and the slide waits for a new sign-off. The record keeps the sign-off, who withdrew it and the reason.");
+        if has_copy(slide) {
+            ui.colored_label(crate::theme::tokens::WARNING, COPY_STAYS);
+        }
+        let l = ui.label("Reason");
+        ui.add(
+            egui::TextEdit::multiline(&mut reason)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(l.id);
+        let mut kept = Some(reason.clone());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(!reason.trim().is_empty(), egui::Button::new("Withdraw sign-off"))
+                .on_disabled_hover_text("Write the reason first")
+                .clicked()
+            {
+                *run = Some(("review.withdraw", serde_json::json!({ "reason": reason })));
+            }
+            if ui.button("Keep sign-off").clicked() {
+                kept = None;
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(id, kept));
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const COPY_STAYS: &str = "The de-identified copy already made stays in the project. Don't share it until this slide is signed off again.";
+
+#[cfg(not(target_arch = "wasm32"))]
+fn has_copy(slide: &patina_core::Slide) -> bool {
+    patina_core::review::pair(slide, patina_core::review_sheet::KEY_COPY_SLIDE)
+        .is_some_and(|c| !c.is_empty())
+}
+
+/// The sign-offs that were withdrawn, with the reason for each.
+#[cfg(not(target_arch = "wasm32"))]
+fn withdrawn_lines(
+    ui: &mut egui::Ui,
+    slide: &patina_core::Slide,
+    sheet: &patina_core::review_sheet::Sheet,
+) {
+    let Some((last, earlier)) = sheet.withdrawn.split_last() else {
+        return;
+    };
+    let open = sheet.signed_off.is_none();
+    for w in earlier {
+        ui.weak(format!("{} Reason: {}", w.text(), w.reason));
+    }
+    if open {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                crate::icons::icon(crate::icons::WARNING).color(crate::theme::tokens::WARNING),
+            );
+            ui.colored_label(crate::theme::tokens::WARNING, "Sign-off withdrawn");
+        });
+        ui.label(format!("{} Reason: {}", last.text(), last.reason));
+        if has_copy(slide) {
+            ui.label(COPY_STAYS);
+        }
+    } else {
+        ui.weak(format!("{} Reason: {}", last.text(), last.reason));
+    }
+}
+
 /// "2026-12-14 10:00" from an RFC 3339 time.
 #[cfg(not(target_arch = "wasm32"))]
 fn short_time(at: &str) -> String {
@@ -1736,7 +1825,11 @@ impl State {
             || phi(KEY_PHI_CHECK) == Some("flagged")
             || slide.tags.iter().any(|t| t == crate::review::DEFAULT_TAG)
             || patina_core::review::pair(slide, sheet::KEY_ITEMS).is_some()
-            || patina_core::review::pair(slide, sheet::KEY_OUTCOME).is_some();
+            || patina_core::review::pair(slide, sheet::KEY_OUTCOME).is_some()
+            // A sign-off that was withdrawn or sent back, also on a slide
+            // with nothing found: the reason is on the sheet.
+            || patina_core::review::pair(slide, sheet::KEY_WITHDRAWN).is_some()
+            || sheet::second_check_of(slide).is_some();
         if !wanted {
             return None;
         }
@@ -5446,6 +5539,10 @@ impl Viewer for State {
         self.remember_edits(label, back);
     }
 
+    fn remember_final(&mut self, label: String, why: String) {
+        self.remember_for_good(label, why);
+    }
+
     fn undo_label(&self) -> Option<String> {
         self.label_of_undo()
     }
@@ -6441,12 +6538,16 @@ impl Viewer for State {
                     return Err("signing off PHI reviews is a person's to do".into());
                 }
                 let note = args["note"].as_str().map(str::to_owned);
-                block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
+                let r = block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
                     store.as_ref(),
                     &project,
                     &str_list(&args["slides"]),
                     note,
-                ))
+                ));
+                if let Ok(r) = &r {
+                    self.signed_together(&project, r);
+                }
+                r
             }
             "run" => {
                 let mut body = serde_json::json!({});
@@ -9344,6 +9445,10 @@ impl ViewerApp {
                 }
             });
         }
+        if sheet.signed_off.is_some() && copied.is_none() {
+            withdraw_controls(ui, slide, &mut run);
+        }
+        withdrawn_lines(ui, slide, sheet);
         // A copy with something blacked out waits for a second person.
         let blackouts = patina_core::review_sheet::copy_blackouts(slide);
         // A second checker's verdict, or the controls to give one.
@@ -15082,6 +15187,16 @@ impl State {
             .extend(fresh.into_iter().map(|(k, ..)| k.clone()));
     }
 
+    /// Slides of `project` were signed off together, perhaps not the open
+    /// one's: only that one's changes are the next that Undo takes back.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn signed_together(&mut self, project: &str, done: &Value) {
+        let open = self.project.as_ref().is_some_and(|p| p.id == project);
+        if open && done["signed"].as_u64().unwrap_or(0) > 0 {
+            crate::review::signed(self, None);
+        }
+    }
+
     /// The person steps of a server project's workflows (other than PHI
     /// review, which has its own panel) on `slide`, shown beside it.
     /// `workflow.<op>` on a library project.
@@ -15123,6 +15238,7 @@ impl State {
                     note,
                 ))
                 .map_err(|e| e.to_string())?;
+                self.signed_together(&project, &r);
                 self.project_changed();
                 self.refresh_library();
                 return Ok(r);

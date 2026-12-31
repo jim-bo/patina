@@ -433,6 +433,49 @@ fn sign_off_works_on_a_checked_slide_with_marks() {
         .unwrap()
         .clone();
     assert_eq!(mine["phi"], "contains_phi", "{st}");
+
+    // #1113: a sign-off made by mistake is withdrawn on the sheet.
+    withdraw_by_hand(&mut h, "Signed the wrong slide");
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert_eq!(
+        sheet["outcome"]["answered"], sheet["outcome"]["total"],
+        "the answers stay: {sheet}"
+    );
+    let st = run(&mut h, "phi.status", json!({}));
+    let rows = st["slides"].as_array().unwrap();
+    let mine = rows.iter().find(|s| s["slide"] == marked["id"]).unwrap();
+    assert_eq!(mine["phi"], "flagged", "{st}");
+    // Signed off again, the record still has the first one.
+    person(&mut h, "review.sign-off", json!({}));
+    settle(&mut h);
+    let sheet = run(&mut h, "review.sheet", json!({}));
+    assert!(sheet["signed_off"].is_object(), "{sheet}");
+    assert_eq!(sheet["withdrawn"][0]["reason"], "Signed the wrong slide");
+    assert!(
+        h.query_by_label_contains("Reason: Signed the wrong slide")
+            .is_some()
+    );
+}
+
+/// Press Withdraw sign-off on the open slide's sheet and give `reason`.
+fn withdraw_by_hand(h: &mut Harness<'_, ViewerApp>, reason: &str) {
+    // After a sign-off the panel shows its end, where the copy is made.
+    h.get_by_label("Withdraw sign-off…").scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label("Withdraw sign-off…").click();
+    settle(h);
+    let button = h.get_by_label("Withdraw sign-off");
+    assert!(button.accesskit_node().is_disabled(), "no reason yet");
+    h.get_by_label("Reason").click();
+    h.run_steps(2);
+    h.get_by_label("Reason").type_text(reason);
+    h.run_steps(2);
+    h.get_by_label("Withdraw sign-off").click();
+    settle(h);
+    assert!(h.query_by_label("Signed off:").is_none());
+    assert!(h.query_by_label("Sign-off withdrawn").is_some());
+    let line = format!("Reason: {reason}");
+    assert!(h.query_by_label_contains(&line).is_some());
 }
 
 /// Triage as an agent then a person would do it: the agent suggests an
@@ -534,6 +577,11 @@ fn a_person_accepts_suggestions_and_signs_off_clean_slides() {
             .invoke("review.sign-off-clean", &json!({}), Source::Agent)
             .is_err()
     );
+    run(
+        &mut h,
+        "project.tag",
+        json!({ "slides": ["plain.tif"], "add": ["before"] }),
+    );
     run(&mut h, "work.list", json!({ "refresh": true }));
     run(&mut h, "workflow.my-work", json!({}));
     settle(&mut h);
@@ -547,6 +595,50 @@ fn a_person_accepts_suggestions_and_signs_off_clean_slides() {
         h.query_by_label("Sign off 1 slide with nothing found")
             .is_none()
     );
+
+    // #1113: Undo right after it says how a sign-off is withdrawn, and does
+    // not undo the tag that came before.
+    let slide = json!({ "slide": "plain.tif" });
+    let list = run(&mut h, "project.slide", slide.clone());
+    assert!(list.to_string().contains("before"), "{list}");
+    let undo = |h: &mut Harness<'_, ViewerApp>, who| {
+        let done = h.state_mut().invoke("edit.undo", &json!({}), who);
+        settle(h);
+        done
+    };
+    for who in [Source::Agent, Source::User] {
+        let e = undo(&mut h, who).unwrap_err();
+        assert!(e.contains("press Withdraw sign-off"), "{e}");
+    }
+    let list = run(&mut h, "project.slide", slide.clone());
+    assert!(list.to_string().contains("before"), "{list}");
+    // Pressed again, it goes on to the change before.
+    undo(&mut h, Source::User).unwrap();
+    let list = run(&mut h, "project.slide", slide.clone());
+    assert!(!list.to_string().contains("before"), "{list}");
+
+    run(&mut h, "project.open-slide", slide);
+    settle(&mut h);
+    let args = json!({ "reason": "not mine to withdraw" });
+    let agent = h
+        .state_mut()
+        .invoke("review.withdraw", &args, Source::Agent);
+    assert!(agent.unwrap_err().contains("person"));
+    withdraw_by_hand(&mut h, "Pressed it too early");
+    let st = run(&mut h, "phi.status", json!({}));
+    assert_eq!(phi(&st, "plain.tif"), "flagged", "{st}");
+    let e = undo(&mut h, Source::User).unwrap_err();
+    assert!(e.contains("off again"), "{e}");
+    // It waits for a look of its own, not the next sign-off of many.
+    let together = "Sign off 1 slide with nothing found";
+    assert!(h.query_all_by_label("My work").count() > 0);
+    assert!(h.query_by_label(together).is_none());
+    let out = person(&mut h, "review.sign-off-clean", json!({}));
+    assert_eq!(out["signed"], 0, "{out}");
+    assert!(out.to_string().contains("was withdrawn"), "{out}");
+    h.get_by_label("Sign off").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Signed off:").is_some());
 }
 
 /// N79: on a sheet tall enough to scroll, scrolled to its end, answering
