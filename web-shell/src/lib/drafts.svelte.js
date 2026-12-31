@@ -19,8 +19,8 @@ const here = () => `${route.project}/${route.slide}`;
 /// it is about: { text, about }.
 export const draft = (what) => keep(`${here()}/${what}`, { text: "", about: null });
 /// What else is half done in the open slide's notes: the note being replied
-/// to, the finding being put in one's own words as [id, text, the text it had],
-/// and the answers to questions by note.
+/// to, the finding being put in one's own words as [id, text, original], and the answers
+/// to questions by note.
 export const unfinished = () => keep(here(), { replying: null, amending: null, answers: {} });
 /// Drop all in-memory drafts (for example when signing out).
 export const clearDrafts = () => kept.clear();
