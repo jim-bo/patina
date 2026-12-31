@@ -11,9 +11,9 @@ licence_note = "Attribution: cite the source above."
 terms = "none"
 modalities = ["brightfield"]
 stains = ["H&E"]
-slides = 1025
-size_bytes = 563058017984
-description = "1,025 images from 179 patients of the Human Tumor Atlas Network (HTAN). From the Lung Pre-Cancer Atlas: lesions before cancer, and early cancers. Slides are read from NCI's servers as you view them; no account is needed."
+slides = 1015
+size_bytes = 559735616092
+description = "1,015 images from 179 patients of the Human Tumor Atlas Network (HTAN). From the Lung Pre-Cancer Atlas: lesions before cancer, and early cancers. Slides are read from NCI's servers as you view them; no account is needed."
 organs = ["lung"]
 contents = ["slides"]
 
