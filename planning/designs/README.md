@@ -55,6 +55,7 @@ Some of each is built. The page says what is left.
 | [Outside methods](outside-methods.md) | 2026-12-28 | Cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
 | [Several sets of cells on one slide](cell-sets.md) | 2026-12-28 | Cells from an outside method | |
 | [Registration you can trust](registration.md) | 2026-12-22 | An error map, runs on the server, harder pairs | [plan](https://claude.ai/artifact/AnK8jDvhZ96gntXEhvxp5J) |
+| [Registration benchmark v2](registration-benchmark-v2.md) | 2026-12-31 | One-page plan around one guide figure (one row per setting) on real neighbouring sections (HyReCo pilot, then ACROBAT) | |
 | [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Letting others than the owner in | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
 | [Outlines, volumes and radiomics on scans](scan-outlines.md) | 2026-12-24 | Drawing across slices | [plan](https://claude.ai/artifact/QVQqGbhjsSaqBTwk314jAo) |
 | [All of HTAN's images and clinical data](htan-images.md) | 2026-12-27 | The General Commons, two formats | [plan](https://claude.ai/artifact/WuzdLBetbNBwe8S7iBqNbS) |

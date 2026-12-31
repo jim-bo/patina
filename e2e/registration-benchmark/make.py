@@ -159,14 +159,15 @@ def answers(move, mask, extra, rng, um):
     return np.hstack([v, extra(v[:, 2:])])
 
 
-def write(out, move, a, um, mask, rng, fluorescence, names, extra=lambda q: q, stain=False, blur=0):
+def write(out, move, a, um, mask, rng, fluorescence, names, extra=lambda q: q, stain=False, blur=0, blind_scale=False):
     fill = background(a, fluorescence)
     b = move.image(a, fill)
     if stain:
         b = other_stain(b, fill)
     if blur:
         b = cv2.GaussianBlur(b, (0, 0), blur)
-    save(out + '-moving.ome.tif', rescanned(b, rng, fluorescence), um * move.scale, names)
+    moving_um = um if blind_scale else um * move.scale
+    save(out + '-moving.ome.tif', rescanned(b, rng, fluorescence), moving_um, names)
     v = answers(move, mask, extra, rng, um)
     # moving x y, fixed x y, and for A2 the same point on the unmoved image.
     np.savetxt(out + '.csv', v[:, [0, 1, 4, 5]], fmt='%.3f', delimiter=',', header='moving_x,moving_y,fixed_x,fixed_y', comments='')
@@ -202,6 +203,8 @@ def job(j):
         kw = KINDS[j['kind']](rng)
         save(out + '-fixed.ome.tif', a, s['um'], names)
         extra = dict(stain=True) if j['kind'] == 'other stain' else dict(blur=float(rng.uniform(1.5, 3))) if j['kind'] == 'out of focus' else {}
+        if j.get('blind_scale') or os.environ.get('PATINA_BLIND_SCALE') == '1':
+            extra['blind_scale'] = True
         write(out, Move(rng, a.shape[:2], s['um'], **kw), a, s['um'], tissue(a, f), rng, f, names, **extra)
         j |= dict(change={k: round(v, 4) if isinstance(v, float) else v for k, v in (kw | extra).items()})
     elif j['part'] == 'A2':

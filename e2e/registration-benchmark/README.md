@@ -87,7 +87,12 @@ rigid fit cannot follow it.
 - Four of the 12 A2 pairs come from one small region of pancreas and eight from
   one ORION slide. The check was tuned on that ORION slide, so those eight
   prove nothing about it.
-- No other tool was run on the same pairs yet.
+- The v2 blind harness (Patina + VALIS 1.2.0 reference on the 80 synthetic IDC
+  pairs, canonical 16 µm distortion, max single-process RSS, and uncached
+  repeats) is tracked as a harness check in
+  [`results/v2_dev.md`](results/v2_dev.md) and [`results/v2_dev/`](results/v2_dev/)
+  (not a benchmark claim; real neighbouring sections are planned in
+  [`planning/designs/registration-benchmark-v2.md`](../../planning/designs/registration-benchmark-v2.md)).
 
 ## Run it
 
@@ -105,12 +110,19 @@ for f in he-cutout.ome.tif if-cutout.ome.tif he-matrix.csv if-matrix.csv; do
   curl -L -o $f https://zenodo.org/api/records/15757766/files/$f/content; done; cd -
 python make.py       # or: python make.py A B, or some pair ids
 python score.py      # PATINA_NO_REFINE=1 scores without the second fit
+python run_v2.py all A B                 # blind, fault-isolated runner (Patina + VALIS, max 1-proc RSS, 16 µm distortion)
+python run_v2.py crosscheck A03 A05 A07  # provenance + live Rust vs Python offline scorer check -> results/v2_dev_meta.json
+python run_v2.py repeat 3 A03 A07 B29    # uncached repeats for reg_seconds & repeatability -> results/v2_dev_repeat.csv
+python report_v2.py A B                  # builds results/v2_dev.md and results/v2_dev.csv
+python handover_v2.py                    # builds results/v2_dev/{settings.csv,pairs.csv,run.json,figure.svg,examples/}
 ```
 
 On GitHub, Actions > Benchmarks does all this on six machines, without the
 ORION pairs. `SHARD=2/6` is how one of them makes and scores its share.
 
 `score.py` reuses finished runs: empty `$REG_BENCH/runs` after a rebuild.
+`run_v2.py` caches runs under `$REG_BENCH/v2-runs` and transforms under
+`$REG_BENCH/v2-transforms`.
 
 The ORION pairs need the local copy that `scripts/make-registration-pairs.py`
 makes, named by `PATINA_REGISTRATION_DATA`. Without it, run
