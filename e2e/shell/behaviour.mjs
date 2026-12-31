@@ -407,6 +407,39 @@ const BEHAVIOURS = [
       await back("goForward", "Annotate");
     },
   },
+  // #1111: they stayed over the page before, and were there on coming back.
+  {
+    rule: "NAV-5",
+    title: "Back on a phone takes the search or the dialog that is open away with its page",
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t, { id } = t.project;
+      const go = (hash) => page.evaluate((h) => void (location.hash = h), hash);
+      const slide = await page.evaluate(() => location.hash.split("?")[0]);
+      const search = page.getByRole("dialog", { name: "Find anything" }), dialog = page.locator("dialog[open]");
+      await go(`#/projects/${id}`);
+      const edit = page.getByRole("button", { name: "Edit project" });
+      await edit.waitFor();
+      await go(slide);
+      await page.getByRole("button", { name: /^Find anything/ }).tap();
+      await search.waitFor();
+      await page.goBack();
+      await edit.waitFor();
+      await page.goForward();
+      await page.locator(".slidename").waitFor();
+      same(0, await search.count(), "the search is still open");
+      await page.goBack();
+      await edit.tap();
+      await dialog.waitFor();
+      await page.getByLabel("Name", { exact: true }).fill("Not saved");
+      const at = page.url();
+      await page.goBack();
+      await t.until("the page is another", async () => page.url() !== at);
+      await t.until("the dialog is gone", async () => !(await dialog.count()), 5000);
+      same("My study", (await api("GET", `/projects/${id}`)).name, "the project's name");
+    },
+  },
   {
     rule: "VIEW-2",
     title: "changing task changes neither the slide nor where you are on it",
@@ -1882,6 +1915,29 @@ const BEHAVIOURS = [
       check(await whole.isEnabled(), "Whole slide is still off");
     },
   },
+  // #1110: without its Undo, a tap meant for that landed on the slide.
+  {
+    rule: "MSG-1",
+    title: "a message about a change goes with the next change, on a phone",
+    size: PHONE,
+    touch: true,
+    async play(t) {
+      const { page } = t;
+      const box = await page.locator("#patina").boundingBox();
+      await t.task("Annotate");
+      await t.button("Polygon").click();
+      for (const [x, y] of [[0.42, 0.3], [0.56, 0.3], [0.56, 0.42]]) {
+        await page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y);
+        await page.waitForTimeout(350);
+      }
+      await page.locator(".dock").getByRole("button").click();
+      const kept = page.getByRole("status").filter({ hasText: "Kept the polygon" });
+      await kept.getByRole("button", { name: "Undo" }).waitFor();
+      await page.evaluate(() => window.patina.act("objects.set-class", { class: "Tumor" }));
+      // It would stay for ten seconds.
+      await kept.waitFor({ state: "detached", timeout: 2500 });
+    },
+  },
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "VIEW-3",
     title: `an outline that is stopped before it is closed is kept, and the hint says how to finish it, on ${on}`,
@@ -2864,6 +2920,37 @@ const BEHAVIOURS = [
       same("true", await t.button("Unlinked").getAttribute("aria-pressed"), "Unlinked is not in use any more");
     },
   },
+  // #1122: the address held the first slide alone.
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "NAV-5",
+    title: `a comparison comes back when the page is loaded again and from a copied link, and ends for good, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      await t.compare();
+      const panes = async () => (await t.run("compare.state")).panes.map((p) => p.slide).join();
+      const both = await panes();
+      const sides = async () => (await t.run("compare.state")).panes.map((p) => (p.rect[0] > 0 ? "right" : "left or full width")).join(", ");
+      await t.still();
+      const placed = await sides();
+      await t.until("the address has the other slide", () => page.evaluate(() => location.hash.includes("with=slide")));
+      await t.reload();
+      await t.until("both are back", async () => (await panes()) === both);
+      await t.still();
+      same(placed, await sides(), "where they are");
+      const link = page.url();
+      const other = await page.context().newPage();
+      await other.goto(link);
+      await t.until("a copied link opens both", () => other.evaluate(() => { const p = window.patina?.page?.(); return p?.mode === "compare" && p.panes?.length === 1; }), 60000);
+      await other.close();
+      await t.task("Compare");
+      await t.button("Stop comparing").click();
+      await t.until("the address has one slide again", () => page.evaluate(() => !location.hash.includes("with=")));
+      await t.reload();
+      await page.waitForTimeout(1500);
+      check(!(await page.evaluate(() => window.patina.page().mode === "compare")), "the comparison came back after it was ended");
+    },
+  })),
   {
     rule: "PANE-2",
     title: "a click on a slide that is already showing replaces nothing",
@@ -3504,7 +3591,7 @@ const BEHAVIOURS = [
       const place = page.getByRole("alert").filter({ has: page.getByRole("heading") });
       for (const n of [1, 2]) {
         await page.evaluate((h) => void (location.hash = h), `#/projects/${id}/scans/${scan(n)}`);
-        await place.getByRole("heading", { name: `“Chest ${n}” can't be opened` }).waitFor({ timeout: 30000 });
+        await place.getByRole("heading", { name: `“DEMO-00${n} CT · Chest ${n}” can't be opened` }).waitFor({ timeout: 30000 });
         await page.screenshot({ path: join(out, `no-scan-${size.width}.png`) });
         // It covers the canvas, and nothing is left to draw with or to close.
         const top = await page.locator("#patina").evaluate((c) => {
@@ -3551,6 +3638,36 @@ const BEHAVIOURS = [
       await page.evaluate((id) => window.patina.act("objects.select", { ids: [id] }).then(() => window.patina.act("edit.delete")), id);
       await page.goto("about:blank");
       await t.until("it is gone from the server too", async () => (await t.stored()).length === 1);
+      same([], asked, "questions before going");
+    },
+  },
+  // #1123: a name was taken only once its box was left.
+  {
+    rule: "UNDO-1",
+    title: "a name being typed when the page is loaded again is kept, a finding's and an annotation's",
+    async play(t) {
+      const { page } = t;
+      const asked = [];
+      page.on("dialog", (d) => (asked.push(d.type()), d.accept()));
+      await t.draw();
+      await t.until("it is saved", async () => (await t.stored()).length === 1);
+      const [stored] = await t.stored();
+      await page.evaluate((id) => window.patina.act("objects.select", { ids: [id] }), stored.id);
+      await page.getByLabel("Name", { exact: true }).fill("Margin");
+      await page.reload();
+      await t.until("the annotation's name is kept", async () => (await t.stored())[0].properties?.name === "Margin");
+
+      const { id, slides } = t.project;
+      await api("POST", `/projects/${id}/metadata/set`, { slides: [slides.Multiplex], source: "user", pairs: [["Case", "DEMO-001"]] });
+      await api("PUT", `/projects/${id}/scans/none`, { catalog: "none", title: "None", scans: [{ key: "idc:00000000-0000-4000-8000-000000000001", case: "DEMO-001", name: "Chest", modality: "CT", images: 9 }] });
+      await api("POST", `/projects/${id}/findings`, { name: "Finding 1", color: "#ffb224", marks: [{ on: "slide", slide: String(slides.Multiplex), annotation: stored.id }] });
+      await t.reload();
+      const named = page.getByLabel("Finding's name");
+      await page.locator(".pickf").first().click();
+      await named.fill("Lesion in the left lobe");
+      await page.reload();
+      const names = async () => (await api("GET", `/projects/${id}/findings`)).findings.map((f) => f.name).join();
+      await t.until("the finding's name is kept", async () => (await names()) === "Lesion in the left lobe");
       same([], asked, "questions before going");
     },
   },

@@ -1,4 +1,5 @@
 import { mount } from "svelte";
+import "./lib/typed.js";
 import "./app.css";
 import "./viewer.css";
 import App from "./App.svelte";

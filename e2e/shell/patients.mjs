@@ -224,7 +224,7 @@ try {
   // As a server keeps them: DEMO-000's scan has two series, and a person
   // checked every third outline.
   const scanned = patients.filter((_, i) => i % 2 === 0);
-  const liver = (p, i, series) => ({ patient: p.id, values: [`idc:${uuid(i)}`, `1.2.${series}`, "Patina's model", i % 3 ? "no" : "yes", String(1_100_000 + ((i * 370_123) % 900_000) + series * 1000.5), String(45 + (i % 20) + 0.25)] });
+  const liver = (p, i, series) => ({ patient: p.id, values: [`idc:${uuid(i)}`, `1.2.${series}`, "Patina's model", i % 3 ? "no" : "yes", String(1_100_000 + ((i * 370_123) % 900_000) + series * 1000.5), String(45 + (i % 20) + 0.2512345)] });
   await call("PUT", `/projects/${id}/clinical/features-ct-liver`, {
     id: "features-ct-liver", name: "Liver on CT: features", level: "patient", origin: { from: "Measured by Patina on the project's scans" },
     headers: ["Scan", "Series", "Outlined by", "Outline checked by a person", "shape_volume", "intensity_mean"],
@@ -276,6 +276,8 @@ try {
   const measuredOn = page.locator("details[open] td a").first();
   assert.doesNotMatch(await measuredOn.innerText(), /idc:/);
   assert.match(await measuredOn.getAttribute("href"), /^#\/projects\/.+\/scans\//);
+  // Issue 1128: a number is rounded as in the list of patients.
+  assert.equal(await page.locator("details[open]").first().getByRole("row", { name: /^intensity_mean/ }).getByRole("cell").innerText(), "45.3");
   step("measured numbers are charted, plotted, listed for each scan and saved");
 
   // ---- several rows for one patient ----
@@ -293,6 +295,16 @@ try {
   await tests.getByRole("rowheader", { name: "Method" }).waitFor();
   assert.equal(await tests.locator("p").innerText(), "CC BY 4.0 · Source · Cite: Someone 2020");
   await fits(page, "a patient with several rows");
+  // Issue 1128: published numbers stay as published, but for what a
+  // computer's arithmetic left behind.
+  await call("PUT", `/projects/${id}/clinical/sizes`, {
+    id: "sizes", name: "Sizes", level: "patient", origin: { from: "https://example.org/sizes.csv" },
+    headers: ["Size", "Ratio"], rows: [["12.340000000000001", "1.23456789"]].map((values) => ({ patient: "DEMO-000", values })),
+  });
+  await page.reload();
+  const sizes = page.locator("details").filter({ hasText: "Sizes" });
+  await sizes.locator("summary").click();
+  assert.deepEqual(await sizes.locator("td").allInnerTexts(), ["12.34", "1.23456789"]);
   step("the rows a table has for one patient are one entry");
 
   // ---- treatments (issue 1031) ----

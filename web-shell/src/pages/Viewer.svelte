@@ -13,7 +13,7 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView, replaceGene, replaceChannels, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
+  import { route, href, replaceView, replaceGene, replaceChannels, replaceCompare, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { checks as slideChecks, isBlind, loadChecks, waits } from "../lib/checks.svelte.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
@@ -63,7 +63,8 @@
   import Contrast from "../parts/Contrast.svelte";
   import Flip from "../parts/Flip.svelte";
   import Gestures from "../parts/Gestures.svelte";
-  import { images, loadImages, nameOf, outlinesOn, siteScan, SLIDE } from "../lib/images.svelte.js";
+  import { scanTitle } from "../lib/cases.js";
+  import { images, loadImages, nameOf, titleOf, outlinesOn, siteScan, SLIDE } from "../lib/images.svelte.js";
   import { reads } from "../lib/reading.svelte.js";
   import { flip, remember, readExams, land, next, onePatient, sideBySide, dropped } from "../lib/flip.svelte.js";
   import { inCatalog } from "../lib/catalog.svelte.js";
@@ -443,7 +444,7 @@
   const backTo = $derived(route.project && !isGuide(route.project) ? href.project(route.project) : href.home());
   const backLabel = $derived(route.project && !isGuide(route.project) ? `Back to ${project?.name ?? "the project"}` : "Back to Home");
   const seriesName = $derived(viewer.page?.series?.series?.[viewer.page?.series?.current] ?? "");
-  const scanName = $derived(flip.scan ? (flip.scan.name === flip.scan.label ? [flip.patient?.name, flip.scan.label].filter(Boolean).join(" ") : nameOf(flip.scan)) : seriesName);
+  const scanName = $derived(flip.scan ? titleOf(flip.scan) : seriesName);
   // Which of the scans with its name: on the line above, where it isn't cut off.
   const numbered = $derived(scanOnly && !missing && flip.scan && flip.scan.name !== flip.scan.label ? flip.scan.which : null);
   const slideName = $derived(missing && missing !== "scan" ? "" : both ? (flip.patient?.name ?? `${flip.scan?.label ?? "Scan"} and ${flip.slide?.label ?? "slide"}`) : scanOnly ? scanName : (ui.slides.find((s) => s.id === route.slide)?.name ?? viewer.page?.place?.slide_name ?? ""));
@@ -543,6 +544,27 @@
   $effect(() => {
     const v = viewer.page?.place?.view;
     if (v && route.name === "viewer" && route.slide && !opening) replaceView(v);
+  });
+  // And the slide it is compared with, which a link brings back.
+  const otherSlide = $derived(viewer.page?.mode === "compare" ? (viewer.page.panes?.find((p) => p.pane === 1)?.slide ?? null) : null);
+  let bringing = $state(false);
+  async function compareWith(id) {
+    route.compare = null;
+    if (id === route.slide || id === otherSlide) return;
+    bringing = true;
+    try {
+      if ((await act("compare.open", { slide: id, pane: 1 })) === undefined) return;
+      if (ui.phone) await act("compare.layout", { rows: 2, cols: 1 });
+      for (let i = 0; i < 100 && otherSlide !== id; i++) await new Promise((r) => setTimeout(r, 50));
+    } finally {
+      bringing = false;
+    }
+  }
+  $effect(() => {
+    if (slideUp && !route.scan && route.compare) untrack(() => compareWith(route.compare));
+  });
+  $effect(() => {
+    if (slideUp && route.name === "viewer" && !route.scan && !route.compare && !bringing) replaceCompare(otherSlide);
   });
 
   // On a site that keeps no changes, the address holds the gene that the
@@ -909,7 +931,7 @@
   });
 </script>
 
-<svelte:window onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={(e) => (ownMove(e), touched(e))} onwheelcapture={ownMove} />
+<svelte:window onpopstate={() => (slideMenu = acctOpen = false)} onkeydowncapture={(e) => (ownKey(e), key(e))} onclick={closeAcct} onpointerdowncapture={(e) => (ownMove(e), touched(e))} onwheelcapture={ownMove} />
 
 {#snippet body()}
   {#if ["look", "annotate"].includes(now) && (viewer.status === "loading" || (still && opening))}
@@ -1073,7 +1095,7 @@
     <header class="float where" style:max-width={ui.phone ? `calc(100% - ${beside + 32}px)` : null}>
       <a class="back" href={backTo} title={backLabel} aria-label={backLabel}><Icon name="left" size={20} /></a>
       <button class="slidename" aria-haspopup="menu" aria-expanded={slideMenu} title="Other images, and the way out" onclick={() => (slideMenu = !slideMenu)}>
-        <span><small>{#if ui.phone && saysViewOnly()}View only ·{" "}{/if}{#if numbered}{numbered} ·{" "}{/if}{project?.name ?? (isGuide(route.project) ? "Guided tour" : route.project ? "Project" : "Scan")}</small><strong>{(numbered ? flip.scan.name : slideName) || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
+        <span><small>{#if ui.phone && saysViewOnly()}View only ·{" "}{/if}{#if numbered}{numbered} ·{" "}{/if}{project?.name ?? (isGuide(route.project) ? "Guided tour" : route.project ? "Project" : "Scan")}</small><strong>{(numbered ? scanTitle(flip.scan, flip.patient?.name) : slideName) || (route.scan ? "Scan" : "Slide")}</strong></span><Icon name={slideMenu ? "up" : "down"} size={16} />
       </button>
     </header>
     {#if flips && !ui.phone}<div class="float flip" role="group" aria-label="Which image"><Flip /></div>{/if}

@@ -835,10 +835,12 @@ the workflow.
 ## Usage counts
 
 Two things count visitors, and neither sets a cookie, keeps an IP address
-or gives anyone an id. The site tells visitors what is counted at
-`/privacy/` (`public/privacy/index.html`), and its terms at `/terms/`; the
-front page, the quick look and the web viewer link to them. Change that
-page in the same commit as anything counted here. The words are a draft
+or gives anyone an id. The site tells visitors what is counted, and what is
+kept for people who sign in, at `/privacy/` (`public/privacy/index.html`),
+and its terms at `/terms/`; the front page, the quick look and the web viewer
+link to them. Change those pages in the same commit as anything counted here,
+and as anything [accounts](#accounts) keep, set in the browser or pass to
+another company (`test/privacy.test.js` checks the main ones). The words are a draft
 that no lawyer has read, and whether a notice is enough, without asking
 first, depends on where visitors are: check before relying on it. **If you
 deploy this site yourself, rewrite both pages**: they speak for patina.bio.

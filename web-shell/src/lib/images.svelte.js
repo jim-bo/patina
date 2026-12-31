@@ -10,7 +10,7 @@
 // starts with the ID, as TCGA's do. Where nothing says who is who, the
 // images share one unnamed group.
 import { api, thumbnail } from "./api.js";
-import { pairValue as pair } from "./cases.js";
+import { pairValue as pair, scanTitle } from "./cases.js";
 import { href } from "./router.svelte.js";
 import { scanPicture } from "./scanpicture.js";
 import { publicSite, session } from "./session.svelte.js";
@@ -186,6 +186,9 @@ export function byPatient(slides, scans) {
 
 /// An image's name, numbered if another scan of the patient has the same.
 export const nameOf = (image) => (image.which ? `${image.name} (${image.which})` : image.name);
+
+/// A scan's title away from its patient's other images, as in a search.
+export const titleOf = (scan) => scanTitle(scan, images.patients.find((p) => p.scans.some((s) => s.key === scan.key))?.name, nameOf(scan));
 
 let asked = 0;
 /// Read what `project` holds into `images` (and `ui.slides`).

@@ -8,6 +8,7 @@
 // - a freehand line that encloses nothing files no finding, and says so (#796);
 // - a slide's drawing tool does nothing to the scan beside it, and says so (#695).
 //   At a laptop and a phone size;
+// - a scan opened by itself says whose it is, and which kind (#1121);
 // - "not for diagnosis" covers no outline's name on a phone held sideways (#969).
 //
 //   scripts/build-web.sh
@@ -77,6 +78,34 @@ async function run(size, options) {
 
   await open(`studies/${CT}`, CT);
   if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
+
+  // Whose scan it is, by itself (issue 1121).
+  const titled = async (kind) => {
+    const title = page.locator(".slidename strong");
+    const want = `PHANTOM-001 ${kind} · `;
+    const says = await title.innerText();
+    ok(says.startsWith(want) && says.length > want.length, `the ${kind}'s title says whose it is: ${says}`);
+    ok((await page.title()).startsWith(want), `and so does the tab's: ${await page.title()}`);
+    // A narrow screen may cut the study's name off, not the patient's.
+    const seen = await title.evaluate((el, n) => {
+      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange();
+      r.setStart(text, 0);
+      r.setEnd(text, n);
+      return r.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1;
+    }, want.length - 3);
+    ok(seen, `with the patient and the kind in sight (${kind})`);
+    await shot(`title-${kind}`);
+  };
+  await titled("CT");
+
+  // The search finds a scan by its patient and by its kind.
+  for (const words of ["phantom-001", "PET"]) {
+    await page.getByRole("button", { name: /^Find anything/ }).click();
+    await page.getByRole("textbox", { name: "Find anything" }).fill(words);
+    const found = (await page.getByRole("option").allInnerTexts()).filter((o) => o.startsWith("PHANTOM-001 PET · "));
+    ok(found.length === 1, `the search for ${words} finds the PET: ${found}`);
+    await page.keyboard.press("Escape");
+  }
 
   // Two structures of one name.
   const list = page.locator(".published").first();
@@ -157,6 +186,7 @@ async function run(size, options) {
   const [, , slice, zoom] = JSON.parse(ct), [, , middle] = JSON.parse(fresh);
   ok(slice !== middle && zoom > 1, `the CT is moved and zoomed (${ct}, opened as ${fresh})`);
   await flip("PET", PET);
+  await titled("PET");
   await act("series.window", { width: 9000, center: 3000 });
   await slices(-2, "ArrowUp", "ArrowUp");
   const pet = await state();

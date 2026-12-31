@@ -7,6 +7,8 @@
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { route, go, href } from "../lib/router.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
+  import { nameOf } from "../lib/images.svelte.js";
+  import { scanTitle } from "../lib/cases.js";
   import { tours, loadTours, prepared } from "../lib/tour.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
   let state = $state(null);
@@ -71,7 +73,7 @@
   <label>Compare with
     <select value={route.scan ?? others.find((s) => s.id === other || s.name === other)?.id ?? ""} onchange={(e) => open(e.currentTarget.value)}>
       <option value="">{scans.length ? "Pick a scan or slide…" : "Pick a slide…"}</option>
-      {#if scans.length}<optgroup label="This patient's scans">{#each scans as s (s.key)}<option value={s.key}>{s.name}</option>{/each}</optgroup>{/if}
+      {#if scans.length}<optgroup label="This patient's scans">{#each scans as s (s.key)}<option value={s.key}>{scanTitle(s, null, nameOf(s))}</option>{/each}</optgroup>{/if}
       {#each others as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
     </select>
   </label>

@@ -5,6 +5,7 @@
 // see: the server finds and counts them, and there are no tables to change.
 import { api } from "./api.js";
 import { change } from "./organise.svelte.js";
+import { num } from "./numbers.js";
 import { ALL } from "./router.svelte.js";
 
 const fresh = () => ({
@@ -199,7 +200,7 @@ export function inWords(f) {
 
 // ---- words and numbers ----
 
-export const num = (n) => (n && Math.abs(n) < 0.1 ? String(Number(n.toPrecision(3))) : Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1)).toLocaleString("en"));
+export { num };
 /// Beside an axis, where there is little room: 1.5M.
 export const tick = (n) => (Math.abs(n) >= 1e5 ? n.toLocaleString("en", { notation: "compact", maximumFractionDigits: 2 }) : num(n));
 export const rangeText = ({ from, to }, unit = "") => `${num(from)} to under ${num(to)}${unit ? ` ${unit}` : ""}`;
