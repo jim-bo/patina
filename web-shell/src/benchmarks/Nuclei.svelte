@@ -88,8 +88,12 @@
         <p>By cancer type: {#each o.kinds as k, i (k.name)}{i ? "; " : ""}{k.name.toLowerCase()} {k.text} ({k.count}{k.state === "early" ? ", small sample" : ""}){/each}.</p>
       {/if}
       {#if o.methods[ids[0]].worst != null}<p>Expect some bad fields: on the worst tenth of these images, scores fell to {range(ids.map((id) => o.methods[id].worst))}.</p>{/if}
-      {#if o.id === "breast"}<p>How well do people agree? Six pathologists, compared with each other on up to {people.images} of these images, scored {people.mean}. The closest two reached {people.high}, and the furthest apart {people.low}.</p>{/if}
+      {#if o.others?.length}
+        <p>On other images, marked by other people: {#each o.others as k, i (k.name)}{i ? "; " : ""}{k.text} on {k.name} ({k.count}, found {k.found}){/each}. Don’t compare these with the scores above.</p>
+      {/if}
+      {#if o.id === "breast"}<p>How well do people agree? Six pathologists, compared with each other on up to {people.images} images of NuCLS, scored {people.mean}. The closest two reached {people.high}, and the furthest apart {people.low}.</p>{/if}
       {#if pictured(o.id)}
+        <h3>See it on {o.id === "breast" ? "NuCLS" : "PUMA"} images</h3>
         <Outlined organ={o.id} />
       {:else}
         <div class="box gap"><p>{#if o.set === "OCELOT"}These images come from <a href="https://zenodo.org/records/8417503" target="_blank" rel="noopener">OCELOT</a>, which allows research use only, so they aren’t shown here.{" "}{/if}Breast and skin have pictures.</p>

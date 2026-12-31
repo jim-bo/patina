@@ -123,18 +123,21 @@
   "nuclei": {
    "type": "he",
    "name": "Find nuclei",
-   "line": "Three methods. They found 70 to 89 of every 100 nuclei in the eight organs with enough patients, and as few as 63 in small samples of others.",
+   "line": "Three methods. They found 62 to 84 of every 100 nuclei, depending on the method and the organ. 14 organs have enough patients for a score.",
    "title": "Finding nuclei on H&E",
-   "lead": "Three methods, 960 images, cancers of eight organs. All three find most nuclei. None finds them all, and each cancer has fields where they do badly.",
+   "lead": "Three methods, 1,549 images, cancers of 14 organs. All three find most nuclei. None finds them all, and each cancer has fields where they do badly.",
    "chart": "Score by organ. Choose one to see more",
    "axis": "Score (F1): 1 means every marked nucleus found and nothing else outlined. Lines show the 95% range. Compare only rows with the same set name: other people marked the other sets.",
    "watch": [
     "Small gaps between the methods mean little. The figure doesn’t say which one is best.",
+    "People don’t score 1 either. Three students who marked 27 images of Pan-Cancer without help agreed with each other at 0.87.",
+    "The marks of Pan-Cancer began as a network’s outlines, which students corrected. That may flatter the methods.",
+    "Colon and rectum are the hardest of the cancers in Pan-Cancer.",
     "Some nuclei that you can see have no mark. A method that finds one of them is counted as wrong.",
     "Coarse scans: StarDist needs 1 µm per pixel or finer. KongNet needs 0.5.",
-    "Don’t use “Nuclei by threshold” on H&E. It found 17 to 48 of every 100."
+    "Don’t use “Nuclei by threshold” on H&E. It found 18 to 48 of every 100."
    ],
-   "how": "A nucleus counts as found when its centre is within 3 µm of a marked one. Images: PUMA, NuCLS, and OCELOT by Lunit. The outlines in the pictures were drawn on 31 December 2026.",
+   "how": "A nucleus counts as found when its centre is within 3 µm of a marked one. Images: Pan-Cancer-Nuclei-Seg (here Pan-Cancer), PUMA, NuCLS, and OCELOT by Lunit. The outlines in the pictures were drawn on 31 December 2026.",
    "state": "tested",
    "rows": [],
    "sources": [
@@ -982,13 +985,13 @@
   {
    "id": "breast",
    "name": "Breast",
-   "about": "Invasive breast cancer",
+   "about": "Carcinoma",
    "cells": {
     "nuclei": {
      "state": "ok",
-     "text": "0.76–0.83",
-     "note": "found 80–88%",
-     "set": "NuCLS, 122 patients"
+     "text": "0.81–0.84",
+     "note": "found 72–76%",
+     "set": "Pan-Cancer, 94 patients"
     },
     "celltypes": {
      "state": "early",
@@ -1001,6 +1004,347 @@
      "text": "0.78",
      "note": "tumour",
      "set": "BCSS, 45 slides"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "lung",
+   "name": "Lung",
+   "about": "",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.79–0.84",
+     "note": "found 68–76%",
+     "set": "Pan-Cancer, 167 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "77%",
+     "note": "right type",
+     "set": "PanNuke, 50 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "anatomy": {
+     "state": "ok",
+     "text": "0.94",
+     "note": "lungs"
+    }
+   },
+   "kinds": [
+    {
+     "name": "Squamous cell",
+     "state": "ok",
+     "text": "0.80–0.85",
+     "found": "69–78%",
+     "count": "89 patients"
+    },
+    {
+     "name": "Adenocarcinoma",
+     "state": "ok",
+     "text": "0.77–0.82",
+     "found": "67–73%",
+     "count": "78 patients"
+    }
+   ]
+  },
+  {
+   "id": "colon",
+   "name": "Colon and rectum",
+   "about": "",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.74–0.82",
+     "note": "found 62–73%",
+     "set": "Pan-Cancer, 154 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "89%",
+     "note": "right type",
+     "set": "PanNuke, 50 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "outcome": {
+     "state": "ok",
+     "text": "0.95",
+     "note": "AUROC",
+     "set": "CPTAC, 105 patients"
+    },
+    "anatomy": {
+     "state": "wait",
+     "text": "Not split yet"
+    }
+   },
+   "kinds": [
+    {
+     "name": "Colon",
+     "state": "ok",
+     "text": "0.73–0.80",
+     "found": "61–71%",
+     "count": "83 patients"
+    },
+    {
+     "name": "Rectum",
+     "state": "ok",
+     "text": "0.75–0.84",
+     "found": "64–76%",
+     "count": "71 patients"
+    }
+   ]
+  },
+  {
+   "id": "prostate",
+   "name": "Prostate",
+   "about": "Adenocarcinoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.84–0.86",
+     "note": "found 76–79%",
+     "set": "Pan-Cancer, 76 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "92%",
+     "note": "right type",
+     "set": "PanNuke, 50 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "anatomy": {
+     "state": "ok",
+     "text": "0.80",
+     "note": "prostate"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "skin",
+   "name": "Skin",
+   "about": "Melanoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.79–0.84",
+     "note": "found 69–76%",
+     "set": "Pan-Cancer, 82 patients"
+    },
+    "celltypes": {
+     "state": "ok",
+     "text": "69%",
+     "note": "right type",
+     "set": "PUMA, 205 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "stomach",
+   "name": "Stomach",
+   "about": "Adenocarcinoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.79–0.83",
+     "note": "found 69–76%",
+     "set": "Pan-Cancer, 86 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "88%",
+     "note": "right type",
+     "set": "PanNuke, 48 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "anatomy": {
+     "state": "wait",
+     "text": "Not split yet"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "bladder",
+   "name": "Bladder",
+   "about": "Urothelial carcinoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.83–0.85",
+     "note": "found 75–77%",
+     "set": "Pan-Cancer, 73 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "91%",
+     "note": "right type",
+     "set": "PanNuke, 50 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "anatomy": {
+     "state": "wait",
+     "text": "Not split yet"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "endometrium",
+   "name": "Endometrium",
+   "about": "",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.81–0.85",
+     "note": "found 72–79%",
+     "set": "Pan-Cancer, 87 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "89%",
+     "note": "right type",
+     "set": "PanNuke, 50 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    }
+   },
+   "kinds": [
+    {
+     "name": "Endometrioid",
+     "state": "ok",
+     "text": "0.81–0.85",
+     "found": "72–79%",
+     "count": "65 patients"
+    },
+    {
+     "name": "Serous",
+     "state": "ok",
+     "text": "0.80–0.85",
+     "found": "71–80%",
+     "count": "20 patients"
+    }
+   ]
+  },
+  {
+   "id": "cervix",
+   "name": "Cervix",
+   "about": "Mostly squamous cell carcinoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.82–0.87",
+     "note": "found 73–81%",
+     "set": "Pan-Cancer, 85 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "86%",
+     "note": "right type",
+     "set": "PanNuke, 50 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "pancreas",
+   "name": "Pancreas",
+   "about": "Mostly adenocarcinoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.81–0.85",
+     "note": "found 71–77%",
+     "set": "Pan-Cancer, 70 patients"
+    },
+    "celltypes": {
+     "state": "early",
+     "text": "74%",
+     "note": "right type",
+     "set": "PanNuke, 28 images"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "anatomy": {
+     "state": "wait",
+     "text": "Not split yet"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "brain",
+   "name": "Brain",
+   "about": "Glioblastoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.79–0.89",
+     "note": "found 67–84%",
+     "set": "Pan-Cancer, 75 patients"
+    },
+    "celltypes": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "anatomy": {
+     "state": "wait",
+     "text": "Not split yet"
+    }
+   },
+   "kinds": []
+  },
+  {
+   "id": "eye",
+   "name": "Eye",
+   "about": "Melanoma",
+   "cells": {
+    "nuclei": {
+     "state": "ok",
+     "text": "0.76–0.83",
+     "note": "found 65–78%",
+     "set": "Pan-Cancer, 50 patients"
+    },
+    "celltypes": {
+     "state": "gap",
+     "text": "Not tested"
+    },
+    "tissue": {
+     "state": "gap",
+     "text": "Not tested"
     }
    },
    "kinds": []
@@ -1057,101 +1401,6 @@
    ]
   },
   {
-   "id": "endometrium",
-   "name": "Endometrium",
-   "about": "",
-   "cells": {
-    "nuclei": {
-     "state": "ok",
-     "text": "0.75–0.78",
-     "note": "found 70–73%",
-     "set": "OCELOT, 52 patients"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "89%",
-     "note": "right type",
-     "set": "PanNuke, 50 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    }
-   },
-   "kinds": [
-    {
-     "name": "Endometrioid",
-     "state": "ok",
-     "text": "0.75–0.78",
-     "found": "71–74%",
-     "count": "39 patients"
-    },
-    {
-     "name": "Serous",
-     "state": "early",
-     "text": "0.74–0.77",
-     "found": "70–71%",
-     "count": "13 patients"
-    }
-   ]
-  },
-  {
-   "id": "stomach",
-   "name": "Stomach",
-   "about": "Adenocarcinoma",
-   "cells": {
-    "nuclei": {
-     "state": "ok",
-     "text": "0.79–0.82",
-     "note": "found 81–84%",
-     "set": "OCELOT, 26 patients"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "88%",
-     "note": "right type",
-     "set": "PanNuke, 48 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "anatomy": {
-     "state": "wait",
-     "text": "Not split yet"
-    }
-   },
-   "kinds": []
-  },
-  {
-   "id": "bladder",
-   "name": "Bladder",
-   "about": "Urothelial carcinoma",
-   "cells": {
-    "nuclei": {
-     "state": "ok",
-     "text": "0.76–0.81",
-     "note": "found 76–81%",
-     "set": "OCELOT, 25 patients"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "91%",
-     "note": "right type",
-     "set": "PanNuke, 50 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "anatomy": {
-     "state": "wait",
-     "text": "Not split yet"
-    }
-   },
-   "kinds": []
-  },
-  {
    "id": "head-and-neck",
    "name": "Head and neck",
    "about": "Squamous cell carcinoma",
@@ -1171,93 +1420,6 @@
     "tissue": {
      "state": "gap",
      "text": "Not tested"
-    }
-   },
-   "kinds": []
-  },
-  {
-   "id": "prostate",
-   "name": "Prostate",
-   "about": "Adenocarcinoma",
-   "cells": {
-    "nuclei": {
-     "state": "ok",
-     "text": "0.81–0.82",
-     "note": "found 78–83%",
-     "set": "OCELOT, 15 patients"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "92%",
-     "note": "right type",
-     "set": "PanNuke, 50 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "anatomy": {
-     "state": "ok",
-     "text": "0.80",
-     "note": "prostate"
-    }
-   },
-   "kinds": []
-  },
-  {
-   "id": "skin",
-   "name": "Skin",
-   "about": "Melanoma, half of the images from metastases",
-   "cells": {
-    "nuclei": {
-     "state": "ok",
-     "text": "0.87–0.91",
-     "note": "found 80–89%",
-     "set": "PUMA, 100 cases"
-    },
-    "celltypes": {
-     "state": "ok",
-     "text": "69%",
-     "note": "right type",
-     "set": "PUMA, 205 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    }
-   },
-   "kinds": []
-  },
-  {
-   "id": "colon",
-   "name": "Colon and rectum",
-   "about": "",
-   "cells": {
-    "nuclei": {
-     "state": "early",
-     "text": "0.72–0.83",
-     "note": "found 69–78%",
-     "set": "PanNuke, 20 images"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "89%",
-     "note": "right type",
-     "set": "PanNuke, 50 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "outcome": {
-     "state": "ok",
-     "text": "0.95",
-     "note": "AUROC",
-     "set": "CPTAC, 105 patients"
-    },
-    "anatomy": {
-     "state": "wait",
-     "text": "Not split yet"
     }
    },
    "kinds": []
@@ -1283,63 +1445,6 @@
      "state": "few",
      "text": "2 slides",
      "note": "too few for a score"
-    }
-   },
-   "kinds": []
-  },
-  {
-   "id": "lung",
-   "name": "Lung",
-   "about": "",
-   "cells": {
-    "nuclei": {
-     "state": "early",
-     "text": "0.77–0.80",
-     "note": "found 65–72%",
-     "set": "PanNuke, 20 images"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "77%",
-     "note": "right type",
-     "set": "PanNuke, 50 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "anatomy": {
-     "state": "ok",
-     "text": "0.94",
-     "note": "lungs"
-    }
-   },
-   "kinds": []
-  },
-  {
-   "id": "pancreas",
-   "name": "Pancreas",
-   "about": "",
-   "cells": {
-    "nuclei": {
-     "state": "early",
-     "text": "0.78–0.84",
-     "note": "found 73–81%",
-     "set": "PanNuke, 20 images"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "74%",
-     "note": "right type",
-     "set": "PanNuke, 28 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "anatomy": {
-     "state": "wait",
-     "text": "Not split yet"
     }
    },
    "kinds": []
@@ -1449,30 +1554,6 @@
    "kinds": []
   },
   {
-   "id": "cervix",
-   "name": "Cervix",
-   "about": "",
-   "cells": {
-    "nuclei": {
-     "state": "early",
-     "text": "0.79–0.85",
-     "note": "found 70–82%",
-     "set": "PanNuke, 20 images"
-    },
-    "celltypes": {
-     "state": "early",
-     "text": "86%",
-     "note": "right type",
-     "set": "PanNuke, 50 images"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    }
-   },
-   "kinds": []
-  },
-  {
    "id": "oesophagus",
    "name": "Oesophagus",
    "about": "",
@@ -1551,78 +1632,599 @@
     }
    },
    "kinds": []
-  },
-  {
-   "id": "brain",
-   "name": "Brain",
-   "about": "",
-   "cells": {
-    "nuclei": {
-     "state": "few",
-     "text": "10 images",
-     "note": "too few for a score"
-    },
-    "celltypes": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "tissue": {
-     "state": "gap",
-     "text": "Not tested"
-    },
-    "anatomy": {
-     "state": "wait",
-     "text": "Not split yet"
-    }
-   },
-   "kinds": []
   }
  ],
  "nuclei": {
   "breast": {
-   "set": "NuCLS",
-   "count": "122 patients",
-   "images": 356,
+   "set": "Pan-Cancer",
+   "count": "94 patients",
+   "images": 98,
    "state": "ok",
+   "threshold": 0.3668,
    "methods": {
     "stardist-he": {
-     "f1": 0.8336,
-     "low": 0.8207,
-     "high": 0.8459,
-     "found": 0.8812,
-     "right": 0.791,
-     "original": 0.7844,
+     "f1": 0.8305,
+     "low": 0.8123,
+     "high": 0.8463,
+     "found": 0.7637,
+     "right": 0.91,
+     "original": 0.7219,
      "seen": "no",
-     "worst": 0.6158
+     "worst": 0.1987
     },
     "kongnet-he": {
-     "f1": 0.759,
-     "low": 0.7458,
-     "high": 0.7709,
-     "found": 0.8016,
-     "right": 0.7208,
-     "original": 0.7582,
+     "f1": 0.8122,
+     "low": 0.7872,
+     "high": 0.8344,
+     "found": 0.7169,
+     "right": 0.9368,
+     "original": 0.8141,
      "seen": "unknown",
-     "worst": 0.5348
+     "worst": 0.2664
     },
     "cellpose-sam": {
-     "f1": 0.8016,
-     "low": 0.791,
-     "high": 0.8116,
-     "found": 0.8506,
-     "right": 0.758,
-     "original": 0.7949,
+     "f1": 0.842,
+     "low": 0.8224,
+     "high": 0.8593,
+     "found": 0.7461,
+     "right": 0.9661,
+     "original": 0.833,
      "seen": "unknown",
-     "worst": 0.5964
+     "worst": 0.2187
     }
    },
-   "threshold": 0.2773
+   "others": [
+    {
+     "name": "NuCLS",
+     "state": "ok",
+     "text": "0.76–0.83",
+     "found": "80–88%",
+     "count": "122 patients"
+    }
+   ]
+  },
+  "lung": {
+   "set": "Pan-Cancer",
+   "count": "167 patients",
+   "images": 193,
+   "state": "ok",
+   "threshold": 0.3102,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8106,
+     "low": 0.796,
+     "high": 0.8236,
+     "found": 0.7444,
+     "right": 0.8897,
+     "original": 0.7061,
+     "seen": "no",
+     "worst": 0.483
+    },
+    "kongnet-he": {
+     "f1": 0.7852,
+     "low": 0.7688,
+     "high": 0.8017,
+     "found": 0.6827,
+     "right": 0.924,
+     "original": 0.7856,
+     "seen": "unknown",
+     "worst": 0.4579
+    },
+    "cellpose-sam": {
+     "f1": 0.8404,
+     "low": 0.8304,
+     "high": 0.8511,
+     "found": 0.7625,
+     "right": 0.9362,
+     "original": 0.8297,
+     "seen": "unknown",
+     "worst": 0.5488
+    }
+   },
+   "others": [],
+   "kinds": [
+    {
+     "name": "Squamous cell",
+     "state": "ok",
+     "text": "0.80–0.85",
+     "found": "69–78%",
+     "count": "89 patients"
+    },
+    {
+     "name": "Adenocarcinoma",
+     "state": "ok",
+     "text": "0.77–0.82",
+     "found": "67–73%",
+     "count": "78 patients"
+    }
+   ]
+  },
+  "colon": {
+   "set": "Pan-Cancer",
+   "count": "154 patients",
+   "images": 184,
+   "state": "ok",
+   "threshold": 0.1794,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.77,
+     "low": 0.7516,
+     "high": 0.7865,
+     "found": 0.6771,
+     "right": 0.8925,
+     "original": 0.613,
+     "seen": "no",
+     "worst": 0.5056
+    },
+    "kongnet-he": {
+     "f1": 0.7402,
+     "low": 0.7171,
+     "high": 0.7611,
+     "found": 0.624,
+     "right": 0.9095,
+     "original": 0.7423,
+     "seen": "unknown",
+     "worst": 0.3483
+    },
+    "cellpose-sam": {
+     "f1": 0.8163,
+     "low": 0.7983,
+     "high": 0.8321,
+     "found": 0.7345,
+     "right": 0.9186,
+     "original": 0.8097,
+     "seen": "unknown",
+     "worst": 0.5578
+    }
+   },
+   "others": [],
+   "kinds": [
+    {
+     "name": "Colon",
+     "state": "ok",
+     "text": "0.73–0.80",
+     "found": "61–71%",
+     "count": "83 patients"
+    },
+    {
+     "name": "Rectum",
+     "state": "ok",
+     "text": "0.75–0.84",
+     "found": "64–76%",
+     "count": "71 patients"
+    }
+   ]
+  },
+  "prostate": {
+   "set": "Pan-Cancer",
+   "count": "76 patients",
+   "images": 88,
+   "state": "ok",
+   "threshold": 0.3524,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8519,
+     "low": 0.8385,
+     "high": 0.8649,
+     "found": 0.7859,
+     "right": 0.9301,
+     "original": 0.7384,
+     "seen": "no",
+     "worst": 0.5755
+    },
+    "kongnet-he": {
+     "f1": 0.8359,
+     "low": 0.8174,
+     "high": 0.8535,
+     "found": 0.758,
+     "right": 0.9316,
+     "original": 0.8375,
+     "seen": "unknown",
+     "worst": 0.4894
+    },
+    "cellpose-sam": {
+     "f1": 0.8606,
+     "low": 0.8422,
+     "high": 0.8768,
+     "found": 0.7777,
+     "right": 0.9631,
+     "original": 0.8428,
+     "seen": "unknown",
+     "worst": 0.6236
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.81–0.82",
+     "found": "78–83%",
+     "count": "15 patients"
+    }
+   ],
+   "about": "Adenocarcinoma"
+  },
+  "skin": {
+   "set": "Pan-Cancer",
+   "count": "82 patients",
+   "images": 97,
+   "state": "ok",
+   "threshold": 0.3387,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8028,
+     "low": 0.7738,
+     "high": 0.8275,
+     "found": 0.7321,
+     "right": 0.8886,
+     "original": 0.6884,
+     "seen": "no",
+     "worst": 0.3223
+    },
+    "kongnet-he": {
+     "f1": 0.7933,
+     "low": 0.7583,
+     "high": 0.8258,
+     "found": 0.6929,
+     "right": 0.9277,
+     "original": 0.796,
+     "seen": "unknown",
+     "worst": 0.3561
+    },
+    "cellpose-sam": {
+     "f1": 0.8429,
+     "low": 0.8274,
+     "high": 0.8586,
+     "found": 0.7585,
+     "right": 0.9483,
+     "original": 0.8388,
+     "seen": "unknown",
+     "worst": 0.4544
+    }
+   },
+   "others": [
+    {
+     "name": "PUMA",
+     "state": "ok",
+     "text": "0.87–0.91",
+     "found": "80–89%",
+     "count": "100 cases"
+    }
+   ],
+   "about": "Melanoma"
+  },
+  "stomach": {
+   "set": "Pan-Cancer",
+   "count": "86 patients",
+   "images": 99,
+   "state": "ok",
+   "threshold": 0.3664,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8308,
+     "low": 0.8118,
+     "high": 0.8469,
+     "found": 0.7615,
+     "right": 0.9139,
+     "original": 0.7169,
+     "seen": "no",
+     "worst": 0.5565
+    },
+    "kongnet-he": {
+     "f1": 0.7892,
+     "low": 0.766,
+     "high": 0.8111,
+     "found": 0.6901,
+     "right": 0.9214,
+     "original": 0.7942,
+     "seen": "unknown",
+     "worst": 0.4021
+    },
+    "cellpose-sam": {
+     "f1": 0.8331,
+     "low": 0.8153,
+     "high": 0.8485,
+     "found": 0.7503,
+     "right": 0.9363,
+     "original": 0.8285,
+     "seen": "unknown",
+     "worst": 0.4923
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.79–0.82",
+     "found": "81–84%",
+     "count": "26 patients"
+    }
+   ],
+   "about": "Adenocarcinoma"
+  },
+  "bladder": {
+   "set": "Pan-Cancer",
+   "count": "73 patients",
+   "images": 93,
+   "state": "ok",
+   "threshold": 0.4611,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8322,
+     "low": 0.8024,
+     "high": 0.8589,
+     "found": 0.771,
+     "right": 0.9038,
+     "original": 0.7248,
+     "seen": "no",
+     "worst": 0.3768
+    },
+    "kongnet-he": {
+     "f1": 0.8311,
+     "low": 0.7999,
+     "high": 0.8589,
+     "found": 0.7453,
+     "right": 0.9392,
+     "original": 0.8313,
+     "seen": "unknown",
+     "worst": 0.2574
+    },
+    "cellpose-sam": {
+     "f1": 0.8476,
+     "low": 0.8235,
+     "high": 0.8693,
+     "found": 0.7694,
+     "right": 0.9435,
+     "original": 0.8375,
+     "seen": "unknown",
+     "worst": 0.3393
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.76–0.81",
+     "found": "76–81%",
+     "count": "25 patients"
+    }
+   ],
+   "about": "Urothelial carcinoma"
+  },
+  "endometrium": {
+   "set": "Pan-Cancer",
+   "count": "87 patients",
+   "images": 100,
+   "state": "ok",
+   "threshold": 0.2711,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8284,
+     "low": 0.8116,
+     "high": 0.8437,
+     "found": 0.7812,
+     "right": 0.8816,
+     "original": 0.6967,
+     "seen": "no",
+     "worst": 0.6249
+    },
+    "kongnet-he": {
+     "f1": 0.8061,
+     "low": 0.7852,
+     "high": 0.8267,
+     "found": 0.7192,
+     "right": 0.9168,
+     "original": 0.8077,
+     "seen": "unknown",
+     "worst": 0.537
+    },
+    "cellpose-sam": {
+     "f1": 0.8525,
+     "low": 0.8345,
+     "high": 0.8699,
+     "found": 0.7906,
+     "right": 0.9249,
+     "original": 0.844,
+     "seen": "unknown",
+     "worst": 0.6297
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.75–0.78",
+     "found": "70–73%",
+     "count": "52 patients"
+    }
+   ],
+   "kinds": [
+    {
+     "name": "Endometrioid",
+     "state": "ok",
+     "text": "0.81–0.85",
+     "found": "72–79%",
+     "count": "65 patients"
+    },
+    {
+     "name": "Serous",
+     "state": "ok",
+     "text": "0.80–0.85",
+     "found": "71–80%",
+     "count": "20 patients"
+    }
+   ]
+  },
+  "cervix": {
+   "set": "Pan-Cancer",
+   "count": "85 patients",
+   "images": 100,
+   "state": "ok",
+   "threshold": 0.2698,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8462,
+     "low": 0.8306,
+     "high": 0.8609,
+     "found": 0.787,
+     "right": 0.915,
+     "original": 0.7334,
+     "seen": "no",
+     "worst": 0.4816
+    },
+    "kongnet-he": {
+     "f1": 0.8155,
+     "low": 0.79,
+     "high": 0.8362,
+     "found": 0.726,
+     "right": 0.9301,
+     "original": 0.8179,
+     "seen": "unknown",
+     "worst": 0.3903
+    },
+    "cellpose-sam": {
+     "f1": 0.8686,
+     "low": 0.855,
+     "high": 0.8818,
+     "found": 0.8075,
+     "right": 0.9397,
+     "original": 0.8611,
+     "seen": "unknown",
+     "worst": 0.585
+    }
+   },
+   "others": [],
+   "about": "Mostly squamous cell carcinoma"
+  },
+  "pancreas": {
+   "set": "Pan-Cancer",
+   "count": "70 patients",
+   "images": 97,
+   "state": "ok",
+   "threshold": 0.4167,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8422,
+     "low": 0.826,
+     "high": 0.8569,
+     "found": 0.7719,
+     "right": 0.9266,
+     "original": 0.7569,
+     "seen": "no",
+     "worst": 0.4942
+    },
+    "kongnet-he": {
+     "f1": 0.8103,
+     "low": 0.7869,
+     "high": 0.8323,
+     "found": 0.7133,
+     "right": 0.938,
+     "original": 0.8108,
+     "seen": "unknown",
+     "worst": 0.4909
+    },
+    "cellpose-sam": {
+     "f1": 0.8523,
+     "low": 0.8333,
+     "high": 0.8698,
+     "found": 0.7647,
+     "right": 0.9626,
+     "original": 0.8452,
+     "seen": "unknown",
+     "worst": 0.4372
+    }
+   },
+   "others": [],
+   "about": "Mostly adenocarcinoma"
+  },
+  "brain": {
+   "set": "Pan-Cancer",
+   "count": "75 patients",
+   "images": 92,
+   "state": "ok",
+   "threshold": 0.4801,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8405,
+     "low": 0.8256,
+     "high": 0.8551,
+     "found": 0.7747,
+     "right": 0.9185,
+     "original": 0.75,
+     "seen": "no",
+     "worst": 0.6237
+    },
+    "kongnet-he": {
+     "f1": 0.7895,
+     "low": 0.757,
+     "high": 0.8191,
+     "found": 0.6711,
+     "right": 0.9586,
+     "original": 0.7922,
+     "seen": "unknown",
+     "worst": 0.4469
+    },
+    "cellpose-sam": {
+     "f1": 0.8867,
+     "low": 0.8704,
+     "high": 0.9008,
+     "found": 0.8355,
+     "right": 0.9445,
+     "original": 0.8709,
+     "seen": "unknown",
+     "worst": 0.4588
+    }
+   },
+   "others": [],
+   "about": "Glioblastoma"
+  },
+  "eye": {
+   "set": "Pan-Cancer",
+   "count": "50 patients",
+   "images": 89,
+   "state": "ok",
+   "threshold": 0.3638,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7905,
+     "low": 0.757,
+     "high": 0.8224,
+     "found": 0.7536,
+     "right": 0.8313,
+     "original": 0.6918,
+     "seen": "no",
+     "worst": 0.0
+    },
+    "kongnet-he": {
+     "f1": 0.7551,
+     "low": 0.6988,
+     "high": 0.8054,
+     "found": 0.6543,
+     "right": 0.8928,
+     "original": 0.7556,
+     "seen": "unknown",
+     "worst": 0.0208
+    },
+    "cellpose-sam": {
+     "f1": 0.8338,
+     "low": 0.8063,
+     "high": 0.8562,
+     "found": 0.7791,
+     "right": 0.8967,
+     "original": 0.8308,
+     "seen": "unknown",
+     "worst": 0.0
+    }
+   },
+   "others": [],
+   "about": "Melanoma"
   },
   "kidney": {
    "set": "OCELOT",
    "count": "72 patients",
    "images": 175,
    "state": "ok",
+   "threshold": 0.4711,
    "methods": {
     "stardist-he": {
      "f1": 0.8472,
@@ -1655,7 +2257,7 @@
      "worst": 0.5194
     }
    },
-   "threshold": 0.4711,
+   "others": [],
    "kinds": [
     {
      "name": "Chromophobe",
@@ -1680,146 +2282,12 @@
     }
    ]
   },
-  "endometrium": {
-   "set": "OCELOT",
-   "count": "52 patients",
-   "images": 121,
-   "state": "ok",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7522,
-     "low": 0.7211,
-     "high": 0.7768,
-     "found": 0.7311,
-     "right": 0.7747,
-     "original": 0.7075,
-     "seen": "no",
-     "worst": 0.1507
-    },
-    "kongnet-he": {
-     "f1": 0.7521,
-     "low": 0.7227,
-     "high": 0.7766,
-     "found": 0.7047,
-     "right": 0.8064,
-     "original": 0.7419,
-     "seen": "unknown",
-     "worst": 0.2027
-    },
-    "cellpose-sam": {
-     "f1": 0.7767,
-     "low": 0.7492,
-     "high": 0.8012,
-     "found": 0.7249,
-     "right": 0.8365,
-     "original": 0.7794,
-     "seen": "unknown",
-     "worst": 0.1962
-    }
-   },
-   "threshold": 0.2236,
-   "kinds": [
-    {
-     "name": "Endometrioid",
-     "state": "ok",
-     "text": "0.75–0.78",
-     "found": "71–74%",
-     "count": "39 patients"
-    },
-    {
-     "name": "Serous",
-     "state": "early",
-     "text": "0.74–0.77",
-     "found": "70–71%",
-     "count": "13 patients"
-    }
-   ]
-  },
-  "stomach": {
-   "set": "OCELOT",
-   "count": "26 patients",
-   "images": 60,
-   "state": "ok",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7912,
-     "low": 0.7665,
-     "high": 0.8135,
-     "found": 0.8297,
-     "right": 0.756,
-     "original": 0.7756,
-     "seen": "no",
-     "worst": 0.2374
-    },
-    "kongnet-he": {
-     "f1": 0.7982,
-     "low": 0.7723,
-     "high": 0.822,
-     "found": 0.8362,
-     "right": 0.7635,
-     "original": 0.7894,
-     "seen": "unknown",
-     "worst": 0.2381
-    },
-    "cellpose-sam": {
-     "f1": 0.8171,
-     "low": 0.7907,
-     "high": 0.8403,
-     "found": 0.8101,
-     "right": 0.8243,
-     "original": 0.8197,
-     "seen": "unknown",
-     "worst": 0.2615
-    }
-   },
-   "threshold": 0.4844,
-   "about": "Adenocarcinoma"
-  },
-  "bladder": {
-   "set": "OCELOT",
-   "count": "25 patients",
-   "images": 64,
-   "state": "ok",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7557,
-     "low": 0.6857,
-     "high": 0.8006,
-     "found": 0.8139,
-     "right": 0.7053,
-     "original": 0.7678,
-     "seen": "no",
-     "worst": 0.3322
-    },
-    "kongnet-he": {
-     "f1": 0.7818,
-     "low": 0.7525,
-     "high": 0.8056,
-     "found": 0.7593,
-     "right": 0.8057,
-     "original": 0.7733,
-     "seen": "unknown",
-     "worst": 0.4608
-    },
-    "cellpose-sam": {
-     "f1": 0.8113,
-     "low": 0.7833,
-     "high": 0.8325,
-     "found": 0.8021,
-     "right": 0.8207,
-     "original": 0.803,
-     "seen": "unknown",
-     "worst": 0.3643
-    }
-   },
-   "threshold": 0.3372,
-   "about": "Urothelial carcinoma"
-  },
   "head-and-neck": {
    "set": "OCELOT",
    "count": "20 patients",
    "images": 44,
    "state": "ok",
+   "threshold": 0.3139,
    "methods": {
     "stardist-he": {
      "f1": 0.7709,
@@ -1852,201 +2320,15 @@
      "worst": 0.1564
     }
    },
-   "threshold": 0.3139,
+   "others": [],
    "about": "Squamous cell carcinoma"
-  },
-  "prostate": {
-   "set": "OCELOT",
-   "count": "15 patients",
-   "images": 40,
-   "state": "ok",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.8078,
-     "low": 0.7857,
-     "high": 0.8285,
-     "found": 0.8282,
-     "right": 0.7883,
-     "original": 0.7893,
-     "seen": "no",
-     "worst": 0.5673
-    },
-    "kongnet-he": {
-     "f1": 0.8125,
-     "low": 0.7919,
-     "high": 0.8315,
-     "found": 0.8143,
-     "right": 0.8107,
-     "original": 0.8066,
-     "seen": "unknown",
-     "worst": 0.6541
-    },
-    "cellpose-sam": {
-     "f1": 0.8195,
-     "low": 0.7982,
-     "high": 0.8432,
-     "found": 0.7832,
-     "right": 0.8593,
-     "original": 0.8228,
-     "seen": "unknown",
-     "worst": 0.6067
-    }
-   },
-   "threshold": 0.3222,
-   "about": "Adenocarcinoma"
-  },
-  "skin": {
-   "set": "PUMA",
-   "count": "100 cases",
-   "images": 100,
-   "state": "ok",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.9085,
-     "low": 0.9032,
-     "high": 0.9132,
-     "found": 0.8889,
-     "right": 0.929,
-     "original": 0.8775,
-     "seen": "threshold chosen on 10 of its images",
-     "worst": 0.8388
-    },
-    "kongnet-he": {
-     "f1": 0.8699,
-     "low": 0.8596,
-     "high": 0.8795,
-     "found": 0.7957,
-     "right": 0.9594,
-     "original": 0.8694,
-     "seen": "no",
-     "worst": 0.7631
-    },
-    "cellpose-sam": {
-     "f1": 0.9143,
-     "low": 0.9083,
-     "high": 0.9197,
-     "found": 0.8641,
-     "right": 0.9706,
-     "original": 0.9262,
-     "seen": "no",
-     "worst": 0.8442
-    }
-   },
-   "threshold": 0.1685
-  },
-  "colon": {
-   "set": "PanNuke",
-   "count": "20 images",
-   "images": 20,
-   "state": "early",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7204,
-     "low": 0.6113,
-     "high": 0.7791,
-     "found": 0.6878,
-     "right": 0.7562,
-     "original": 0.6833,
-     "seen": "no"
-    },
-    "kongnet-he": {
-     "f1": 0.8315,
-     "low": 0.7439,
-     "high": 0.8785,
-     "found": 0.776,
-     "right": 0.8956,
-     "original": 0.8341,
-     "seen": "same patients possible"
-    },
-    "cellpose-sam": {
-     "f1": 0.8252,
-     "low": 0.7479,
-     "high": 0.8661,
-     "found": 0.7421,
-     "right": 0.9292,
-     "original": 0.8062,
-     "seen": "yes"
-    }
-   },
-   "threshold": 0.2964
-  },
-  "lung": {
-   "set": "PanNuke",
-   "count": "20 images",
-   "images": 20,
-   "state": "early",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7652,
-     "low": 0.7378,
-     "high": 0.7885,
-     "found": 0.65,
-     "right": 0.93,
-     "original": 0.5913,
-     "seen": "no"
-    },
-    "kongnet-he": {
-     "f1": 0.7905,
-     "low": 0.7633,
-     "high": 0.8183,
-     "found": 0.7076,
-     "right": 0.8955,
-     "original": 0.7969,
-     "seen": "same patients possible"
-    },
-    "cellpose-sam": {
-     "f1": 0.8049,
-     "low": 0.7739,
-     "high": 0.8312,
-     "found": 0.7174,
-     "right": 0.9167,
-     "original": 0.8293,
-     "seen": "yes"
-    }
-   },
-   "threshold": 0.3228
-  },
-  "pancreas": {
-   "set": "PanNuke",
-   "count": "20 images",
-   "images": 20,
-   "state": "early",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7822,
-     "low": 0.7373,
-     "high": 0.8154,
-     "found": 0.7345,
-     "right": 0.8364,
-     "original": 0.7516,
-     "seen": "no"
-    },
-    "kongnet-he": {
-     "f1": 0.8032,
-     "low": 0.7731,
-     "high": 0.8302,
-     "found": 0.7382,
-     "right": 0.8807,
-     "original": 0.8055,
-     "seen": "same patients possible"
-    },
-    "cellpose-sam": {
-     "f1": 0.8396,
-     "low": 0.8084,
-     "high": 0.8639,
-     "found": 0.8091,
-     "right": 0.8725,
-     "original": 0.8332,
-     "seen": "yes"
-    }
-   },
-   "threshold": 0.3055
   },
   "ovary": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.2137,
    "methods": {
     "stardist-he": {
      "f1": 0.719,
@@ -2055,7 +2337,8 @@
      "found": 0.6471,
      "right": 0.8088,
      "original": 0.7064,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.55
     },
     "kongnet-he": {
      "f1": 0.7881,
@@ -2064,7 +2347,8 @@
      "found": 0.751,
      "right": 0.829,
      "original": 0.7919,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.6765
     },
     "cellpose-sam": {
      "f1": 0.8008,
@@ -2073,16 +2357,18 @@
      "found": 0.7686,
      "right": 0.8358,
      "original": 0.8102,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.6563
     }
    },
-   "threshold": 0.2137
+   "others": []
   },
   "liver": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.5312,
    "methods": {
     "stardist-he": {
      "f1": 0.8232,
@@ -2091,7 +2377,8 @@
      "found": 0.7517,
      "right": 0.9097,
      "original": 0.775,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.7303
     },
     "kongnet-he": {
      "f1": 0.855,
@@ -2100,7 +2387,8 @@
      "found": 0.809,
      "right": 0.9066,
      "original": 0.8553,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.6771
     },
     "cellpose-sam": {
      "f1": 0.8494,
@@ -2109,16 +2397,18 @@
      "found": 0.8177,
      "right": 0.8837,
      "original": 0.8628,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.6812
     }
    },
-   "threshold": 0.5312
+   "others": []
   },
   "bile-duct": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.3695,
    "methods": {
     "stardist-he": {
      "f1": 0.7954,
@@ -2127,7 +2417,8 @@
      "found": 0.7229,
      "right": 0.8842,
      "original": 0.761,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.3778
     },
     "kongnet-he": {
      "f1": 0.8644,
@@ -2136,7 +2427,8 @@
      "found": 0.8245,
      "right": 0.9084,
      "original": 0.8664,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.5096
     },
     "cellpose-sam": {
      "f1": 0.8453,
@@ -2145,16 +2437,18 @@
      "found": 0.8014,
      "right": 0.8943,
      "original": 0.8529,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.5326
     }
    },
-   "threshold": 0.3695
+   "others": []
   },
   "thyroid": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.3326,
    "methods": {
     "stardist-he": {
      "f1": 0.8019,
@@ -2163,7 +2457,8 @@
      "found": 0.7416,
      "right": 0.873,
      "original": 0.8123,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.1875
     },
     "kongnet-he": {
      "f1": 0.8535,
@@ -2172,7 +2467,8 @@
      "found": 0.8382,
      "right": 0.8695,
      "original": 0.8565,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.5727
     },
     "cellpose-sam": {
      "f1": 0.8575,
@@ -2181,52 +2477,18 @@
      "found": 0.8315,
      "right": 0.8852,
      "original": 0.8511,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.5448
     }
    },
-   "threshold": 0.3326
-  },
-  "cervix": {
-   "set": "PanNuke",
-   "count": "20 images",
-   "images": 20,
-   "state": "early",
-   "methods": {
-    "stardist-he": {
-     "f1": 0.7948,
-     "low": 0.7656,
-     "high": 0.8231,
-     "found": 0.695,
-     "right": 0.928,
-     "original": 0.7538,
-     "seen": "no"
-    },
-    "kongnet-he": {
-     "f1": 0.833,
-     "low": 0.7928,
-     "high": 0.8706,
-     "found": 0.7656,
-     "right": 0.9134,
-     "original": 0.8412,
-     "seen": "same patients possible"
-    },
-    "cellpose-sam": {
-     "f1": 0.851,
-     "low": 0.8201,
-     "high": 0.8758,
-     "found": 0.8174,
-     "right": 0.8874,
-     "original": 0.8544,
-     "seen": "yes"
-    }
-   },
-   "threshold": 0.2116
+   "others": []
   },
   "oesophagus": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.2021,
    "methods": {
     "stardist-he": {
      "f1": 0.7511,
@@ -2235,7 +2497,8 @@
      "found": 0.6312,
      "right": 0.9271,
      "original": 0.7183,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.6569
     },
     "kongnet-he": {
      "f1": 0.8372,
@@ -2244,7 +2507,8 @@
      "found": 0.7748,
      "right": 0.9104,
      "original": 0.8389,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.6327
     },
     "cellpose-sam": {
      "f1": 0.7907,
@@ -2253,16 +2517,18 @@
      "found": 0.6897,
      "right": 0.9262,
      "original": 0.7996,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.7029
     }
    },
-   "threshold": 0.2021
+   "others": []
   },
   "adrenal": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.3923,
    "methods": {
     "stardist-he": {
      "f1": 0.7355,
@@ -2271,7 +2537,8 @@
      "found": 0.6846,
      "right": 0.7946,
      "original": 0.7517,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.25
     },
     "kongnet-he": {
      "f1": 0.8384,
@@ -2280,7 +2547,8 @@
      "found": 0.7885,
      "right": 0.8952,
      "original": 0.8367,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.5577
     },
     "cellpose-sam": {
      "f1": 0.824,
@@ -2289,16 +2557,18 @@
      "found": 0.7385,
      "right": 0.932,
      "original": 0.8139,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.1667
     }
    },
-   "threshold": 0.3923
+   "others": []
   },
   "testis": {
    "set": "PanNuke",
    "count": "20 images",
    "images": 20,
    "state": "early",
+   "threshold": 0.2609,
    "methods": {
     "stardist-he": {
      "f1": 0.7561,
@@ -2307,7 +2577,8 @@
      "found": 0.6705,
      "right": 0.8669,
      "original": 0.7013,
-     "seen": "no"
+     "seen": "no",
+     "worst": 0.0
     },
     "kongnet-he": {
      "f1": 0.8276,
@@ -2316,7 +2587,8 @@
      "found": 0.7689,
      "right": 0.896,
      "original": 0.8235,
-     "seen": "same patients possible"
+     "seen": "same patients possible",
+     "worst": 0.0
     },
     "cellpose-sam": {
      "f1": 0.8694,
@@ -2325,16 +2597,11 @@
      "found": 0.8146,
      "right": 0.9319,
      "original": 0.8695,
-     "seen": "yes"
+     "seen": "yes",
+     "worst": 0.0
     }
    },
-   "threshold": 0.2609
-  },
-  "brain": {
-   "set": "NuInsSeg",
-   "count": "10 images",
-   "images": 10,
-   "state": "few"
+   "others": []
   }
  },
  "people": {

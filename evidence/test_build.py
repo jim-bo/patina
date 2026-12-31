@@ -97,6 +97,15 @@ class Benchmarks(unittest.TestCase):
         self.assertTrue(benchmarks.early(0, 50))  # the set names no patients
         self.assertFalse(benchmarks.early(0, 51))
 
+    def test_an_organ_leads_with_the_set_that_can_be_compared(self):
+        organs = [{"id": "breast", "organs": ["breast"]}, {"id": "colon", "organs": ["colon and rectum"]}, {"id": "kidney", "organs": ["kidney"]}, {"id": "ovary", "organs": ["ovary"]}]
+        found = benchmarks.nuclei(build.ROOT, organs)
+        self.assertEqual([found[o["id"]]["set"] for o in organs], ["Pan-Cancer", "Pan-Cancer", "OCELOT", "PanNuke"])
+        self.assertEqual([k["name"] for k in found["breast"]["others"]], ["NuCLS"])  # PanNuke's few images don't count
+        self.assertEqual([k["name"] for k in found["colon"]["kinds"]], ["Colon", "Rectum"])
+        self.assertEqual({k["name"]: k["state"] for k in found["kidney"]["kinds"]}["Papillary"], "early")
+        self.assertEqual(found["ovary"]["state"], "early")
+
     def test_bar(self):
         for text, value in (("129 of 143. 11 more", 0.9021), ("53%", 0.53), ("0.78 (0.74 to 0.81)", 0.78), ("Not tested yet", None)):
             self.assertEqual(benchmarks.bar(text), value)

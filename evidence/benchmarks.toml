@@ -58,18 +58,21 @@ type = "he"
 records = ["stardist-he", "kongnet-he", "cellpose-sam"]
 sources = ["e2e/nuclei-benchmark/results/README.md", "e2e/nuclei-benchmark/results/details.md", "docs/analysis.md"]
 name = "Find nuclei"
-line = "Three methods. They found {found_low} to {found_high} of every 100 nuclei in the {organs} organs with enough patients, and as few as {small_low} in small samples of others."
+line = "Three methods. They found {found_low} to {found_high} of every 100 nuclei, depending on the method and the organ. {organs} organs have enough patients for a score."
 title = "Finding nuclei on H&E"
 lead = "Three methods, {images} images, cancers of {organs} organs. All three find most nuclei. None finds them all, and each cancer has fields where they do badly."
 chart = "Score by organ. Choose one to see more"
 axis = "Score (F1): 1 means every marked nucleus found and nothing else outlined. Lines show the 95% range. Compare only rows with the same set name: other people marked the other sets."
 watch = [
   "Small gaps between the methods mean little. The figure doesn’t say which one is best.",
+  "People don’t score 1 either. Three students who marked 27 images of Pan-Cancer without help agreed with each other at 0.87.",
+  "The marks of Pan-Cancer began as a network’s outlines, which students corrected. That may flatter the methods.",
+  "Colon and rectum are the hardest of the cancers in Pan-Cancer.",
   "Some nuclei that you can see have no mark. A method that finds one of them is counted as wrong.",
   "Coarse scans: StarDist needs 1 µm per pixel or finer. KongNet needs 0.5.",
   "Don’t use “Nuclei by threshold” on H&E. It found {threshold_low} to {threshold_high} of every 100.",
 ]
-how = "A nucleus counts as found when its centre is within 3 µm of a marked one. Images: PUMA, NuCLS, and OCELOT by Lunit. The outlines in the pictures were drawn on 31 December 2026."
+how = "A nucleus counts as found when its centre is within 3 µm of a marked one. Images: Pan-Cancer-Nuclei-Seg (here Pan-Cancer), PUMA, NuCLS, and OCELOT by Lunit. The outlines in the pictures were drawn on 31 December 2026."
 
 [task.celltypes]
 type = "he"
@@ -466,20 +469,34 @@ image = "CT"
 [[organ]]
 id = "breast"
 name = "Breast"
-about = "Invasive breast cancer"
+about = "Carcinoma"
 organs = ["breast"]
 tissue = { state = "ok", text = "0.78", note = "tumour", set = "BCSS, 45 slides" }
 
 [[organ]]
-id = "kidney"
-name = "Kidney"
-organs = ["kidney"]
-anatomy = { state = "ok", text = "0.92", note = "left kidney" }
+id = "lung"
+name = "Lung"
+organs = ["lung"]
+anatomy = { state = "ok", text = "0.94", note = "lungs" }
 
 [[organ]]
-id = "endometrium"
-name = "Endometrium"
-organs = ["endometrium", "uterus"]
+id = "colon"
+name = "Colon and rectum"
+organs = ["colon and rectum", "colon"]
+outcome = { state = "ok", text = "0.95", note = "AUROC", set = "CPTAC, 105 patients" }
+anatomy = { state = "wait", text = "Not split yet" }
+
+[[organ]]
+id = "prostate"
+name = "Prostate"
+organs = ["prostate"]
+anatomy = { state = "ok", text = "0.80", note = "prostate" }
+
+[[organ]]
+id = "skin"
+name = "Skin"
+organs = ["skin"]
+celltypes = { state = "ok", text = "69%", note = "right type", set = "PUMA, 205 images" }
 
 [[organ]]
 id = "stomach"
@@ -494,29 +511,42 @@ organs = ["bladder"]
 anatomy = { state = "wait", text = "Not split yet" }
 
 [[organ]]
+id = "endometrium"
+name = "Endometrium"
+organs = ["endometrium", "uterus"]
+
+[[organ]]
+id = "cervix"
+name = "Cervix"
+organs = ["cervix"]
+
+[[organ]]
+id = "pancreas"
+name = "Pancreas"
+organs = ["pancreas"]
+anatomy = { state = "wait", text = "Not split yet" }
+
+[[organ]]
+id = "brain"
+name = "Brain"
+organs = ["brain", "cerebellum"]
+anatomy = { state = "wait", text = "Not split yet" }
+
+[[organ]]
+id = "eye"
+name = "Eye"
+organs = ["eye"]
+
+[[organ]]
+id = "kidney"
+name = "Kidney"
+organs = ["kidney"]
+anatomy = { state = "ok", text = "0.92", note = "left kidney" }
+
+[[organ]]
 id = "head-and-neck"
 name = "Head and neck"
 organs = ["head and neck"]
-
-[[organ]]
-id = "prostate"
-name = "Prostate"
-organs = ["prostate"]
-anatomy = { state = "ok", text = "0.80", note = "prostate" }
-
-[[organ]]
-id = "skin"
-name = "Skin"
-about = "Melanoma, half of the images from metastases"
-organs = ["skin"]
-celltypes = { state = "ok", text = "69%", note = "right type", set = "PUMA, 205 images" }
-
-[[organ]]
-id = "colon"
-name = "Colon and rectum"
-organs = ["colon"]
-outcome = { state = "ok", text = "0.95", note = "AUROC", set = "CPTAC, 105 patients" }
-anatomy = { state = "wait", text = "Not split yet" }
 
 [[organ]]
 id = "lymph-node"
@@ -526,18 +556,6 @@ organs = []
 nuclei = { state = "gap", text = "Not tested" }
 celltypes = { state = "gap", text = "Not tested" }
 nodes = { state = "few", text = "2 slides", note = "too few for a score" }
-
-[[organ]]
-id = "lung"
-name = "Lung"
-organs = ["lung"]
-anatomy = { state = "ok", text = "0.94", note = "lungs" }
-
-[[organ]]
-id = "pancreas"
-name = "Pancreas"
-organs = ["pancreas"]
-anatomy = { state = "wait", text = "Not split yet" }
 
 [[organ]]
 id = "ovary"
@@ -562,11 +580,6 @@ organs = ["thyroid"]
 anatomy = { state = "wait", text = "Not split yet" }
 
 [[organ]]
-id = "cervix"
-name = "Cervix"
-organs = ["cervix"]
-
-[[organ]]
 id = "oesophagus"
 name = "Oesophagus"
 organs = ["oesophagus"]
@@ -582,10 +595,3 @@ anatomy = { state = "wait", text = "Not split yet" }
 id = "testis"
 name = "Testis"
 organs = ["testis"]
-
-[[organ]]
-id = "brain"
-name = "Brain"
-organs = ["brain", "cerebellum"]
-anatomy = { state = "wait", text = "Not split yet" }
-

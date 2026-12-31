@@ -20,8 +20,10 @@ METHODS = {
     "kongnet-he": ("KongNet", "patina-same"),  # shipped with these settings
     "cellpose-sam": ("Cellpose-SAM", "patina-shipped"),
 }
-# The nuclei sets, best evidence first: an organ shows the first that has it.
-SETS = {"puma": "PUMA", "nucls": "NuCLS", "ocelot": "OCELOT", "pancan": "Pan-Cancer-Nuclei-Seg", "pannuke": "PanNuke", "nuinsseg": "NuInsSeg"}
+# The nuclei sets: an organ leads with the first that has it. Pan-Cancer is first, because the
+# same people marked all its cancers, so that they can be compared.
+SETS = {"pancan": "Pan-Cancer", "puma": "PUMA", "nucls": "NuCLS", "ocelot": "OCELOT", "pannuke": "PanNuke", "nuinsseg": "NuInsSeg"}
+CASES = {"puma": 100}  # it numbers cases, and names no patients
 ENOUGH = 15  # patients of one organ in one set, for a score that isn't early
 UNNAMED = 50  # images, where a set names no patients: this many or fewer are early
 SCORE = 20  # images: with fewer there is no score at all
@@ -55,62 +57,65 @@ def counted(patients, cases, images):
 
 
 def nuclei(root, organs):
-    """The scores of the three methods for each organ, and by cancer where a set has several."""
-    rows = table(root, NUCLEI + "by-cancer.csv")
-    whole = {(r["method"], r["run"], r["set"], r["part"]): r for r in table(root, NUCLEI + "scores.csv") if r["rule"] == "centre"}
-    at = {}
-    for r in rows:
-        at.setdefault((r["set"], r["organ"]), {}).setdefault(r["cancer"], {})[r["method"], r["run"]] = r
+    """The scores of the three methods for each organ, by cancer where a set has several, and on other sets."""
+    def tables(name):
+        at = {}
+        for r in table(root, NUCLEI + name):
+            at.setdefault((r["set"], r["organ"]), {}).setdefault(r["cancer"], {})[r["method"], r["run"]] = r
+        return at
+
+    whole, cancers = tables("by-organ.csv"), tables("by-cancer.csv")
+    star = ("stardist-he", "patina-shipped")
     out = {}
-    for o in organs:
-        key = next(((s, n) for s in SETS for n in o["organs"] if (s, n) in at), None)
-        if not key:
-            continue
-        set_, organ = key
-        kinds = at[key]
-        first = [k["stardist-he", "patina-shipped"] for k in kinds.values()]
-        total = lambda c: sum(int(r[c] or 0) for r in first)
-        images, patients, cases = total("images"), total("patients"), total("cases")
-        if set_ == "nuinsseg":  # five images an organ, so its parts count together
-            images = sum(int(k["stardist-he", "patina-shipped"]["images"]) for n in o["organs"] for k in at.get((set_, n), {}).values())
+
+    def one(o, set_):
+        parts = [n for n in o["organs"] if (set_, n) in whole]
+        if not parts:
+            return None
+        # A set with a few images of each has them counted together. They are too few for a score.
+        images, patients, cases = (sum(int(whole[set_, n][""][star][c] or 0) for n in parts) for c in ("images", "patients", "cases"))
         entry = {"set": SETS[set_], "count": counted(patients, cases, images), "images": images}
-        out[o["id"]] = entry
         if images < SCORE:
-            entry["state"] = "few"
-            continue
-        entry["state"] = "early" if early(patients or cases, images) else "ok"
-
-        def scores(method, run):
-            if len(kinds) == 1:
-                return next(iter(kinds.values()))[method, run]
-            return whole[method, run, set_, organ.replace(" ", "-")]
-
-        entry["methods"] = {}
+            return entry | {"state": "few"}
+        r = whole[set_, parts[0]][""]
+        entry |= {"state": "early" if early(patients or cases, images) else "ok", "threshold": float(r["nuclei-threshold", "patina-shipped"]["share_found"]), "methods": {}}
         for m, (_, run) in METHODS.items():
-            r, seen = scores(m, run), first and next(iter(kinds.values()))[m, run]["seen_before"]
+            x = r[m, run]
             entry["methods"][m] = {
-                "f1": float(r["f1"]), "low": float(r["f1_low"]), "high": float(r["f1_high"]),
-                "found": float(r["share_found"]), "right": float(r["share_right"]),
-                "original": float(scores(m, "original")["f1"]), "seen": seen,
+                "f1": float(x["f1"]), "low": float(x["f1_low"]), "high": float(x["f1_high"]),
+                "found": float(x["share_found"]), "right": float(x["share_right"]),
+                "original": float(r[m, "original"]["f1"]), "seen": x["seen_before"], "worst": float(x["worst_tenth_f1"]),
             }
-            part = whole.get((m, run, set_, organ.replace(" ", "-"))) or (whole.get((m, run, set_, "")) if set_ in ("puma", "nucls") else None)
-            if part:
-                entry["methods"][m]["worst"] = float(part["worst_tenth_f1"])
-        t = scores("nuclei-threshold", "patina-shipped")
-        entry["threshold"] = float(t["share_found"])
-        if len(kinds) > 1:
-            entry["kinds"] = []
-            for cancer, k in sorted(kinds.items(), key=lambda x: -int(x[1]["stardist-he", "patina-shipped"]["images"])):
-                r = [k[m, run] for m, (_, run) in METHODS.items()]
-                n = int(r[0]["patients"] or 0)
-                entry["kinds"].append({
-                    "name": cancer.removesuffix(" carcinoma").capitalize(),
-                    "state": "early" if early(n, int(r[0]["images"])) else "ok",
-                    "text": spread([float(x["f1"]) for x in r]), "found": percent([float(x["share_found"]) for x in r]),
-                    "count": counted(n, 0, r[0]["images"]),
-                })
-        elif not o.get("about") and next(iter(kinds)):
-            entry["about"] = next(iter(kinds)).capitalize()
+        return entry
+
+    def line(name, r, patients):
+        r = [r[m, run] for m, (_, run) in METHODS.items()]
+        n, images = int(r[0]["patients"] or 0), int(r[0]["images"])
+        return {
+            "name": name, "state": "early" if early(n or patients, images) else "ok",
+            "text": spread([float(x["f1"]) for x in r]), "found": percent([float(x["share_found"]) for x in r]),
+            "count": counted(n, patients, images),
+        }
+
+    for o in organs:
+        entries = {s: e for s in SETS if (e := one(o, s))}
+        if not entries:
+            continue
+        set_, entry = next(iter(entries.items()))
+        out[o["id"]] = entry
+        if entry["state"] == "few":
+            continue
+        entry["others"] = [
+            line(SETS[s], whole[s, next(n for n in o["organs"] if (s, n) in whole)][""], CASES.get(s, 0))
+            for s, e in entries.items() if s != set_ and e["state"] == "ok"
+        ]
+        places = [n for n in ("colon", "rectum") if "colon and rectum" in o["organs"]] or o["organs"]
+        kinds = {n if len(places) == 2 and "colon" in places else c: k for n in places for c, k in cancers.get((set_, n), {}).items()}
+        big = {c: k for c, k in kinds.items() if int(k[star]["images"]) >= SCORE}
+        if len(big) > 1:
+            entry["kinds"] = [line(c.removesuffix(" carcinoma").capitalize(), k, 0) for c, k in sorted(big.items(), key=lambda x: -int(x[1][star]["images"]))]
+        elif not o.get("about") and (c := next(iter(big))):
+            entry["about"] = c.capitalize() if len(kinds) == 1 else f"Mostly {c}"
     return out
 
 
@@ -251,7 +256,6 @@ def make(root, records, build):
     whole = lambda x: str(round(x * 100))
     fill = {
         "organs": WORDS[len(scored)] if len(scored) < len(WORDS) else str(len(scored)), "images": f"{sum(e['images'] for e in scored):,}",
-        "small_low": whole(min(m["found"] for e in found.values() if e["state"] == "early" for m in e["methods"].values())),
         "found_low": whole(min(shares)), "found_high": whole(max(shares)),
         "threshold_low": whole(min(lost)), "threshold_high": whole(max(lost)),
         "types_low": whole(min(right)), "types_high": whole(max(right)),

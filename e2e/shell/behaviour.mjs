@@ -847,7 +847,7 @@ const BEHAVIOURS = [
       await page.screenshot({ path: join(out, `benchmarks-${size.width}.png`), fullPage: true });
       await table.getByRole("row", { name: /^Lung/ }).getByRole("link").first().click();
       await page.getByRole("heading", { name: "Lung" }).waitFor();
-      await page.getByText("Small sample:").waitFor();
+      await page.getByText("Compare it only with other organs").waitFor();
       // The pictures come with their outlines, and a method can be chosen.
       await page.getByLabel("Your tissue").selectOption("breast");
       const caption = page.getByText(/^Scores about as the middle image/);

@@ -1,4 +1,5 @@
-"""Adds up the counts of results/images.csv by organ and cancer, into results/by-cancer.csv.
+"""Adds up the counts of results/images.csv by organ and cancer, into results/by-cancer.csv,
+and by organ alone into results/by-organ.csv, which has the colon and rectum together.
 
     python by_cancer.py
 
@@ -59,12 +60,14 @@ def places():
     return out
 
 
-def table():
+def table(by_organ=False):
     where, groups = places(), defaultdict(list)
     with open(HERE / "results/images.csv", newline="") as f:
         for r in csv.DictReader(f):
             if r["rule"] == "centre":
                 organ, cancer, patient = where[r["set"], r["image"]]
+                if by_organ:
+                    organ, cancer = "colon and rectum" if organ in ("colon", "rectum") else organ, ""
                 groups[r["method"], r["run"], r["set"], organ, cancer].append(
                     (tuple(int(r[k]) for k in ("right", "found", "labelled")), patient or r["image"], patient))
     lines = []
@@ -76,16 +79,18 @@ def table():
             "cancer": cancer, "images": s["images"], "patients": patients or "",
             "cases": CASES.get(name, ""), "scored": "yes" if patients >= LEAST or name in CASES else "no", "score_name": "F1, centres within 3 µm",
             **{k: round(float(s[k]), 4) for k in ("f1", "f1_low", "f1_high", "share_found", "share_right")},
+            **({"worst_tenth_f1": round(float(s["worst_tenth_f1"]), 4)} if by_organ else {}),
             "labelled": s["labelled"], "marked_by": MARKED[name], "seen_before": SEEN.get((method, name), "no")})
     return lines
 
 
 def main():
-    lines = table()
-    with open(HERE / "results/by-cancer.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, lines[0], lineterminator="\n")
-        w.writeheader()
-        w.writerows(lines)
+    for name, by_organ in (("by-cancer", False), ("by-organ", True)):
+        lines = table(by_organ)
+        with open(HERE / f"results/{name}.csv", "w", newline="") as f:
+            w = csv.DictWriter(f, lines[0], lineterminator="\n")
+            w.writeheader()
+            w.writerows(lines)
 
 
 if __name__ == "__main__":
