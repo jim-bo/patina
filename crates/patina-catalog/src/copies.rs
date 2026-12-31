@@ -918,6 +918,18 @@ impl Copies {
             .fold((0, 0), |(n, b), r| (n + 1, b + r.size))
     }
 
+    /// Bytes on disk of the `rows` the copy of `id` does not keep yet.
+    pub fn not_kept_disk(&self, id: &str, rows: &[LockRow]) -> u64 {
+        let mut st = lock(&self.state);
+        let Some(c) = st.get(id) else {
+            return rows.iter().map(LockRow::disk_size).sum();
+        };
+        rows.iter()
+            .filter(|r| !c.by_url.contains_key(&r.url))
+            .map(LockRow::disk_size)
+            .sum()
+    }
+
     /// Whether the copy of `url` was there when last looked at; cheap
     /// enough for every row of a table.
     pub fn has(&self, id: &str, url: &str) -> bool {

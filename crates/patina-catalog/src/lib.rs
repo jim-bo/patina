@@ -48,8 +48,8 @@ pub mod cli;
 pub use apply::{Ctl, has_views, layers_onto, views_onto};
 pub use copies::{Copies, CopyState, CopyStatus};
 pub use fetch::{
-    FetchError, FetchOutcome, Watch, bytes_needed, check_space, complete, destination, fetch,
-    fetch_unless, fetch_watched, free_space, landed,
+    FetchError, FetchOutcome, Watch, bytes_needed, check_space, check_space_against, complete,
+    destination, fetch, fetch_unless, fetch_watched, free_space, landed,
 };
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
@@ -102,6 +102,10 @@ pub struct Entry {
     pub scans: u64,
     #[serde(default)]
     pub size_bytes: u64,
+    /// Bytes kept on disk when only selected files are extracted from larger
+    /// downloaded archives; `0` means `size_bytes`.
+    #[serde(default)]
+    pub kept_bytes: u64,
     #[serde(default)]
     pub description: String,
     /// Organs or body sites the slides come from, in lower case, such as
@@ -669,6 +673,7 @@ impl Entry {
             "slides": self.slides,
             "scans": self.scans,
             "size_bytes": self.size_bytes,
+            "kept_bytes": (self.kept_bytes > 0).then_some(self.kept_bytes),
             "source": self.source_url(),
             "homepage": self.homepage,
             "organs": self.organs,

@@ -27,6 +27,10 @@ pub const COLUMNS: [&str; 11] = [
     "action",
 ];
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
 /// One file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct LockRow {
@@ -34,6 +38,10 @@ pub struct LockRow {
     pub key: String,
     pub url: String,
     pub size: u64,
+    /// Bytes kept on disk when only selected files are extracted from a larger
+    /// downloaded archive; `0` means the whole download is kept (`size`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub kept: u64,
     pub checksum: String,
     pub case: String,
     pub slide: String,
@@ -42,6 +50,13 @@ pub struct LockRow {
     pub stain: String,
     pub licence: String,
     pub action: String,
+}
+
+impl LockRow {
+    /// Bytes this row takes on disk once fetched.
+    pub fn disk_size(&self) -> u64 {
+        if self.kept > 0 { self.kept } else { self.size }
+    }
 }
 
 /// A resolved dataset.
@@ -79,6 +94,7 @@ fn clean(s: &str) -> String {
 impl Lock {
     /// The lock as TSV text.
     pub fn to_tsv(&self) -> String {
+        let with_kept = self.rows.iter().any(|r| r.kept > 0);
         let mut out = format!(
             "# patina-lock {LOCK_VERSION}\n# catalog {} {}\n# source {}\n# resolved {}\n# checksums {}\n",
             clean(&self.catalog),
@@ -88,6 +104,9 @@ impl Lock {
             clean(&self.checksums)
         );
         out.push_str(&COLUMNS.join("\t"));
+        if with_kept {
+            out.push_str("\tkept");
+        }
         out.push('\n');
         for r in &self.rows {
             let cells = [
@@ -104,6 +123,12 @@ impl Lock {
                 clean(&r.action),
             ];
             out.push_str(&cells.join("\t"));
+            if with_kept {
+                out.push('\t');
+                if r.kept > 0 {
+                    out.push_str(&r.kept.to_string());
+                }
+            }
             out.push('\n');
         }
         out
@@ -139,10 +164,17 @@ impl Lock {
             let size = get("size")
                 .parse()
                 .map_err(|_| format!("line {}: size is not a number", n + 1))?;
+            let kept = match get("kept").as_str() {
+                "" => 0,
+                k => k
+                    .parse()
+                    .map_err(|_| format!("line {}: kept is not a number", n + 1))?,
+            };
             rows.push(LockRow {
                 key: get("key"),
                 url: get("url"),
                 size,
+                kept,
                 checksum: get("checksum"),
                 case: get("case"),
                 slide: get("slide"),
@@ -238,6 +270,7 @@ mod tests {
             key: key.into(),
             url: format!("s3://b/p/{key}"),
             size,
+            kept: 0,
             checksum: sum.into(),
             case: "c".into(),
             slide: key.into(),
@@ -265,6 +298,7 @@ mod tests {
         let a = lock(vec![row("a.tif", 1, "md5:aa"), row("b.tif", 2, "md5:bb")]);
         let text = a.to_tsv();
         assert!(text.starts_with("# patina-lock 1\n"));
+        assert!(!text.contains("\tkept\n"));
         let back = Lock::parse(&text).unwrap();
         assert_eq!(back, a);
         assert!(a.diff(&back).is_empty());
@@ -275,5 +309,20 @@ mod tests {
         assert_eq!(d.changed, vec!["b.tif"]);
         assert_eq!(b.slide_totals(), (2, 4));
         assert!(Lock::parse("key\turl\tsize\n").is_err());
+    }
+
+    #[test]
+    fn kept_size_round_trips_and_defaults_to_size() {
+        let mut r = row("run/", 28_000_000_000, "");
+        assert_eq!(r.disk_size(), 28_000_000_000);
+        r.kept = 11_250_000_000;
+        assert_eq!(r.disk_size(), 11_250_000_000);
+        let l = lock(vec![r, row("plain.tif", 500, "")]);
+        let text = l.to_tsv();
+        assert!(text.contains("\tkept\n"));
+        let back = Lock::parse(&text).unwrap();
+        assert_eq!(back, l);
+        assert_eq!(back.rows[0].disk_size(), 11_250_000_000);
+        assert_eq!(back.rows[1].disk_size(), 500);
     }
 }

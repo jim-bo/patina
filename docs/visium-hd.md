@@ -108,11 +108,6 @@ no counts.
 - **No automatic cell-type guesses.** Space Ranger's Pan-Human Azimuth labels are not
   imported, as its reference excludes cancer tissues and routinely mislabels tumour cells.
 - **No binned square grids yet.** Only Space Ranger 4+ segmented cells are shown.
-- **Not all genes of a very large run are kept.** The 11 mm colon cancer run in the data
-  catalog (1.3 million cells) opens and can be coloured by any gene, and an error then says
-  that its cells could not be saved. When you open the slide again, only the genes you
-  coloured by are there ([#1169](https://github.com/jim-bo/patina/issues/1169)). The other
-  runs in the catalog have fewer counts than this limit.
 - On a [server](server.md), the cells and the genes you coloured by are kept, but not the
   counts of the other genes. Read the run again to choose another.
 

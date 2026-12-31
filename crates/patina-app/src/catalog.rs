@@ -515,13 +515,14 @@ fn open_scan<H: CatalogHost>(
                 .into(),
         );
     }
-    patina_catalog::check_space(row.size, &dir)?;
+    patina_catalog::check_space(row.disk_size(), &dir)?;
     let label = p.start_scan(row.clone(), dir);
     let kind = run_label(&adapter);
     Ok(json!({
         "background": true,
         "job": label,
         "bytes_to_fetch": row.size,
+        "bytes_on_disk": row.disk_size(),
         "status": format!(
             "the {} once it is fetched; catalog.job shows progress, catalog.stop stops it",
             if row.is_run() {
@@ -1679,9 +1680,10 @@ type CopyKey = (
 /// What keeping a local copy of the chosen slides would take.
 #[derive(Clone)]
 struct CopyLook {
-    /// Files not in the copy yet, and their size.
+    /// Files not in the copy yet, and their download and on-disk sizes.
     more: usize,
     bytes: u64,
+    kept_bytes: u64,
     /// The space check for what is left to download, once there is a
     /// folder.
     space: Option<Result<Option<u64>, String>>,
@@ -1694,6 +1696,24 @@ fn gb(b: u64) -> String {
         format!("{:.1} GB", b as f64 / 1e9)
     } else {
         format!("{:.0} MB", b as f64 / 1e6)
+    }
+}
+
+/// Download size, plus what stays on disk when selected files are extracted
+/// from a larger archive.
+fn gb_kept(download: u64, kept: u64) -> String {
+    if kept > 0 && kept != download {
+        format!("{} ({} kept)", gb(download), gb(kept))
+    } else {
+        gb(download)
+    }
+}
+
+fn gb_kept_long(download: u64, kept: u64) -> String {
+    if kept > 0 && kept != download {
+        format!("{} download, {} kept on disk", gb(download), gb(kept))
+    } else {
+        gb(download)
     }
 }
 
@@ -2527,7 +2547,7 @@ fn search_page(ui: &mut egui::Ui, panel: &mut CatalogPanel, entries: &[Entry]) {
                                 egui::RichText::new(format!(
                                     "{} · {}",
                                     e.count_text(),
-                                    gb(e.size_bytes)
+                                    gb_kept(e.size_bytes, e.kept_bytes)
                                 ))
                                 .small()
                                 .weak(),
@@ -2594,7 +2614,7 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
             if e.scans > 0 {
                 row(ui, "Scan series", fmt_count(e.scans));
             }
-            row(ui, "Size", gb(e.size_bytes));
+            row(ui, "Size", gb_kept_long(e.size_bytes, e.kept_bytes));
             row(ui, "Licence", e.licence.clone());
             if e.needs_account() {
                 row(ui, "Access", e.access_note().into());
@@ -2833,7 +2853,11 @@ fn dataset_page(
                     "{}{}, {}",
                     counts(page.slides, page.scans),
                     case_count(page.cases, page.no_case),
-                    gb(page.bytes)
+                    if page.has_kept {
+                        gb_kept(page.bytes, page.kept_bytes)
+                    } else {
+                        gb(page.bytes)
+                    }
                 ))
                 .weak(),
             );
@@ -2885,6 +2909,8 @@ struct Page {
     /// Slides and scans that the dataset names no case for.
     no_case: usize,
     bytes: u64,
+    kept_bytes: u64,
+    has_kept: bool,
     labels: bool,
     /// Slides in the dataset, and how many each annotation layer covers.
     all_slides: usize,
@@ -2966,6 +2992,10 @@ impl Page {
             cases: cases.len(),
             no_case: rows.iter().filter(|r| r.lock.case.is_empty()).count(),
             bytes: rows.iter().map(|r| r.lock.size).sum(),
+            kept_bytes: rows.iter().map(|r| r.lock.disk_size()).sum(),
+            has_kept: rows
+                .iter()
+                .any(|r| r.lock.kept > 0 && r.lock.kept != r.lock.size),
             labels: all.iter().any(|r| !r.lock.dataset.is_empty()),
             all_slides: lock.slide_totals().0,
             coverage: e.layers.iter().map(|l| l.covers(lock)).collect(),
@@ -3066,6 +3096,7 @@ const W_TICK: f32 = 22.0;
 const W_OPEN: f32 = 52.0;
 const W_LABEL: f32 = 90.0;
 const W_SIZE: f32 = 72.0;
+const W_SIZE_KEPT: f32 = 160.0;
 
 /// Column widths for the room there is: the size column goes first as the
 /// table narrows, then the details.
@@ -3079,8 +3110,12 @@ struct Columns {
 }
 
 impl Columns {
-    fn fit(room: f32, labels: bool, gap: f32) -> Self {
-        let size = if room > 480.0 { W_SIZE } else { 0.0 };
+    fn fit(room: f32, labels: bool, has_kept: bool, gap: f32) -> Self {
+        let size = if room > 480.0 {
+            if has_kept { W_SIZE_KEPT } else { W_SIZE }
+        } else {
+            0.0
+        };
         let label = if labels && room > 420.0 { W_LABEL } else { 0.0 };
         // Six gaps between the columns, and the scroll bar.
         let left = room - W_TICK - W_OPEN - size - label - 6.0 * gap - 14.0;
@@ -3108,7 +3143,7 @@ fn slide_table(
     let rows: &[Row] = &page.rows;
     let row_h = ui.text_style_height(&egui::TextStyle::Body) + 8.0;
     let gap = ui.spacing().item_spacing.x;
-    let col = Columns::fit(ui.available_width(), page.labels, gap);
+    let col = Columns::fit(ui.available_width(), page.labels, page.has_kept, gap);
     // Text at the left of its column, cut short if it must.
     let cell = |ui: &mut egui::Ui, w: f32, text: egui::RichText| {
         ui.allocate_ui_with_layout(
@@ -3233,11 +3268,15 @@ fn slide_table(
                     }
                     let here = on_disk(panel, id, r);
                     if col.size > 0.0 {
+                        let size_text = gb_kept(r.size, r.kept);
                         if here {
-                            cell(ui, col.size, format!("✓ {}", gb(r.size)).into())
+                            cell(ui, col.size, format!("✓ {size_text}").into())
                                 .on_hover_text("In the local copy");
+                        } else if r.kept > 0 && r.kept != r.size {
+                            cell(ui, col.size, size_text.into())
+                                .on_hover_text(gb_kept_long(r.size, r.kept));
                         } else {
-                            cell(ui, col.size, gb(r.size).into());
+                            cell(ui, col.size, size_text.into());
                         }
                     }
                     let scan = r.opens_whole();
@@ -3252,7 +3291,7 @@ fn slide_table(
                         format!(
                             "Fetch this {} ({}) and open it with its cells",
                             run_label(&e.source.adapter),
-                            gb(r.size)
+                            gb_kept_long(r.size, r.kept)
                         )
                     } else if scan {
                         format!(
@@ -3272,7 +3311,10 @@ fn slide_table(
                     {
                         if scan {
                             let dir = scans_dir(config, id);
-                            match (fetched(r, &dir), patina_catalog::check_space(r.size, &dir)) {
+                            match (
+                                fetched(r, &dir),
+                                patina_catalog::check_space(r.disk_size(), &dir),
+                            ) {
                                 (Some(p), _) => {
                                     panel.want_open = Some(p.to_string_lossy().into_owned());
                                 }
@@ -3694,10 +3736,11 @@ fn copy_bar(
     }
     ui.horizontal_wrapped(|ui| {
         let fits = matches!(look.space, Some(Ok(_))) && panel.access.granted(e) && panel.aspera.ready(e);
+        let sizes = gb_kept_long(look.bytes, look.kept_bytes);
         let label = if status.is_some() {
-            format!("Add {every}{what} to the copy ({})", gb(look.bytes))
+            format!("Add {every}{what} to the copy ({sizes})")
         } else {
-            format!("Keep a copy of {every}{what} ({})", gb(look.bytes))
+            format!("Keep a copy of {every}{what} ({sizes})")
         };
         if ui
             .add_enabled(fits, egui::Button::new(label))
@@ -3777,9 +3820,11 @@ fn look_at_copy(
     copies.refresh();
     let rows = copy_rows(panel, e, chosen).unwrap_or_default();
     let (more, bytes) = copies.not_kept(&e.id, &rows);
+    let kept_bytes = copies.not_kept_disk(&e.id, &rows);
     let look = CopyLook {
         more,
         bytes,
+        kept_bytes,
         space: folder
             .filter(|_| more > 0)
             .map(|d| patina_catalog::check_space(Copies::needed(&rows, d), d)),

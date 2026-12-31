@@ -4344,7 +4344,8 @@ impl State {
         }
         let name = image.to_string_lossy().into_owned();
         let s = self.slide.as_ref().ok_or("the image did not open")?;
-        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG)
+            && s.detections.genes().is_some();
         if there && !again {
             return Ok(
                 serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
@@ -4441,7 +4442,8 @@ impl State {
         }
         let name = image.to_string_lossy().into_owned();
         let s = self.slide.as_ref().ok_or("the image did not open")?;
-        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG)
+            && s.detections.genes().is_some();
         if there && !again {
             return Ok(
                 serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
@@ -4553,33 +4555,48 @@ impl State {
     }
 
     /// Offer to add the cells of a Xenium or Visium HD run beside the open
-    /// slide, while its cells are not yet on the slide and may be added.
+    /// slide, while its cells or gene counts are not yet on the slide and may
+    /// be added.
     #[cfg(not(target_arch = "wasm32"))]
     fn xenium_offer(&mut self) -> Option<crate::genes::RunOffer> {
         if self.xenium.is_some() || !self.may_annotate() {
             return None;
         }
-        if !self.has_xenium_cells()
+        let has_genes = self
+            .slide
+            .as_ref()
+            .is_some_and(|s| s.detections.genes().is_some());
+        if (!self.has_xenium_cells() || !has_genes)
             && let Some(dir) = self
                 .run_of_slide()
                 .map(|r| r.dir().to_string_lossy().into_owned())
         {
+            let note = if self.has_xenium_cells() {
+                "The gene counts for this Xenium run are not in the project. Read the run again to restore them."
+            } else {
+                "This image has cells and gene counts beside it, from the Xenium software."
+            };
             return Some(crate::genes::RunOffer {
                 title: "Xenium run",
-                note: "This image has cells and gene counts beside it, from the Xenium software.",
+                note,
                 command: "file.open-xenium",
                 args: serde_json::json!({ "path": dir }),
             });
         }
-        if !self.has_visium_hd_cells()
+        if (!self.has_visium_hd_cells() || !has_genes)
             && let Some(dir) = self
                 .visium_hd_run_of_slide()
                 .map(|r| r.dir().to_string_lossy().into_owned())
             && let Some(slide) = self.slide_key().map(|k| k.0)
         {
+            let note = if self.has_visium_hd_cells() {
+                "The gene counts for this Visium HD run are not in the project. Read the run again to restore them."
+            } else {
+                "This image has cells and gene counts beside it, from Space Ranger."
+            };
             return Some(crate::genes::RunOffer {
                 title: "Visium HD run",
-                note: "This image has cells and gene counts beside it, from Space Ranger.",
+                note,
                 command: "file.open-visium-hd",
                 args: serde_json::json!({ "path": dir, "image": slide }),
             });
