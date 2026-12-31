@@ -8184,6 +8184,12 @@ impl ViewerApp {
         }
         if let Some(before) = cells {
             self.state.remember_cells(c.label, args, before);
+            // An agent's message has Undo, and says it itself.
+            if let Ok(answer) = &result
+                && source != Source::Agent
+            {
+                self.state.say_classes_replaced(answer);
+            }
         }
         if let Some(before) = swapped
             && let Some(d) = self.state.detections()

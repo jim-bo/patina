@@ -425,7 +425,10 @@ file or a dataset, or from an outline deleted since.
   cells were found** in the browser, name each measurement and cut-off that
   still decides some cells' classes, with how many cells it put in each class,
   who ran it and when. A cell with no value for a measurement keeps the class it
-  had, so more than one can be listed.
+  had, so more than one can be listed. If cells had a class from elsewhere (a
+  model, a file or another measurement), a message says how many had theirs
+  replaced, and its **Undo** brings the classes back. Another threshold for the
+  same measurement replaces nothing but its own classes, and says nothing.
 - **Export CSV** (`detections.export-csv`): one row per object, with
   QuPath's leading columns (Image, Object ID, Object type, Classification,
   Parent, Centroid X/Y µm) and every measurement.

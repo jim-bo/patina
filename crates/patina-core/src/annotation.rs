@@ -127,6 +127,20 @@ impl Shape {
         }
     }
 
+    /// The area of the part on a slide of `size` pixels, where some of the
+    /// shape lies beyond its edge.
+    pub fn area_within(&self, [w, h]: [f64; 2]) -> Option<f64> {
+        let [x0, y0, x1, y1] = self.bounds();
+        if !self.is_area() || (x0 >= 0.0 && y0 >= 0.0 && x1 <= w && y1 <= h) {
+            return None;
+        }
+        let slide = geo::Rect::new((0.0, 0.0), (w, h)).to_polygon();
+        let part = self
+            .to_multi_polygon()?
+            .intersection(&MultiPolygon::from(slide));
+        Some(part.unsigned_area())
+    }
+
     /// Perimeter of an area, or length of a line, in slide pixels.
     pub fn length(&self) -> f64 {
         match self {
@@ -546,12 +560,23 @@ impl Annotation {
     }
 
     /// Area, perimeter or length and vertex count, in pixels and, when the
-    /// pixel size is known, in µm.
-    pub fn measurements(&self, microns_per_pixel: Option<f64>) -> serde_json::Value {
+    /// pixel size is known, in µm. The area of an outline that runs past the
+    /// edge of a slide of `size` pixels is that of the part on the slide, and
+    /// `past_edge` says so.
+    pub fn measurements(
+        &self,
+        microns_per_pixel: Option<f64>,
+        size: Option<[f64; 2]>,
+    ) -> serde_json::Value {
         let mut m = serde_json::Map::new();
         let s = &self.shape;
+        let within = size.and_then(|size| s.area_within(size));
+        let area = within.unwrap_or_else(|| s.area());
+        if within.is_some() {
+            m.insert("past_edge".into(), true.into());
+        }
         if s.is_area() {
-            m.insert("area_px".into(), s.area().into());
+            m.insert("area_px".into(), area.into());
             m.insert("perimeter_px".into(), s.length().into());
         } else if !matches!(s, Shape::Points(_)) {
             m.insert("length_px".into(), s.length().into());
@@ -561,7 +586,7 @@ impl Annotation {
         }
         if let Some(mpp) = microns_per_pixel {
             if s.is_area() {
-                m.insert("area_um2".into(), (s.area() * mpp * mpp).into());
+                m.insert("area_um2".into(), (area * mpp * mpp).into());
                 m.insert("perimeter_um".into(), (s.length() * mpp).into());
             } else if !matches!(s, Shape::Points(_)) {
                 m.insert("length_um".into(), (s.length() * mpp).into());
@@ -1288,8 +1313,17 @@ mod tests {
         };
         assert_eq!(l.length(), 5.0);
         let a = Annotation::new("x".into(), r);
-        let m = a.measurements(Some(0.5));
+        let m = a.measurements(Some(0.5), Some([100.0, 100.0]));
         assert_eq!(m["area_um2"], 25.0);
+        assert!(m["past_edge"].is_null());
+        // #1112: a fifth of it is on the slide.
+        let past = Annotation::new(
+            "b".into(),
+            Shape::rect_from_corners([-8.0, 0.0], [2.0, 10.0]),
+        );
+        let m = past.measurements(Some(0.5), Some([100.0, 100.0]));
+        assert_eq!((&m["area_px"], &m["area_um2"]), (&20.0.into(), &5.0.into()));
+        assert_eq!(m["past_edge"], true);
     }
 
     #[test]

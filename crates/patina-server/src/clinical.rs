@@ -18,6 +18,7 @@ use patina_core::clinical_import::Wish;
 use patina_core::clinical_stats::{self, Ask, Published, Summary, Who};
 use patina_core::measured::{self, Measures, Numbers};
 use patina_core::project::KvCondition;
+use patina_core::slide_cells::follow_cases;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -130,8 +131,9 @@ pub(crate) async fn find(
     clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
     b.who.check().map_err(ApiError::bad)?;
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let mut tables = h.store.list_clinical(&p_id(&h)).await?;
     let slides = images_of(&st, &h, &p).await?;
+    follow_cases(&mut tables, &slides);
     let mut all = clinical::patients(&tables, &slides);
     measured::attach(&mut all, &tables, &b.measures, &b.who, &[&b.sort]);
     Ok(Json(answer(all, &b)))
@@ -172,8 +174,10 @@ pub(crate) async fn export(
     clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
     b.who.check().map_err(ApiError::bad)?;
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    let tables = h.store.list_clinical(&p_id(&h)).await?;
-    let mut all = clinical::patients(&tables, &images_of(&st, &h, &p).await?);
+    let mut tables = h.store.list_clinical(&p_id(&h)).await?;
+    let slides = images_of(&st, &h, &p).await?;
+    follow_cases(&mut tables, &slides);
+    let mut all = clinical::patients(&tables, &slides);
     measured::attach(&mut all, &tables, &b.measures, &b.who, &[&b.sort]);
     Ok(csv(all, &b))
 }
@@ -255,11 +259,13 @@ async fn everyone(
         let read = async {
             let h = st.handle(&row, &user.login).await?;
             let info = h.store.list_projects().await?.into_iter().next();
-            let tables = h.store.list_clinical(&p_id(&h)).await?;
+            let mut tables = h.store.list_clinical(&p_id(&h)).await?;
             let people = if tables.is_empty() {
                 None
             } else {
-                let mut people = clinical::patients(&tables, &images_of(st, &h, &row.uuid).await?);
+                let slides = images_of(st, &h, &row.uuid).await?;
+                follow_cases(&mut tables, &slides);
+                let mut people = clinical::patients(&tables, &slides);
                 measured::attach(&mut people, &tables, measures, who, also);
                 Some((people, tables))
             };
@@ -371,8 +377,9 @@ pub(crate) async fn summary(
     b.who.check().map_err(ApiError::bad)?;
     b.ask.check().map_err(ApiError::bad)?;
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let mut tables = h.store.list_clinical(&p_id(&h)).await?;
     let images = images_of(&st, &h, &p).await?;
+    follow_cases(&mut tables, &images);
     let mut all = clinical::patients(&tables, &images);
     let also = [&*b.ask.by, &*b.ask.x, &*b.ask.y];
     measured::attach(&mut all, &tables, &b.ask.measures, &b.who, &also);
@@ -411,8 +418,9 @@ pub(crate) async fn patient(
     Json(b): Json<Which>,
 ) -> ApiResult<Json<Whole>> {
     let (_, _, h) = st.visible(&c.user, &p).await?;
-    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let mut tables = h.store.list_clinical(&p_id(&h)).await?;
     let images = images_of(&st, &h, &p).await?;
+    follow_cases(&mut tables, &images);
     let patient = clinical::patients(&tables, &images)
         .into_iter()
         .find(|x| clinical::same(&x.id) == clinical::same(&b.id) && x.study == b.study)

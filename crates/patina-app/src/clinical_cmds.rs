@@ -239,11 +239,11 @@ fn people(
     if asked || !measures.measured.is_empty() {
         let mut from = Vec::new();
         match &read {
-            None => from = tables(ctx)?,
+            None => from = block_on(ctx.0.tables_by_patient(&ctx.1)).map_err(e)?,
             Some(places) => {
                 for at in places {
                     let id = at.id.as_str().into();
-                    from.extend(block_on(ctx.0.list_clinical(&id)).map_err(e)?);
+                    from.extend(block_on(ctx.0.tables_by_patient(&id)).map_err(e)?);
                 }
             }
         }

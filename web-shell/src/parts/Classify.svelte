@@ -37,7 +37,9 @@
     if (first) return;
     const at = Number(threshold);
     const r = await act("detections.classify", { measurement: by, threshold: at, above, below });
-    if (r) result = { by, at, counts: Object.entries(r), cells: viewer.page?.slide?.detections };
+    // The message with Undo says how many had another class.
+    const counts = Object.entries(r ?? {}).filter(([k]) => !k.startsWith("had another class"));
+    if (r) result = { by, at, counts, cells: viewer.page?.slide?.detections };
   }
   // It says what is on the slide: finding cells again, another class for one
   // or Undo can end that, and Redo brings it back.

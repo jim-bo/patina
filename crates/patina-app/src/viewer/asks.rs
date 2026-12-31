@@ -168,6 +168,9 @@ impl State {
         let did = match c.id {
             "edit.undo" if !result.is_null() => before.undo.map(|l| format!("Undo: {l}")),
             "edit.redo" if !result.is_null() => before.redo.map(|l| format!("Redo: {l}")),
+            "detections.classify" if step.is_some() => {
+                super::history::classes_replaced(result).or_else(|| self.label_of_undo())
+            }
             _ if step.is_some() => said(self).or_else(|| self.label_of_undo()),
             _ if changes_work(c.id) => {
                 said(self).or_else(|| Some(c.label.trim_end_matches('…').to_owned()))

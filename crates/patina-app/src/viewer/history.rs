@@ -225,6 +225,14 @@ impl State {
         }
     }
 
+    /// Say how many cells lost their class when they were classified by one
+    /// measurement, which its answer has.
+    pub(super) fn say_classes_replaced(&mut self, answer: &Value) {
+        if let Some(did) = classes_replaced(answer) {
+            self.say_did(did);
+        }
+    }
+
     fn next_undo(&self) -> Option<(u64, Next)> {
         let steps = &self.history.done;
         let shapes = self.slide.as_ref().and_then(|s| s.annotations.undo_step());
@@ -1127,6 +1135,15 @@ fn keep_swapped(steps: &mut Vec<Step>) {
 pub fn cells(n: usize) -> String {
     let word = if n == 1 { "cell" } else { "cells" };
     format!("{} {word}", crate::annotate::thousands(n))
+}
+
+/// What to say of the answer of `detections.classify`, where cells lost a
+/// class by it.
+pub(super) fn classes_replaced(answer: &Value) -> Option<String> {
+    let n = answer[crate::analysis::REPLACED].as_u64()?;
+    let had = if n == 1 { "the class" } else { "the classes" };
+    let cells = cells(usize::try_from(n).ok()?);
+    Some(format!("Classifying replaced {had} that {cells} had"))
 }
 
 /// How many cells with a class a run took away, where it brought cells

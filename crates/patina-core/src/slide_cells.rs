@@ -8,7 +8,7 @@
 //! detection over a whole slide has looked at bare glass too, so without
 //! outlines there is no density.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use geo::{Area, BooleanOps, MultiPolygon, Rect};
 use serde::{Deserialize, Serialize};
@@ -16,11 +16,10 @@ use serde_json::Value;
 
 use crate::analysis::Region;
 use crate::annotation::{Annotation, difference, union_all};
-use crate::clinical::{Measured, Origin, Row, Table};
+use crate::clinical::{Measured, Origin, Row, Table, case_of};
 use crate::detection::Detections;
 use crate::multiplex::{RegionCounts, region_counts};
 use crate::project::Slide;
-use crate::setup::CASE_KEY;
 use crate::spatial::groups::{self, Mixes, Model};
 use crate::spatial::{self, Settings, Spatial};
 
@@ -66,10 +65,31 @@ pub struct Left {
     pub why: String,
 }
 
-/// The patient a slide is of.
-pub fn patient(s: &Slide) -> Result<&str, &'static str> {
-    let case = s.value(CASE_KEY).map(str::trim).filter(|c| !c.is_empty());
-    case.ok_or("it has no case, so its cells can't join a patient")
+const NO_CASE: &str = "it has no case, so its cells can't join a patient";
+const NO_CELLS: &str = "no cells have been detected on it";
+
+/// Give the rows that were measured on slides to the patients the slides are
+/// of now. A slide's case can have been set, changed or removed since, and
+/// the numbers are the slide's. Those of a slide without a case are left
+/// out, until it has one again.
+pub fn follow_cases(tables: &mut [Table], slides: &[Slide]) {
+    let on_slides = |t: &&mut Table| t.measured.as_ref().is_some_and(|m| m.scan_column == SLIDE);
+    let mut cases: Option<HashMap<&str, Option<&str>>> = None;
+    for t in tables.iter_mut().filter(on_slides) {
+        let Some(at) = t.headers.iter().position(|h| h == SLIDE) else {
+            continue;
+        };
+        let cases =
+            cases.get_or_insert_with(|| slides.iter().map(|s| (&*s.id, case_of(s))).collect());
+        t.rows.retain_mut(|r| match cases.get(r.values[at].trim()) {
+            Some(Some(case)) => {
+                (*case).clone_into(&mut r.patient);
+                true
+            }
+            Some(None) => false,
+            None => true,
+        });
+    }
 }
 
 pub(crate) fn areas<'a>(all: impl Iterator<Item = &'a Annotation>) -> MultiPolygon<f64> {
@@ -236,7 +256,7 @@ pub fn count(
     microns_per_pixel: Option<f64>,
 ) -> Result<Counted, String> {
     if dets.is_empty() {
-        return Err("no cells have been detected on it".into());
+        return Err(NO_CELLS.into());
     }
     let marks = dets.gating.as_ref().filter(|g| !g.markers.is_empty());
     let marks = marks.map(|g| g.positivity(dets)).transpose()?;
@@ -938,8 +958,15 @@ where
             name: s.name.clone(),
             why: why.to_owned(),
         };
-        let one = patient(s).map_err(str::to_owned).and_then(|p| {
-            let on = read(s)?;
+        // Both reasons at once: a case alone would not bring the slide in.
+        let ready = match (case_of(s), read(s)) {
+            (Some(p), on) => on.map(|on| (p, on)),
+            (None, Ok(on)) if on.cells.is_empty() => Err(format!(
+                "{NO_CELLS}, and it has no case to join a patient by"
+            )),
+            (None, _) => Err(NO_CASE.into()),
+        };
+        let one = ready.and_then(|(p, on)| {
             let mpp = on.microns_per_pixel;
             Ok(match what {
                 What::Counts(within) => (
@@ -1423,6 +1450,74 @@ mod tests {
         );
         assert!(What::of("Tumor", None, Some(like.clone())).is_err());
         assert!(What::of("", Some(Settings::default()), Some(like)).is_err());
+    }
+
+    #[test]
+    fn a_slide_says_all_that_keeps_it_out() {
+        let slide = |id: &str, case: &str| {
+            let mut s = Slide {
+                id: id.into(),
+                name: id.into(),
+                ..Slide::default()
+            };
+            if !case.is_empty() {
+                s.metadata.push(crate::project::KeyValue {
+                    source: "user".into(),
+                    key: "Case".into(),
+                    value: case.into(),
+                });
+            }
+            s
+        };
+        let slides = [
+            slide("neither", ""),
+            slide("no-case", ""),
+            slide("no-cells", "P1"),
+            slide("fine", "P2"),
+        ];
+        let read = |s: &Slide| {
+            let none = s.id == "neither" || s.id == "no-cells";
+            Ok(OnSlide {
+                cells: match none {
+                    true => Detections::new(),
+                    false => cells(&[(1.0, 1.0, "Tumor")], whole()),
+                },
+                drawn: Vec::new(),
+                microns_per_pixel: Some(1.0),
+            })
+        };
+        let work = run(&slides, &What::default(), read, |_| Ok(())).unwrap();
+        let (t, report) = work.table(&[]).unwrap();
+        let why = |id: &str| {
+            let l = report.left_out.iter().find(|l| l.slide == id);
+            l.unwrap().why.clone()
+        };
+        // #1127
+        assert!(why("neither").contains("no cells have been detected"));
+        assert!(why("neither").contains("no case"));
+        assert!(!why("no-case").contains("no cells"));
+        assert!(!why("no-cells").contains("no case"));
+
+        // #1126: the numbers go with the slide.
+        let at = |slides: &[Slide]| {
+            let mut all = [t.clone()];
+            follow_cases(&mut all, slides);
+            let of = all[0].rows.iter().map(|r| r.patient.clone());
+            of.collect::<Vec<_>>()
+        };
+        assert_eq!(at(&slides), ["P2"]);
+        assert_eq!(at(&[slide("fine", "P3")]), ["P3"]);
+        assert!(at(&[slide("fine", "")]).is_empty());
+        let mut people = crate::clinical::patients(&[], &[slide("fine", "P3")]);
+        let mut all = [t];
+        follow_cases(&mut all, &[slide("fine", "P3")]);
+        let cells = crate::measured::Measures {
+            measured: vec![crate::measured::field_id("cells", CELLS)],
+            checked: false,
+        };
+        let who = crate::clinical_stats::Who::default();
+        crate::measured::attach(&mut people, &all, &cells, &who, &[]);
+        assert_eq!(people[0].measured[0].value, "1");
     }
 
     #[test]

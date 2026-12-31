@@ -836,6 +836,61 @@ impl Detections {
         m
     }
 
+    /// How many cells would lose a class by [`Self::classify_threshold`] with
+    /// the same arguments: one that a person, a model or a dataset gave them,
+    /// or another measurement. A second threshold on the same measurement
+    /// only moves the cut-off, so those are not counted.
+    pub fn classes_replaced(
+        &self,
+        column: &str,
+        threshold: f32,
+        above: Option<&str>,
+        below: Option<&str>,
+    ) -> usize {
+        let Some(c) = self.column_index(column) else {
+            return 0;
+        };
+        let rules = &self.explore.classified;
+        let columns = self.columns_of(rules);
+        let lost = |&(i, d): &(usize, &Detection)| {
+            let (v, had) = (self.value(i, c), d.class.as_deref().unwrap_or_default());
+            let new = if v >= threshold { above } else { below };
+            if v.is_nan() || had.is_empty() || Some(had) == new {
+                return false;
+            }
+            let by = columns.as_ref().and_then(|k| self.rule_of(i, rules, k));
+            by.is_none_or(|(k, _)| rules[k].measurement != column)
+        };
+        self.items.iter().enumerate().filter(lost).count()
+    }
+
+    /// The columns that `rules` go by, if there are any and all are here.
+    fn columns_of(&self, rules: &[ThresholdRule]) -> Option<Vec<usize>> {
+        let all: Option<Vec<usize>> = rules
+            .iter()
+            .map(|r| self.column_index(&r.measurement))
+            .collect();
+        all.filter(|c| !c.is_empty())
+    }
+
+    /// Which of `rules` still decides the class of cell `i`, and whether it is
+    /// at or above that threshold.
+    fn rule_of(
+        &self,
+        i: usize,
+        rules: &[ThresholdRule],
+        columns: &[usize],
+    ) -> Option<(usize, bool)> {
+        let d = &self.items[i];
+        let k = rules
+            .iter()
+            .zip(columns)
+            .rposition(|(r, &c)| d.id <= r.up_to && !self.value(i, c).is_nan())?;
+        let r = &rules[k];
+        let high = self.value(i, columns[k]) >= r.threshold;
+        (d.class == *(if high { &r.above } else { &r.below })).then_some((k, high))
+    }
+
     /// Classify every detection by one measurement, as QuPath's single
     /// measurement classifier: `above` when the value is at least
     /// `threshold`, otherwise `below`. Detections with no value keep their
@@ -904,11 +959,7 @@ impl Detections {
     /// counted when it was saved.
     pub fn classified(&self) -> Vec<ThresholdRule> {
         let mut rules = self.explore.classified.clone();
-        let columns: Option<Vec<usize>> = rules
-            .iter()
-            .map(|r| self.column_index(&r.measurement))
-            .collect();
-        let Some(columns) = columns.filter(|c| !c.is_empty()) else {
+        let Some(columns) = self.columns_of(&rules) else {
             return rules;
         };
         for r in &mut rules {
@@ -920,16 +971,10 @@ impl Detections {
             .filter_map(|r| r["catalogLayer"].as_str())
             .collect();
         for (i, d) in self.items.iter().enumerate() {
-            let last = rules
-                .iter()
-                .zip(&columns)
-                .rposition(|(r, &c)| d.id <= r.up_to && !self.value(i, c).is_nan());
-            let Some(k) = last else { continue };
-            let r = &mut rules[k];
-            let high = self.value(i, columns[k]) >= r.threshold;
-            if d.class != *(if high { &r.above } else { &r.below }) {
+            let Some((k, high)) = self.rule_of(i, &rules, &columns) else {
                 continue;
-            }
+            };
+            let r = &mut rules[k];
             let layer = d.parent.as_deref().filter(|p| layers.contains(p));
             let layer = layer.unwrap_or_default();
             if !r.cells.contains_key(layer) {
@@ -2214,6 +2259,10 @@ mod tests {
         );
         let (pos, neg) = (Some("Positive"), Some("Negative"));
         d.classify_threshold("Area µm^2", 40.0, pos, neg).unwrap();
+        // #1120: another cut-off moves cells; another measurement takes
+        // the classes away.
+        assert_eq!(d.classes_replaced("Area µm^2", 1e9, pos, neg), 0);
+        assert!(d.classes_replaced("DAB", 1e9, Some("DAB+"), Some("DAB-")) > 0);
         let before = d.marks();
         d.classify_threshold("DAB", 0.2, pos, neg).unwrap();
         d.sign_classification("ann".into(), None);

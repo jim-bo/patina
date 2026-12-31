@@ -61,6 +61,10 @@ drives; the others follow, so there are no feedback loops):
 | Offset | `compare.link-offset` | Physical plus each pane's hand-set offset: nudge a pane into place (`compare.nudge {"pane": 1, "dx_um": 20}`), then move them together |
 | Registered | `compare.link-registered` | Through the project's registrations: the follower centres on the matching point, at the matching scale. Pairs with no registration fall back to physical, and the pane header says so |
 
+A slide can end before the position the other one shows, when one is smaller.
+It then stays at its edge, and its header says "This slide does not reach the
+other's position" (`ran_out` in `compare.state`).
+
 **Shared cursor** (`compare.link {"cursor": true}`) draws the pointer's
 matching position in every other pane. Each pane's header shows its slide,
 the link mode and, when registered, how far to trust it.

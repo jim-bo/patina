@@ -745,6 +745,41 @@ fn headers_and_lens_use_the_projects_names() {
     assert_eq!(s["overlay"]["name"], "Case 1 mIF");
 }
 
+/// Issue 1124: linked by position, a slide that ends before the other's
+/// position stays at its edge, and must not claim to show the same place.
+#[test]
+fn a_linked_slide_that_ends_says_so() {
+    let dir = temp_dir("compare-ends");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (large, _) = two_panes(&mut h, &dir);
+    let args = json!({"slide": large, "pixel_size": 5.0});
+    run(&mut h, "project.update-slide", args);
+    run(&mut h, "compare.link-physical", json!({}));
+    let (same, mine, other) = (
+        "Moves to the same position",
+        "This slide does not reach the other's position",
+        "The other slide does not reach this position",
+    );
+    let look = |h: &mut Harness<'_, ViewerApp>, pane: u32, at: [f64; 2]| {
+        let view = json!({"pane": pane, "center_px": at, "zoom": 0.2});
+        run(h, "compare.view", view);
+        settle(h);
+        [same, mine, other].map(|w| painted(h, w))
+    };
+    assert_eq!(look(&mut h, 0, [100.0, 100.0]), [true, false, false]);
+    assert_eq!(look(&mut h, 0, [9000.0, 9000.0]), [false, true, false]);
+    let s = run(&mut h, "compare.state", json!({}));
+    assert_eq!(
+        (&s["panes"][0]["ran_out"], &s["panes"][1]["ran_out"]),
+        (&json!(false), &json!(true))
+    );
+    // The other way round, the first slide is the one that ends.
+    let args = json!({"slide": large, "pixel_size": 0.01});
+    run(&mut h, "project.update-slide", args);
+    assert_eq!(look(&mut h, 1, [9000.0, 9000.0]), [false, true, true]);
+}
+
 /// Check alignments: the pairs in the order to look at them, a picture of
 /// each, and from there to the slides themselves.
 #[test]

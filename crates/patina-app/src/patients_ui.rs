@@ -113,7 +113,7 @@ fn read(p: &Session) -> Result<Data, String> {
             for at in places {
                 let id = at.id.as_str().into();
                 scans.extend(p.store.list_scans(&id).await?);
-                let its = p.store.list_clinical(&id).await?;
+                let its = p.store.tables_by_patient(&id).await?;
                 tables.extend(its.into_iter().map(|t| (Some(at.clone()), t)));
             }
             return Ok(Data {
@@ -123,7 +123,7 @@ fn read(p: &Session) -> Result<Data, String> {
                 scans,
             });
         }
-        let tables = p.store.list_clinical(&p.id).await?;
+        let tables = p.store.tables_by_patient(&p.id).await?;
         Ok(Data {
             patients: p.store.list_patients(&p.id).await?,
             numbers: measured::numbers(&tables),

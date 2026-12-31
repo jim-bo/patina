@@ -1,7 +1,7 @@
 <script>
   // The selected annotation: its name, class, size, the cells inside it,
   // delete.
-  import { ui, act, cellsWord, selectedFeature, featureName, featureClass, isLocked, size, pointsIn, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
+  import { ui, act, cellsWord, selectedFeature, featureName, featureClass, isLocked, size, pastEdge, pointsIn, classColor, hasCells, keys, setTask, QC_WORDS } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { canDetect, finding as cells } from "../lib/detection.svelte.js";
@@ -75,6 +75,7 @@
       {#if !viewOnly()}<button class="icon" aria-pressed={isLocked(f)} aria-label="Lock {featureName(f)}" title={isLocked(f) ? "Locked. Press to unlock" : "Lock, so that it can't be moved, changed or deleted"} onclick={() => act(isLocked(f) ? "objects.unlock" : "objects.lock", { ids: [f.id] })}><Icon name={isLocked(f) ? "lock" : "unlocked"} /></button>
       <button class="icon" aria-label="Delete {featureName(f)}" title="Delete" onclick={() => act("edit.delete", { ids: [f.id] })}><Icon name="trash" /></button>{/if}
       {#if close}<button class="icon" aria-label="Close" title="Deselect" onclick={() => act("objects.select", { ids: [] })}><Icon name="close" /></button>{/if}</div>
+    {#if pastEdge(f)}<p class="facts">It runs past the slide's edge. The area is that of the part on the slide.</p>{/if}
     {#if viewOnly()}
       {#if featureClass(f)}<p class="facts"><i class="dot" style:background={classColor(featureClass(f))}></i> {(f.properties?.qc && QC_WORDS[featureClass(f)]) || featureClass(f)}</p>{/if}
     {:else}
