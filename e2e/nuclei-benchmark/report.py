@@ -158,7 +158,7 @@ def front():
     few = [f"{r['organ']}, {r['cancer'].removesuffix(' carcinoma')} ({r['patients']})" for k, r in sorted(cancers.items())
            if k[:3] == ("stardist-he", "original", "ocelot") and r["scored"] == "no"]
     low = [f1("nuclei-threshold", "patina-shipped", *p) for *p, _ in MAIN]
-    pairs = sorted(float(r["f1"]) for r in read("people"))
+    pairs = sorted(float(r["f1"]) for r in read("people") if r["set"] == "nucls")
     worst = max(gaps)
     ours = [f1(m, "patina-shipped", *p) for *p, _ in MAIN for m in COLOURS]
     times = ", ".join(f"{METHODS[m]} {speed[(m, 'patina-shipped', 'puma')]:.0f}" for m in COLOURS)
