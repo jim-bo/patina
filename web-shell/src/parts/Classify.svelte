@@ -3,6 +3,7 @@
   // QuPath's single-measurement classifier.
   import { viewer } from "../lib/viewer.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
+  const uid = $props.id();
   const measurements = $derived(ui.summary?.measurements ?? []);
   let by = $state("");
   // Empty until the person sets it: any number put here, such as the mean,
@@ -64,10 +65,10 @@
       </label>
       {#if stats}
         <label>Threshold <small>{num(stats.min)} to {num(stats.max)}, mean {num(stats.mean)}</small>
-          <input type="range" min={stats.min} max={stats.max} step="any" value={set ? threshold : stats.min} oninput={(e) => (threshold = Number(Number(e.currentTarget.value).toPrecision(3)))} aria-label="Threshold slider" />
-          <input type="number" step="any" bind:value={threshold} placeholder="Not set" aria-label="Threshold value" />
+          <input type="range" min={stats.min} max={stats.max} step="any" value={set ? threshold : stats.min} oninput={(e) => (threshold = Number(Number(e.currentTarget.value).toPrecision(3)))} aria-label="Threshold slider" aria-describedby="{uid}-threshold-hint" />
+          <input type="number" step="any" bind:value={threshold} placeholder="Not set" aria-label="Threshold value" aria-describedby="{uid}-threshold-hint" />
         </label>
-        {#if !set}<p class="facts">Find cells you are sure of on both sides, and set it between them. The mean is not a cut-off.</p>{/if}
+        <p id="{uid}-threshold-hint" class="facts">Find cells you are sure of on both sides, and set it between them. The mean is not a cut-off.</p>
       {/if}
       <div class="axes">
         <label>At or above <input onfocus={all} bind:value={() => above, (v) => (written[0] = v)} /></label>

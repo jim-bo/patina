@@ -3252,6 +3252,50 @@ const BEHAVIOURS = [
     },
   },
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
+    rule: "CTRL-4",
+    title: `typing a threshold in Classify by one measurement keeps the class inputs and button in place, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      const cell = (k) => ({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [[[20000 + 40 * k, 15000], [20010 + k + 40 * k, 15000], [20010 + k + 40 * k, 15010], [20000 + 40 * k, 15010], [20000 + 40 * k, 15000]]] },
+        properties: { objectType: "detection", classification: { name: "Tumor" }, measurements: { Size: 10 + k } },
+      });
+      await t.detections([0, 1, 2, 3, 4].map(cell));
+      await t.task("Cells");
+      await page.getByText("Classify by one measurement").click({ timeout: 15000 });
+      await page.getByLabel("Measurement").selectOption("Size");
+      const value = page.getByLabel("Threshold value");
+      const above = page.getByLabel("At or above");
+      const below = page.getByLabel("Below");
+      const button = t.button("Classify cells");
+      await button.scrollIntoViewIfNeeded();
+      await value.click();
+      const box = async (el) => {
+        const b = await el.boundingBox();
+        check(b, "control has a box");
+        return b;
+      };
+      const before = { above: await box(above), below: await box(below), button: await box(button) };
+      for (const typed of ["1", "12", "", "12"]) {
+        await value.fill(typed);
+        for (const [key, name, el] of [["above", "At or above", above], ["below", "Below", below], ["button", "Classify cells", button]]) {
+          const after = await box(el);
+          check(
+            Math.abs(after.y - before[key].y) <= 0.5,
+            `${name} moved vertically when threshold became ${JSON.stringify(typed)} (${before[key].y} -> ${after.y})`,
+          );
+        }
+      }
+      // Pressing where "At or above" sat before typing still lands on it, not on Classify cells.
+      await page.mouse.click(before.above.x + before.above.width / 2, before.above.y + before.above.height / 2);
+      check(await above.evaluate((el) => document.activeElement === el), "click at At or above's original spot focused it");
+      const classes = Object.keys((await t.run("detections.summary")).classes);
+      same("Tumor", classes.join(), "cells were not classified by clicking At or above");
+    },
+  })),
+  ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "VIEW-1",
     title: `finding cells in view looks only where no panel covers the slide, on ${on}`,
     size,
