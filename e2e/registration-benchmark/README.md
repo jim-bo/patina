@@ -140,14 +140,20 @@ for f in he-cutout.ome.tif if-cutout.ome.tif he-matrix.csv if-matrix.csv; do
 python make.py       # or: python make.py A B, or some pair ids
 python score.py      # PATINA_NO_REFINE=1 scores without the second fit
 python valis_bench.py A B  # v1 VALIS comparison (needs pyvips + libvips)
-python run_v2.py all A B   # v2.1 blind, fault-isolated runner (Patina + VALIS, peak RSS, 16 µm distortion)
+python run_v2.py all A B   # v2.1 blind, fault-isolated runner (Patina + VALIS, max 1-proc RSS, 16 µm distortion)
+python run_v2.py crosscheck A03 A05 A10  # provenance + live Rust vs Python offline scorer check -> results/v2_dev_meta.json
+python run_v2.py repeat 3 A03 A10 B29    # uncached repeats for registration-only time & repeatability -> results/v2_dev_repeat.csv
 python report_v2.py A B    # builds results/v2_dev.md and results/v2_dev.csv
 ```
 
-The v2.1 Phase 1a scorecard on the 80 `dev` pairs (blind subprocess isolation,
-canonical 16 µm physical-grid distortion, patient-clustered 95% CIs, separate
-rigid vs. non-rigid calibration, and process-tree peak RSS) is in
+The harness verification report on the 80 synthetic `dev` pairs (blind
+subprocess isolation, canonical 16 µm physical-grid distortion,
+patient-clustered 95% CIs, separate rigid vs. non-rigid calibration, max
+single-process RSS, and uncached repeatability) is in
 [`results/v2_dev.md`](results/v2_dev.md) and [`results/v2_dev.csv`](results/v2_dev.csv).
+This is a harness check, not a quotable benchmark claim (benchmark claims
+belong on real neighbouring sections; see
+[`planning/designs/registration-benchmark-v2.md`](../../planning/designs/registration-benchmark-v2.md)).
 
 On GitHub, Actions > Benchmarks does all this on six machines, without the
 ORION pairs. `SHARD=2/6` is how one of them makes and scores its share.

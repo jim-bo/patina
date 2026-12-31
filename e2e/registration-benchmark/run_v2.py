@@ -1,15 +1,18 @@
-"""Blind, fault-isolated v2.1 registration benchmark runner.
+"""Blind, fault-isolated v2 registration benchmark runner.
 
-Runs each pair in an isolated child process with anonymized filenames, never
-passes ground-truth landmark CSVs to the alignment binary, measures serialized
-wall-clock runtime and process-tree peak RSS (via `os.wait4`), scores saved
-transforms offline, and computes canonical 16 µm physical-grid distortion.
+Runs each pair in an isolated child process with anonymized filenames, scores
+saved transforms offline outside the alignment binary, captures registration-
+only runtime (`reg_seconds`), subprocess wall time (`seconds`), and max
+single-process RSS (`os.wait4` `ru_maxrss`), and computes canonical 16 µm
+physical-grid distortion.
 
 Usage:
     python run_v2.py patina [A|B|pair id ...]
     python run_v2.py valis-default [A|B|pair id ...]
-    python run_v2.py valis-micro [A|B|pair id ...]
+    python run_v2.py valis-highres [A|B|pair id ...]
     python run_v2.py all [A|B|pair id ...]
+    python run_v2.py repeat <N> <pair id ...>
+    python run_v2.py crosscheck <pair id ...>
 
 Environment:
     REG_BENCH    Benchmark data root (default: /tmp/registration-benchmark)
@@ -17,8 +20,11 @@ Environment:
     TIMEOUT_S    Per-pair timeout in seconds (default: 600)
     SHARD        Shard spec k/n (default: 1/1)
 """
+import csv
+import importlib.metadata
 import json
 import os
+import platform
 import shutil
 import signal
 import subprocess
@@ -38,11 +44,70 @@ import metrics  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
-# Subprocess execution with os.wait4 peak RSS & timeout / OOM classification
+# Provenance metadata (generic hardware/OS/versions only; no personal details)
+# ---------------------------------------------------------------------------
+
+def collect_provenance():
+    """Collect Patina commit, CPU/RAM/swap, OS, and key library versions."""
+    try:
+        commit = subprocess.check_output(
+            ['git', 'rev-parse', '--short', 'HEAD'], cwd=REPO, text=True
+        ).strip()
+    except Exception:
+        commit = 'unknown'
+
+    ram_gib = None
+    swap_gib = None
+    if os.path.exists('/proc/meminfo'):
+        info = {}
+        with open('/proc/meminfo') as f:
+            for line in f:
+                parts = line.split(':')
+                if len(parts) == 2:
+                    vals = parts[1].strip().split()
+                    if vals and vals[0].isdigit():
+                        info[parts[0]] = int(vals[0])
+        if 'MemTotal' in info:
+            ram_gib = round(info['MemTotal'] / (1024 * 1024), 1)
+        if 'SwapTotal' in info:
+            swap_gib = round(info['SwapTotal'] / (1024 * 1024), 1)
+
+    cpu_model = platform.processor() or 'unknown'
+    if os.path.exists('/proc/cpuinfo'):
+        with open('/proc/cpuinfo') as f:
+            for line in f:
+                if line.lower().startswith('model name'):
+                    cpu_model = line.split(':', 1)[1].strip()
+                    break
+
+    pkgs = {}
+    for pkg in ('valis-wsi', 'pyvips', 'numpy', 'scipy', 'tifffile', 'opencv-python-headless'):
+        try:
+            pkgs[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            pkgs[pkg] = None
+
+    return dict(
+        patina_commit=commit,
+        os=f'{platform.system()} {platform.release()} ({platform.machine()})',
+        cpu_model=cpu_model,
+        cpu_count=os.cpu_count(),
+        ram_gib=ram_gib,
+        swap_gib=swap_gib,
+        python=platform.python_version(),
+        packages=pkgs,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Subprocess execution with os.wait4 max single-process RSS & timeout / OOM
 # ---------------------------------------------------------------------------
 
 def run_isolated(cmd, env=None, timeout_s=DEFAULT_TIMEOUT_S, cwd=None):
-    """Run `cmd` in its own process group and collect exit status, wall time, and peak RSS (MB).
+    """Run `cmd` in its own process group and collect exit status, wall time, and max single-process RSS (MB).
+
+    Note: on Linux `os.wait4` `ru_maxrss` reports the peak RSS of the single
+    largest process in the waited child subtree, not the sum across processes.
 
     Returns a dict: `outcome` ('ok'|'error_internal'|'oom'|'timeout'),
     `returncode`, `signal`, `seconds`, `peak_rss_mb`, `stdout`, `stderr`.
@@ -152,6 +217,7 @@ def _base_record(j, tool, stage):
         places_checked=None,
         places_matched=None,
         inliers=None,
+        reg_seconds=None,
         seconds=0.0,
         peak_rss_mb=None,
         error_msg=None,
@@ -213,6 +279,7 @@ def run_patina_pair(j, method, timeout_s=DEFAULT_TIMEOUT_S):
             rec['error_msg'] = (res['stderr'] or f"exit={res['returncode']}")[-300:]
         else:
             raw = json.loads(res['stdout'])
+            rec['reg_seconds'] = _float_or_none(raw.get('seconds'))
             rec['status'] = metrics.map_patina_status(raw.get('status'))
             rec['stated_um'] = _float_or_none(raw.get('error'))
             rec['stated_p90_um'] = _float_or_none(raw.get('error_p90'))
@@ -442,6 +509,7 @@ def run_valis_pair(j, mode='default', timeout_s=DEFAULT_TIMEOUT_S):
                 rec['error_msg'] = msg
         else:
             w = json.load(open(worker_out))
+            rec_r['reg_seconds'] = _float_or_none(w.get('reg_seconds'))
             rec_r['status'] = w['status']
             rec_r['has_transform'] = bool(w['has_transform'])
             rec_r['transform_kind'] = 'affine' if w['has_transform'] else None
@@ -454,6 +522,7 @@ def run_valis_pair(j, mode='default', timeout_s=DEFAULT_TIMEOUT_S):
             rec_r['max_shear_p95'] = 0.0 if w['has_transform'] else None
             rec_r['error_msg'] = w['error_msg']
 
+            rec_nr['reg_seconds'] = _float_or_none(w.get('reg_seconds'))
             rec_nr['status'] = w['status']
             rec_nr['has_transform'] = bool(w['has_transform'])
             rec_nr['transform_kind'] = 'warp' if w['has_transform'] else None
@@ -483,9 +552,181 @@ def run_valis_pair(j, mode='default', timeout_s=DEFAULT_TIMEOUT_S):
         f"stated={rec_nr['stated_um']}",
         f"fold={rec_nr['fold_pct']}%",
         f"rss={rec_nr['peak_rss_mb']}MB",
-        f"{rec_nr['seconds']}s",
+        f"reg={rec_nr['reg_seconds']}s",
+        f"wall={rec_nr['seconds']}s",
         flush=True,
     )
+    return rec_r, rec_nr
+
+
+def cross_check_rust_vs_python(pairs, method='non_rigid', timeout_s=DEFAULT_TIMEOUT_S):
+    """Verify Python offline transform scoring matches Rust `examples/register` on live pairs."""
+    pairs_dir = os.path.join(ROOT, 'pairs')
+    checks = []
+    for j in pairs:
+        if j['part'] == 'B':
+            continue
+        fixed_src = os.path.abspath(os.path.join(pairs_dir, j['fixed']))
+        moving_src = os.path.abspath(os.path.join(pairs_dir, j['moving']))
+        csv_path = os.path.abspath(os.path.join(pairs_dir, f'{j["id"]}.csv'))
+        work = tempfile.mkdtemp(prefix='crosscheck-', dir=os.path.join(ROOT, 'v2-tmp'))
+        try:
+            tf_path = os.path.join(work, 'transform.json')
+            res = run_isolated(
+                [RUN, fixed_src, moving_src, method, csv_path],
+                env=os.environ | {'PATINA_SAVE_TRANSFORM': tf_path},
+                timeout_s=timeout_s,
+            )
+            if res['outcome'] != 'ok':
+                raise RuntimeError(f"crosscheck failed on {j['id']}: {res['stderr'][-300:]}")
+            raw = json.loads(res['stdout'])
+            tf = json.load(open(tf_path))
+            um_f = metrics.pixel_um(fixed_src, j)
+            mov_xy, fix_xy = _load_landmarks(pairs_dir, j['id'])
+            py_st = metrics.tre_stats(metrics.patina_forward(tf, mov_xy), fix_xy, um_f)
+            item = dict(
+                id=j['id'],
+                method=method,
+                rust_median_um=round(float(raw['tre_um_median']), 4),
+                python_median_um=round(float(py_st['median']), 4),
+                median_diff_um=round(abs(float(raw['tre_um_median']) - float(py_st['median'])), 4),
+                rust_p90_um=round(float(raw['tre_um_p90']), 4),
+                python_p90_um=round(float(py_st['p90']), 4),
+                p90_diff_um=round(abs(float(raw['tre_um_p90']) - float(py_st['p90'])), 4),
+            )
+            checks.append(item)
+            print('crosscheck', item, flush=True)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return checks
+
+
+def run_repeatability(pairs, repeats=3, out_csv=None, timeout_s=DEFAULT_TIMEOUT_S):
+    """Run Patina non_rigid and VALIS default `repeats` times uncached to measure spread & reg_seconds.
+
+    Merges into `out_csv` (keyed by `(id, tool, repeat)`) and flushes after each row so
+    pairs can be run in separate short invocations without losing progress.
+    """
+    existing = {}
+    if out_csv and os.path.exists(out_csv):
+        with open(out_csv, newline='') as f:
+            for r in csv.DictReader(f):
+                existing[(r['id'], r['tool'], int(r['repeat']))] = r
+
+    fieldnames = [
+        'id', 'part', 'kind', 'tool', 'stage', 'repeat', 'status',
+        'true_um', 'true_p90_um', 'stated_um', 'fold_pct',
+        'reg_seconds', 'wall_seconds', 'peak_rss_mb',
+    ]
+
+    def _flush():
+        if not out_csv or not existing:
+            return
+        os.makedirs(os.path.dirname(os.path.abspath(out_csv)), exist_ok=True)
+        ordered = [existing[k] for k in sorted(existing.keys())]
+        with open(out_csv, 'w', newline='') as f:
+            w = csv.DictWriter(f, fieldnames)
+            w.writeheader()
+            w.writerows(
+                {k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()}
+                for r in ordered
+            )
+
+    rows = []
+    for j in pairs:
+        for rep in range(1, repeats + 1):
+            for tool_name in ('patina', 'valis-default'):
+                tmp_runs = tempfile.mkdtemp(prefix=f'rep-{j["id"]}-{rep}-', dir=os.path.join(ROOT, 'v2-tmp'))
+                try:
+                    if tool_name == 'patina':
+                        rec = _run_patina_uncached(j, 'non_rigid', tmp_runs, timeout_s)
+                    else:
+                        _, rec = _run_valis_uncached(j, 'default', tmp_runs, timeout_s)
+                    row = dict(
+                        id=j['id'],
+                        part=j['part'],
+                        kind=j['kind'],
+                        tool=rec['tool'],
+                        stage=rec['stage'],
+                        repeat=rep,
+                        status=rec['status'],
+                        true_um=rec['true_um'],
+                        true_p90_um=rec['true_p90_um'],
+                        stated_um=rec['stated_um'],
+                        fold_pct=rec['fold_pct'],
+                        reg_seconds=rec['reg_seconds'],
+                        wall_seconds=rec['seconds'],
+                        peak_rss_mb=rec['peak_rss_mb'],
+                    )
+                    rows.append(row)
+                    existing[(row['id'], row['tool'], int(row['repeat']))] = row
+                    _flush()
+                    print('repeat', row, flush=True)
+                finally:
+                    shutil.rmtree(tmp_runs, ignore_errors=True)
+    return rows
+
+
+def _run_patina_uncached(j, method, tmp_out_dir, timeout_s):
+    pairs_dir = os.path.join(ROOT, 'pairs')
+    fixed_src = os.path.abspath(os.path.join(pairs_dir, j['fixed']))
+    moving_src = os.path.abspath(os.path.join(pairs_dir, j['moving']))
+    rec = _base_record(j, tool='patina', stage=method)
+    anon_fixed = os.path.join(tmp_out_dir, 'slide_fixed.ome.tif')
+    anon_moving = os.path.join(tmp_out_dir, 'slide_moving.ome.tif')
+    tf_path = os.path.join(tmp_out_dir, 'transform.json')
+    os.symlink(fixed_src, anon_fixed)
+    os.symlink(moving_src, anon_moving)
+    res = run_isolated([RUN, anon_fixed, anon_moving, method], env=os.environ | {'PATINA_SAVE_TRANSFORM': tf_path}, timeout_s=timeout_s)
+    rec['seconds'] = res['seconds']
+    rec['peak_rss_mb'] = res['peak_rss_mb']
+    if res['outcome'] != 'ok':
+        rec['status'] = res['outcome']
+        return rec
+    raw = json.loads(res['stdout'])
+    rec['reg_seconds'] = _float_or_none(raw.get('seconds'))
+    rec['status'] = metrics.map_patina_status(raw.get('status'))
+    rec['stated_um'] = _float_or_none(raw.get('error'))
+    if os.path.exists(tf_path) and rec['status'] != 'refused':
+        tf = json.load(open(tf_path))
+        rec['has_transform'] = True
+        h, w, um_f, mask, _ = metrics.slide_shape_and_mask(fixed_src)
+        ign = metrics.tear_ignore_mask_1_8(j, (h, w), um_f)
+        dist = metrics.canonical_distortion(lambda q: metrics.patina_nonrigid_disp_px(tf, q), (h, w), um_f, mask, ign)
+        rec['fold_pct'] = round(dist['fold_pct'], 4)
+        if j['part'] != 'B':
+            mov_xy, fix_xy = _load_landmarks(pairs_dir, j['id'])
+            if mov_xy is not None:
+                st = metrics.tre_stats(metrics.patina_forward(tf, mov_xy), fix_xy, um_f)
+                rec['true_um'], rec['true_p90_um'] = st['median'], st['p90']
+    return rec
+
+
+def _run_valis_uncached(j, mode, tmp_out_dir, timeout_s):
+    tool_key = f'valis-{mode}'
+    rec_r = _base_record(j, tool=tool_key, stage='rigid')
+    rec_nr = _base_record(j, tool=tool_key, stage='non_rigid')
+    pair_path = os.path.join(tmp_out_dir, 'pair.json')
+    worker_out = os.path.join(tmp_out_dir, 'out.json')
+    json.dump(j, open(pair_path, 'w'))
+    cmd = [sys.executable, os.path.abspath(__file__), '--_valis-worker', pair_path, mode, worker_out]
+    res = run_isolated(cmd, env=os.environ.copy(), timeout_s=timeout_s)
+    for rec in (rec_r, rec_nr):
+        rec['seconds'] = res['seconds']
+        rec['peak_rss_mb'] = res['peak_rss_mb']
+    if res['outcome'] != 'ok' or not os.path.exists(worker_out):
+        st = res['outcome'] if res['outcome'] != 'ok' else 'error_internal'
+        rec_r['status'] = rec_nr['status'] = st
+        return rec_r, rec_nr
+    w = json.load(open(worker_out))
+    for rec in (rec_r, rec_nr):
+        rec['reg_seconds'] = _float_or_none(w.get('reg_seconds'))
+        rec['status'] = w['status']
+        rec['has_transform'] = bool(w['has_transform'])
+    rec_nr['stated_um'] = w['non_rigid_stated_um']
+    rec_nr['true_um'] = w['non_rigid_true_um']
+    rec_nr['true_p90_um'] = w['non_rigid_true_p90_um']
+    rec_nr['fold_pct'] = w['fold_pct']
     return rec_r, rec_nr
 
 
@@ -508,10 +749,26 @@ if __name__ == '__main__':
         raise SystemExit
 
     if len(sys.argv) < 2:
-        print('Usage: python run_v2.py <patina|patina-similarity|patina-non_rigid|valis-default|valis-highres|valis-micro|all> [A|B|ids...]')
+        print('Usage: python run_v2.py <patina|patina-similarity|patina-non_rigid|valis-default|valis-highres|all|repeat|crosscheck> ...')
         raise SystemExit(2)
 
     target = sys.argv[1]
+    if target == 'crosscheck':
+        pairs = chosen_pairs(sys.argv[2:])
+        checks = cross_check_rust_vs_python(pairs)
+        meta = collect_provenance()
+        meta['rust_vs_python_crosscheck'] = checks
+        meta_path = os.path.join(HERE, 'results', 'v2_dev_meta.json')
+        os.makedirs(os.path.dirname(meta_path), exist_ok=True)
+        json.dump(meta, open(meta_path, 'w'), indent=2)
+        raise SystemExit
+    if target == 'repeat':
+        n_rep = int(sys.argv[2])
+        pairs = chosen_pairs(sys.argv[3:])
+        out_csv = os.path.join(HERE, 'results', 'v2_dev_repeat.csv')
+        run_repeatability(pairs, repeats=n_rep, out_csv=out_csv)
+        raise SystemExit
+
     pairs = chosen_pairs(sys.argv[2:])
     for j in pairs:
         if target in ('patina', 'patina-similarity', 'all'):

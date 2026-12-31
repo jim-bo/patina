@@ -1,8 +1,7 @@
-"""Generate the v2.1 registration benchmark scorecard (CSV + Markdown) from
-cached `$REG_BENCH/v2-runs/` records, including identity & oracle controls,
-patient-clustered bootstrap 95% CIs, biological usability tiers, strict
-rigid-vs-non-rigid calibration & risk-coverage, canonical 16 µm distortion,
-and refusal Clopper-Pearson intervals.
+"""Generate the v2.1 registration harness verification report (CSV + Markdown)
+from cached `$REG_BENCH/v2-runs/` records, optional provenance/cross-check
+metadata (`<out>_meta.json`), and optional uncached repeatability runs
+(`<out>_repeat.csv`).
 
 Usage:
     python report_v2.py [A|B|pair id ...] [--out results/v2_dev]
@@ -16,6 +15,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get('REG_BENCH', '/tmp/registration-benchmark')
+PLAIN_KINDS = {'turned', 'other pixel size'}
 
 sys.path.insert(0, HERE)
 import metrics  # noqa: E402
@@ -53,11 +53,10 @@ def patient_cluster_id(row, slide_to_case):
     return slide_to_case.get(first, first)
 
 
-def evaluate_controls(pairs):
-    """Run mandatory identity (unregistered) and oracle (ground-truth) sanity controls."""
+def evaluate_identity_control(pairs):
+    """Run unregistered identity baseline across Part A pairs."""
     pairs_dir = os.path.join(ROOT, 'pairs')
     ident_rows = []
-    oracle_rows = []
     for j in pairs:
         if j['part'] == 'B':
             continue
@@ -68,10 +67,59 @@ def evaluate_controls(pairs):
         mov_xy, fix_xy = pts[:, :2], pts[:, 2:4]
         um_f = metrics.pixel_um(os.path.join(pairs_dir, j['fixed']), j)
         ei = metrics.tre_stats(mov_xy, fix_xy, um_f)
-        eo = metrics.tre_stats(fix_xy, fix_xy, um_f)
         ident_rows.append(dict(id=j['id'], slides=' '.join(j['slides']), true_um=ei['median'], true_p90_um=ei['p90']))
-        oracle_rows.append(dict(id=j['id'], slides=' '.join(j['slides']), true_um=eo['median'], true_p90_um=eo['p90']))
-    return ident_rows, oracle_rows
+    return ident_rows
+
+
+def evaluate_known_transform_oracle():
+    """Verify offline scorer (`patina_forward`, `patina_inverse`, `tre_stats`,
+    and `canonical_distortion`) against a synthetic non-trivial affine + warp
+    transform whose analytic inverse is known.
+    """
+    rng = np.random.default_rng(20261231)
+    # 12x12 smooth sinusoidal displacement field over a 1100x1100 px domain.
+    cols, rows = 12, 12
+    spacing = 100.0
+    gx, gy = np.meshgrid(np.arange(cols) * spacing, np.arange(rows) * spacing)
+    dx = 4.5 * np.sin(gx / 250.0) * np.cos(gy / 300.0)
+    dy = -3.5 * np.cos(gx / 280.0) * np.sin(gy / 240.0)
+    theta = math.radians(23.0)
+    scale = 1.04
+    c, s = scale * math.cos(theta), scale * math.sin(theta)
+    warp_tf = dict(
+        kind='warp',
+        affine=[c, -s, 145.0, s, c, -60.0],
+        field=dict(
+            cols=cols,
+            rows=rows,
+            origin=[0.0, 0.0],
+            spacing=[spacing, spacing],
+            dx=dx.ravel().tolist(),
+            dy=dy.ravel().tolist(),
+        ),
+    )
+    fix_xy = rng.uniform(150.0, 950.0, size=(300, 2))
+    mov_xy = metrics.patina_inverse(warp_tf, fix_xy)
+    pred_xy = metrics.patina_forward(warp_tf, mov_xy)
+    um_f = 2.0
+    tre = metrics.tre_stats(pred_xy, fix_xy, um_f)
+    rt = metrics.patina_inverse(warp_tf, pred_xy)
+    ic_um = metrics.inverse_consistency_um(pred_xy, rt, mov_xy, um_f)
+
+    # Also verify canonical_distortion recovers an exact 10% linear x-stretch.
+    dist = metrics.canonical_distortion(
+        lambda q: np.stack([0.10 * q[..., 0], np.zeros_like(q[..., 1])], axis=-1),
+        (512, 512),
+        um_f,
+        tissue_mask_1_8=np.ones((64, 64), dtype=bool),
+    )
+    return dict(
+        n_points=len(fix_xy),
+        max_tre_um=tre['max'],
+        inverse_consistency_um=ic_um,
+        stretch_area_p95_pct=dist['area_p95_pct'],
+        stretch_fold_pct=dist['fold_pct'],
+    )
 
 
 def load_runs(tool_dirs, wanted_ids):
@@ -94,10 +142,54 @@ def load_runs(tool_dirs, wanted_ids):
     return loaded
 
 
-def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suffix='dev (80 IDC pairs)'):
+def load_repeat_csv(path):
+    """Load optional uncached repeatability CSV written by `run_v2.py repeat`."""
+    if not path or not os.path.exists(path):
+        return []
+    rows = []
+    with open(path, newline='') as f:
+        for r in csv.DictReader(f):
+            out = dict(r)
+            for k in ('repeat',):
+                if out.get(k) not in (None, ''):
+                    out[k] = int(out[k])
+            for k in ('true_um', 'true_p90_um', 'stated_um', 'fold_pct', 'reg_seconds', 'wall_seconds', 'peak_rss_mb'):
+                v = out.get(k)
+                out[k] = float(v) if v not in (None, '') else None
+            rows.append(out)
+    return rows
+
+
+def _fmt_mem(meta):
+    if not meta:
+        return None
+    ram = meta.get('ram_gib')
+    swap = meta.get('swap_gib')
+    if ram is None:
+        return None
+    if swap is not None:
+        return f'{ram} GiB RAM + {swap} GiB swap'
+    return f'{ram} GiB RAM'
+
+
+def build_report(
+    runs_by_tool,
+    ident_rows,
+    oracle_check,
+    slide_to_case,
+    title_suffix='dev (80 synthetic IDC pairs)',
+    meta=None,
+    repeat_rows=None,
+):
     o = []
     say = o.append
-    say(f'# Registration benchmark v2.1 scorecard — {title_suffix}\n')
+    say(f'# Registration harness verification — {title_suffix}\n')
+    say(
+        '> **Scope:** This is a **harness verification check** on the 80 synthetic `dev` pairs '
+        '(same-slide synthetic transforms and clear mismatches), **not** a quotable benchmark claim. '
+        'Benchmark claims belong on real neighbouring sections; see '
+        '[`planning/designs/registration-benchmark-v2.md`](../../planning/designs/registration-benchmark-v2.md).\n'
+    )
     say(
         'Blind subprocess harness (no landmark CSV passed to binaries, anonymized '
         'filenames), unified `status` enum, canonical **16 µm physical-grid** Jacobian '
@@ -105,14 +197,42 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
         '95% bootstrap CIs, and strict rigid vs. non-rigid separation.\n'
     )
 
-    # 1. Sanity controls
-    if ident_rows and oracle_rows:
-        say('## 1. Sanity controls (Part A)\n')
+    # Provenance block
+    if meta:
+        pkgs = meta.get('packages') or {}
+        pkg_str = ', '.join(f'`{k}=={v}`' for k, v in pkgs.items() if v)
+        mem_str = _fmt_mem(meta) or 'unknown'
+        say('## Run provenance\n')
+        say(f"- **Patina commit:** `{meta.get('patina_commit', 'unknown')}`")
+        say(f"- **OS / CPU / memory:** {meta.get('os', 'unknown')} · {meta.get('cpu_count', '?')} vCPU ({meta.get('cpu_model', 'unknown')}) · {mem_str}")
+        say(f"- **Python & packages:** Python `{meta.get('python', 'unknown')}` · {pkg_str}\n")
+
+    # 1. Sanity & scorer checks
+    say('## 1. Sanity & scorer checks\n')
+    if ident_rows:
         id_med = float(np.median([r['true_um'] for r in ident_rows]))
         id_p90 = float(np.median([r['true_p90_um'] for r in ident_rows]))
-        or_max = float(max(r['true_p90_um'] for r in oracle_rows))
-        say(f'- **Identity (unregistered) baseline ({len(ident_rows)} pairs):** median TRE **{_fmt(id_med)} µm**, median p90 TRE **{_fmt(id_p90)} µm**.')
-        say(f'- **Oracle (ground truth) check ({len(oracle_rows)} pairs):** max p90 TRE **{_fmt(or_max, 4)} µm** (confirms offline scorer is exact).\n')
+        say(f'- **Identity (unregistered) baseline ({len(ident_rows)} Part A pairs):** median TRE **{_fmt(id_med)} µm**, median p90 TRE **{_fmt(id_p90)} µm**.')
+    if oracle_check:
+        say(
+            f"- **Known-transform offline oracle ({oracle_check['n_points']} points on synthetic affine+warp):** "
+            f"max TRE **{_fmt(oracle_check['max_tre_um'], 5)} µm**, inverse consistency **{_fmt(oracle_check['inverse_consistency_um'], 5)} µm**; "
+            f"10% linear-stretch grid distortion recovers **{_fmt(oracle_check['stretch_area_p95_pct'], 2)}%** area change and "
+            f"**{_fmt(oracle_check['stretch_fold_pct'], 2)}%** fold."
+        )
+    crosschecks = (meta or {}).get('rust_vs_python_crosscheck') or []
+    if crosschecks:
+        say('- **Live Rust (`examples/register`) vs. Python offline scorer (`metrics.patina_forward`):**\n')
+        say('| Pair | Method | Rust med / p90 (µm) | Python offline med / p90 (µm) | |Δ| med / p90 (µm) |')
+        say('| --- | --- | --- | --- | --- |')
+        for c in crosschecks:
+            say(
+                f"| {c['id']} | `{c['method']}` "
+                f"| {_fmt(c['rust_median_um'], 4)} / {_fmt(c['rust_p90_um'], 4)} "
+                f"| {_fmt(c['python_median_um'], 4)} / {_fmt(c['python_p90_um'], 4)} "
+                f"| {_fmt(c['median_diff_um'], 4)} / {_fmt(c['p90_diff_um'], 4)} |"
+            )
+    say('')
 
     # 2. Part A accuracy & biological usability tiers (survivorship-safe + cluster CIs)
     say('## 2. Part A: accuracy & biological usability tiers\n')
@@ -152,6 +272,72 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
         )
     say('')
 
+    # 2a. Plain copies vs deformed/changed split on common finished pairs
+    pat_nr = {r['id']: r for r in runs_by_tool.get('Patina non-rigid', []) if r['part'] == 'A'}
+    val_nr = {r['id']: r for r in runs_by_tool.get('VALIS default non-rigid', []) if r['part'] == 'A'}
+    if pat_nr and val_nr:
+        say('### Plain copies vs. deformed / changed pairs (common finished non-rigid pairs)\n')
+        say(
+            'The pooled Part A median mixes 10 exact-pixel copies (`turned`, `other pixel size`, where '
+            'Patina achieves ~0.01 µm) with 30 deformed/changed pairs. Splitting them on common finished '
+            'pairs shows where each tool leads:\n'
+        )
+        say('| Subset | Common finished (of total) | Patina non-rigid med / p90 (µm) | VALIS default non-rigid med / p90 (µm) | Patina closer | VALIS closer |')
+        say('| --- | --- | --- | --- | --- | --- |')
+        all_ids = sorted(set(pat_nr) | set(val_nr))
+        subsets = [
+            ('Plain copies (`turned`, `other pixel size`)', lambda r: r['kind'] in PLAIN_KINDS),
+            ('Deformed / changed (all other Part A kinds)', lambda r: r['kind'] not in PLAIN_KINDS),
+        ]
+        for name, pred in subsets:
+            tot_ids = [pid for pid in all_ids if pred(pat_nr.get(pid) or val_nr[pid])]
+            common = [
+                (pat_nr[pid], val_nr[pid])
+                for pid in tot_ids
+                if pid in pat_nr
+                and pid in val_nr
+                and pat_nr[pid].get('true_um') is not None
+                and val_nr[pid].get('true_um') is not None
+            ]
+            if not common:
+                continue
+            p_med = float(np.median([p['true_um'] for p, _ in common]))
+            p_p90 = float(np.median([p['true_p90_um'] for p, _ in common if p.get('true_p90_um') is not None]))
+            v_med = float(np.median([v['true_um'] for _, v in common]))
+            v_p90 = float(np.median([v['true_p90_um'] for _, v in common if v.get('true_p90_um') is not None]))
+            p_wins = sum(p['true_um'] < v['true_um'] for p, v in common)
+            v_wins = sum(v['true_um'] < p['true_um'] for p, v in common)
+            say(
+                f'| {name} | {len(common)} / {len(tot_ids)} '
+                f'| {_fmt(p_med, 2)} / {_fmt(p_p90, 2)} '
+                f'| {_fmt(v_med, 2)} / {_fmt(v_p90, 2)} '
+                f'| {p_wins} | {v_wins} |'
+            )
+        say('')
+
+    # 2b. Torn-slide tails (dedicated table)
+    torn_ids = sorted(
+        {
+            r['id']
+            for rows in runs_by_tool.values()
+            for r in rows
+            if r['part'] == 'A' and r['kind'] == 'torn'
+        }
+    )
+    if torn_ids and (pat_nr or val_nr):
+        say('### Torn slides (median and p90 tail errors)\n')
+        say('| Pair | Patina non-rigid med / p90 (µm) | Patina status (warp kept) | VALIS default non-rigid med / p90 (µm) | VALIS stated (µm) |')
+        say('| --- | --- | --- | --- | --- |')
+        for pid in torn_ids:
+            pr = pat_nr.get(pid)
+            vr = val_nr.get(pid)
+            p_str = f"{_fmt(pr['true_um'], 2)} / {_fmt(pr['true_p90_um'], 1)}" if pr else '-'
+            p_st = f"`{pr['status']}` (`{pr.get('warp_kept')}`)" if pr else '-'
+            v_str = f"{_fmt(vr['true_um'], 2)} / {_fmt(vr['true_p90_um'], 1)}" if vr else '-'
+            v_stated = _fmt(vr.get('stated_um'), 1) if vr else '-'
+            say(f'| {pid} | {p_str} | {p_st} | {v_str} | {v_stated} |')
+        say('')
+
     # 3. Part A calibration, bounded sharpness & risk-coverage (strictly separated by stage)
     say('## 3. Part A: honest error calibration & selective prediction\n')
     say(
@@ -161,11 +347,14 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
         'their own stage (never mixing rigid and non-rigid).\n'
     )
     say(
-        '| Tool / stage | Verified (%) | Stated present | Stated ≥ true (of stated) '
+        '| Tool / stage | Verified (%) | Kept warps stated | Stated present | Stated ≥ true (of stated) '
         '| Stated ≥ true (of all) | Signed bias `stated-true` (µm) '
         '| Bounded sharpness `log2((s+1)/(t+1))` | Risk@50% cov (med µm) | Risk@90% cov (med µm) | Risk@100% cov (med µm) |'
     )
-    say('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    say('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+    pat_nr_kept = 0
+    pat_nr_kept_stated = 0
+    pat_nr_ver = 0
     for label, rows in runs_by_tool.items():
         pa = [r for r in rows if r['part'] == 'A']
         if not pa:
@@ -176,13 +365,34 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
         bias = float(np.median([r['stated_um'] - r['true_um'] for r in with_stated])) if with_stated else None
         sharp = float(np.median([metrics.bounded_sharpness(r['stated_um'], r['true_um']) for r in with_stated])) if with_stated else None
         rc = metrics.risk_coverage_curve(pa, 'stated_um', 'true_um', coverages=(0.5, 0.9, 1.0))
+
+        is_nr = ('non-rigid' in label) or ('non_rigid' in label)
+        if is_nr:
+            kept_rows = [r for r in pa if r.get('warp_kept')]
+            kept_stated = [r for r in kept_rows if r['stated_um'] is not None]
+            kept_str = f'{len(kept_stated)}/{len(kept_rows)}'
+            if label == 'Patina non-rigid':
+                pat_nr_kept = len(kept_rows)
+                pat_nr_kept_stated = len(kept_stated)
+                pat_nr_ver = len(ver)
+        else:
+            kept_str = 'n/a'
+
         say(
             f"| {label} | {len(ver)}/{len(pa)} ({100.0 * len(ver) / len(pa):.0f}%) "
+            f"| {kept_str} "
             f"| {len(with_stated)}/{len(pa)} "
             f"| {len(honest)}/{len(with_stated)} "
             f"| {len(honest)}/{len(pa)} "
             f"| {_fmt(bias)} | {_fmt(sharp, 2)} "
             f"| {_fmt(rc[0]['median_tre'])} | {_fmt(rc[1]['median_tre'])} | {_fmt(rc[2]['median_tre'])} |"
+        )
+    if pat_nr_kept > 0 and pat_nr_kept_stated == 0:
+        say(
+            f'\n> **Non-rigid calibration note:** Patina `non_rigid` states an error on **{pat_nr_kept_stated}/{pat_nr_kept} '
+            f'kept warps** (every kept warp returns `not_verified` with `stated_um = null`). The {pat_nr_ver} `verified` '
+            f'rows in the `Patina non-rigid` line are the pairs where Patina **discarded the warp and fell back to '
+            f'`similarity`**; they duplicate the `Patina similarity` rows and do not show non-rigid warp honesty.'
         )
     say('')
 
@@ -237,6 +447,9 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
     b_tools = [(lbl, rows) for lbl, rows in b_tools if rows]
     if b_tools:
         say('## 5. Part B: refusal safety (must refuse)\n')
+        mem_str = _fmt_mem(meta)
+        if mem_str:
+            say(f'Machine memory during this check: **{mem_str}** (OOMs are kernel `SIGKILL` / exit 137 under this ceiling).\n')
         say(
             '| Tool / stage | Pairs | False verified | 95% CI (1-sided upper / 2-sided) '
             '| Refused | Not verified | Returned transform | Error / OOM / Timeout | Fold % max (16 µm) |'
@@ -266,7 +479,7 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
         nr_b = [(lbl, rows) for lbl, rows in b_tools if 'non-rigid' in lbl]
         if nr_b:
             say('### Part B breakdown by subtype (non-rigid stage)\n')
-            say('| Subtype | Pairs | Tool | False verified | Refused | Returned transform | Error / OOM / Timeout | Max fold % (16 µm) | Max RSS (MB) |')
+            say('| Subtype | Pairs | Tool | False verified | Refused | Returned transform | Error / OOM / Timeout | Max fold % (16 µm) | Max 1-proc RSS (MB) |')
             say('| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
             kinds = list(dict.fromkeys(r['kind'] for r in nr_b[0][1]))
             for kind in kinds:
@@ -290,11 +503,21 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
                     )
             say('')
 
-    # 6. Compute & reliability (serialized single-pair wall-clock + process-tree peak RSS)
-    say('## 6. Compute & reliability (serialized single-pair subprocesses)\n')
-    say('| Tool / stage | Pairs | Wall time med / p95 (s) | Peak RSS med / max (MB) | Internal err | OOM | Timeout |')
-    say('| --- | --- | --- | --- | --- | --- | --- |')
+    # 6. Compute, max single-process RSS & repeatability
+    say('## 6. Compute, memory & repeatability (serialized single-pair subprocesses)\n')
+    say(
+        '- **RSS definition:** `os.wait4` `ru_maxrss` reports the peak RSS of the **largest single process** '
+        'in the waited child subtree, not the sum across child processes.\n'
+        '- **Timing caveat:** Subprocess wall times below are **not** directly comparable between tools: '
+        'VALIS subprocess wall time includes Python/JVM startup plus post-registration 16 µm grid scoring '
+        'inside the child, whereas Patina subprocess wall time ends when `examples/register` exits (scoring '
+        'runs in the parent). Cached 80-pair JSONs predate `reg_seconds`; see the uncached repeat table '
+        'below for registration-only times.\n'
+    )
+    say('| Tool / stage | Pairs | Reg-only med / p95 (s) | Subprocess wall med / p95 (s) | Max single-process RSS med / max (MB) | Internal err | OOM | Timeout |')
+    say('| --- | --- | --- | --- | --- | --- | --- | --- |')
     for label, rows in runs_by_tool.items():
+        reg_s = [r['reg_seconds'] for r in rows if r.get('reg_seconds') is not None]
         secs = [r['seconds'] for r in rows if r['seconds'] is not None]
         rss = [r['peak_rss_mb'] for r in rows if r['peak_rss_mb'] is not None]
         err = sum(r['status'] == 'error_internal' for r in rows)
@@ -302,23 +525,44 @@ def build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case, title_suf
         to = sum(r['status'] == 'timeout' for r in rows)
         say(
             f"| {label} | {len(rows)} "
+            f"| {_fmt(np.median(reg_s) if reg_s else None)} / {_fmt(np.quantile(reg_s, 0.95) if reg_s else None)} "
             f"| {_fmt(np.median(secs) if secs else None)} / {_fmt(np.quantile(secs, 0.95) if secs else None)} "
             f"| {_fmt(np.median(rss) if rss else None, 0)} / {_fmt(max(rss) if rss else None, 0)} "
             f"| {err} | {oom} | {to} |"
         )
     say('')
 
-    say('## 7. Notes on VALIS `register_micro` (upstream `valis-wsi 1.2.0` bug)\n')
-    say(
-        'Diagnostic testing of `valis-wsi 1.2.0` `Valis.register_micro(max_non_rigid_registration_dim_px=4096)` '
-        'uncovered an upstream bug in `valis/registration.py:4058`: inside '
-        '`prep_images_for_large_non_rigid_registration(updating_non_rigid=True)`, the post-normalization warp '
-        'loop passes the stale loop variable `dxdy` from the previous `for slide_obj` loop rather than '
-        '`slide_obj.bk_dxdy`. Depending on loop order this either cancels the non-rigid warp back to exact rigid '
-        '(`A01`: 1.12 → 41.81 µm) or doubles the warp (`A03`: 0.84 → 40.18 µm, p95 area change 2.15% → 4.38%, '
-        '4,373 MB RSS, 265 s). Single-pass `Valis(..., max_non_rigid_registration_dim_px=4096)` avoids this bug '
-        '(`A03`: 0.25 µm, 0.0% fold, 3,921 MB RSS, 216 s) and is supported via `run_v2.py valis-highres`.\n'
-    )
+    if repeat_rows:
+        say('### Repeatability & registration-only timing (uncached repeats)\n')
+        say(
+            'Uncached repeats in isolated subprocesses measuring both registration-only time (`reg_seconds`) '
+            'and run-to-run variance (including `B29`, which returned a warp in v1 and failed with an internal '
+            'error in the cached v2 run):\n'
+        )
+        say('| Pair | Kind | Tool | Repeats | Statuses | TRE min / med / max (µm) | Reg-only min / med / max (s) | Wall med (s) | Max 1-proc RSS med (MB) |')
+        say('| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+        groups = {}
+        for r in repeat_rows:
+            groups.setdefault((r['id'], r['kind'], r['tool']), []).append(r)
+        for (pid, kind, tool), grp in sorted(groups.items()):
+            statuses = {}
+            for g in grp:
+                statuses[g['status']] = statuses.get(g['status'], 0) + 1
+            st_str = ', '.join(f'{k}×{v}' for k, v in sorted(statuses.items()))
+            tres = [g['true_um'] for g in grp if g.get('true_um') is not None]
+            regs = [g['reg_seconds'] for g in grp if g.get('reg_seconds') is not None]
+            walls = [g['wall_seconds'] for g in grp if g.get('wall_seconds') is not None]
+            rsss = [g['peak_rss_mb'] for g in grp if g.get('peak_rss_mb') is not None]
+            tre_str = f'{_fmt(min(tres), 2)} / {_fmt(np.median(tres), 2)} / {_fmt(max(tres), 2)}' if tres else '-'
+            reg_str = f'{_fmt(min(regs))} / {_fmt(np.median(regs))} / {_fmt(max(regs))}' if regs else '-'
+            say(
+                f'| {pid} | {kind} | `{tool}` | {len(grp)} | {st_str} '
+                f'| {tre_str} | {reg_str} '
+                f'| {_fmt(np.median(walls) if walls else None)} '
+                f'| {_fmt(np.median(rsss) if rsss else None, 0)} |'
+            )
+        say('')
+
     return '\n'.join(o).strip() + '\n'
 
 
@@ -352,9 +596,22 @@ if __name__ == '__main__':
         ('VALIS micro non-rigid', 'valis-micro-non_rigid'),
     ]
     runs_by_tool = load_runs(tool_dirs, wanted_ids)
-    ident_rows, oracle_rows = evaluate_controls(pairs)
+    ident_rows = evaluate_identity_control(pairs)
+    oracle_check = evaluate_known_transform_oracle()
     slide_to_case = load_patient_map()
-    md = build_report(runs_by_tool, ident_rows, oracle_rows, slide_to_case)
+
+    meta_path = out_prefix + '_meta.json'
+    meta = json.load(open(meta_path)) if os.path.exists(meta_path) else None
+    repeat_rows = load_repeat_csv(out_prefix + '_repeat.csv')
+
+    md = build_report(
+        runs_by_tool,
+        ident_rows,
+        oracle_check,
+        slide_to_case,
+        meta=meta,
+        repeat_rows=repeat_rows,
+    )
 
     os.makedirs(os.path.dirname(os.path.abspath(out_prefix)), exist_ok=True)
     all_rows = [r for rows in runs_by_tool.values() for r in rows]

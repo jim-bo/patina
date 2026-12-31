@@ -172,10 +172,30 @@ class MetricsV2Tests(unittest.TestCase):
         to = run_v2.run_isolated([sys.executable, '-c', 'import time; time.sleep(5)'], timeout_s=0.3)
         self.assertEqual(to['outcome'], 'timeout')
 
-    def test_report_v2_formats_all_sections(self):
+    def test_collect_provenance_has_no_personal_fields(self):
+        import run_v2
+
+        meta = run_v2.collect_provenance()
+        self.assertIn('patina_commit', meta)
+        self.assertIn('os', meta)
+        self.assertGreaterEqual(meta['cpu_count'], 1)
+        self.assertIsInstance(meta['packages'], dict)
+        for forbidden in ('hostname', 'node', 'user', 'username', 'home', 'email'):
+            self.assertNotIn(forbidden, meta)
+
+    def test_known_transform_oracle_and_report_v2_sections(self):
         import report_v2
 
-        def mk(pid, part, kind, tool, stage, status, has_tf, stated, true_m, true_p90, fold=0.0):
+        oracle = report_v2.evaluate_known_transform_oracle()
+        self.assertEqual(oracle['n_points'], 300)
+        self.assertLess(oracle['max_tre_um'], 1e-3)
+        self.assertLess(oracle['inverse_consistency_um'], 1e-3)
+        self.assertAlmostEqual(oracle['stretch_area_p95_pct'], 10.0, places=2)
+        self.assertEqual(oracle['stretch_fold_pct'], 0.0)
+
+        def mk(pid, part, kind, tool, stage, status, has_tf, stated, true_m, true_p90, fold=0.0, warp_kept=None, reg_s=None):
+            if warp_kept is None:
+                warp_kept = stage == 'non_rigid' and has_tf
             return dict(
                 id=pid,
                 part=part,
@@ -185,8 +205,8 @@ class MetricsV2Tests(unittest.TestCase):
                 stage=stage,
                 status=status,
                 has_transform=has_tf,
-                transform_kind='warp' if stage == 'non_rigid' and has_tf else 'affine',
-                warp_kept=(stage == 'non_rigid' and has_tf),
+                transform_kind='warp' if warp_kept else ('affine' if has_tf else None),
+                warp_kept=warp_kept if stage == 'non_rigid' else None,
                 stated_um=stated,
                 stated_p90_um=None,
                 true_um=true_m,
@@ -197,6 +217,7 @@ class MetricsV2Tests(unittest.TestCase):
                 area_p95_pct=1.2 if has_tf else None,
                 max_shear_p95=0.05 if has_tf else None,
                 valid_grid_nodes=100,
+                reg_seconds=reg_s,
                 seconds=10.0,
                 peak_rss_mb=500.0,
                 error_msg=None,
@@ -204,23 +225,56 @@ class MetricsV2Tests(unittest.TestCase):
 
         runs = {
             'Patina similarity': [
-                mk('A01', 'A', 'turned', 'patina', 'similarity', 'verified', True, 2.0, 1.0, 2.0),
+                mk('A01', 'A', 'turned', 'patina', 'similarity', 'verified', True, 2.0, 0.01, 0.02),
+                mk('A05', 'A', 'torn', 'patina', 'similarity', 'verified', True, 5.0, 2.0, 90.0),
                 mk('B01', 'B', 'two people', 'patina', 'similarity', 'refused', False, None, None, None),
             ],
             'Patina non-rigid': [
-                mk('A01', 'A', 'turned', 'patina', 'non_rigid', 'not_verified', True, None, 0.8, 1.5, 0.01),
-                mk('B01', 'B', 'two people', 'patina', 'non_rigid', 'refused', False, None, None, None),
+                mk('A01', 'A', 'turned', 'patina', 'non_rigid', 'verified', True, 2.0, 0.01, 0.02, 0.0, warp_kept=False, reg_s=8.0),
+                mk('A05', 'A', 'torn', 'patina', 'non_rigid', 'not_verified', True, None, 0.33, 74.5, 0.01, warp_kept=True, reg_s=9.0),
+                mk('B01', 'B', 'two people', 'patina', 'non_rigid', 'refused', False, None, None, None, warp_kept=False, reg_s=3.0),
+            ],
+            'VALIS default non-rigid': [
+                mk('A01', 'A', 'turned', 'valis-default', 'non_rigid', 'not_verified', True, 5.0, 1.1, 2.0, 0.0, warp_kept=True, reg_s=20.0),
+                mk('A05', 'A', 'torn', 'valis-default', 'non_rigid', 'not_verified', True, 4.0, 0.9, 1.8, 0.02, warp_kept=True, reg_s=22.0),
+                mk('B01', 'B', 'two people', 'valis-default', 'non_rigid', 'not_verified', True, 400.0, None, None, 1.5, warp_kept=True, reg_s=25.0),
             ],
         }
         ident = [dict(id='A01', slides='he-01', true_um=500.0, true_p90_um=800.0)]
-        oracle = [dict(id='A01', slides='he-01', true_um=0.0, true_p90_um=0.0)]
-        md = report_v2.build_report(runs, ident, oracle, {'he-01': 'CASE1'})
-        self.assertIn('## 1. Sanity controls', md)
+        meta = dict(
+            patina_commit='abc1234',
+            os='Linux 6.8 (x86_64)',
+            cpu_model='Test CPU',
+            cpu_count=4,
+            ram_gib=15.6,
+            swap_gib=8.0,
+            python='3.12.3',
+            packages={'valis-wsi': '1.2.0', 'numpy': '2.0.0'},
+            rust_vs_python_crosscheck=[
+                dict(id='A05', method='non_rigid', rust_median_um=0.33, python_median_um=0.33, median_diff_um=0.0, rust_p90_um=74.5, python_p90_um=74.5, p90_diff_um=0.0),
+            ],
+        )
+        repeat_rows = [
+            dict(id='A05', part='A', kind='torn', tool='patina', stage='non_rigid', repeat=1, status='not_verified', true_um=0.33, true_p90_um=74.5, stated_um=None, fold_pct=0.01, reg_seconds=9.0, wall_seconds=10.0, peak_rss_mb=500.0),
+            dict(id='A05', part='A', kind='torn', tool='valis-default', stage='non_rigid', repeat=1, status='not_verified', true_um=0.9, true_p90_um=1.8, stated_um=4.0, fold_pct=0.02, reg_seconds=22.0, wall_seconds=60.0, peak_rss_mb=1200.0),
+        ]
+        md = report_v2.build_report(runs, ident, oracle, {'he-01': 'CASE1'}, meta=meta, repeat_rows=repeat_rows)
+        self.assertIn('## Run provenance', md)
+        self.assertIn('## 1. Sanity & scorer checks', md)
+        self.assertIn('Known-transform offline oracle', md)
+        self.assertIn('Live Rust (`examples/register`) vs. Python offline scorer', md)
         self.assertIn('## 2. Part A: accuracy & biological usability tiers', md)
+        self.assertIn('### Plain copies vs. deformed / changed pairs', md)
+        self.assertIn('### Torn slides (median and p90 tail errors)', md)
         self.assertIn('## 3. Part A: honest error calibration & selective prediction', md)
+        self.assertIn('0/1 kept warps', md)
         self.assertIn('## 4. Part A: canonical 16 µm physical-grid tissue distortion', md)
         self.assertIn('## 5. Part B: refusal safety', md)
-        self.assertIn('## 6. Compute & reliability', md)
+        self.assertIn('15.6 GiB RAM + 8.0 GiB swap', md)
+        self.assertIn('## 6. Compute, memory & repeatability', md)
+        self.assertIn('Max single-process RSS med / max (MB)', md)
+        self.assertIn('### Repeatability & registration-only timing', md)
+        self.assertNotIn('register_micro', md)
 
 
 if __name__ == '__main__':
