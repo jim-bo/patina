@@ -67,11 +67,18 @@ pub fn read_frames_on_demand() {
 pub fn supported_extensions() -> &'static [&'static str] {
     static EXTS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
         let mut v = wsi_rs::BUILTIN_SLIDE_CANDIDATE_EXTENSIONS.to_vec();
+        if !v.contains(&"btf") {
+            v.push("btf");
+        }
         v.push("zarr");
         v
     });
     &EXTS
 }
+
+/// Largest side (in pixels) of a stored smallest level that wsi-rs can zoom
+/// out to comfortably without synthesized overview levels.
+const MAX_WSI_OVERVIEW_SIDE: u64 = 2048;
 
 /// Open a slide file with the default backend.
 pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
@@ -91,7 +98,9 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
     if ome_tiff::is_ome_tiff(path) {
         let ome = OmeTiffSlide::open(path)?;
         if ome.is_tiled_rgb()
+            && ome.has_overview_for_wsi(MAX_WSI_OVERVIEW_SIDE)
             && let Ok(wsi) = WsiSlide::open(path)
+            && wsi.info().levels.len() >= ome.stored_levels()
         {
             return Ok(Arc::new(wsi));
         }
@@ -107,9 +116,28 @@ pub fn open(path: impl AsRef<Path>) -> Result<Arc<dyn TileSource>> {
     {
         return Ok(Arc::new(slide));
     }
-    WsiSlide::open(path)
-        .map(|w| Arc::new(w) as Arc<dyn TileSource>)
-        .map_err(|e| damaged(path, e))
+    match WsiSlide::open(path) {
+        Ok(wsi) => {
+            let needs_levels = wsi
+                .info()
+                .levels
+                .last()
+                .is_some_and(|l| l.width.max(l.height) > MAX_WSI_OVERVIEW_SIDE);
+            if needs_levels
+                && let Ok(ome) = OmeTiffSlide::open(path)
+                && ome.info().levels.len() > wsi.info().levels.len()
+            {
+                return Ok(Arc::new(ome));
+            }
+            Ok(Arc::new(wsi))
+        }
+        Err(e) => {
+            if let Ok(ome) = OmeTiffSlide::open(path) {
+                return Ok(Arc::new(ome));
+            }
+            Err(damaged(path, e))
+        }
+    }
 }
 
 /// A TIFF-based file the reader gave up on is damaged or cut short, not

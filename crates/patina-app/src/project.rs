@@ -1301,6 +1301,28 @@ fn xenium_image(p: &std::path::Path) -> Option<String> {
     Some(image.ok()?.to_string_lossy().into_owned())
 }
 
+/// The full-size H&E image beside a Space Ranger 4+ Visium HD run folder, if
+/// there is one. Ignores CytAssist, low-res previews, and segmentation masks.
+#[cfg(not(target_arch = "wasm32"))]
+fn visium_hd_image(p: &std::path::Path) -> Option<String> {
+    if !patina_analysis::visium_hd::is_run(p) {
+        return None;
+    }
+    let folder = patina_analysis::visium_hd::Folder::open(p).ok()?;
+    match folder.image() {
+        patina_analysis::visium_hd::ImageLookup::One(img) => {
+            Some(img.to_string_lossy().into_owned())
+        }
+        _ => None,
+    }
+}
+
+/// The single display slide of a Xenium or Visium HD run folder, if `p` is one.
+#[cfg(not(target_arch = "wasm32"))]
+fn spatial_run_image(p: &std::path::Path) -> Option<String> {
+    xenium_image(p).or_else(|| visium_hd_image(p))
+}
+
 /// What there is to add under some paths.
 #[derive(Debug, Default, PartialEq)]
 pub struct SlideFiles {
@@ -1372,8 +1394,12 @@ pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
             }
             if is_zarr_folder(&p) {
                 found.slides.push(p.to_string_lossy().into_owned());
-            } else if let Some(image) = xenium_image(&p) {
+            } else if let Some(image) = spatial_run_image(&p) {
                 found.slides.push(image);
+            } else if patina_analysis::visium_hd::is_run(&p)
+                || patina_analysis::visium_hd::is_older_run(&p)
+            {
+                // Do not descend into Space Ranger's outs/ helper TIFFs (CytAssist, masks).
             } else if p.is_dir() {
                 if depth < 8 {
                     walk(&p, found, is_slide, depth + 1);
@@ -1396,8 +1422,12 @@ pub fn expand_slide_paths(paths: &[String]) -> SlideFiles {
     let mut found = SlideFiles::default();
     for p in paths {
         let path = Path::new(p);
-        if let Some(image) = xenium_image(path) {
+        if let Some(image) = spatial_run_image(path) {
             found.slides.push(image);
+        } else if patina_analysis::visium_hd::is_run(path)
+            || patina_analysis::visium_hd::is_older_run(path)
+        {
+            // Do not descend into Space Ranger's outs/ helper TIFFs.
         } else if path.is_dir() && !is_zarr_folder(path) {
             walk(path, &mut found, &is_slide, 0);
         } else if patina_radiology::is_scan_file(path) {

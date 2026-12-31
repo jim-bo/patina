@@ -935,6 +935,13 @@ pub trait Viewer {
         Err("Xenium runs are not available here".into())
     }
 
+    /// Open the folder of a Space Ranger 4+ Visium HD run: its full-size H&E
+    /// image, with Space Ranger's cells and gene counts (see `file.open-visium-hd`).
+    fn open_visium_hd(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("Visium HD runs are not available here".into())
+    }
+
     /// The counts of gene `f` of the open slide's cells, when only the list
     /// of genes came with them
     /// ([`patina_core::genes::Genes::listed_only`]).

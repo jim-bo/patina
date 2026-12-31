@@ -8,9 +8,14 @@
 //! the difference.
 
 use std::fs::File;
+#[cfg(not(unix))]
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(unix))]
+use std::sync::Mutex;
 
 use patina_types::{PatinaError, Result};
 
@@ -65,6 +70,9 @@ pub trait ByteSource: Send + Sync {
 
 /// A local file.
 pub struct FileSource {
+    #[cfg(unix)]
+    file: File,
+    #[cfg(not(unix))]
     file: Mutex<File>,
     len: u64,
     name: String,
@@ -76,6 +84,9 @@ impl FileSource {
         let file = File::open(path)?;
         let len = file.metadata()?.len();
         Ok(Self {
+            #[cfg(unix)]
+            file,
+            #[cfg(not(unix))]
             file: Mutex::new(file),
             len,
             name: path
@@ -95,12 +106,17 @@ impl ByteSource for FileSource {
     fn read_at(&self, offset: u64, len: usize) -> Result<Vec<u8>> {
         check_range(self.len, offset, len)?;
         let mut buf = vec![0u8; len];
-        let mut f = self
-            .file
-            .lock()
-            .map_err(|_| PatinaError::Backend("file lock poisoned".into()))?;
-        f.seek(SeekFrom::Start(offset))?;
-        f.read_exact(&mut buf)?;
+        #[cfg(unix)]
+        self.file.read_exact_at(&mut buf, offset)?;
+        #[cfg(not(unix))]
+        {
+            let mut f = self
+                .file
+                .lock()
+                .map_err(|_| PatinaError::Backend("file lock poisoned".into()))?;
+            f.seek(SeekFrom::Start(offset))?;
+            f.read_exact(&mut buf)?;
+        }
         Ok(buf)
     }
 

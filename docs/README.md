@@ -27,6 +27,7 @@ copy for its own version at `/docs/`.
 | Detect and measure cells | [Cell detection and measurements](analysis.md) |
 | Check and correct what Trident found | [Trident folders](trident.md) |
 | Colour cells by a gene, from a Xenium run | [Xenium runs](xenium.md) |
+| Colour cells by a gene, from a Visium HD run | [Visium HD runs](visium-hd.md) |
 | Measure how near immune cells lie to tumour | [Distances between cells](spatial.md) |
 | Group cells by the mix of cells around them | [Cellular neighbourhoods](neighbourhoods.md) |
 | Work with multiplexed images | [Multiplex](multiplex.md) |

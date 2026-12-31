@@ -59,6 +59,7 @@ pub mod threshold;
 pub mod timm;
 pub mod training;
 pub mod trident;
+pub mod visium_hd;
 pub mod xenium;
 
 pub use detect::StarDistDetector;

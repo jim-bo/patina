@@ -93,6 +93,8 @@ mod tissue_teach;
 mod trident;
 #[path = "ui.rs"]
 mod ui;
+#[path = "visium_hd.rs"]
+mod visium_hd;
 #[path = "work.rs"]
 mod work;
 #[path = "workflows.rs"]

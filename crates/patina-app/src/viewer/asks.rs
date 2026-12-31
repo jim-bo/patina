@@ -209,6 +209,7 @@ fn changes_work(id: &str) -> bool {
                 | "figure.move"
                 | "figure.panel"
                 | "figure.set"
+                | "file.open-visium-hd"
                 | "file.open-xenium"
                 | "mapping.draft"
                 | "mapping.reuse"

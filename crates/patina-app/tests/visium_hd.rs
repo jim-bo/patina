@@ -1,0 +1,278 @@
+//! A Space Ranger 4+ Visium HD run, made up by `scripts/make-visium-hd-fixture.py`:
+//! its folder opens the full-size H&E `.btf` with Space Ranger's cells on it,
+//! genes colour them, unmatched outlines stay "no counts" (never 0), single
+//! transcripts are hidden, Undo + the offer card work, and Space Ranger < 4.0
+//! and misaligned images are handled cleanly.
+
+use crate::common;
+
+use std::path::{Path, PathBuf};
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use patina_app::{Source, StartOptions, ViewerApp};
+use serde_json::{Value, json};
+
+type App = Harness<'static, ViewerApp>;
+
+fn settle(h: &mut App) {
+    for _ in 0..4000 {
+        h.step();
+        if h.state().is_settled() && !h.state().automation_busy() {
+            h.run_steps(4);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("viewer did not settle: {}", h.state().state_json());
+}
+
+fn run(h: &mut App, id: &str, args: Value) -> Value {
+    let reply = h
+        .state_mut()
+        .invoke(id, &args, Source::User)
+        .unwrap_or_else(|e| panic!("{id}: {e}"));
+    settle(h);
+    reply
+}
+
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../patina-analysis/tests/fixtures/visium-hd-run")
+}
+
+fn begin(dir: &Path) -> App {
+    let options = StartOptions {
+        config_dir: Some(dir.join("config")),
+        ..Default::default()
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 900.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, options.clone()));
+    settle(&mut h);
+    h
+}
+
+fn cells(h: &mut App) -> u64 {
+    run(h, "detections.summary", json!({}))["count"]
+        .as_u64()
+        .unwrap_or_default()
+}
+
+fn maybe_screenshot(h: &mut App, name: &str) {
+    let Ok(dir) = std::env::var("PATINA_SCREENSHOT_DIR") else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = h.render().expect("render screenshot");
+    img.save(dir.join(name)).unwrap();
+}
+
+#[test]
+fn a_visium_hd_run_opens_with_its_cells_and_colours_by_gene() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    let r = run(&mut h, "file.open-visium-hd", json!({ "path": fixture() }));
+    assert_eq!(r["state"], "running", "{r}");
+
+    let done = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(
+        (
+            &done["task"],
+            &done["cells"],
+            &done["genes"],
+            &done["cells_without_outline"],
+            &done["outlines_without_counts"],
+        ),
+        (
+            &json!("visium-hd"),
+            &json!(5),
+            &json!(4),
+            &json!(1),
+            &json!(1),
+        ),
+        "{done}"
+    );
+
+    // Slide panel shows Visium HD cells and hides Xenium's Transcripts card.
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    h.get_by_label("Visium HD cells");
+    assert!(
+        h.query_by_label("Transcripts").is_none(),
+        "Visium HD must not show the single-transcripts card"
+    );
+    assert!(
+        h.query_by_label("Add a gene…").is_none(),
+        "Visium HD must not show the transcript points button"
+    );
+    let tx_err = h
+        .state_mut()
+        .invoke(
+            "genes.transcripts",
+            &json!({ "genes": ["EPCAM"] }),
+            Source::User,
+        )
+        .unwrap_err();
+    assert!(
+        tx_err.contains("squares"),
+        "expected Visium HD transcripts refusal, got: {tx_err}"
+    );
+
+    // Colour by EPCAM from the Colour by menu.
+    h.get_by_label("Colour by Class").click();
+    h.run_steps(4);
+    h.get_by_label("Find a gene or measurement")
+        .type_text("epc");
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("PTPRC").is_none(),
+        "only matching genes are listed"
+    );
+    h.get_by_label("EPCAM").click();
+    settle(&mut h);
+    h.get_by_label(
+        "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted.",
+    );
+    maybe_screenshot(&mut h, "visium_hd_epcam.png");
+
+    // Load the other three genes too and verify exact counts vs filtered_feature_cell_matrix.h5,
+    // with unmatched cell 2 staying null ("no counts") and counted zero cell 5 staying 0.
+    for gene in ["PTPRC", "KRT19", "GAPDH"] {
+        run(&mut h, "detections.color-by", json!({ "by": gene }));
+    }
+    let table = run(
+        &mut h,
+        "detections.table",
+        json!({
+            "columns": [
+                "Gene: EPCAM",
+                "Gene: PTPRC",
+                "Gene: KRT19",
+                "Gene: GAPDH",
+                "Transcripts"
+            ]
+        }),
+    );
+    let col = |name: &str| -> Value {
+        let rows = table["rows"].as_array().unwrap();
+        json!(
+            rows.iter()
+                .map(|r| &r["measurements"][name])
+                .collect::<Vec<_>>()
+        )
+    };
+    assert_eq!(col("Gene: EPCAM"), json!([12.0, null, 3.0, 0.0, 0.0]));
+    assert_eq!(col("Gene: PTPRC"), json!([0.0, null, 0.0, 8.0, 0.0]));
+    assert_eq!(col("Gene: KRT19"), json!([6.0, null, 9.0, 0.0, 0.0]));
+    assert_eq!(col("Gene: GAPDH"), json!([4.0, null, 2.0, 5.0, 0.0]));
+    assert_eq!(col("Transcripts"), json!([22.0, null, 14.0, 13.0, 0.0]));
+
+    // Open the cell table and verify the unmatched outline displays "no counts" (not 0).
+    run(&mut h, "view.mode", json!({ "mode": "cells" }));
+    h.get_by_label_contains("Table").click();
+    settle(&mut h);
+    assert!(
+        h.query_all_by_label("no counts").next().is_some(),
+        "unmatched outline should display 'no counts' in the cell table"
+    );
+    maybe_screenshot(&mut h, "visium_hd_table_no_counts.png");
+    run(&mut h, "view.measurements", json!({}));
+
+    // Multi-gene colouring works on Visium HD just as on Xenium.
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    let multi = run(
+        &mut h,
+        "detections.color-by",
+        json!({ "by": "EPCAM", "with": ["PTPRC"] }),
+    );
+    assert_eq!(multi["genes"].as_array().map(Vec::len), Some(2));
+    maybe_screenshot(&mut h, "visium_hd_multi_gene.png");
+
+    // Undo back to removing the cells, then verify the Visium HD offer card appears on the H&E.
+    for _ in 0..5 {
+        run(&mut h, "edit.undo", json!({}));
+    }
+    run(&mut h, "edit.undo", json!({}));
+    assert_eq!(cells(&mut h), 0);
+    h.get_by_label("Visium HD run");
+    maybe_screenshot(&mut h, "visium_hd_offer_card.png");
+    h.get_by_label("Add its cells and genes").click();
+    h.step();
+    settle(&mut h);
+    assert_eq!(cells(&mut h), 5);
+
+    // Persisted in slide library across restarts without re-reading the folder.
+    run(&mut h, "detections.color-by", json!({ "by": "EPCAM" }));
+    drop(h);
+    let mut h = begin(dir.path());
+    let r = run(&mut h, "file.open-visium-hd", json!({ "path": fixture() }));
+    assert_eq!(
+        (&r["state"], &r["cells"]),
+        (&json!("done"), &json!(5)),
+        "{r}"
+    );
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    h.get_by_label("Colour by EPCAM");
+    let g = run(&mut h, "genes.list", json!({}));
+    assert_eq!((&g["genes"], &g["controls"]), (&json!(4), &json!(1)));
+}
+
+#[test]
+fn visium_hd_older_run_and_alignment_guard_and_project_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+
+    // 1. Space Ranger < 4.0 folder opens its H&E image alone and explains why there are no cells.
+    let old_run = dir.path().join("old-visium-hd");
+    std::fs::create_dir_all(old_run.join("outs/binned_outputs/square_008um/spatial")).unwrap();
+    let he_src = fixture().join("Visium_HD_Made_Up_tissue_image.btf");
+    std::fs::copy(&he_src, old_run.join("old_he.btf")).unwrap();
+    let err = h
+        .state_mut()
+        .invoke(
+            "file.open-visium-hd",
+            &json!({ "path": old_run }),
+            Source::User,
+        )
+        .unwrap_err();
+    settle(&mut h);
+    assert!(err.contains("Space Ranger 4"), "{err}");
+    assert_eq!(cells(&mut h), 0);
+    let state = h.state().state_json().to_string();
+    assert!(
+        state.contains("old_he.btf"),
+        "older run should still open its H&E image alone: {state}"
+    );
+
+    // 2. Explicit wrong-size image (cytassist_image.tiff, 64x64) is rejected by alignment guard.
+    let wrong = fixture().join("outs/cytassist_image.tiff");
+    let r = run(
+        &mut h,
+        "file.open-visium-hd",
+        json!({ "path": fixture(), "image": wrong }),
+    );
+    assert_eq!(r["state"], "running", "{r}");
+    let status = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(status["state"], "failed", "{status}");
+    let err = status["error"].as_str().unwrap_or_default();
+    assert!(
+        err.contains("64 × 64") && err.contains("512 × 512"),
+        "alignment guard should report image vs expected full-res dimensions: {err}"
+    );
+    assert_eq!(cells(&mut h), 0);
+
+    // 3. Adding a Visium HD folder to a project adds only the single full-size H&E slide.
+    run(&mut h, "project.new", json!({ "name": "Visium study" }));
+    let added = run(&mut h, "project.add-folder", json!({ "path": fixture() }));
+    assert_eq!(added["added"], json!(1), "{added}");
+    let list = run(&mut h, "project.list-slides", json!({}));
+    let names: Vec<&str> = list["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .collect();
+    assert_eq!(names, ["Visium_HD_Made_Up_tissue_image.btf"]);
+}
