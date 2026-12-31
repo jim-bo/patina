@@ -1,4 +1,4 @@
-# Checked 2026-12-30: 334 biopsies on 345 slides, matched by the biopsy's whole
+# Checked 2026-12-30: 334 biopsies on 335 slides, matched by the biopsy's whole
 # number. Copied by scripts/make-htan-portal-tables.py from three series in GEO and
 # from the paper's Source Data.
 schema = 1

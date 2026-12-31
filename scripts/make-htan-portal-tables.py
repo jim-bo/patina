@@ -126,6 +126,9 @@ def main(folder):
     for name in SETS:
         for r in tsv(ROOT / "tables" / f"{name}.tsv"):
             ids = shows[r["series"].split("/")[-1].lower()]
+            # Ten scans were there twice, and the copy that is kept has a specimen
+            # number that no list describes: 19... for the original's 11...
+            ids = [i if i in specimens or (first := i.replace("_19", "_11")) not in specimens else first for i in ids]
             biopsy = BIOPSY.match(r["slide"])
             row = {"sample": biopsy[0] if biopsy else r["slide"], "slide": r["slide"], "HTANParticipantID": patient(ids), "BiospecimenID": "; ".join(ids),
                    "dataset": name, "series": r["series"]}

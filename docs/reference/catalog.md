@@ -958,7 +958,7 @@ hour. Patina asks for it when you open a slide, with no account, and again befor
 it runs out. If NCI's service is down, as it was for a day in December 2026, the
 slide says so and doesn't open; a [local copy](#keep-a-local-copy) still does.
 
-The 22 entries, `htan-<atlas>-he`, `-cores` and `-multiplex`, have 7,298 images,
+The 22 entries, `htan-<atlas>-he`, `-cores` and `-multiplex`, have 7,288 images,
 36 TB. `scripts/make-general-commons-entries.py` writes them and their tables. It lists
 the files, and every one of them was opened in Patina, so none is
 listed that can't be shown. A row has the file's id (`series`), `case`, `slide`,
@@ -983,7 +983,9 @@ Left out are:
 - imaging mass cytometry kept as `.mcd`
 - 42 images of Stanford whose staining rounds can't be told apart in the file
 - 32 images of Stanford that need a reader for TIFFs with four samples per pixel
-- one image of OHSU that is cut short at the source, and one that is listed twice.
+- one image of OHSU that is cut short at the source, and one that is listed twice
+- 10 slides of Boston that are there a second time as a `_deid` copy: the copy is
+  listed, with what the source says about the specimen of the first.
 
 Such slides open in the desktop app and on a server. On patina.bio they are
 listed only: a browser can't read them from NCI directly.
