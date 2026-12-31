@@ -1100,7 +1100,7 @@ mod tests {
         }
         let all = patients(&tables, &slides);
         // A patient counts once for each set of images: 179 + 6 + 56 + 50 + 65.
-        assert_eq!((slides.len(), all.len()), (1546, 356));
+        assert_eq!((slides.len(), all.len()), (1536, 356));
         let said = |v: &[patina_core::clinical::Value], field: &str| {
             v.iter()
                 .find(|v| v.field == field)

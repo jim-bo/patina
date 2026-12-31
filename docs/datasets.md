@@ -3,7 +3,7 @@
 
 # Datasets in the catalog
 
-Patina's Data catalog lists 282 public datasets: 119,526 pathology slides and 176,904 CT, MRI and PET series, 128.4 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
+Patina's Data catalog lists 282 public datasets: 119,516 pathology slides and 176,904 CT, MRI and PET series, 128.4 TB in all. By default, slides stream from the bucket their publisher keeps, and a scan is fetched when you open it. You can also [keep a local copy](reference/catalog.md#keep-a-local-copy) of a whole study on your own disk or server.
 
 To use one, open **File > Data catalog…** in the desktop app and search by name, body site, stain or image type, or use its id on the command line:
 
@@ -101,7 +101,7 @@ A scan is one DICOM series. Sizes are the whole dataset's. A few slides are in m
 | [HE-vs-MPM: ductal carcinoma in situ with microinvasion](https://www.cancerimagingarchive.net/collection/he-vs-mpm/) | `he-vs-mpm` | breast | H&E, IHC | 24 | 40 GB | CC-BY-4.0 |
 | [HER2 tumor ROIs: breast cancer by HER2 status](https://www.cancerimagingarchive.net/collection/her2-tumor-rois/) | `her2-tumor-rois` | breast | H&E | 277 | 40 GB | CC-BY-4.0 |
 | [HEST-1k: H&E slides paired with spatial transcriptomics](https://huggingface.co/datasets/MahmoodLab/hest) | `hest-1k` |  | H&E | 1,276 | 1.1 TB | CC-BY-NC-SA-4.0 |
-| [HTAN Boston University: lung, H&E](https://humantumoratlas.org/explore) | `htan-bu-he` | lung | H&E | 1,025 | 563 GB | CC-BY-4.0 |
+| [HTAN Boston University: lung, H&E](https://humantumoratlas.org/explore) | `htan-bu-he` | lung | H&E | 1,015 | 560 GB | CC-BY-4.0 |
 | [HTAN Boston University: lung, multiplex](https://humantumoratlas.org/explore) | `htan-bu-multiplex` | lung | Multiplex IF, Multiplex mass imaging | 46 | 228 GB | CC-BY-4.0 |
 | [HTAN CHOP: childhood tumours, multiplex](https://humantumoratlas.org/explore) | `htan-chop-multiplex` | abdomen | Multiplex IF | 14 | 353 GB | CC-BY-4.0 |
 | [HTAN DFCI: melanoma and breast cancer, multiplex](https://humantumoratlas.org/explore) | `htan-dfci-multiplex` | 6 body sites | Multiplex IF | 145 | 144 GB | CC-BY-4.0 |
