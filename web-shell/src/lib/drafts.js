@@ -4,7 +4,12 @@ export function hasUnsentDrafts(entries) {
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") continue;
     if (typeof entry.text === "string" && entry.text.trim().length > 0) return true;
-    if (Array.isArray(entry.amending) && typeof entry.amending[1] === "string" && entry.amending[1].trim().length > 0) {
+    if (
+      Array.isArray(entry.amending) &&
+      typeof entry.amending[1] === "string" &&
+      entry.amending[1].trim().length > 0 &&
+      entry.amending[1] !== entry.amending[2]
+    ) {
       return true;
     }
     if (entry.answers && typeof entry.answers === "object") {
