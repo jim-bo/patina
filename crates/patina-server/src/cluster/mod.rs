@@ -218,7 +218,9 @@ impl Cluster {
                     ));
                 }
             }
-        } else if patina_slide::is_stream_url(uri) || uri.starts_with("patina:") {
+        } else if uri.starts_with("patina:")
+            || (patina_slide::is_stream_url(uri) && !patina_slide::is_aspera_url(uri))
+        {
             return Ok(Way::There(uri.clone()));
         } else {
             PathBuf::from(uri)

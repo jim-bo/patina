@@ -114,7 +114,7 @@ pub fn scan(path: &Path) -> (Format, Vec<Item>) {
 /// else is an `error/` item and is never passed as clean.
 fn scan_url(url: &str) -> (Format, Vec<Item>) {
     let mut items = url_name_items(url);
-    let found = patina_slide::HttpSource::open(url)
+    let found = patina_slide::CopySource::open(url)
         .map_err(|e| e.to_string())
         .and_then(|src| {
             let head = src
