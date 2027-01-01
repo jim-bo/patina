@@ -17,9 +17,11 @@ slides = [
 [[sets]]
 name = "Oligodendrocytes, vessels and immune cells"
 genes = ["PLP1", "OPALIN", "GSN", "VWF", "PTPRC"]
+needs = [["PLP1", "OPALIN"], ["VWF"], ["PTPRC"]]
 about = "Oligodendrocytes (PLP1) and two of their states (OPALIN, GSN), vessels (VWF) and immune cells (PTPRC)"
 
 [[sets]]
 name = "Vessels and immune cells"
 genes = ["ESM1", "PLVAP", "ACTA2", "CD68", "IL7R"]
+needs = [["ESM1", "PLVAP", "ACTA2"], ["CD68", "IL7R"]]
 about = "Vascular genes (ESM1, PLVAP, ACTA2) and immune genes (CD68, IL7R)"

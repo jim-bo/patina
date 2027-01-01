@@ -16,8 +16,9 @@ best those that the dataset's own paper highlights.
   built in, and approved by merging.
 - **Five genes at most**, as many as can be shown together. The colours go to the genes that the panel has, in the set's
   order, as the first colours are the easiest to tell apart.
-- **Honest about what is missing.** Panels differ. A gene that is not on the panel is named, and a set with fewer than two
-  genes left is not offered.
+- **Honest about what is missing.** Panels differ. A gene that is not on the panel is named, and a set is not offered
+  when it lost most of its genes, or all genes of something in its name. The first outside try showed why: a set on vessels and
+  immune cells had no gene of vessels left, and its pink macrophages read as vessels.
 - **Whose findings they are is always said**: this run's paper, another study of the same cancer, or a study of
   another tissue. Most of 10x Genomics' example runs have no paper, and they are the ones on patina.bio, so sets from
   other studies matter there.

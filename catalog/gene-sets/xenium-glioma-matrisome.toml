@@ -17,6 +17,7 @@ slides = [
 [[sets]]
 name = "Regions of the tumour"
 genes = ["BCAN", "CSPG5", "HILPDA", "LGALS3", "MGP"]
+needs = [["BCAN", "CSPG5"], ["HILPDA", "LGALS3"], ["MGP"]]
 about = "Cellular tumour (BCAN, CSPG5), pseudopalisading tumour (HILPDA, LGALS3) and microvascular proliferation (MGP)"
 
 [[sets]]

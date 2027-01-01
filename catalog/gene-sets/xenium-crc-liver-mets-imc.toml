@@ -18,6 +18,7 @@ slides = [
 [[sets]]
 name = "Epithelial and stem-like tumour cells"
 genes = ["EPCAM", "CDH1", "SOX9", "LGR5", "SNAI2"]
+needs = [["EPCAM", "CDH1"], ["SOX9", "LGR5"]]
 about = "Epithelial genes (EPCAM, CDH1), stemness genes (SOX9, LGR5) and a gene of epithelial-mesenchymal transition (SNAI2)"
 
 [[sets]]
@@ -29,6 +30,7 @@ anywhere = true
 [[sets]]
 name = "Regulatory T cells"
 genes = ["FOXP3", "CTLA4", "TNFRSF9"]
+needs = [["FOXP3"]]
 about = "Genes of regulatory T cells, found together in those of a lymphoid aggregate"
 anywhere = true
 

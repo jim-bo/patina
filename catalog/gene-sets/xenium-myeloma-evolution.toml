@@ -14,9 +14,11 @@ about = "This cluster was enriched in dense nodules of plasma cells"
 [[sets]]
 name = "Vessels and stroma of dense nodules"
 genes = ["PLVAP", "CD276", "THY1", "MCAM"]
+needs = [["PLVAP", "CD276"], ["THY1", "MCAM"]]
 about = "Higher in endothelial cells (PLVAP, CD276, THY1) and stromal cells (THY1, MCAM) where plasma cells are dense"
 
 [[sets]]
 name = "Neutrophils by maturity"
 genes = ["ELANE", "MPO", "LTF", "MMP9", "FCGR3B"]
+needs = [["ELANE", "MPO"], ["FCGR3B"]]
 about = "Progenitors (ELANE, MPO), late immature (LTF, MMP9) and mature (FCGR3B) neutrophils"

@@ -119,7 +119,8 @@ see its genes together.
 - **The sets for the run come first**: those of its own paper, then those of other studies of the same cancer,
   then a few on immune cells that fit any tissue. The headings say which is which.
 - **Type to find more**, by gene, by name or by cancer. In the browser, the field for genes finds sets too.
-- Once a set is shown, a line says what each gene stands for, which genes this panel lacks, and which paper it is from.
+- Once a set is shown, a line says what each gene stands for, in how many cells it was found, which genes this panel lacks, and
+  which paper it is from. Where a gene is found in few cells, the slide stays dark, which doesn't mean that those cells are not there.
 - **The genes are markers the authors used, not proof of a cell's type.** Many are found in more than one kind of cell, and
   what a paper found in its own patients may not hold in another run. No specialist has checked the choice of sets.
 

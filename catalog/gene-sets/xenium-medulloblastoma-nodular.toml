@@ -9,4 +9,5 @@ tissue = "medulloblastoma"
 [[sets]]
 name = "Nodules and the tissue between them"
 genes = ["NRXN3", "RBFOX3", "LAMA2", "GLI1", "PTCH1"]
+needs = [["NRXN3", "RBFOX3"], ["LAMA2", "GLI1", "PTCH1"]]
 about = "Inside the nodules (NRXN3, RBFOX3) and between them (LAMA2, GLI1, PTCH1)"

@@ -9,6 +9,7 @@ tissue = "brain lesions"
 [[sets]]
 name = "Lymphoid and plasma cells"
 genes = ["CD3E", "CD8A", "CD79A", "MZB1", "NKG7"]
+needs = [["CD3E", "CD8A", "CD79A", "NKG7"], ["MZB1"]]
 about = "T cells, CD8 T cells, B cells, plasma cells and NK cells"
 
 [[sets]]

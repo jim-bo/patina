@@ -9,11 +9,13 @@ tissue = "HPV-associated oropharyngeal cancer"
 [[sets]]
 name = "Two kinds of chemokine foci"
 genes = ["CXCL9", "CXCL10", "CXCL11", "CXCL8", "CXCL2"]
+needs = [["CXCL9", "CXCL10", "CXCL11"], ["CXCL8", "CXCL2"]]
 about = "CXCL9, CXCL10 and CXCL11 attract T cells; foci of CXCL8 and CXCL2 hold neutrophils. The two seldom overlap"
 
 [[sets]]
 name = "Hypoxia in CXCL8 foci"
 genes = ["CXCL8", "VEGFA", "EGLN3", "HK2", "PFKFB3"]
+needs = [["CXCL8"], ["VEGFA", "EGLN3"]]
 about = "Hypoxia genes (VEGFA, EGLN3) and glycolysis genes (HK2, PFKFB3), higher in foci of CXCL8"
 
 [[sets]]
@@ -24,4 +26,5 @@ about = "Inhibitory receptors, with a cytotoxic gene (PRF1)"
 [[sets]]
 name = "Regulatory T cells"
 genes = ["CD4", "FOXP3", "IL2RA", "CTLA4"]
+needs = [["FOXP3"]]
 about = "In tumour nests and in stroma"

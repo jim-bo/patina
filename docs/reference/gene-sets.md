@@ -27,12 +27,15 @@ slides = ["Glioblastoma", "Glioblastoma, added genes"]
 [[sets]]
 name = "Macrophages and microglia"
 genes = ["CD14", "CD163", "P2RY12", "TMEM119", "CX3CR1"]
+needs = [["CD14", "CD163"], ["P2RY12", "TMEM119", "CX3CR1"]]
 about = "Macrophages (CD14, CD163) and microglia (P2RY12, TMEM119, CX3CR1)"
 ```
 
 - `slides`, at the top, names the runs that are the paper's own when not all of the dataset's are.
 - `genes` are in the order of their colours: pink, yellow, blue, green, orange. A gene that the panel lacks
   takes no colour.
+- `needs` is what the name promises: the panel has to have a gene of each list. Without it, *Vessels and immune cells*
+  would be offered on a panel with no gene of vessels, and its immune cells taken for vessels.
 - `about` says what each gene stands for or what the paper found. It has no full stop.
 - `anywhere = true` on a set offers it on every run, whatever the tissue. Only immune cells and
   chemokines have it so far.
@@ -48,7 +51,8 @@ five different genes and an explanation.
 
 A run is known by the address it was fetched from, so one that was downloaded by hand has the last
 kind only. Searching finds the sets of all studies, on any run. Genes are matched by their human symbols.
-A gene that the panel lacks is left out and named, and a set with fewer than two genes left is not offered.
+A gene that the panel lacks is left out and named. A set is not offered when the panel lacks more than half of its genes, or
+all genes of one list in `needs`, and two sets that come down to the same genes are shown as one.
 
 ## How the first ones were chosen
 

@@ -9,4 +9,5 @@ tissue = "brain organoids"
 [[sets]]
 name = "Brain development and glioblastoma"
 genes = ["SOX2", "NES", "PAX6", "SOX11", "EGFR"]
+needs = [["SOX2", "NES", "PAX6", "SOX11"], ["EGFR"]]
 about = "Genes of brain development and of glioblastoma growth, which the authors mapped in the organoids"

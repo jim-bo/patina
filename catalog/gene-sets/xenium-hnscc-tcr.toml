@@ -15,16 +15,19 @@ anywhere = true
 [[sets]]
 name = "Effector and naive or memory T cells"
 genes = ["GZMA", "GZMB", "IL7R", "SELL", "CCR7"]
+needs = [["GZMA", "GZMB"], ["IL7R", "SELL", "CCR7"]]
 about = "Effector genes (GZMA, GZMB) were higher near tumour cells; naive and memory genes (IL7R, SELL, CCR7) farther away"
 anywhere = true
 
 [[sets]]
 name = "Regulatory and CD8 T cells"
 genes = ["CD3D", "CD8A", "FOXP3", "IL2RA"]
+needs = [["CD8A"], ["FOXP3"]]
 about = "CD8 T cells (CD3D, CD8A) and regulatory T cells (FOXP3, IL2RA)"
 anywhere = true
 
 [[sets]]
 name = "Tissue-resident memory T cells"
 genes = ["CD69", "ITGAE", "CD3D"]
+needs = [["CD69", "ITGAE"]]
 about = "CD69 and ITGAE mark resident memory in T cells; CD3D shows which cells are T cells"

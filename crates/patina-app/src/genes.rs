@@ -514,6 +514,8 @@ fn sets_row(ui: &mut egui::Ui, c: &Coloring, genes: &Genes, run: &mut Vec<Edit>)
     });
     let Some(o) = shown else { return };
     ui.label(egui::RichText::new(format!("{}.", o.set.about)).small());
+    let found = format!("{}.", o.found(genes));
+    ui.label(egui::RichText::new(found).small().weak());
     if let Some(lacks) = o.lacks() {
         ui.label(egui::RichText::new(format!("{lacks}.")).small().weak());
     }
@@ -535,9 +537,9 @@ fn sets_menu(
     let offers = gene_sets::offers(genes, of, &find);
     if offers.is_empty() {
         ui.weak(if find.trim().is_empty() {
-            "No set has two genes of this panel"
+            "No set has enough genes on this panel"
         } else {
-            "No set with that has two genes of this panel"
+            "No set with that has enough genes on this panel"
         });
     }
     let mut chosen = None;
@@ -624,7 +626,11 @@ fn sets(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         "dataset": of.map(|o| o.0),
         "run": of.map(|o| o.1),
         "sets": offers.iter().map(one).collect::<Vec<_>>(),
-        "shown": shown.as_ref().map(one),
+        "shown": shown.as_ref().map(|o| {
+            let mut shown = one(o);
+            shown["found"] = json!(o.found(&genes));
+            shown
+        }),
     }))
 }
 

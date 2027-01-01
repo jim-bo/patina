@@ -14,4 +14,5 @@ about = "The two chemokines with which the authors outlined lymphoid aggregates"
 [[sets]]
 name = "T cells near lymphoid aggregates"
 genes = ["GZMK", "GZMB", "PRF1", "CCL19", "CXCL13"]
+needs = [["GZMK", "GZMB", "PRF1"], ["CCL19", "CXCL13"]]
 about = "Progenitor exhausted (GZMK) and terminally exhausted (GZMB, PRF1) T cells, and the chemokines of the aggregates"

@@ -77,7 +77,9 @@
   let sets = $state([]);
   let set_shown = $state(null);
   let every = $state(false);
-  const FEW = 6;
+  const FEW = 8;
+  let setText = $state();
+  let justChosen = false;
   const colours = $derived(all.map((g) => g.column).join());
   $effect(() => {
     const search = find.trim();
@@ -86,6 +88,13 @@
     let gone = false;
     run("genes.sets", { search })
       .then((r) => gone || ((sets = r.sets), (set_shown = r.shown)))
+      .then(async () => {
+        // What the colours stand for is above the button that was pressed.
+        if (gone || !justChosen || !set_shown) return;
+        justChosen = false;
+        await tick();
+        setText?.scrollIntoView({ block: "center" });
+      })
       .catch(() => gone || ((sets = []), (set_shown = null)));
     return () => (gone = true);
   });
@@ -101,6 +110,7 @@
   const isShown = (s) => s.name === set_shown?.name && s.url === set_shown?.url;
   async function chooseSet(s) {
     reading = s.name;
+    justChosen = true;
     const ok = await act("detections.color-by", s.show);
     reading = null;
     if (ok) find = "";
@@ -152,7 +162,7 @@
         {#each all as g, i (g.column)}<li><i class="dot" style:background={colour(g)}></i><b class="grow">{bare(g.column)}</b><small>full at {top(g, i)}</small><button class="icon" aria-label="Take away {bare(g.column)}" title="Take away {bare(g.column)}" disabled={!!reading} onclick={() => drop(g)}><Icon name="close" size={14} /></button></li>{/each}
       </ul>
       {#if set_shown}
-        <p class="facts" role="status"><b>{set_shown.name}</b>: {set_shown.about}.{set_shown.lacks ? ` ${set_shown.lacks}.` : ""} <a href={set_shown.url} target="_blank" rel="noopener">{set_shown.source}</a></p>
+        <p class="facts" role="status" bind:this={setText}><b>{set_shown.name}</b>: {set_shown.about}.{set_shown.lacks ? ` ${set_shown.lacks}.` : ""} {set_shown.found}. <a href={set_shown.url} target="_blank" rel="noopener">{set_shown.source}</a></p>
       {/if}
     {:else if by?.groups?.length}
       <div class="line"><span class="grow">Coloured by <b>neighbourhood group</b></span><button class="quiet" onclick={() => show([])}>Clear</button></div>

@@ -23,9 +23,11 @@ about = "The more cytotoxic kind of NK cell. T cells can have some of these gene
 [[sets]]
 name = "NK2 cells: regulatory"
 genes = ["NCAM1", "KLRC1", "XCL1", "XCL2"]
+needs = [["KLRC1"], ["NCAM1", "XCL1", "XCL2"]]
 about = "KLRC1 is the gene of NKG2A, which the treatment in the paper blocks"
 
 [[sets]]
 name = "Checkpoints of NK2 cells"
 genes = ["KLRC1", "HAVCR2", "TIGIT"]
+needs = [["KLRC1"]]
 about = "Higher in the NK cells of omental metastases of ovarian cancer"

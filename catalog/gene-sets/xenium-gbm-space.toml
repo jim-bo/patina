@@ -17,9 +17,11 @@ slides = [
 [[sets]]
 name = "From developmental to hypoxic tumour cells"
 genes = ["PDGFRA", "AQP4", "ITGB1", "SERPINE1", "HILPDA"]
+needs = [["PDGFRA", "AQP4"], ["HILPDA"]]
 about = "Oligodendrocyte-like (PDGFRA), astrocyte-progenitor-like (AQP4), gliosis-like (ITGB1, SERPINE1) and hypoxic (HILPDA) tumour cells"
 
 [[sets]]
 name = "Resident and infiltrating myeloid cells"
 genes = ["P2RY12", "CX3CR1", "CD163", "STAB1", "CD14"]
+needs = [["P2RY12", "CX3CR1"], ["CD163", "STAB1", "CD14"]]
 about = "Resident and pro-inflammatory cells (P2RY12, CX3CR1); infiltrating and anti-inflammatory cells (CD163, STAB1, CD14)"

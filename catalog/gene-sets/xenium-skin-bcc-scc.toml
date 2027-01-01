@@ -14,6 +14,7 @@ about = "Interferon-responsive (CXCL9) and lipid-associated (APOE) macrophages; 
 [[sets]]
 name = "CD8 T cells: cytotoxic and exhausted"
 genes = ["CD8A", "GZMB", "PRF1", "PDCD1", "CTLA4"]
+needs = [["CD8A"], ["GZMB", "PRF1"], ["PDCD1", "CTLA4"]]
 about = "In immunosuppressed patients the cytotoxic genes (GZMB, PRF1) were lower and the genes of exhaustion (PDCD1, CTLA4) higher"
 
 [[sets]]

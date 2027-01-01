@@ -51,7 +51,7 @@ def other_genes():
     for the matrix file."""
     out = OUT.parent / "xenium-genes/cell_feature_matrix"
     out.mkdir(parents=True, exist_ok=True)
-    genes = ["SOX2", "OLIG1", "CD163", "FOXP3", "CTLA4", "EPCAM"]
+    genes = ["SOX2", "OLIG1", "CD163", "FOXP3", "CTLA4", "RGS5"]
     zipped(out / "features.tsv.gz", "".join(f"ENSGMADEUP{k}\t{g}\tGene Expression\n" for k, g in enumerate(genes)))
     zipped(out / "barcodes.tsv.gz", "".join(f"{c[0]}\n" for c in CELLS))
     # Gene, cell, count; numbered from 1.

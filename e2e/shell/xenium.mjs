@@ -343,15 +343,15 @@ async function sets(size, r) {
     if (!(await box.isVisible())) await page.getByRole("button", { name: /^Cells/ }).first().click();
     await box.getByText("From other studies of glioblastoma").waitFor({ timeout: 20_000 });
     await box.getByRole("button", { name: SET }).click();
-    await until("the set's colours", "SOX2 0,OLIG1 1,CD163 2");
+    await until("the set's colours", "SOX2 0,OLIG1 1,RGS5 2,CD163 3");
     const panel = page.getByRole("region", { name: "Colour cells by a gene" });
-    await panel.getByText("PECAM1 and RGS5 are not on this panel.").waitFor({ timeout: 10_000 });
+    await panel.getByText("PECAM1 is not on this panel.").waitFor({ timeout: 10_000 });
     const paper = panel.getByRole("link", { name: "From another study: Giordano et al. 2026, glioblastoma" });
     check((await paper.getAttribute("href")).startsWith("https://doi.org/"), `${at}: the paper has no link`);
     if (SHOTS) await page.screenshot({ path: `${out}/xenium-sets-${size}.png` });
     // A link shows the same genes in the same colours, and the set with them.
     await page.reload();
-    await until("the set's colours from the link", "SOX2 0,OLIG1 1,CD163 2");
+    await until("the set's colours from the link", "SOX2 0,OLIG1 1,RGS5 2,CD163 3");
     if (size === "phone") await page.getByRole("button", { name: /^(Look|Layers|On this slide|Cells)$/ }).first().click();
     if (!(await box.isVisible())) await page.getByRole("button", { name: /^Cells/ }).first().click();
     check((await box.getByRole("button", { name: SET }).getAttribute("aria-pressed")) === "true", `${at}: the set from a link is not marked as on`);

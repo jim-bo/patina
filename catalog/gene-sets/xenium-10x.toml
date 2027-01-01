@@ -26,11 +26,13 @@ slides = [
 [[sets]]
 name = "DCIS and invasive tumour"
 genes = ["CEACAM6", "FASN", "ACTA2", "KRT15"]
+needs = [["CEACAM6"], ["FASN"]]
 about = "CEACAM6 for DCIS, FASN for invasive tumour, ACTA2 and KRT15 for the myoepithelial cells around DCIS"
 
 [[sets]]
 name = "Stroma, immune cells and vessels"
 genes = ["POSTN", "IL7R", "ITGAX", "VWF"]
+needs = [["POSTN"], ["IL7R", "ITGAX"], ["VWF"]]
 about = "POSTN for stroma, IL7R for lymphocytes, ITGAX for macrophages, VWF for endothelial cells"
 
 [[sets]]

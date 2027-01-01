@@ -345,7 +345,7 @@ fn a_gene_set_from_a_paper_colours_the_cells() {
         (&sets[0]["name"], &sets[0]["from"]),
         (&json!(name), &json!("same-cancer"))
     );
-    assert_eq!(sets[0]["missing"], json!(["PECAM1", "RGS5"]));
+    assert_eq!(sets[0]["missing"], json!(["PECAM1"]));
     assert_eq!(sets.last().unwrap()["from"], "anywhere");
     assert!(r["shown"].is_null());
 
@@ -356,13 +356,19 @@ fn a_gene_set_from_a_paper_colours_the_cells() {
     settle(&mut h);
     // What the colours stand for, and where that comes from.
     h.get_by_label(&format!("Gene sets: {name}"));
-    h.get_by_label("PECAM1 and RGS5 are not on this panel.");
+    h.get_by_label("Cells with at least one transcript: SOX2 50%, OLIG1 25%, RGS5 25%, CD163 25%.");
+    h.get_by_label("PECAM1 is not on this panel.");
     h.get_by_label("From another study: Giordano et al. 2026, glioblastoma");
     let r = run(&mut h, "genes.sets", json!({}));
     let genes = r["shown"]["genes"].as_array().unwrap();
     let genes: Vec<_> = genes.iter().map(|g| (&g["gene"], &g["color"])).collect();
     let has = |g: &str, c: &str| genes.contains(&(&json!(g), &json!(c)));
-    assert!(has("SOX2", "#ff5fa2") && has("OLIG1", "#ffd23f") && has("CD163", "#3aa6ff"));
+    assert!(
+        has("SOX2", "#ff5fa2")
+            && has("OLIG1", "#ffd23f")
+            && has("RGS5", "#3aa6ff")
+            && has("CD163", "#42e695")
+    );
     h.get_by_label("Take away CD163").click();
     settle(&mut h);
     h.get_by_label("Gene sets: Choose…");

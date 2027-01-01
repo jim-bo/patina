@@ -5,8 +5,8 @@
 //! paper of a dataset highlights. A run is offered the sets of its own paper
 //! first, then those of other studies of the same cancer, then the few that
 //! make sense in any tissue. Which genes a run has depends on its panel, so a
-//! set says which of its genes are missing, and one with fewer than two left
-//! is not offered.
+//! set says which of its genes are missing, and one that lacks most of them, or
+//! all genes of something in its name, is not offered.
 //!
 //! The format is described in `docs/reference/gene-sets.md`.
 
@@ -175,6 +175,11 @@ pub struct Set {
     pub name: String,
     /// Symbols, in the order of their colours.
     pub genes: Vec<String>,
+    /// What the name promises: of each of these lists, the panel has to have a
+    /// gene. "Vessels and immune cells" with no gene of vessels left would
+    /// have someone take the immune cells for vessels.
+    #[serde(default)]
+    pub needs: Vec<Vec<String>>,
     /// What each gene stands for, and what the paper found.
     pub about: String,
     /// It makes sense in any tissue, not only the paper's.
@@ -219,6 +224,37 @@ impl Offer {
             From::Anywhere => "Immune cells, from studies of other tissues".into(),
             From::Search => format!("From studies of {}", self.study.tissue),
         }
+    }
+
+    /// How many of the cells have any of each gene: "Cells with at least one
+    /// transcript: EPCAM 6%, CD8A 2%". A gene that is seldom found leaves the
+    /// slide dark, which is not to be taken for cells that are not there.
+    pub fn found(&self, genes: &Genes) -> String {
+        let cells = genes.len().max(1) as f64;
+        let wanted = |f: &usize| {
+            let name = &genes.features()[*f].name;
+            let mut mine = self.genes.iter().map(|g| &g.0);
+            mine.any(|c| c.contains(name.as_str()) && genes.column(*f) == *c)
+        };
+        let mut found: Vec<usize> = (0..genes.features().len()).filter(wanted).collect();
+        let place = |f: usize| self.genes.iter().position(|g| g.0 == genes.column(f));
+        found.sort_by_key(|&f| place(f));
+        let percent = |f: usize| 100.0 * f64::from(genes.features()[f].cells) / cells;
+        let say = |&f: &usize| match (&genes.features()[f].name, percent(f)) {
+            (name, p) if p > 0.0 && p < 1.0 => format!("{name} under 1%"),
+            (name, p) => format!("{name} {p:.0}%"),
+        };
+        let all: Vec<String> = found.iter().map(say).collect();
+        let few = found.iter().any(|&f| percent(f) < 5.0);
+        let note = if few {
+            ". A gene found in few cells can miss many of the cells it stands for"
+        } else {
+            ""
+        };
+        format!(
+            "Cells with at least one transcript: {}{note}",
+            all.join(", ")
+        )
     }
 
     /// Whose finding it is, so that what one paper saw is not taken for what
@@ -301,13 +337,24 @@ fn offer(
             None => missing.push(name.as_str()),
         }
     }
-    (genes.len() > 1).then_some(Offer {
+    let has = |list: &Vec<String>| list.iter().any(|g| panel.contains_key(g.as_str()));
+    let enough = genes.len() > 1 && genes.len() * 2 >= set.genes.len();
+    (enough && set.needs.iter().all(has)).then_some(Offer {
         study,
         set,
         from,
         genes,
         missing,
     })
+}
+
+fn columns(o: &Offer) -> HashSet<&str> {
+    o.genes.iter().map(|g| g.0.as_str()).collect()
+}
+
+/// What decides between two sets of the same genes.
+fn closest(o: &Offer) -> (From, usize) {
+    (o.from, o.missing.len())
 }
 
 /// The sets to offer on a run with these genes: `run` is its dataset and its
@@ -332,6 +379,14 @@ pub fn offers(genes: &Genes, run: Option<(&str, &str)>, search: &str) -> Vec<Off
         }
     }
     out.sort_by_key(|o| o.from);
+    // On a small panel two sets can come down to the same genes. The one that
+    // is listed is the one that `shown` names.
+    let all = out.clone();
+    out.retain(|o| {
+        let same = all.iter().filter(|a| columns(a) == columns(o));
+        same.min_by_key(|a| closest(a))
+            .is_some_and(|a| std::ptr::eq(a.set, o.set))
+    });
     if part.is_empty() {
         // The paper's own "Exhausted T cells" stands for the one for any tissue.
         let mut names = HashSet::new();
@@ -366,7 +421,7 @@ pub fn shown<'a>(
         let o = offer(study, set, why, panel)?;
         (o.genes.len() == columns.len()).then_some(o)
     });
-    found.min_by_key(|o| o.from)
+    found.min_by_key(closest)
 }
 
 #[cfg(test)]
@@ -409,6 +464,11 @@ mod tests {
             }
             let mut names = HashSet::new();
             for set in &study.sets {
+                let known = set
+                    .needs
+                    .iter()
+                    .all(|n| !n.is_empty() && n.iter().all(|g| set.genes.contains(g)));
+                assert!(known, "{file}: {} needs a gene it lacks", set.name);
                 let what = format!("{file}: {}", set.name);
                 assert!(names.insert(&set.name), "{what} is there twice");
                 assert!((2..=MOST_TOGETHER).contains(&set.genes.len()), "{what}");
@@ -464,6 +524,27 @@ mod tests {
             assert!(has, "{search}");
         }
         assert!(offers(&g, None, "no such set").is_empty());
+    }
+
+    #[test]
+    fn a_set_keeps_what_its_name_promises() {
+        let gbm = Some(("xenium-10x", "Glioblastoma"));
+        let names = |genes: &[&str]| -> Vec<&str> {
+            let all = offers(&panel_of(genes), gbm, "");
+            all.iter().map(|o| o.set.name.as_str()).collect()
+        };
+        // Three of five genes, and none of vessels.
+        let without = ["SOX2", "OLIG1", "CD163"];
+        assert!(names(&without).is_empty());
+        let with = ["SOX2", "PECAM1", "CD163"];
+        assert_eq!(names(&with), ["Glioma cells, vessels and macrophages"]);
+        // Two studies' sets that come down to the same genes are one.
+        let same = ["CD14", "CD163", "P2RY12", "CX3CR1"];
+        assert_eq!(names(&same), ["Macrophages and microglia"]);
+        let g = panel_of(&same);
+        let columns = same.map(|n| format!("Gene: {n}"));
+        let on = shown(&g, gbm, columns.iter().map(String::as_str)).unwrap();
+        assert_eq!(on.set.name, "Macrophages and microglia");
     }
 
     #[test]

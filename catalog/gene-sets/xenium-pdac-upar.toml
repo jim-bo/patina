@@ -9,4 +9,5 @@ tissue = "pancreatic cancer"
 [[sets]]
 name = "Cells with uPAR"
 genes = ["PLAUR", "HMGA2", "ACTA2", "SERPINE1", "SPP1"]
+needs = [["PLAUR"]]
 about = "PLAUR, the gene of uPAR, was high in some basal tumour cells (HMGA2), fibroblasts (ACTA2, SERPINE1) and macrophages (SPP1)"

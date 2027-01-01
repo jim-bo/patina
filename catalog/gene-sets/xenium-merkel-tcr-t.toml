@@ -9,4 +9,5 @@ tissue = "Merkel cell carcinoma"
 [[sets]]
 name = "Effector T cells with signs of exhaustion"
 genes = ["GZMB", "PRF1", "GNLY", "TOX", "HAVCR2"]
+needs = [["GZMB", "PRF1", "GNLY"], ["TOX", "HAVCR2"]]
 about = "Cytotoxic genes (GZMB, PRF1, GNLY) and genes of exhaustion (TOX, HAVCR2)"

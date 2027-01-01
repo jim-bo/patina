@@ -21,6 +21,7 @@ slides = [
 [[sets]]
 name = "Tumour cells and CD8 T cells"
 genes = ["EPCAM", "KRT7", "MUC1", "CD8A"]
+needs = [["EPCAM", "KRT7", "MUC1"], ["CD8A"]]
 about = "Tumour genes (EPCAM, KRT7, MUC1) and the gene of CD8. Cells with both can be a sign of transcripts from a neighbour"
 
 [[sets]]
