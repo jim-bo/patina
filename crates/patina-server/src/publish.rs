@@ -508,6 +508,7 @@ async fn publish_routes(
         // Findings, without who made them.
         let mut found = p.json(&format!("{base}/findings")).await?;
         found["can_add"] = false.into();
+        found["can_carry"] = false.into();
         for f in found["findings"].as_array_mut().into_iter().flatten() {
             f["owner"] = "".into();
             f["editable"] = false.into();

@@ -40,6 +40,7 @@ These words say how strong the evidence is, not how good the method is:
 | [StarDist for fluorescence](#stardist-for-fluorescence) | Nuclei on fluorescence | StarDist in Python: every nucleus matches (F1 1.000) | Not tested |
 | [Anatomy on CT](#anatomy-on-ct) | Outlining 117 structures | nnU-Net: at most 0.004% of voxels differ | **Tested, fresh:** Dice 0.903. All ages together |
 | [Features of an outline on CT](#features-of-an-outline-on-ct) | Size, shape and texture of an outline | IBSI's reference values: 360 values match | Arithmetic only |
+| [Finding a lesion on the next CT](#finding-a-lesion-on-the-next-ct) | Where a lesion is on another CT of the patient | No original | **Tried:** 49 of 49 on the slice. All ages together |
 | [Distances between cells](#distances-between-cells) | Nearest cells, bands and curves against chance | SciPy, squidpy, shapely and spatstat: distances within 0.001 µm; Ripley's K within 0.1% | Arithmetic only |
 | [Slide embeddings](#slide-embeddings) | Describing tiles in numbers, for other models | PyTorch: numbers within 0.00005 | Arithmetic only |
 | [Neighbourhoods of cells](#neighbourhoods-of-cells) | Grouping cells by what lies around them | scikit-learn and SciPy: the same groups, shares within 0.1 percentage points on the made-up cells | Arithmetic only |
@@ -91,11 +92,11 @@ The score is F1, and "original" is the authors' own program on the same images. 
 
 ### CT
 
-|  | [Anatomy on CT](#anatomy-on-ct) | [Features of an outline on CT](#features-of-an-outline-on-ct) |
-| --- | --- | --- |
-| Adults | **Tested, fresh:** Dice 0.93 | Not tested |
-| Under 18 | **Tested, fresh:** Dice 0.82 | Not tested |
-| All ages together | **Tested, fresh:** Dice 0.903 | Not tested |
+|  | [Anatomy on CT](#anatomy-on-ct) | [Features of an outline on CT](#features-of-an-outline-on-ct) | [Finding a lesion on the next CT](#finding-a-lesion-on-the-next-ct) |
+| --- | --- | --- | --- |
+| Adults | **Tested, fresh:** Dice 0.93 | Not tested | Not tested |
+| Under 18 | **Tested, fresh:** Dice 0.82 | Not tested | Not tested |
+| All ages together | **Tested, fresh:** Dice 0.903 | Not tested | **Tried:** 49 of 49 on the slice |
 
 ## Each method
 
@@ -399,6 +400,19 @@ The score is F1, and "original" is the authors' own program on the same images. 
 - **How to use it:** [manual](features.md).
 
 Only the arithmetic is checked. Nothing here says what the numbers mean for a patient.
+
+### Finding a lesion on the next CT
+
+- **Where it comes from:** Patina's own ([source](https://github.com/jim-bo/patina/blob/main/crates/patina-anatomy/src/follow.rs)).
+- **Made for:** CTs of the chest or abdomen of one patient on different dates, for research. It marks where to look, and a person checks it.
+- **Licence:** Patina's own.
+- **Watch out for:** [Given another person's scan of the same region, it still marked a place for 11 of 49 lesions](follow-up.md#how-well-it-works).
+- **Watch out for:** [Not tested on lesions that vanished, or that are new](follow-up.md#how-well-it-works).
+- **How to use it:** [manual](follow-up.md).
+
+| Tested on | Result | How much that says | Date |
+| --- | --- | --- | --- |
+| [Rojas-Pizarro 2026, 49 pairs of a lesion on two consecutive CTs, 12 patients](https://doi.org/10.5281/zenodo.17788162) | [The lesion is on the slice proposed in 49 of 49; the place is a median of 5 mm from its middle, 19 mm at most](follow-up.md#how-well-it-works) | **Tried.** The limit for refusing a pair was chosen on these scans. Nothing else was adjusted to them. Here people marked or checked the answer. | 2027-01-01 |
 
 ### Distances between cells
 

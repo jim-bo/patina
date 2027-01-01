@@ -10,6 +10,7 @@
 // starts with the ID, as TCGA's do. Where nothing says who is who, the
 // images share one unnamed group.
 import { api, thumbnail } from "./api.js";
+import { dated, daysBetween, inTime } from "./carry.js";
 import { pairValue as pair, scanTitle } from "./cases.js";
 import { href } from "./router.svelte.js";
 import { scanPicture } from "./scanpicture.js";
@@ -102,6 +103,8 @@ async function archiveScans(project) {
         name: tag(d, "00081030") || "Study",
         detail: [series && `${series} series`, count && `${count} images`, date?.slice(0, 4)].filter(Boolean).join(" · "),
         patient: tag(d, "00100020") || null,
+        /// YYYYMMDD, to tell which scan came first. Never shown.
+        date: /^\d{8}$/.test(date ?? "") ? date : null,
         picture: null,
       };
     })
@@ -163,11 +166,17 @@ export function byPatient(slides, scans) {
   }
   // Scans of one patient that are listed alike are numbered, so that what
   // speaks of one can say which. Not "1 of 2": that reads as half a scan.
-  for (const { scans: of } of groups.values()) {
+  // Where the dates are known the 1st is the oldest, never the newest.
+  for (const g of groups.values()) {
+    const of = (g.scans = inTime(g.scans));
     const said = (x) => `${x.patient}|${x.label}|${x.name}`;
     for (const x of of) {
       const alike = of.filter((y) => said(y) === said(x));
-      if (alike.length > 1) x.which = `${ordinal(alike.indexOf(x) + 1)} with this name`;
+      if (alike.length < 2) continue;
+      const nth = ordinal(alike.indexOf(x) + 1);
+      x.which = `${nth} ${dated(alike) ? "by date" : "with this name"}`;
+      const days = dated(alike) && daysBetween(alike[0], x);
+      if (days) x.detail = `${x.detail} · ${days.toLocaleString("en")} day${days === 1 ? "" : "s"} after the 1st`;
     }
   }
   // Scans of patients the slides do not name stay apart from each other.

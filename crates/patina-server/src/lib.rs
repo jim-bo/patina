@@ -36,6 +36,7 @@ pub mod analysis;
 mod anatomy;
 pub mod annotations;
 pub mod auth;
+mod carry;
 pub mod catalog;
 mod cell_packs;
 pub mod cli;

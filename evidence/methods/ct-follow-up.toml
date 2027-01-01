@@ -1,0 +1,30 @@
+name = "Finding a lesion on the next CT"
+task = "Where a lesion is on another CT of the patient"
+groups = ["ct"]
+origin = "own"
+licence = "Patina's own"
+source = "https://github.com/jim-bo/patina/blob/main/crates/patina-anatomy/src/follow.rs"
+manual = "docs/follow-up.md"
+
+[intended]
+text = "CTs of the chest or abdomen of one patient on different dates, for research. It marks where to look, and a person checks it"
+
+[[test]]
+set = "Rojas-Pizarro 2026, 49 pairs of a lesion on two consecutive CTs, 12 patients"
+url = "https://doi.org/10.5281/zenodo.17788162"
+setting = "mixed"
+answer = "people"
+short = "49 of 49 on the slice"
+score = "The lesion is on the slice proposed in 49 of 49; the place is a median of 5 mm from its middle, 19 mm at most"
+fresh = "no"
+why = "The limit for refusing a pair was chosen on these scans. Nothing else was adjusted to them"
+few = true
+date = "2027-01-01"
+source = "docs/follow-up.md#how-well-it-works"
+
+[[fails]]
+what = "Given another person's scan of the same region, it still marked a place for 11 of 49 lesions"
+source = "docs/follow-up.md#how-well-it-works"
+[[fails]]
+what = "Not tested on lesions that vanished, or that are new"
+source = "docs/follow-up.md#how-well-it-works"

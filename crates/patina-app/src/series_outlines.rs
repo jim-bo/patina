@@ -648,8 +648,9 @@ impl Outlines {
     }
 }
 
-/// Paint an outline in dashes, as those only software made are.
-fn dashed(painter: &egui::Painter, pts: &[Pos2], stroke: Stroke) {
+/// Paint an outline in dashes, as those only software made are. Two points
+/// make a line, more a ring.
+pub(crate) fn dashed(painter: &egui::Painter, pts: &[Pos2], stroke: Stroke) {
     let mut path = pts.to_vec();
     if pts.len() > 2 {
         path.push(pts[0]);

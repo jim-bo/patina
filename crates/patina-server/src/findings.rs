@@ -4,7 +4,8 @@
 //! - `GET  /api/v1/projects/{p}/findings` the project's findings;
 //! - `POST .../findings` add one (name, color, marks);
 //! - `PUT  .../findings/{f}` replace its name, colour and marks;
-//! - `DELETE .../findings/{f}`.
+//! - `DELETE .../findings/{f}`;
+//! - `POST .../findings/{f}/carry` look for it on another CT ([`crate::carry`]).
 //!
 //! A mark on a slide points at one of the slide's annotations, which stays
 //! where annotations are kept. A mark on a scan is an outline or a line on
@@ -65,7 +66,26 @@ pub enum Mark {
         /// the slide is registered to the scan.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         slide: Option<String>,
+        /// Set on a place a program found for the finding on another scan
+        /// ([`crate::carry`]). It is a circle to look in, not an outline of
+        /// the lesion, so it has no `spacing` and no size.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        carried: Option<Carried>,
     },
+}
+
+/// Where a mark that a program placed comes from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Carried {
+    /// Series Instance UID of the scan the finding was outlined on.
+    pub from: String,
+    /// The surroundings look much the same on both scans. False asks for a
+    /// closer look.
+    pub sure: bool,
+    /// A person looked and says that the finding is there.
+    #[serde(default)]
+    pub checked: bool,
 }
 
 /// What a person sets on a finding.
@@ -105,9 +125,11 @@ pub(crate) struct Findings {
     findings: Vec<Finding>,
     /// The caller may add findings here.
     can_add: bool,
+    /// The caller may have a finding looked for on the patient's other CTs.
+    can_carry: bool,
 }
 
-fn may_change(access: &Access, owner: &str) -> bool {
+pub(crate) fn may_change(access: &Access, owner: &str) -> bool {
     access.allows(Action::Annotate)
         && (owner == access.user || access.allows(Action::EditOthersAnnotations))
 }
@@ -126,7 +148,7 @@ fn out(row: FindingRow, access: &Access) -> ApiResult<Finding> {
 
 impl Body {
     /// The body tidied, or what is wrong with it.
-    fn checked(mut self) -> Result<Self, String> {
+    pub(crate) fn checked(mut self) -> Result<Self, String> {
         self.name = self.name.trim().to_owned();
         if self.name.is_empty() || self.name.chars().count() > MAX_NAME {
             return Err(format!("a finding needs a name of 1 to {MAX_NAME} letters"));
@@ -167,6 +189,7 @@ impl Mark {
                 points,
                 spacing,
                 slide,
+                carried,
                 ..
             } => {
                 id("scan", scan)?;
@@ -192,6 +215,12 @@ impl Mark {
                     id("slide", slide)?;
                     if !closed {
                         return Err("a slide's place is an outline, not a line".into());
+                    }
+                }
+                if let Some(c) = carried {
+                    id("first scan", &c.from)?;
+                    if spacing.is_some() || slide.is_some() || !closed {
+                        return Err("a place carried over from another scan has no size".into());
                     }
                 }
                 Ok(())
@@ -229,14 +258,14 @@ async fn on_images(
     Ok(())
 }
 
-async fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FindingRow> {
+pub(crate) async fn row_of(st: &Server, p: &str, f: &str) -> ApiResult<FindingRow> {
     st.db
         .finding(p, f)
         .await?
         .ok_or_else(|| ApiError::not_found(format!("finding {f}")))
 }
 
-fn check_owner(access: &Access, row: &FindingRow) -> ApiResult<()> {
+pub(crate) fn check_owner(access: &Access, row: &FindingRow) -> ApiResult<()> {
     if row.owner != access.user {
         access
             .check(Action::EditOthersAnnotations)
@@ -268,6 +297,7 @@ pub(crate) async fn list(
             .map(|r| out(r, &access))
             .collect::<ApiResult<_>>()?,
         can_add: access.allows(Action::Annotate),
+        can_carry: access.allows(Action::Annotate) && crate::anatomy::allowed(&st, &c).is_ok(),
     }))
 }
 

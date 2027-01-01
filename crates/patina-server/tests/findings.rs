@@ -117,7 +117,13 @@ fn finding(marks: Value) -> Value {
 fn a_finding_is_one_entry_for_scan_and_slide() {
     let lab = lab();
     let empty = lab.call("alice", "GET", "", None);
-    assert_eq!(empty, (200, json!({"findings": [], "can_add": true})));
+    assert_eq!(
+        empty,
+        (
+            200,
+            json!({"findings": [], "can_add": true, "can_carry": true})
+        )
+    );
 
     let (status, f) = lab.call(
         "alice",

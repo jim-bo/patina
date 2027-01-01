@@ -2045,3 +2045,165 @@ fn a_workflow_measures_only_the_outlines_a_person_accepted() {
     over(&lab, &r["jobs"][0]);
     assert_eq!(states(), json!(["done", "stale", "waiting"]));
 }
+
+const LATER: &str = "1.2.826.0.1.3680043.10.1234.9";
+/// Of another patient.
+const OTHERS: &str = "1.2.826.0.1.3680043.10.1234.8";
+
+/// A call to the project's findings as `login`.
+fn findings(lab: &Lab, login: &str, method: &str, rest: &str, body: &Value) -> (u16, Value) {
+    let to = format!(
+        "{}/api/v1/projects/{}/findings{rest}",
+        lab.server.url, lab.project
+    );
+    let q = match method {
+        "POST" => http().post(&to),
+        "PUT" => http().put(&to),
+        _ => {
+            let a = send(method, &to, Some(&bearer(login)), None, None);
+            return (a.status, a.json());
+        }
+    };
+    let q = q.header("authorization", &bearer(login));
+    let q = q.header("content-type", "application/json");
+    let mut r = q.send(body.to_string()).unwrap();
+    let bytes = r.body_mut().read_to_vec().unwrap();
+    let v = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (r.status().as_u16(), v)
+}
+
+/// One body scanned twice: 40 slices of 4 mm and, three months later, 80 of
+/// 2 mm with pixels half as large. Gives the outline of its rod on slice 10
+/// of the first.
+fn store_two_dates(lab: &Lab) -> Value {
+    let dir = tempfile::tempdir().unwrap();
+    let first = Phantom {
+        slices: 40,
+        spacing_mm: 4.0,
+        thickness_mm: 4.0,
+        pixel_mm: Some(4.0),
+        ..Phantom::default()
+    };
+    let later = Phantom {
+        slices: 80,
+        size: 128,
+        spacing_mm: 2.0,
+        thickness_mm: 2.0,
+        pixel_mm: Some(2.0),
+        study_uid: LATER.into(),
+        series_uid: format!("{LATER}.1"),
+        study_date: "20270315".into(),
+        frame_of_reference: format!("{LATER}.5"),
+        ..Phantom::default()
+    };
+    let a = write_phantom(&dir.path().join("a"), &first).unwrap();
+    let b = write_phantom(&dir.path().join("b"), &later).unwrap();
+    let sop = std::fs::read(&a[10]).unwrap();
+    let sop = patina_radiology::header_from_part10(&sop, "").unwrap();
+    let other = Phantom {
+        study_uid: OTHERS.into(),
+        series_uid: format!("{OTHERS}.1"),
+        patient_id: "PHANTOM-002".into(),
+        ..first
+    };
+    let c = write_phantom(&dir.path().join("c"), &other).unwrap();
+    for files in [a, b, c] {
+        let files: Vec<_> = files.iter().map(|f| std::fs::read(f).unwrap()).collect();
+        let files: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+        let to = url(lab, &lab.project, "studies");
+        let sent = Some(multipart_body(&files));
+        let r = send("POST", &to, Some(&bearer("alice")), None, sent);
+        assert_eq!(r.status, 200);
+    }
+    json!({ "on": "scan", "scan": format!("study:{STUDY}"), "series": SERIES_A,
+        "instance": sop.sop_instance, "slice": 10, "closed": true,
+        "points": [[20, 28], [28, 28], [28, 36], [20, 36]], "spacing": [4.0, 4.0] })
+}
+
+#[test]
+fn a_finding_is_looked_for_on_the_next_ct_and_a_person_settles_it() {
+    let lab = lab_for_agents();
+    let outline = store_two_dates(&lab);
+    let body = json!({ "name": "Nodule", "color": "#ffb224", "marks": [outline] });
+    let (s, f) = findings(&lab, "alice", "POST", "", &body);
+    assert_eq!(s, 200, "{f}");
+    let id = f["id"].as_str().unwrap().to_owned();
+    let (to, one) = (format!("/{id}/carry"), format!("/{id}"));
+
+    // Who may: bob only reads here, and carol does not see the project.
+    assert_eq!(findings(&lab, "bob", "POST", &to, &json!({})).0, 403);
+    assert_eq!(findings(&lab, "carol", "POST", &to, &json!({})).0, 404);
+    let (_, all) = findings(&lab, "bob", "GET", "", &Value::Null);
+    assert_eq!(all["can_carry"], false);
+
+    // An agent asks, without saying which scan: the next by date is taken.
+    let ask = json!({ "project": lab.project, "finding": id });
+    let r = agent(&lab, "carry_finding", ask);
+    assert!(r["isError"].is_null(), "{r}");
+    let done = over(&lab, &r["structuredContent"]);
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(
+        (&done["result"]["study"], &done["result"]["checked"]),
+        (&json!(LATER), &json!(false))
+    );
+    let r = agent(&lab, "list_findings", json!({ "project": lab.project }));
+    let all = &r["structuredContent"];
+    assert_eq!(all["can_carry"], true);
+    let f = &all["findings"][0];
+    let mark = &f["marks"][1];
+    assert_eq!(f["marks"][0]["slice"], 10);
+    assert_eq!(
+        mark["carried"],
+        json!({ "from": SERIES_A, "sure": true, "checked": false })
+    );
+    // No size, and about the same place: twice the slice, row and column.
+    assert!(mark["spacing"].is_null(), "{mark}");
+    assert!(
+        (20..=22).contains(&mark["slice"].as_u64().unwrap()),
+        "{mark}"
+    );
+    let points: Vec<[f64; 2]> = serde_json::from_value(mark["points"].clone()).unwrap();
+    for (k, want) in [48.0, 64.0].into_iter().enumerate() {
+        let mid = points.iter().map(|p| p[k]).sum::<f64>() / points.len() as f64;
+        assert!((mid - want).abs() < 2.0, "{k}: {mid} {want}");
+    }
+
+    // Asked again, it takes the place of the one nobody looked at.
+    let on = json!({ "study": LATER, "mark": 0 });
+    let (s, job) = findings(&lab, "alice", "POST", &to, &on);
+    assert_eq!(s, 200, "{job}");
+    assert_eq!(over(&lab, &job)["state"], "done");
+    let (_, all) = findings(&lab, "alice", "GET", "", &Value::Null);
+    let f = &all["findings"][0];
+    assert_eq!(f["marks"].as_array().unwrap().len(), 2, "{f}");
+
+    // A person says it is there. It can't be given a size, and isn't looked
+    // for again.
+    let mut new = json!({ "name": "Nodule", "color": "#ffb224", "marks": f["marks"] });
+    new["marks"][1]["carried"]["checked"] = true.into();
+    let mut sized = new.clone();
+    sized["marks"][1]["spacing"] = json!([2.0, 2.0]);
+    let change = |b: &Value| json!({ "base_revision": f["revision"], "finding": b });
+    assert_eq!(findings(&lab, "alice", "PUT", &one, &change(&sized)).0, 400);
+    assert_eq!(findings(&lab, "alice", "PUT", &one, &change(&new)).0, 200);
+    let (s, r) = findings(&lab, "alice", "POST", &to, &on);
+    assert_eq!(s, 409, "{r}");
+
+    // What can't start: the same study, a place instead of an outline, and a
+    // patient with no later CT.
+    let same = json!({ "study": STUDY });
+    assert_eq!(findings(&lab, "alice", "POST", &to, &same).0, 400);
+    let (s, r) = findings(&lab, "alice", "POST", &to, &json!({ "study": OTHERS }));
+    assert_eq!(s, 400, "{r}");
+    assert!(r["message"].as_str().unwrap().contains("another patient"));
+    let place = json!({ "mark": 1, "study": STUDY });
+    assert_eq!(findings(&lab, "alice", "POST", &to, &place).0, 400);
+    let mut last = outline;
+    last["scan"] = format!("study:{LATER}").into();
+    let body = json!({ "name": "Last", "color": "#ffb224", "marks": [last] });
+    let (_, f) = findings(&lab, "alice", "POST", "", &body);
+    let to = format!("/{}/carry", f["id"].as_str().unwrap());
+    let (s, r) = findings(&lab, "alice", "POST", &to, &json!({}));
+    assert_eq!(s, 400);
+    assert!(r["message"].as_str().unwrap().contains("later CT"), "{r}");
+}

@@ -188,6 +188,7 @@ pub const SCALAR_VERSION: &str = "1.88.1";
         crate::findings::create,
         crate::findings::change,
         crate::findings::delete,
+        crate::carry::start,
         crate::server::audit_log,
         crate::access_log::list,
         crate::access_log::verify,
