@@ -315,7 +315,7 @@ impl State {
         let (tx, done) = std::sync::mpsc::channel();
         let progress = std::sync::Arc::new(Progress::new());
         let (p, ctx) = (progress.clone(), self.ctx.clone());
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let r = fetch_files(&crate::guide::slide_source(), &dir, &files, &p);
             let _ = tx.send(r);
             ctx.request_repaint();

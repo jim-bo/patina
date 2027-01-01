@@ -921,6 +921,13 @@ pub trait Viewer {
         Err("slide QC is not available here".into())
     }
 
+    /// Check these slides of the open project for PHI, one after another in
+    /// the background (`phi.check` with `background`).
+    fn check_phi_in_background(&mut self, slides: &[String]) -> Result<(), String> {
+        let _ = slides;
+        Err("PHI checks are not available here".into())
+    }
+
     /// The output folder of Trident: `open`, `show`, `status`, `export` and
     /// `close` (see the `trident.*` commands).
     fn trident(&mut self, op: &str, args: &Value) -> Result<Value, String> {

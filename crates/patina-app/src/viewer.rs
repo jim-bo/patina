@@ -6186,6 +6186,14 @@ impl Viewer for State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn check_phi_in_background(&mut self, slides: &[String]) -> Result<(), String> {
+        let p = self.project.as_mut().ok_or("no project is open")?;
+        p.check_in_background(slides)?;
+        self.records_changed();
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn slide_qc(&mut self, op: &str, args: &Value) -> Result<Value, String> {
         if op == "start" {
             let plan = crate::phi::qc_plan(self, args)?;
@@ -10248,9 +10256,18 @@ impl ViewerApp {
                 == Some(patina_core::review_sheet::Verdict::SendBack.id());
             if is_copy {
                 ui.add_space(6.0);
-                ui.colored_label(SUCCESS, "This is a de-identified copy");
+                let out_of_date = patina_core::review_sheet::copy_out_of_date(slide);
+                if let Some(why) = out_of_date {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                        ui.colored_label(WARNING, "Out of date, don't share");
+                    });
+                    ui.label(format!("This is a de-identified copy. {why}"));
+                } else {
+                    ui.colored_label(SUCCESS, "This is a de-identified copy");
+                }
                 ui.weak("Made from a signed-off slide's answers and checked again. It doesn't say which slide that was.");
-                if patina_core::review_sheet::blackouts_unchecked(slide) {
+                if out_of_date.is_none() && patina_core::review_sheet::blackouts_unchecked(slide) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
                         ui.colored_label(WARNING, "Needs a second check before it is shared");
@@ -15127,6 +15144,7 @@ impl eframe::App for ViewerApp {
         let empty = self.state.slide.is_none() && !self.state.series_open();
         if let Some(p) = &mut self.state.project {
             let annotated = p.poll(&ctx);
+            let checked = std::mem::take(&mut p.checks_ended);
             if p.browser || empty {
                 p.browser = true;
             }
@@ -15134,6 +15152,9 @@ impl eframe::App for ViewerApp {
                 && annotated.contains(&o)
             {
                 self.state.sync_open_annotations(&o);
+            }
+            if checked {
+                self.state.records_changed();
             }
         }
         // Opening something anywhere leaves Home and Work for it.

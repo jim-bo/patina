@@ -185,7 +185,7 @@ impl Job {
     ) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
         let (p, args, ctx) = (project.to_owned(), args.clone(), ctx.clone());
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let _ = tx.send(request(&store, &tools, &p, "run", &args));
             ctx.request_repaint();
         });

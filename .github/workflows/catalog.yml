@@ -31,6 +31,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: full-release
           save-if: false
       - name: Restore last night's locks
         uses: actions/cache/restore@v4
@@ -38,9 +39,10 @@ jobs:
           path: catalog-locks
           key: catalog-locks-${{ github.run_id }}
           restore-keys: catalog-locks-
+      - run: cargo build --release -p patina-app
       - name: Check every dataset
         run: |
-          cargo run --release -p patina-catalog --example catalog -- \
+          ./target/release/patina catalog \
             check --locks catalog-locks --report health.md --json health.json
       - name: Keep tonight's locks
         if: always()
@@ -54,7 +56,7 @@ jobs:
           mkdir -p croissant
           for f in catalog-locks/*.lock.tsv; do
             id=$(basename "$f" | cut -d@ -f1)
-            ./target/release/examples/catalog croissant "$id" --lock "$f" -o "croissant/$id.json" || true
+            ./target/release/patina catalog croissant "$id" --lock "$f" -o "croissant/$id.json" || true
           done
       - name: Publish
         if: always()

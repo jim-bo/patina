@@ -18,7 +18,9 @@ people are handed because a case's slides share a label style and a patient,
 and are released together.
 
 At the top are counts: slides to review, second looks (someone answered
-*Unsure*), slides still waiting for the PHI check, and slides signed off.
+*Unsure*), slides not checked for PHI or still waiting for the check, and slides
+signed off. Below them, a line per project on this computer names the slides that
+were never checked, with **Check for PHI**, which checks them in the background.
 Then one row per case:
 
 | Column | What it shows |

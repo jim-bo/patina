@@ -286,6 +286,7 @@ impl State {
         let thread = std::thread::Builder::new()
             .name("features".into())
             .spawn(move || {
+                let _work = crate::awake::working();
                 let out = measure();
                 ctx.request_repaint();
                 out

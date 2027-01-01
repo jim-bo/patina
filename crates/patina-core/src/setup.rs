@@ -168,7 +168,7 @@ pub struct PhiStatus {
     #[serde(default)]
     pub set_at: Option<String>,
     /// Where the slide stands, from this status and from what its check and
-    /// its review say: what slide lists show. Only a server's list has it.
+    /// its review say: what slide lists show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing: Option<crate::phi_standing::PhiStanding>,
     /// What kinds of thing its check found, in words and without any value,
@@ -520,7 +520,7 @@ pub fn set_phi_schema(project: bool, slides_help: &str) -> Value {
 pub const SET_PHI_HELP: &str = "Mark slides 'flagged' (likely PHI; say why in reason) or 'contains_phi' (a person confirmed PHI is present and the data is meant to be identified). Agents can tighten a status but never clear one: 'no_findings' comes only from the PHI check and 'deidentified' only from a person who certifies it. Every change records who made it, when and why.";
 
 /// What `phi_status` tells an agent.
-pub const PHI_STATUS_HELP: &str = "Every slide in the project with its PHI status (unknown, flagged, no_findings, contains_phi, deidentified or public_source), who set it and when. Slides start unknown; the PHI check sets flagged or no_findings. Slides streamed from a public dataset in Patina's catalog start public_source (released by their publisher, not checked unless asked).";
+pub const PHI_STATUS_HELP: &str = "Every slide in the project with its PHI status (unknown, flagged, no_findings, contains_phi, deidentified or public_source), who set it and when. standing says where that and the review leave it: out_of_date_copy is a de-identified copy that a newer one replaced or whose sign-off no longer stands, not to be shared. Slides start unknown; the PHI check sets flagged or no_findings. Slides streamed from a public dataset in Patina's catalog start public_source (released by their publisher, not checked unless asked).";
 
 #[cfg(test)]
 mod tests {

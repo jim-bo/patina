@@ -34,26 +34,15 @@ server as well as the library.
 
 ## The case bar
 
-```
-┌──────────────────────────────────────────────────────────────────────────────────────┐
-│ PHI review  Case 3 of 10  TCGA-3X-AAVA        Case view  Approve case  ‹ Previous  Next case ›  Summary  Back to My work │
-│ ■ ■ [□] □ □ □ □ □ ▨ □     4 to review · 1 second look · 5 signed off   [███████░░░ 5 of 10 cases done] │
-│ Slides: DX1  TSA      Signed off TCGA-3X-AAV9 DX1 · opened TCGA-3X-AAVA TSA  [Stay on DX1]  │
-├────────────────────────────────────────────────────────────┬─────────────────────────┤
-│                                                            │ Guidance: PHI review    │
-│                      the slide                             │ PHI review              │
-│                                                            │ (decision sheet)        │
-│                                                            │ … Sign off              │
-└────────────────────────────────────────────────────────────┴─────────────────────────┘
-```
-
 The bar is a panel across the top of the window, above the slide and
 everything floating over it, so it never covers either:
 
 - **Row 1**: the workflow's name, *case N of M*, the open case (and its
   project when the mode spans projects), [**Case view**](#the-case-view),
   [**Approve case**](#approve-case), **‹ Previous** / **Next case ›**,
-  **Summary** and **Back to My work**.
+  **Summary** and **Back to My work**. Long names are cut short to leave room
+  for the buttons, with the whole name on hover; in a narrow window the names
+  have a row of their own.
 - **Row 2**: one mark per case in a fixed order (by project, then case;
   second checks last), filled green when done, outlined in its stage's
   colour otherwise (blue to review, amber for a second look or sent back,

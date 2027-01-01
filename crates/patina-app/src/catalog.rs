@@ -268,7 +268,7 @@ impl CatalogPanel {
     fn start_resolve(&mut self, entry: &Entry) {
         let (tx, rx) = channel();
         let e = entry.clone();
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let _ = tx.send(patina_catalog::resolve(&e));
         });
         self.status = format!("Listing {} …", entry.source_url());
@@ -1626,6 +1626,11 @@ pub struct Browse {
     descending: bool,
     group_by_case: bool,
     target: Option<AddTarget>,
+    /// The name of the open project that `target` is.
+    target_name: String,
+    /// The open project that was chosen and isn't open any more, with its
+    /// name. `target` is the slide library meanwhile.
+    target_gone: Option<(AddTarget, String)>,
     project_name: String,
     /// The folder picked for a local copy.
     copy_dir: Option<PathBuf>,
@@ -1740,7 +1745,7 @@ impl CatalogPanel {
         job.server = Some(store.url().to_owned());
         let progress = job.progress.clone();
         let cancel = job.cancel.clone();
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let set = |f: &dyn Fn(&mut JobProgress)| {
                 if let Ok(mut p) = progress.lock() {
                     f(&mut p);
@@ -1829,7 +1834,7 @@ impl CatalogPanel {
         let job = CatalogJob::new(label, true, row.size);
         let label = job.label.clone();
         let (progress, cancel) = (job.progress.clone(), job.cancel.clone());
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let stop = || cancel.load(std::sync::atomic::Ordering::Relaxed);
             let bytes = |n| {
                 if let Ok(mut p) = progress.lock() {
@@ -1880,7 +1885,7 @@ impl CatalogPanel {
         if let Ok(mut p) = progress.lock() {
             p.then_reads = true;
         }
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let bytes = |n: u64| {
                 if let Ok(mut p) = progress.lock() {
                     p.done += n;
@@ -3391,6 +3396,12 @@ fn action_bar(
     if panel.browse.target.is_none() {
         panel.browse.target = Some(open_target.clone().unwrap_or(AddTarget::Library));
     }
+    // Open again: what was chosen stands.
+    if open_target.is_some()
+        && panel.browse.target_gone.as_ref().map(|g| &g.0) == open_target.as_ref()
+    {
+        panel.browse.target = panel.browse.target_gone.take().map(|g| g.0);
+    }
     let still_valid = match panel.browse.target.as_ref() {
         Some(AddTarget::Library) => true,
         Some(AddTarget::OpenProject { id, server }) => {
@@ -3400,7 +3411,14 @@ fn action_bar(
         None => false,
     };
     if !still_valid {
-        panel.browse.target = Some(AddTarget::Library);
+        let was = panel.browse.target.replace(AddTarget::Library);
+        if let Some(was @ AddTarget::OpenProject { .. }) = was {
+            panel.browse.target_gone = Some((was, panel.browse.target_name.clone()));
+        }
+    } else if let (Some(AddTarget::OpenProject { .. }), Some(p)) =
+        (&panel.browse.target, open_choice)
+    {
+        panel.browse.target_name.clone_from(&p.name);
     }
     let target = panel.browse.target.clone().unwrap_or(AddTarget::Library);
     let ready = !chosen.is_empty() && !busy && panel.access.granted(e);
@@ -3441,12 +3459,15 @@ fn action_bar(
         ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new("Add to").strong());
         let before = panel.browse.target.clone();
+        let mut picked = false;
         egui::ComboBox::from_id_salt("catalog-target")
             .width(300.0_f32.min(ui.available_width() - 20.0))
             .truncate()
             .selected_text(target_label)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut panel.browse.target, Some(AddTarget::Library), library_label);
+                picked = ui
+                    .selectable_value(&mut panel.browse.target, Some(AddTarget::Library), library_label)
+                    .clicked();
                 if let (Some(ot), Some(ol)) = (&open_target, &open_label) {
                     ui.selectable_value(&mut panel.browse.target, Some(ot.clone()), ol.clone());
                 }
@@ -3458,6 +3479,10 @@ fn action_bar(
                     );
                 }
             }).response.accessible_name("Add to");
+        // Chosen anew, be it the library itself: the note has been read.
+        if picked || panel.browse.target != before {
+            panel.browse.target_gone = None;
+        }
         if panel.browse.target != before {
             panel.browse.message = None;
             panel.browse.opened_project = None;
@@ -3488,6 +3513,14 @@ fn action_bar(
         ui.checkbox(&mut panel.browse.phi_check, "Scan for PHI as they load")
             .on_hover_text("Off by default: a public dataset's slides were released by their publisher, so they are marked public source instead of checked. Tick to run Patina's PHI check on each slide as it is added.");
     });
+        if let Some((_, name)) = &panel.browse.target_gone {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(crate::theme::tokens::WARNING));
+                ui.label(format!(
+                    "{name} is no longer open, so Add to went back to the slide library on this computer."
+                ));
+            });
+        }
         ui.label(
             egui::RichText::new(format!(
                 "{}{}{}{}",

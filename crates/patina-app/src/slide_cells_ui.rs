@@ -103,7 +103,7 @@ impl CellCount {
             },
             rx,
         });
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             // Read now: which cells are counted is kept with the numbers.
             let every = patina_core::project::SlideQuery::default();
             let all = store.query_slides(&id, &every);

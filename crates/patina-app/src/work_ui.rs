@@ -42,6 +42,7 @@ fn count(ui: &mut Ui, n: usize, label: &str, colour: Color32) {
 /// off.
 pub(crate) fn stage_label(item: &WorkItem, stage: Stage) -> &'static str {
     match stage {
+        Stage::Check if item.case.slides.iter().any(|s| s.unchecked) => NOT_CHECKED,
         _ if item.template.is_empty() => stage.label(),
         // Nothing is running: it waits for a person.
         Stage::Check if item.case.failed().next().is_some() => "Automatic step failed",
@@ -49,6 +50,63 @@ pub(crate) fn stage_label(item: &WorkItem, stage: Stage) -> &'static str {
         Stage::Review => "To check",
         Stage::SignedOff => "Done",
         s => s.label(),
+    }
+}
+
+const NOT_CHECKED: &str = "Not checked for PHI";
+
+/// "2 slides haven't been checked for PHI", and those that can't be here.
+pub(crate) fn not_checked(files: usize, streamed: usize) -> String {
+    let n = files + streamed;
+    let many = |n: usize, one: &str, more: &str| {
+        if n == 1 {
+            one.to_owned()
+        } else {
+            more.to_owned()
+        }
+    };
+    let mut t = format!(
+        "{n} slide{} been checked for PHI",
+        many(n, " hasn't", "s haven't")
+    );
+    if streamed > 0 {
+        t += &match (files, streamed) {
+            (0, 1) => ". It is streamed from elsewhere, so it can't be checked here".to_owned(),
+            (0, _) => {
+                ". They are streamed from elsewhere, so they can't be checked here".to_owned()
+            }
+            _ => format!(
+                ". {streamed} of them {} streamed from elsewhere and can't be checked here",
+                many(streamed, "is", "are")
+            ),
+        };
+    }
+    t
+}
+
+/// The slides of this computer's reviews that were never checked, by
+/// project, with the check. Without this line the list reads as complete.
+fn unchecked(ui: &mut Ui, work: &MyWork, pending: &mut Vec<Edit>) {
+    for u in &work.unchecked {
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(crate::icons::icon(crate::icons::WARNING).color(tokens::WARNING));
+            ui.label(format!(
+                "{}: {}",
+                u.project_name,
+                not_checked(u.files.len(), u.streamed.len())
+            ));
+            if !u.files.is_empty()
+                && ui
+                    .button("Check for PHI")
+                    .accessible_name(format!("Check for PHI: {}", u.project_name))
+                    .on_hover_text("Opens the project and checks them in the background. What the check finds comes to My work")
+                    .clicked()
+            {
+                pending.push(("work.open", json!({ "project": u.project })));
+                pending.push(("phi.check", json!({ "slides": u.files, "background": true })));
+            }
+        });
     }
 }
 
@@ -70,7 +128,11 @@ fn dots(ui: &mut Ui, case: &CaseRow) {
         for s in &case.slides {
             ui.horizontal(|ui| {
                 ui.label(&s.name);
-                ui.colored_label(stage_colour(s.stage), s.stage.label());
+                if s.unchecked {
+                    ui.colored_label(tokens::WARNING, NOT_CHECKED);
+                } else {
+                    ui.colored_label(stage_colour(s.stage), s.stage.label());
+                }
                 if let Some(o) = &s.outcome {
                     ui.weak(o.replace('_', " "));
                 }
@@ -123,6 +185,9 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
         if c.second_look > 0 {
             count(ui, c.second_look, "second looks", tokens::WARNING);
         }
+        if c.unchecked > 0 {
+            count(ui, c.unchecked, "not checked for PHI", tokens::WARNING);
+        }
         if c.waiting > 0 {
             count(
                 ui,
@@ -142,6 +207,7 @@ pub fn my_work(ui: &mut Ui, work: &MyWork, server: Option<&str>, pending: &mut V
             tokens::SUCCESS,
         );
     });
+    unchecked(ui, work, pending);
     clean_sign_off(ui, work, server, pending);
     ui.add_space(8.0);
     let id = ("my-work", server.unwrap_or("local"));

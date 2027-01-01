@@ -25,7 +25,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::project::{KEY_PHI_CHECK, KEY_PHI_REPORT, SOURCE_PHI, Slide};
+use crate::project::{
+    KEY_PHI_CHECK, KEY_PHI_REPORT, KEY_PHI_WAITING, SOURCE_PHI, Slide, is_streamed,
+};
 use crate::review::{self, Decision};
 use crate::review_sheet;
 use crate::review_triage::{self, Tier};
@@ -396,6 +398,10 @@ fn copies(slides: &[Slide]) -> HashMap<&str, String> {
 /// blacked out in it: then a second person looks at it, in its original's
 /// case.
 fn review_case(slide: &Slide, copies: &HashMap<&str, String>) -> Option<String> {
+    // Nobody is to share it, so nobody has to look at it.
+    if review_sheet::copy_out_of_date(slide).is_some() {
+        return None;
+    }
     match copies.get(slide.id.as_str()) {
         Some(case) => (review_sheet::copy_blackouts(slide) > 0).then(|| case.clone()),
         None => (!is_copy(slide)).then(|| case_of(slide)),
@@ -415,7 +421,7 @@ pub fn review_slides(mut slides: Vec<Slide>, case: &str) -> Vec<Slide> {
 }
 
 /// Whether a de-identified copy has been made for this slide's current sign-off.
-fn has_copy(slide: &Slide) -> bool {
+pub(crate) fn has_copy(slide: &Slide) -> bool {
     match review::pair(slide, review_sheet::KEY_COPY) {
         Some("made") => true,
         Some("needed") => false,
@@ -442,6 +448,11 @@ pub struct SlideRow {
     /// reviewer's to check again (Check again on the sheet).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+    /// Never checked for PHI, and nothing will check it by itself: a file in
+    /// a desktop library, the reviewer's to check (Check for PHI on the
+    /// sheet). The stage is `check`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
     /// How risky an agent's triage found it ([`crate::review_triage`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<Tier>,
@@ -556,6 +567,7 @@ pub fn case_rows(
                             outcome: r.outcome,
                             note: r.note,
                             stale: r.stale,
+                            unchecked: false,
                             tier: None,
                             is_copy: false,
                             copy_made: false,
@@ -575,6 +587,7 @@ pub fn case_rows(
                             .filter(|n| !n.is_empty())
                             .map(str::to_owned),
                         stale: stage == Stage::Check && crate::phi_rules::outdated(s).is_some(),
+                        unchecked: false,
                         tier: review_triage::of(s).map(|t| t.tier),
                         is_copy: copy,
                         copy_made: !copy && has_copy(s),
@@ -775,6 +788,10 @@ pub enum Role {
     SecondCheck,
 }
 
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
 /// What the top of My work counts.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -786,6 +803,10 @@ pub struct Counts {
     /// Slides still waiting for automatic steps (the PHI check in a PHI
     /// review).
     pub waiting: usize,
+    /// Slides never checked for PHI that are the person's to check
+    /// ([`SlideRow::unchecked`]); not among `waiting`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unchecked: usize,
     /// Slides a second checker sent back to the person.
     #[serde(default)]
     pub sent_back: usize,
@@ -815,6 +836,10 @@ pub struct MyWork {
     /// ([`notes_items`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<NotesItem>,
+    /// Slides of a desktop library's PHI reviews that nobody has checked
+    /// for PHI, by project ([`unchecked`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unchecked: Vec<Unchecked>,
     /// Notes that mention this person and wait for their answer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<MentionItem>,
@@ -980,7 +1005,9 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         counts.to_review += n(Stage::Review);
         counts.second_look += n(Stage::SecondLook);
         counts.sent_back += n(Stage::SentBack);
-        counts.waiting += n(Stage::Check);
+        let unchecked = i.case.slides.iter().filter(|s| s.unchecked).count();
+        counts.unchecked += unchecked;
+        counts.waiting += n(Stage::Check) - unchecked;
         counts.done += i
             .case
             .slides
@@ -1021,20 +1048,108 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         items,
         tasks: Vec::new(),
         notes: Vec::new(),
+        unchecked: Vec::new(),
         mentions: Vec::new(),
+    }
+}
+
+/// A project's slides that nobody has checked for PHI.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Unchecked {
+    pub project: String,
+    pub project_name: String,
+    /// The ids of those that are files, which the desktop app can check.
+    pub files: Vec<String>,
+    /// The ids of those streamed from elsewhere, which it can't.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streamed: Vec<String>,
+}
+
+impl Unchecked {
+    pub fn len(&self) -> usize {
+        self.files.len() + self.streamed.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// Was this slide never checked for PHI, by the check or by a person? A
+/// de-identified copy and Patina's own demo slides need no check.
+pub fn never_checked(slide: &Slide) -> bool {
+    !slide.uri.is_empty()
+        && !slide.uri.starts_with("patina:")
+        && !is_copy(slide)
+        && slide_stage(slide) == Stage::Check
+        && crate::phi_rules::outdated(slide).is_none()
+}
+
+/// Is the slide's check asked for and not done yet ([`KEY_PHI_WAITING`])?
+pub fn check_waiting(slide: &Slide) -> bool {
+    phi_pair(slide, KEY_PHI_WAITING).is_some()
+}
+
+/// Is a PHI review of a desktop project under way: has the check seen any of
+/// its slides, was it asked to, or is a slide tagged for review?
+fn under_review(slides: &[Slide]) -> bool {
+    slides.iter().any(|s| wanted(s) || check_waiting(s))
+}
+
+fn wanted(s: &Slide) -> bool {
+    slide_stage(s) != Stage::Check || s.tags.iter().any(|t| t == review::DEFAULT_TAG)
+}
+
+/// The slides of a desktop project that nobody has checked for PHI.
+/// `public` gives the ids of the slides from public datasets, which need no
+/// check; it is asked only when a streamed slide would count. Those streamed
+/// from elsewhere count only while the project is under review, as nothing
+/// can be done about them here.
+pub fn unchecked(
+    project: &str,
+    project_name: &str,
+    slides: &[Slide],
+    public: impl FnOnce() -> std::collections::HashSet<String>,
+) -> Unchecked {
+    let (streamed, files): (Vec<&Slide>, Vec<&Slide>) = slides
+        .iter()
+        .filter(|s| never_checked(s))
+        .partition(|s| is_streamed(&s.uri));
+    let ids = |v: Vec<&Slide>| v.into_iter().map(|s| s.id.clone()).collect::<Vec<_>>();
+    let mut streamed = ids(streamed);
+    if !streamed.is_empty() {
+        if under_review(slides) {
+            let public = public();
+            streamed.retain(|s| !public.contains(s));
+        } else {
+            streamed.clear();
+        }
+    }
+    Unchecked {
+        project: project.to_owned(),
+        project_name: project_name.to_owned(),
+        files: ids(files),
+        streamed,
     }
 }
 
 /// The implicit workflow of a desktop project: the person at the desk is
 /// the only reviewer. Only cases with a slide the PHI check has seen, or
 /// that is tagged for review, count (with all their slides): a library of
-/// slides nobody has checked is not work.
+/// slides nobody has checked is not work. Once there is such a case, the
+/// project's `unchecked` slides count too, or the list would say that all is
+/// done.
 pub fn local_items(
     login: &str,
     project: &str,
     project_name: &str,
     slides: &[Slide],
+    unchecked: &Unchecked,
 ) -> Vec<WorkItem> {
+    if !under_review(slides) {
+        return Vec::new();
+    }
     let wf = Workflow {
         reviewers: vec![login.to_owned()],
         ..Workflow::phi(project)
@@ -1044,7 +1159,7 @@ pub fn local_items(
     let wanted: Vec<String> = slides
         .iter()
         .filter(|s| {
-            slide_stage(s) != Stage::Check || s.tags.iter().any(|t| t == review::DEFAULT_TAG)
+            wanted(s) || unchecked.files.contains(&s.id) || unchecked.streamed.contains(&s.id)
         })
         .map(case_of)
         .collect();
@@ -1055,12 +1170,16 @@ pub fn local_items(
         cases: Some(wanted),
         ..wf
     };
-    my_items(
-        login,
-        &wf,
-        project_name,
-        case_rows(&wf, slides, &[], Some(login)),
-    )
+    let mut rows = case_rows(&wf, slides, &[], Some(login));
+    for case in &mut rows {
+        for s in &mut case.slides {
+            s.unchecked = unchecked.files.contains(&s.id);
+        }
+        if case.next.is_none() {
+            case.next = case.slides.iter().find(|s| s.unchecked).cloned();
+        }
+    }
+    my_items(login, &wf, project_name, rows)
 }
 
 #[cfg(test)]
@@ -1257,7 +1376,13 @@ mod tests {
             slide("k2", Some("K"), &[]),
             tagged,
         ];
-        let items = local_items("me", "lib-p", "Library project", &slides);
+        let items = local_items(
+            "me",
+            "lib-p",
+            "Library project",
+            &slides,
+            &Unchecked::default(),
+        );
         let cases: Vec<&str> = items.iter().map(|i| i.case.case.as_str()).collect();
         assert_eq!(cases, ["K", "T"]);
         assert_eq!(items[0].case.total, 2);
@@ -1378,7 +1503,7 @@ mod tests {
         let rows = case_rows(&wf, &[signed("2", None), copy], &[], None);
         assert_eq!(summary(&rows).slides, 1);
         // Nor does the library's own review list it.
-        let items = local_items("ann", "p", "P", &slides);
+        let items = local_items("ann", "p", "P", &slides, &Unchecked::default());
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].case.total, 2);
     }
@@ -1509,5 +1634,80 @@ mod tests {
         assert_eq!(all[0].case.as_deref(), Some("A"));
         assert_eq!(notes_items(Some("jim"), "p", "Nodes", &slides).len(), 1);
         assert!(notes_items(Some("ann"), "p", "Nodes", &slides).is_empty());
+    }
+
+    /// #1142: a slide whose check was cut short was missing from My work,
+    /// which then said that all was done.
+    #[test]
+    fn a_slide_never_checked_counts_once_others_are() {
+        let file = |mut s: Slide, uri: &str| {
+            s.uri = uri.into();
+            s
+        };
+        let signed = (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified");
+        let none = std::collections::HashSet::new;
+        let new = file(slide("b", None, &[]), "/slides/b.svs");
+        let list = |slides: &[Slide]| {
+            let u = unchecked("p", "Demo", slides, none);
+            let items = local_items("ann", "p", "Demo", slides, &u);
+            (u, my_work("ann", items))
+        };
+
+        // Slides nobody has checked are not work by themselves.
+        let (u, w) = list(std::slice::from_ref(&new));
+        assert_eq!((u.len(), w.items.len()), (1, 0));
+
+        let done = file(slide("a", None, &[checked(), signed]), "/slides/a.svs");
+        let far = file(slide("c", None, &[]), "s3://lab/c.svs");
+        let (u, w) = list(&[done.clone(), new.clone(), far.clone()]);
+        assert_eq!((u.files, u.streamed), (vec!["b".into()], vec!["c".into()]));
+        assert_eq!(
+            (w.counts.done, w.counts.unchecked, w.counts.waiting),
+            (1, 1, 1)
+        );
+        let b = w.items.iter().find(|i| i.case.case == "b.svs").unwrap();
+        assert_eq!(b.case.next.as_ref().unwrap().id, "b");
+
+        // One whose check was asked for counts alone: it was cut short.
+        let mut cut = new;
+        cut.metadata.push(kv(SOURCE_PHI, KEY_PHI_WAITING, "x"));
+        assert_eq!(list(&[cut]).1.counts.unchecked, 1);
+
+        // A public dataset's slide needs no check.
+        let public = || ["c".to_owned()].into();
+        assert!(unchecked("p", "Demo", &[done, far], public).is_empty());
+    }
+
+    /// #1143: nobody has to look at a copy that is not to be shared.
+    #[test]
+    fn an_out_of_date_copy_waits_for_nobody() {
+        let signed = (review::SOURCE, review_sheet::KEY_OUTCOME, "deidentified");
+        let pairs = |more: &[(&'static str, &'static str, &'static str)]| {
+            let mut v = vec![
+                checked(),
+                signed,
+                (review::SOURCE, KEY_COPY_PROFILE, "default"),
+                (review::SOURCE, review_sheet::KEY_COPY_BLACKOUTS, "1"),
+            ];
+            v.extend(more);
+            v
+        };
+        let original = slide(
+            "a",
+            Some("C"),
+            &[
+                checked(),
+                signed,
+                (review::SOURCE, review_sheet::KEY_COPY_SLIDE, "c"),
+            ],
+        );
+        let count = |copy: Slide| review_slides(vec![original.clone(), copy], "C").len();
+        assert_eq!(count(slide("c", None, &pairs(&[]))), 2);
+        let old = (
+            review::SOURCE,
+            review_sheet::KEY_COPY_OUT_OF_DATE,
+            review_sheet::COPY_ENDED,
+        );
+        assert_eq!(count(slide("c", None, &pairs(&[old]))), 1);
     }
 }

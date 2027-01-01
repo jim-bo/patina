@@ -213,6 +213,9 @@ the overview pass on. The result stays with the slide:
   masked report (`PHI report`, kept but not shown as a column);
 - a flagged slide gets the tag `needs-review`, so Review > Start review
   ([review.md](review.md)) takes it up; a clean check never removes the tag;
+- a check that was cut short, because Patina was closed or the computer went
+  off, goes on when the project is opened again (`PHI check waiting` marks the
+  slide until then);
 - writing or ink on the slide becomes `Candidate` boxes; checking again
   replaces the check's own boxes and keeps any a reviewer reclassified.
 
@@ -220,15 +223,23 @@ Slide cards show a **PHI?** chip when the check found something and a quiet
 **checked** chip when it found nothing. Once people have decided, the chip says
 that instead: **PHI** on a slide that contains it, **original** on one with a
 de-identified copy, **de-identified** on a slide or copy that was signed off, and
-**check blackouts** on a copy that waits for its second check. The list view has
+**check blackouts** on a copy that waits for its second check, and
+**[out of date, don't share](review.md#out-of-date-copies)** on a copy that was
+replaced or lost its sign-off.
+
+A slide that was never checked has the chip **not checked**, and a line above
+the slides says how many there are. **Check for PHI** there checks them in the
+background. Once a project has reviews, [My work](workflows.md#my-work) says the
+same. Slides streamed from elsewhere can't be checked on this computer, and the
+line says how many of them there are; a public dataset's slides don't count. The list view has
 a PHI check column. The review panel lists the open slide's findings.
 
 | Command | What it does |
 | --- | --- |
-| `phi.check` | Check the selected slides, the open one, `slides` or `all` again (`overview` defaults to true) |
+| `phi.check` | Check the selected slides, the open one, `slides` or `all` again (`overview` defaults to true; `background: true` returns at once and checks them one after another) |
 | `phi.report` | One slide's stored report |
 | `phi.install-models` | Download the OCR models, as `patina phi models` does |
-| `phi.status` | Every slide's PHI status (`unknown`, `flagged`, `no_findings`, `contains_phi`, `deidentified`, `public_source`), who set it and when; `state` filters |
+| `phi.status` | Every slide's PHI status (`unknown`, `flagged`, `no_findings`, `contains_phi`, `deidentified`, `public_source`), who set it and when, and `standing`, what the slide lists show; `state` filters |
 | `phi.set` | Set slides' status by hand: `flagged` or `contains_phi`, or (a person only) `unknown` to check again |
 
 All of them are MCP tools too (`phi_check`, `phi_status`, `phi_set`). Slides
@@ -397,7 +408,9 @@ slide (no file is read):
   was signed off with [Approve case](review-mode.md#approve-case). It says
   whether the set is `complete`: every slide signed off, every slide that
   needs a copy has one, and every copy with something blacked out confirmed
-  by a second person (`blackouts_unchecked` counts the rest). `format=csv`
+  by a second person (`blackouts_unchecked` counts the rest). A copy that is out of date has the
+  reason in `copy_out_of_date`, and `copies_out_of_date` counts them; they don't
+  hold up `complete`. `format=csv`
   adds the rows as CSV.
   `verify=true` fingerprints every file again and marks the ones that
   changed since their check (`file_changed`), which makes the set

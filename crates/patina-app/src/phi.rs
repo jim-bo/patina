@@ -75,6 +75,10 @@ pub fn check_and_record(
     let done =
         block_on(record::record(store, project, slide, &report)).map_err(|e| e.to_string())?;
     block_on(store.record_phi_check(project, slide, done.flagged)).map_err(|e| e.to_string())?;
+    let waiting = [patina_core::project::KEY_PHI_WAITING.to_owned()];
+    let one = std::slice::from_ref(slide);
+    block_on(store.remove_metadata(project, one, Some(record::SOURCE), &waiting))
+        .map_err(|e| e.to_string())?;
     Ok((report, done))
 }
 
@@ -140,6 +144,36 @@ pub(crate) fn targets(
 fn check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let ctx = project(v)?;
     let slides = targets(v, &ctx, args)?;
+    if args["background"].as_bool() == Some(true) {
+        let (here, not): (Vec<_>, Vec<_>) = slides.into_iter().partition(|s| is_local_file(&s.uri));
+        let ids: Vec<SlideId> = here.into_iter().map(|s| s.id).collect();
+        if ids.is_empty() {
+            return Err(
+                "none of these slides is a file on this computer, so they can't be checked here"
+                    .into(),
+            );
+        }
+        v.check_phi_in_background(&ids)?;
+        let mut said = format!(
+            "Checking {} slide{} for PHI",
+            ids.len(),
+            if ids.len() == 1 { "" } else { "s" }
+        );
+        if !not.is_empty() {
+            said += &format!(
+                ". {} can't be checked here: {} not on this computer",
+                not.len(),
+                if not.len() == 1 {
+                    "its file is"
+                } else {
+                    "their files are"
+                }
+            );
+        }
+        v.notify(said);
+        let not: Vec<String> = not.into_iter().map(|s| s.id).collect();
+        return Ok(json!({ "checking": ids, "not_here": not }));
+    }
     let overview = args["overview"].as_bool().unwrap_or(true);
     let open = v.open_project_slide_id();
     let mut out = Vec::new();
@@ -348,6 +382,7 @@ impl Extension for PhiCommands {
         });
         let mut check_args = slides.clone();
         check_args["overview"] = json!({"type": "boolean", "description": "Also look for writing on the slide itself (default true)"});
+        check_args["background"] = json!({"type": "boolean", "description": "Return at once and check the slides one after another in the background; phi.status follows it. A check cut short by closing the app goes on when the project is opened again"});
         r.add(
             Command::with_args(
                 "phi.check",

@@ -353,6 +353,60 @@ fn a_person_clicks_through_the_decision_sheet() {
             .save(out.join("deidentified-copy.png"))
             .unwrap();
     }
+
+    // #1143: the sign-off is withdrawn, so what it made isn't to be shared
+    // any more. The copy says so on its sheet, in the list and to an agent,
+    // and goes on saying it once there is a newer one.
+    let standing = |h: &mut Harness<'_, ViewerApp>, id: &str| {
+        let st = run(h, "phi.status", json!({}));
+        let rows = st["slides"].as_array().unwrap().clone();
+        let row = rows.into_iter().find(|s| s["slide"] == id);
+        row.unwrap_or_else(|| panic!("no {id} in {st}"))["standing"].clone()
+    };
+    assert_eq!(standing(&mut h, &copy_id), "deidentified");
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "fake-phi.tif" }),
+    );
+    settle(&mut h);
+    withdraw_by_hand(&mut h, "A field was kept by mistake");
+    assert_eq!(standing(&mut h, &copy_id), "out_of_date_copy");
+    // The window says so at once, not only once something else reads the
+    // project again.
+    run(&mut h, "project.open-slide", json!({ "slide": copy_id }));
+    settle(&mut h);
+    assert!(h.query_by_label("Out of date, don't share").is_some());
+    assert!(h.query_by_label("This is a de-identified copy").is_none());
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "fake-phi.tif" }),
+    );
+    settle(&mut h);
+    person(&mut h, "review.sign-off", json!({}));
+    settle(&mut h);
+    let made = person(&mut h, "review.make-copy", json!({}));
+    settle(&mut h);
+    let newer = review_pair(&mut h, "review.copy_slide").expect("the newer copy");
+    assert_ne!(newer, copy_id, "{made}");
+    assert_eq!(standing(&mut h, &copy_id), "out_of_date_copy");
+    assert_eq!(standing(&mut h, &newer), "deidentified");
+    run(&mut h, "project.open-slide", json!({ "slide": copy_id }));
+    settle(&mut h);
+    assert!(h.query_by_label("Out of date, don't share").is_some());
+    assert!(h.query_by_label("This is a de-identified copy").is_none());
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let out = std::path::PathBuf::from(out);
+        h.render()
+            .unwrap()
+            .save(out.join("out-of-date-copy.png"))
+            .unwrap();
+    }
+    run(&mut h, "project.open-slide", json!({ "slide": newer }));
+    settle(&mut h);
+    assert!(h.query_by_label("This is a de-identified copy").is_some());
+    assert!(h.query_by_label("Out of date, don't share").is_none());
 }
 
 /// A slide the PHI check boxed writing on, as on the user's Mac: answer
