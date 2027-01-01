@@ -112,12 +112,13 @@ fn sample(rows: &[&LockRow], n: usize) -> Vec<LockRow> {
     idx.into_iter().map(|i| rows[i].clone()).collect()
 }
 
-/// [`probe_once`], again after 1, 2 and 4 seconds when no answer came.
+/// [`probe_once`], again after 1, 2 and 4 seconds when no answer came. Not
+/// when the host stayed quiet: that took minutes, with tries of its own.
 fn probe(row: &LockRow) -> Probe {
     let mut p = probe_once(row);
     for wait in [1, 2, 4] {
         // A size that differs is an answer.
-        if p.ok || p.detail.starts_with("size ") {
+        if p.ok || p.detail.starts_with("size ") || p.detail.contains("timeout: ") {
             break;
         }
         std::thread::sleep(std::time::Duration::from_secs(wait));
@@ -439,6 +440,37 @@ mod tests {
             slide: format!("s{i}"),
             ..Default::default()
         }
+    }
+
+    /// Asking a quiet host takes a minute each time, so it is not asked more
+    /// often than for any file.
+    #[test]
+    fn a_quiet_host_does_not_hold_up_the_check() {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.zip#a.tif", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut open = Vec::new();
+            for s in l.incoming() {
+                let mut s = s.unwrap();
+                ASKED.fetch_add(1, Ordering::Relaxed);
+                let _ = s.read(&mut [0; 4096]);
+                let _ = s.write_all(
+                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\n\
+                      Content-Range: bytes 0-0/8\r\n\r\n",
+                );
+                open.push(s);
+            }
+        });
+        let p = probe(&LockRow {
+            url,
+            size: 8,
+            ..Default::default()
+        });
+        assert!(!p.ok && p.detail.contains("timeout"), "{}", p.detail);
+        assert_eq!(ASKED.load(Ordering::Relaxed), 4);
     }
 
     #[test]
