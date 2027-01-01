@@ -112,9 +112,23 @@ fn sample(rows: &[&LockRow], n: usize) -> Vec<LockRow> {
     idx.into_iter().map(|i| rows[i].clone()).collect()
 }
 
+/// [`probe_once`], again after 1, 2 and 4 seconds when no answer came.
+fn probe(row: &LockRow) -> Probe {
+    let mut p = probe_once(row);
+    for wait in [1, 2, 4] {
+        // A size that differs is an answer.
+        if p.ok || p.detail.starts_with("size ") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        p = probe_once(row);
+    }
+    p
+}
+
 /// Read a file's first 16 bytes and check its full size against the lock.
 /// Folders (DICOM series) are listed instead.
-fn probe(row: &LockRow) -> Probe {
+fn probe_once(row: &LockRow) -> Probe {
     let mut p = Probe {
         slide: row.slide.clone(),
         url: row.url.clone(),
