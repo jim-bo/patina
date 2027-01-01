@@ -226,6 +226,9 @@ curl -H "Authorization: Bearer $PATINA_TOKEN" -H "Content-Type: application/json
   known pixel size. Fluorescence slides need an encoder
   [trained on their channels](training.md), which finds tiles by
   brightness instead.
+- **To save time**, `tiles` describes only so many of a slide's tiles, drawn by chance. The same slide
+  always gives the same ones. Their file goes in a folder of its own, whose name ends in `_500tiles` for 500. A model of whole slides may need fewer than you think, but check that on
+  your own study first.
 - **The numbers stay next to the slide**, in the folder the location names with
   `results_in`, at `embeddings/PROJECT/ENCODER_224px_0.5um/SLIDE.h5` (with the encoder's own tile size). Files are named by slide
   id, not slide name. Without a location that names one, the server uses
