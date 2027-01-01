@@ -199,6 +199,10 @@ fn probe_once(row: &LockRow) -> Probe {
     let agent = crate::resolve::agent();
     match agent.get(&url).header("Range", "bytes=0-15").call() {
         Ok(resp) => {
+            if let Err(e) = crate::fetch::no_page(&resp, &url) {
+                p.detail = e.to_string();
+                return p;
+            }
             let total = resp
                 .headers()
                 .get("content-range")

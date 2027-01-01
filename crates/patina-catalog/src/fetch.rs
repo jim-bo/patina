@@ -139,6 +139,24 @@ pub(crate) fn download_agent() -> ureq::Agent {
         .clone()
 }
 
+/// An error if `resp`, asked for at `url`, is a web page and not the file:
+/// EMBL-EBI's server takes a file for an empty folder now and then, and sends
+/// the folder's page as if all were well.
+pub(crate) fn no_page(
+    resp: &ureq::http::Response<ureq::Body>,
+    url: &str,
+) -> Result<(), FetchError> {
+    let page = (resp.headers().get("content-type"))
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/html"));
+    if page && !url.ends_with(".html") {
+        return Err(FetchError::Network(format!(
+            "{url}: the host sent a web page instead of the file"
+        )));
+    }
+    Ok(())
+}
+
 /// Files of one folder fetched side by side.
 const FILES_AT_ONCE: usize = 8;
 
@@ -410,6 +428,7 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
     let resp = req
         .call()
         .map_err(|e| FetchError::from_source(format!("{url}: {e}")))?;
+    no_page(&resp, url)?;
     let status = resp.status().as_u16();
     let append = resume && status == 206;
     let mut out = OpenOptions::new()
