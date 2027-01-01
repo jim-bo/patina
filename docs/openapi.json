@@ -25880,7 +25880,7 @@
             "description": "For `detect`: which detector (see `/analysis/detectors`). For\n`embed`: which encoder, `dinov2-small` when left out."
           },
           "params": {
-            "description": "The step's settings: the detector's, the measuring's, `min_part_mm2`\nfor slide QC, or `pixel_size_um` and `min_tissue` for embedding."
+            "description": "The step's settings: the detector's, the measuring's, `min_part_mm2`\nfor slide QC, or `pixel_size_um`, `min_tissue` and `tiles` (at most so many,\ndrawn by chance) for embedding."
           },
           "again": {
             "type": "boolean",

@@ -2,7 +2,7 @@
 //! with other programs:
 //!
 //!     cargo run --release -p patina-server --example embed_slide -- \
-//!         dinov2-small.safetensors slide.svs out.h5 [microns per pixel]
+//!         dinov2-small.safetensors slide.svs out.h5 [microns per pixel [tiles]]
 //!
 //! In place of the weights it takes a model's card, a .json file.
 
@@ -18,11 +18,13 @@ use serde_json::json;
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [weights, slide, out, rest @ ..] = args.as_slice() else {
-        return Err("usage: embed_slide WEIGHTS SLIDE OUT [MICRONS PER PIXEL]".into());
+        return Err("usage: embed_slide WEIGHTS SLIDE OUT [MICRONS PER PIXEL [TILES]]".into());
     };
     let um = rest.first().map(|s| s.parse::<f64>()).transpose();
     let um = um.map_err(|e| e.to_string())?;
-    let params = Params::from_value(&json!({ "pixel_size_um": um }))?;
+    let tiles = rest.get(1).map(|s| s.parse::<u64>()).transpose();
+    let tiles = tiles.map_err(|e| e.to_string())?;
+    let params = Params::from_value(&json!({ "pixel_size_um": um, "tiles": tiles }))?;
     let net: Box<dyn TileEncoder> = if weights.ends_with(".json") {
         let card = ModelCard::read(Path::new(weights))?;
         match card.kind.as_str() {

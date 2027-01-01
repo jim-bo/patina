@@ -68,15 +68,23 @@ pub fn is_account_url(s: &str) -> bool {
 /// folder is opened as a file), or `https://` and `http://` hosts that
 /// are object stores or public [archives](ARCHIVES). Other `http(s)`
 /// URLs may be Patina servers; open those with [`HttpSource::open`]
-/// directly to stream them.
+/// directly to stream them. Also true for an `aspera://` address
+/// ([`is_aspera_url`]), whose slide opens from its local copy.
 pub fn is_stream_url(s: &str) -> bool {
     s.starts_with("s3://")
         || s.starts_with("gs://")
         || is_account_url(s)
         || crate::crdc::is_crdc_url(s)
+        || is_aspera_url(s)
         || crate::locations::is_location_url(s)
         || ((s.starts_with("https://") || s.starts_with("http://")) && is_object_store_host(s))
         || ARCHIVES.iter().any(|a| s.starts_with(a))
+}
+
+/// True for a published file that is sent by IBM Aspera. It can't be read
+/// from there, only from a local copy ([`crate::copies`]).
+pub fn is_aspera_url(s: &str) -> bool {
+    s.starts_with("aspera://")
 }
 
 /// Where archives of published data keep files that anyone may read, and that
@@ -589,6 +597,11 @@ impl HttpSource {
         if crate::crdc::is_crdc_url(url) {
             let fetcher = Box::new(crate::accounts::SignedFetcher::crdc(url));
             return Self::with_fetcher(url, fetcher, default_cache());
+        }
+        if is_aspera_url(url) {
+            return Err(err(format!(
+                "{url} comes only by IBM Aspera and does not stream. Keep a copy of it from the Data catalog, and it opens from there"
+            )));
         }
         let https = https_url(url)?;
         Self::with_fetcher(url, Box::new(HttpFetcher::new(&https)), default_cache())
@@ -1135,6 +1148,10 @@ mod tests {
         );
         assert!(https_url("s3://bucket-only").is_err());
         assert!(is_stream_url("s3://x/y"));
+        let sent = "aspera://example.org/collection/x/#1/a.svs";
+        assert!(is_stream_url(sent));
+        let e = HttpSource::open(sent).err().unwrap().to_string();
+        assert!(e.contains("Keep a copy"), "{e}");
         assert!(is_stream_url("https://x.s3.amazonaws.com/y"));
         assert!(!is_stream_url("https://patina.example.org/slides/1"));
         assert!(!is_stream_url("/tmp/a.tif"));

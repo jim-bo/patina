@@ -51,7 +51,7 @@ pub use dicom::{DicomSlide, is_dicom};
 pub use ome_tiff::OmeTiffSlide;
 pub use ome_zarr::OmeZarrSlide;
 pub use source::{ByteSource, FileSource, MemorySource};
-pub use stream::{HttpSource, is_account_url, is_stream_url, list_prefix};
+pub use stream::{HttpSource, is_account_url, is_aspera_url, is_stream_url, list_prefix};
 pub use tiff::{Image, NdpiImage, RawTag, RawValue, SampleKind, Tiff};
 pub use wsi::WsiSlide;
 

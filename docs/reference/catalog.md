@@ -821,7 +821,10 @@ It all goes in your own account, apart from Homebrew's Ruby, and asks for no
 password. IBM's own terms apply to its programs. The Ruby that comes with macOS is
 too old, so a Mac needs [Homebrew](https://brew.sh), which you install yourself
 because it asks for an administrator's password. On an older macOS, Homebrew
-builds Ruby itself, which takes much longer. On Windows, use
+builds Ruby and what it needs itself, which can take hours, and may upgrade
+programs you already have. Patina looks first, says what Homebrew would do and
+waits for your answer; in a terminal, `patina catalog set-up-aspera --yes` goes
+ahead. Any other Ruby 3.3 or newer does as well. On Windows, use
 `choco install aspera-cli`. To take it all away again, run
 `gem uninstall aspera-cli` and delete the folder `~/.aspera`.
 

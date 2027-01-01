@@ -6218,6 +6218,7 @@ dependencies = [
  "log",
  "parquet",
  "patina-core",
+ "patina-stats",
  "patina-types",
  "pollster",
  "pulp",

@@ -65,6 +65,7 @@ pub fn public_uri(uri: &str) -> bool {
         "gs://",
         "hf://",
         "crdc://",
+        "aspera://",
         "synapse://",
         "https://",
         "http://",
