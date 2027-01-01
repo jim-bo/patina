@@ -69,6 +69,20 @@ struct TabsPlace {
     compact: bool,
 }
 
+impl TabsPlace {
+    /// Where the drawing tools go, `need` wide: centred under the tabs when
+    /// they fit there, else anywhere beside the card.
+    fn tools(&self, need: f32) -> egui::Rangef {
+        let right = self.right.max(self.left + 200.0);
+        let half = (self.mid - self.left).min(right - self.mid);
+        if need / 2.0 <= half {
+            egui::Rangef::new(self.mid - half, self.mid + half)
+        } else {
+            egui::Rangef::new(self.left, right)
+        }
+    }
+}
+
 /// The room the zoom bar takes under an overview in its corner.
 pub(super) const ZOOM_ROOM: f32 = BAR + 8.0;
 
@@ -291,11 +305,13 @@ impl ViewerApp {
         let size = |name| ui.data(|d| d.get_temp::<EVec2>(egui::Id::unique(("float", name))));
         let half = size("tabs").map_or(t.half, |s| s.x / 2.0);
         let tools = self.tools_shown();
-        let reach = if tools {
-            half.max(size("tools").map_or(0.0, |s| s.x / 2.0))
-        } else {
-            half
-        };
+        let (mut from, mut to) = (t.mid - half, t.mid + half);
+        if tools {
+            let need = size("tools").map_or(0.0, |s| s.x);
+            let mid = t.tools(need).center();
+            from = from.min(mid - need / 2.0);
+            to = to.max(mid + need / 2.0);
+        }
         let under = match (headless, tools) {
             (true, _) => 0.0,
             (_, true) => 2.0 * (BAR + GAP),
@@ -304,7 +320,7 @@ impl ViewerApp {
         if self.state.card_open() {
             let mut at = inner;
             // In a narrow window it makes room itself.
-            if !narrow && t.mid - reach < at.left() + CARD {
+            if !narrow && from < at.left() + CARD {
                 at.min.y += under;
             }
             self.task_card(ui, at);
@@ -314,7 +330,7 @@ impl ViewerApp {
         let mut right = inner;
         let cards = [self.state.sheet_shown(), self.state.notes_shown()];
         let cards = cards.into_iter().filter(|c| *c).count();
-        if cards > 0 && t.mid + reach > right.right() - cards as f32 * (SIDE + GAP) + GAP {
+        if cards > 0 && to > right.right() - cards as f32 * (SIDE + GAP) + GAP {
             right.min.y += under;
         }
         if cards > 0 && narrow && !headless {
@@ -471,13 +487,8 @@ impl ViewerApp {
     }
 
     fn tabs(&mut self, ui: &mut egui::Ui, full: ERect, clear: ERect) {
-        let TabsPlace {
-            left,
-            right,
-            mid,
-            compact,
-            ..
-        } = self.tabs_place(full, clear);
+        let t = self.tabs_place(full, clear);
+        let (mid, compact) = (t.mid, t.compact);
         let at = ERect::from_min_max(
             Pos2::new(mid - 600.0, full.top() + GAP),
             Pos2::new(mid + 600.0, full.bottom()),
@@ -490,15 +501,12 @@ impl ViewerApp {
         });
         // The drawing tools, in Annotate and whenever one is in hand.
         if self.tools_shown() {
-            let room = ERect::from_min_max(
-                Pos2::new(left, tabs.bottom() + 6.0),
-                Pos2::new(right.max(left + 200.0), full.bottom()),
-            );
-            self.tool_bar(ui, room, mid);
+            let down = egui::Rangef::new(tabs.bottom() + 6.0, full.bottom());
+            self.tool_bar(ui, &t, down);
         }
     }
 
-    fn tool_bar(&mut self, ui: &mut egui::Ui, room: ERect, mid: f32) {
+    fn tool_bar(&mut self, ui: &mut egui::Ui, t: &TabsPlace, down: egui::Rangef) {
         let st = &mut self.state;
         // The Annotate card lists the classes itself.
         let picker = !(st.card_open() && st.current_mode() == Mode::Annotate);
@@ -506,18 +514,13 @@ impl ViewerApp {
         let classes = s.annotations.classes().to_vec();
         let (undo, redo) = (st.label_of_undo(), st.label_of_redo());
         let pending = &mut self.pending;
-        // Centred under the tabs when it fits there.
-        let half = (mid - room.left()).min(room.right() - mid);
         let need = ui
             .data(|d| d.get_temp::<EVec2>(egui::Id::unique(("float", "tools"))))
             .map_or(600.0, |s| s.x);
-        let at = if need / 2.0 <= half {
-            ERect::from_x_y_ranges(mid - half..=mid + half, room.y_range())
-        } else {
-            room
-        };
+        let at = ERect::from_x_y_ranges(t.tools(need), down);
+        let room = t.tools(f32::INFINITY).span();
         float(ui, "tools", at, Align2::CENTER_TOP, None, 5, |ui| {
-            ui.set_max_width(room.width() - 10.0);
+            ui.set_max_width(room - 10.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 for (label, code, name, id) in [
