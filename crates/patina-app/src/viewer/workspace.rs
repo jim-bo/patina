@@ -32,6 +32,33 @@ const FOOT: f32 = 58.0;
 /// Too narrow for a card and a slide side by side.
 const NARROW: f32 = 660.0;
 
+/// Left between the cards on either side when both are there.
+const STRIP: f32 = 120.0;
+
+/// Which cards give way where there is no room for all of them, such as in a
+/// small window or beside the Help panel. What the person has to decide on
+/// stays; the task card folds to its button, which puts it in front until it
+/// is folded again.
+#[derive(Default)]
+pub(super) struct Squeeze {
+    /// The task card and what is on the right don't fit side by side.
+    tight: bool,
+    /// The person asked for the task card.
+    card_first: bool,
+    /// The notes lie where the decision sheet would be.
+    notes_only: bool,
+    /// What was on the right, and the slide: when it changes, it is in front
+    /// again.
+    right: (bool, bool, Option<String>),
+}
+
+impl Squeeze {
+    /// The person asked for the task card, or for what is on the right.
+    pub(super) fn ask(&mut self, card: bool) {
+        self.card_first = card;
+    }
+}
+
 /// Where the task tabs go: between `left` and `right`, `half` to either
 /// side of `mid`.
 struct TabsPlace {
@@ -151,8 +178,54 @@ impl State {
         self.review.is_some() || self.sheet_wanted()
     }
 
-    fn card_open(&self) -> bool {
+    /// The same, and it has the room.
+    fn sheet_shown(&self) -> bool {
+        let q = &self.squeeze;
+        self.reviewing() && !q.notes_only && !(q.tight && q.card_first)
+    }
+
+    fn card_wanted(&self) -> bool {
         !self.hidden.contains(&Layer::AnnotationPanel)
+    }
+
+    /// The task card shows: it is wanted, and has the room.
+    fn card_open(&self) -> bool {
+        self.card_wanted() && (!self.squeeze.tight || self.squeeze.card_first)
+    }
+
+    fn notes_shown(&self) -> bool {
+        self.notes_open() && !(self.squeeze.tight && self.squeeze.card_first)
+    }
+
+    /// Where in `clear` the overview map may go: not under a card that lies
+    /// over the slide, and nowhere if that leaves it no room.
+    pub(super) fn map_room(&self, clear: ERect) -> Option<ERect> {
+        let mut room = clear;
+        if room.width() < NARROW && self.cover[2] == 0.0 {
+            let cards = [self.sheet_shown(), self.notes_shown()];
+            let cards = cards.into_iter().filter(|c| *c).count();
+            room.max.x -= cards as f32 * (SIDE + GAP);
+        }
+        (room.width() == clear.width() || room.width() > 160.0).then_some(room)
+    }
+
+    /// Work out which cards fit in `width`.
+    fn squeeze(&mut self, width: f32) {
+        let (sheet, notes) = (self.reviewing(), self.notes_open());
+        let slide = self.slide.as_ref().and_then(|s| s.uri.clone());
+        let notes_only = sheet && notes && width < 2.0 * SIDE + 3.0 * GAP;
+        let right = match (sheet, notes) {
+            (false, false) => 0.0,
+            (true, true) if !notes_only => 2.0 * (SIDE + GAP),
+            _ => SIDE + GAP,
+        };
+        let tight = right > 0.0 && self.card_wanted() && width < CARD + 2.0 * GAP + STRIP + right;
+        let q = &mut self.squeeze;
+        let now = (sheet, notes, slide);
+        if !tight || (q.tight && q.right != now) {
+            q.card_first = false;
+        }
+        (q.tight, q.notes_only, q.right) = (tight, notes_only, now);
     }
 
     /// The Compare card is open, with the project's slides to put in a pane.
@@ -188,10 +261,11 @@ impl State {
                 self.hidden.insert(Layer::AnnotationPanel);
             }
         }
+        self.squeeze(width);
         self.cover = [
             step(self.card_open() && wide, CARD),
             if headless { 0.0 } else { f64::from(BAR + GAP) },
-            step(self.reviewing() && wide, SIDE) + step(self.notes_open() && wide, SIDE),
+            step(self.sheet_shown() && wide, SIDE) + step(self.notes_shown() && wide, SIDE),
             #[cfg(not(target_arch = "wasm32"))]
             self.guides.reserved(),
             #[cfg(target_arch = "wasm32")]
@@ -211,19 +285,49 @@ impl ViewerApp {
         let inner = full.shrink(GAP);
         let clear = to_erect(self.state.clear_of(to_rect(full)));
         self.state.side_width = full.right() - clear.right();
+        // Under the tabs, and the drawing tools, where they reach a card.
+        let narrow = full.width() < NARROW;
+        let t = self.tabs_place(full, clear);
+        let size = |name| ui.data(|d| d.get_temp::<EVec2>(egui::Id::unique(("float", name))));
+        let half = size("tabs").map_or(t.half, |s| s.x / 2.0);
+        let tools = self.tools_shown();
+        let reach = if tools {
+            half.max(size("tools").map_or(0.0, |s| s.x / 2.0))
+        } else {
+            half
+        };
+        let under = match (headless, tools) {
+            (true, _) => 0.0,
+            (_, true) => 2.0 * (BAR + GAP),
+            _ => BAR + GAP,
+        };
         if self.state.card_open() {
-            self.task_card(ui, inner);
+            let mut at = inner;
+            // In a narrow window it makes room itself.
+            if !narrow && t.mid - reach < at.left() + CARD {
+                at.min.y += under;
+            }
+            self.task_card(ui, at);
         } else if !headless {
             self.folded_card(ui, inner);
         }
         let mut right = inner;
-        if self.state.reviewing() {
+        let cards = [self.state.sheet_shown(), self.state.notes_shown()];
+        let cards = cards.into_iter().filter(|c| *c).count();
+        if cards > 0 && t.mid + reach > right.right() - cards as f32 * (SIDE + GAP) + GAP {
+            right.min.y += under;
+        }
+        if cards > 0 && narrow && !headless {
+            // The zoom buttons are under it.
+            right.max.y -= FOOT;
+        }
+        if self.state.sheet_shown() {
             float(
                 ui,
                 "review",
                 right,
                 Align2::RIGHT_TOP,
-                Some(SIDE),
+                Some(SIDE.min(right.width())),
                 12,
                 |ui| {
                     egui::ScrollArea::vertical()
@@ -237,12 +341,12 @@ impl ViewerApp {
         #[cfg(not(target_arch = "wasm32"))]
         let mut edge = right.right();
         #[cfg(not(target_arch = "wasm32"))]
-        if self.state.notes_open() {
+        if self.state.notes_shown() {
             edge -= SIDE + GAP;
         } else if self.state.details_float() {
             edge -= DETAILS + GAP;
         }
-        if self.state.notes_open() {
+        if self.state.notes_shown() {
             self.notes_card(ui, right);
         } else if self.state.details_float() {
             // Under the tabs, and the drawing tools, where they reach it.
@@ -334,7 +438,9 @@ impl ViewerApp {
     /// not change as the card on the left folds.
     fn tabs_place(&self, full: ERect, clear: ERect) -> TabsPlace {
         const WORDS: f32 = 440.0;
-        let left = if full.width() >= NARROW {
+        // A card that gave way is its small button.
+        let gave_way = self.state.squeeze.tight && !self.state.card_open();
+        let left = if full.width() >= NARROW && !gave_way {
             full.left() + CARD + 2.0 * GAP
         } else {
             // Beside the folded card's button.
@@ -446,7 +552,8 @@ impl ViewerApp {
     /// people know there is something behind it.
     fn folded_card(&mut self, ui: &mut egui::Ui, at: ERect) {
         let mode = self.state.current_mode();
-        let narrow = at.width() + 2.0 * GAP < NARROW;
+        // Only the icon where there is little room.
+        let narrow = at.width() + 2.0 * GAP < NARROW || self.state.squeeze.tight;
         let Some(s) = &self.state.slide else { return };
         let mut parts = Vec::new();
         match s.annotations.len() {
@@ -483,6 +590,7 @@ impl ViewerApp {
         });
         if open {
             self.state.set_layer_visible(Layer::AnnotationPanel, true);
+            self.state.squeeze.ask(true);
         }
     }
 
@@ -519,7 +627,11 @@ impl ViewerApp {
                         });
                     });
                 });
-            if fold {
+            if fold && self.state.squeeze.tight {
+                // Back to what it took the place of. With room for both it
+                // shows again.
+                self.state.squeeze.ask(false);
+            } else if fold {
                 self.state.set_layer_visible(Layer::AnnotationPanel, false);
             }
             let foot = if headless { 0.0 } else { FOOT };

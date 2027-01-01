@@ -407,6 +407,47 @@ fn a_person_clicks_through_the_decision_sheet() {
     settle(&mut h);
     assert!(h.query_by_label("This is a de-identified copy").is_some());
     assert!(h.query_by_label("Out of date, don't share").is_none());
+
+    // #1222: a copy made by someone else offers this person a second check,
+    // until it is out of date. Then it says so where it is seen first.
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "fake-phi.tif" }),
+    );
+    settle(&mut h);
+    run(&mut h, "review.make-copy", json!({}));
+    settle(&mut h);
+    let theirs = review_pair(&mut h, "review.copy_slide").expect("the agent's copy");
+    run(&mut h, "project.open-slide", json!({ "slide": theirs }));
+    settle(&mut h);
+    assert!(h.query_by_label("Confirm sign-off").is_some());
+    run(
+        &mut h,
+        "project.open-slide",
+        json!({ "slide": "fake-phi.tif" }),
+    );
+    settle(&mut h);
+    withdraw_by_hand(&mut h, "Another field was kept by mistake");
+    h.set_size(egui::vec2(1280.0, 800.0));
+    run(&mut h, "project.open-slide", json!({ "slide": theirs }));
+    settle(&mut h);
+    assert!(h.query_by_label("Confirm sign-off").is_none());
+    assert!(h.query_by_label("Second check").is_none());
+    let heading = h.get_by_label("PHI review").rect();
+    let warning = h.get_by_label("Out of date, don't share").rect();
+    assert!(
+        warning.top() - heading.bottom() < 60.0 && warning.bottom() < 800.0,
+        "{warning:?} is not under the heading {heading:?}"
+    );
+    for verdict in ["confirm", "send_back"] {
+        let args = json!({ "verdict": verdict, "note": "Looks fine" });
+        let e = h
+            .state_mut()
+            .invoke("review.second-check", &args, Source::User)
+            .unwrap_err();
+        assert!(e.contains("out of date"), "{e}");
+    }
 }
 
 /// A slide the PHI check boxed writing on, as on the user's Mac: answer

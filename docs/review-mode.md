@@ -42,7 +42,7 @@ everything floating over it, so it never covers either:
   [**Approve case**](#approve-case), **‹ Previous** / **Next case ›**,
   **Summary** and **Back to My work**. Long names are cut short to leave room
   for the buttons, with the whole name on hover; in a narrow window the names
-  have a row of their own.
+  have a row of their own, and the buttons wrap onto more rows if they have to.
 - **Row 2**: one mark per case in a fixed order (by project, then case;
   second checks last), filled green when done, outlined in its stage's
   colour otherwise (blue to review, amber for a second look or sent back,
@@ -58,7 +58,7 @@ everything floating over it, so it never covers either:
   its menu has **Show**, **Accept** and **Reject** for each; then what an
   agent's triage said of the open case, when there is
   one ([review.md](review.md#an-agents-triage)); the open case's slides when it has more than one (click to
-  open; hidden while the case view shows them), and what moving on just did, with **Stay on …** to go back.
+  open; hidden while the case view shows them), and what moving on just did, with **Stay on …** to go back. Once a sign-off it speaks of ends, that line goes.
 
 The order is fixed when the mode starts so marks do not jump about as
 stages change; cases handed out later go at the end, and a case the store

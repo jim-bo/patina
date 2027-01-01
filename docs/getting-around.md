@@ -61,7 +61,11 @@ and one card on the left holds what that task needs:
 
 The arrows at the top of the card fold it to a button that says what is on
 the slide; the slide moves over to use the room. In a narrow window the
-card starts folded.
+card starts folded. Where it doesn't fit beside the decision sheet or the
+notes, such as in a small window with Help open, it folds to its button by
+itself: press the button to put the card in their place, and fold it to get
+them back. Notes opened where there is no room for the decision sheet too take
+its place until you close them.
 
 Around the slide:
 

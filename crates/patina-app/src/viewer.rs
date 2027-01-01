@@ -1048,6 +1048,8 @@ pub(crate) struct State {
     /// apart so that selecting a shape does not refit the slide, while
     /// going to one still lands beside the card.
     cover_details: f64,
+    /// What gives way where the cards don't fit side by side.
+    squeeze: workspace::Squeeze,
     /// The task chosen, for those nothing else tells apart: Look,
     /// Annotate and Cells.
     task: crate::nav::Mode,
@@ -8022,6 +8024,7 @@ impl ViewerApp {
                 page_insets: [0.0; 4],
                 cover: [0.0; 4],
                 cover_details: 0.0,
+                squeeze: Default::default(),
                 task: Default::default(),
                 strip: false,
                 laid_out: false,
@@ -9675,6 +9678,16 @@ impl ViewerApp {
                 });
             }
         });
+        // First of all: a copy that must not be shared (#1222).
+        let out_of_date = patina_core::review_sheet::copy_out_of_date(slide);
+        if let Some(why) = out_of_date {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
+                ui.colored_label(WARNING, "Out of date, don't share");
+            });
+            ui.label(format!("This is a de-identified copy. {why}"));
+            ui.add_space(4.0);
+        }
         // What an agent's triage said, before the check's own findings. In
         // review mode the case's line is in the case bar.
         let call = patina_core::review_triage::of(slide);
@@ -9845,6 +9858,11 @@ impl ViewerApp {
         if let Some((v, by, at, note)) = second {
             use patina_core::review_sheet::Verdict;
             let (colour, what) = match v {
+                // Nothing to be glad of on a copy that is out of date.
+                Verdict::Confirm if out_of_date.is_some() => (
+                    crate::theme::tokens::TEXT_SECONDARY,
+                    "Second check: confirmed",
+                ),
                 Verdict::Confirm => (SUCCESS, "Second check: confirmed"),
                 Verdict::SendBack => (WARNING, "Sent back for changes"),
             };
@@ -9864,6 +9882,7 @@ impl ViewerApp {
         let signer = patina_core::review::pair(slide, patina_core::review::KEY_BY);
         let me = patina_api::Viewer::actor(&self.state);
         if sheet.signed_off.is_some()
+            && out_of_date.is_none()
             && !matches!(
                 second,
                 Some((patina_core::review_sheet::Verdict::Confirm, ..))
@@ -9967,7 +9986,7 @@ impl ViewerApp {
         let foot_id = ui.make_persistent_id("sheet-foot");
         let foot: f32 = ui.data(|d| d.get_temp(foot_id)).unwrap_or(170.0);
         let room = if sheet.signed_off.is_none() {
-            (ui.clip_rect().bottom() - ui.cursor().top() - foot - 10.0).max(200.0)
+            (ui.clip_rect().bottom() - ui.cursor().top() - foot - 10.0).max(130.0)
         } else {
             f32::INFINITY
         };
@@ -10252,14 +10271,8 @@ impl ViewerApp {
                 == Some(patina_core::review_sheet::Verdict::SendBack.id());
             if is_copy {
                 ui.add_space(6.0);
-                let out_of_date = patina_core::review_sheet::copy_out_of_date(slide);
-                if let Some(why) = out_of_date {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(crate::icons::icon(crate::icons::WARNING).color(WARNING));
-                        ui.colored_label(WARNING, "Out of date, don't share");
-                    });
-                    ui.label(format!("This is a de-identified copy. {why}"));
-                } else {
+                // One that is out of date says so at the top.
+                if out_of_date.is_none() {
                     ui.colored_label(SUCCESS, "This is a de-identified copy");
                 }
                 ui.weak("Made from a signed-off slide's answers and checked again. It doesn't say which slide that was.");
@@ -11067,6 +11080,7 @@ impl ViewerApp {
         st.frame += 1;
         let (frame, screen, ppp) = (st.frame, st.screen, st.ppp);
         let clear = st.clear();
+        let map_room = st.map_room(to_erect(clear));
         let (hidden, read_only) = (st.hidden_shapes(), !st.may_annotate());
         let compared = st.compared().cloned();
 
@@ -11133,10 +11147,11 @@ impl ViewerApp {
             .overview
             .as_ref()
             .filter(|_| !st.hidden.contains(&Layer::Overview) && !shell)
-            .map(|t| {
+            .zip(map_room)
+            .map(|(t, room)| {
                 let bar = !st.hidden.contains(&Layer::ScaleBar) && info.microns_per_pixel.is_some();
                 overview_rect(
-                    to_erect(clear),
+                    room,
                     t.size_vec2(),
                     st.prefs.overview_corner(),
                     bar,
@@ -16140,6 +16155,7 @@ impl State {
         let was = self.current_mode();
         // Picking a task is asking for its card.
         self.hidden.remove(&Layer::AnnotationPanel);
+        self.squeeze.ask(m != Mode::Review);
         if was != m {
             match was {
                 // Only "Back to My work" closes the slide (#835).
