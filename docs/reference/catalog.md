@@ -670,7 +670,7 @@ may not load today. A nightly workflow,
 runs `patina catalog check` over every entry not retired:
 
 ```sh
-patina catalog check --locks catalog-locks --report health.md --json health.json
+patina catalog check --locks catalog-locks --report health.md --json health.json --tries 4
 patina catalog check tcga-uvm --probes 5 --no-open    # one dataset, no open
 ```
 
@@ -685,6 +685,9 @@ For each dataset it:
 5. counts the slides each annotation layer covers;
 6. reads the channel names of a few slides, one of each panel, where the
    dataset has a [mapping](mappings.md).
+
+Archives drop a connection now and then. With `--tries 4` a dataset that has an
+error is checked again after 1, 2 and 4 minutes, and only the last answer counts.
 
 **Errors** fail the run: a source that cannot be listed or lists no slides, a
 slide that cannot be read or has changed size, a slide that will not open, a

@@ -43,7 +43,7 @@ jobs:
       - name: Check every dataset
         run: |
           ./target/release/patina catalog \
-            check --locks catalog-locks --report health.md --json health.json
+            check --locks catalog-locks --report health.md --json health.json --tries 4
       - name: Keep tonight's locks
         if: always()
         uses: actions/cache/save@v4

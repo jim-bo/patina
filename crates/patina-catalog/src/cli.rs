@@ -44,12 +44,14 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
                              the datasets sent by Aspera (needs Ruby 3.3 or
                              newer, or Homebrew). Stops first where Homebrew
                              would build or upgrade programs; --yes agrees
-  check [ID…] [--locks DIR] [--report FILE] [--json FILE] [--probes N] [--no-open]
+  check [ID…] [--locks DIR] [--report FILE] [--json FILE] [--probes N] [--no-open] [--tries N]
                              the health check the nightly workflow runs: list
                              each source afresh, compare with the lock kept in
                              DIR (and keep the new one), read the first bytes
                              of N slides (default 3), open one, count each
-                             layer's slides; exits 1 if a dataset has errors
+                             layer's slides; exits 1 if a dataset has errors.
+                             With --tries, those with errors are checked up to
+                             N times, minutes apart
   names ID [--slides N] [--draft FILE] [--json FILE]
                              the channel names in the dataset's files, with
                              the markers they look like and what to look at
@@ -285,6 +287,10 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
                 .map(|n| n.parse::<usize>().map_err(|e| format!("--probes: {e}")))
                 .transpose()?
                 .unwrap_or(3);
+            let tries = take_opt(args, &["--tries"])
+                .map(|n| n.parse::<usize>().map_err(|e| format!("--tries: {e}")))
+                .transpose()?
+                .unwrap_or(1);
             let open = !take_flag(args, "--no-open");
             let chosen: Vec<&Entry> = if args.is_empty() {
                 entries.iter().filter(|e| e.retired.is_empty()).collect()
@@ -318,7 +324,17 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
             })?;
             let mut all = done.into_inner().map_err(|e| e.to_string())?;
             all.sort_by_key(|(i, _)| *i);
-            let all: Vec<crate::health::Health> = all.into_iter().map(|(_, h)| h).collect();
+            let mut all: Vec<crate::health::Health> = all.into_iter().map(|(_, h)| h).collect();
+            crate::health::again(
+                &mut all,
+                tries,
+                |round| {
+                    let minutes = 1 << (round - 1).min(4);
+                    println!("Trying those with errors again in {minutes} min");
+                    std::thread::sleep(std::time::Duration::from_secs(60 * minutes));
+                },
+                |i| check_one(chosen[i], locks.as_deref(), probes, open),
+            )?;
             let when = crate::resolve::now_rfc3339();
             if let Some(r) = report {
                 std::fs::write(

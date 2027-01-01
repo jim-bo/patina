@@ -60,6 +60,40 @@ pub struct Probe {
     pub detail: String,
 }
 
+/// How the lines about drift start.
+const CHANGED: &str = "the source changed since";
+
+/// Check the datasets with errors again, `tries` times in all at most, with
+/// `wait` before each round: an archive that drops a connection now and then
+/// says nothing about its datasets. One at a time, to go easy on it.
+pub fn again(
+    all: &mut [Health],
+    tries: usize,
+    wait: impl Fn(usize),
+    check: impl Fn(usize) -> Result<Health, String>,
+) -> Result<(), String> {
+    for round in 1..tries {
+        if all.iter().all(Health::ok) {
+            break;
+        }
+        wait(round);
+        for (i, h) in all.iter_mut().enumerate().filter(|(_, h)| !h.ok()) {
+            let mut new = check(i)?;
+            // Listed before, the source was compared with its last lock
+            // then. That lock has been replaced since, so what it showed is
+            // carried over.
+            if h.files > 0 {
+                new.drift = h.drift.take();
+                new.warnings.retain(|w| !w.starts_with(CHANGED));
+                let old = h.warnings.iter().filter(|w| w.starts_with(CHANGED));
+                new.warnings.extend(old.cloned());
+            }
+            *h = new;
+        }
+    }
+    Ok(())
+}
+
 /// Up to `n` slides spread over the lock: first, last and between.
 fn sample(rows: &[&LockRow], n: usize) -> Vec<LockRow> {
     if rows.is_empty() || n == 0 {
@@ -78,9 +112,23 @@ fn sample(rows: &[&LockRow], n: usize) -> Vec<LockRow> {
     idx.into_iter().map(|i| rows[i].clone()).collect()
 }
 
+/// [`probe_once`], again after 1, 2 and 4 seconds when no answer came.
+fn probe(row: &LockRow) -> Probe {
+    let mut p = probe_once(row);
+    for wait in [1, 2, 4] {
+        // A size that differs is an answer.
+        if p.ok || p.detail.starts_with("size ") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+        p = probe_once(row);
+    }
+    p
+}
+
 /// Read a file's first 16 bytes and check its full size against the lock.
 /// Folders (DICOM series) are listed instead.
-fn probe(row: &LockRow) -> Probe {
+fn probe_once(row: &LockRow) -> Probe {
     let mut p = Probe {
         slide: row.slide.clone(),
         url: row.url.clone(),
@@ -234,7 +282,7 @@ pub fn check(
         let d = lock.diff(old);
         if !d.is_empty() {
             h.warnings.push(format!(
-                "the source changed since {}: {} added, {} removed, {} changed",
+                "{CHANGED} {}: {} added, {} removed, {} changed",
                 old.resolved,
                 d.added.len(),
                 d.removed.len(),
@@ -401,6 +449,47 @@ mod tests {
         assert_eq!(s, ["s0", "s4", "s9"]);
         assert_eq!(sample(&refs[..1], 3).len(), 1);
         assert!(sample(&refs, 0).is_empty());
+    }
+
+    /// #1221: one dropped connection made a dataset count as broken.
+    #[test]
+    fn a_dataset_is_broken_only_if_it_fails_every_time() {
+        let health = |id: &str, error: bool| Health {
+            id: id.into(),
+            files: 1,
+            errors: error
+                .then(|| "Connection reset".into())
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        let mut all = vec![
+            health("fine", false),
+            health("drops", true),
+            health("gone", true),
+        ];
+        all[1]
+            .warnings
+            .push(format!("{CHANGED} yesterday: 1 added"));
+        let asked = std::cell::RefCell::new(Vec::new());
+        let waits = std::cell::RefCell::new(Vec::new());
+        again(
+            &mut all,
+            3,
+            |round| waits.borrow_mut().push(round),
+            |i| {
+                asked.borrow_mut().push(i);
+                Ok(health(["fine", "drops", "gone"][i], i == 2))
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            all.iter().map(Health::ok).collect::<Vec<_>>(),
+            [true, true, false]
+        );
+        assert_eq!(all[1].warnings.len(), 1, "what changed is still told");
+        assert_eq!(*asked.borrow(), [1, 2, 2]);
+        assert_eq!(*waits.borrow(), [1, 2]);
     }
 
     #[test]
