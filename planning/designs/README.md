@@ -37,6 +37,7 @@ shared with, so nothing here depends on it.
 | [patina.bio without sign-in](view-only-site.md) | 2026-12-17 | | [design](https://claude.ai/artifact/Kr6EPHZC6zHbguZwYJXrbU), [front page](https://claude.ai/artifact/EbSPnjsMpcZmWTB3AxGFdE) |
 | [One MCP server that also drives the open window](viewer-relay.md) | 2026-12-18 | | [design](https://claude.ai/artifact/WVLRNLSKZy5djAJYjNkoiP) |
 | Several genes at once on the cells of a Xenium run: [how it works](../../docs/xenium.md#several-genes-at-once). Chosen on 2026-12-28 over two genes side by side, and over only hiding Compare: one picture shows how genes relate, and works on a phone | 2026-12-28 | The same gene in two runs on one scale | |
+| [Gene sets from papers](gene-sets.md) | 2027-01-01 | A specialist's check, sets of one's own | |
 | [Agent notes](agent-notes.md) | 2026-12-18 | The built-in assistant | [design](https://claude.ai/artifact/4ahtVPCwWGNBAHMABd6qUn) |
 | [The layers and classes panel](layers-panel.md) | 2026-12-18 | | [design](https://claude.ai/artifact/W1iAKz7b4HrY64fmNLzS1Q), [mock-ups](https://claude.ai/artifact/XgyrtaGUzkgtHtirA9dYvY) |
 | [The web app: HTML around a Rust viewer](web-shell.md) | 2026-12-21 | | [trial](https://claude.ai/artifact/2MbvCPUepz1bhgNt2i7Sxp) |

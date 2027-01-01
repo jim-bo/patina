@@ -1,0 +1,27 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-bladder-mibc-atlas"
+paper = "Yu et al. 2026"
+url = "https://doi.org/10.1158/2159-8290.cd-26-0099"
+tissue = "bladder cancer"
+
+[[sets]]
+name = "Luminal and basal tumour cells"
+genes = ["GATA3", "FOXA1", "UPK2", "EGFR", "TP63"]
+about = "GATA3, FOXA1 and UPK2 are high in luminal tumour cells; EGFR and TP63 rise towards basal ones"
+
+[[sets]]
+name = "FGFR3 and EGFR"
+genes = ["FGFR3", "EGFR"]
+about = "Two drug targets: FGFR3 is high in luminal tumour cells, EGFR in more basal ones"
+
+[[sets]]
+name = "Parts of the tissue"
+genes = ["GATA3", "FAP", "CXCL13"]
+about = "Tumour cells (GATA3), stroma (FAP) and lymphoid regions (CXCL13)"
+
+[[sets]]
+name = "Immune-suppressing basal tumour"
+genes = ["CD274", "NECTIN3", "HAVCR2", "SIRPA"]
+about = "Immune-regulating genes high in basal tumour regions rich in immune cells"

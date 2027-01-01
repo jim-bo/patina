@@ -1,0 +1,38 @@
+# Gene sets from papers
+
+**Built on 2027-01-01.** [How to use them](../../docs/xenium.md#gene-sets-from-papers) ·
+[the files](../../docs/reference/gene-sets.md)
+
+## Why
+
+A multiplex slide opens with groups of markers that someone chose. A spatial run opened with a search field
+and the genes that are found most, which are seldom the ones that tell something. The owner asked for ready sets,
+best those that the dataset's own paper highlights.
+
+## Decided
+
+- **From papers only, with the link.** A set says what its genes stand for and where that is from. Patina makes up none.
+- **Files in the catalog**, like the [clean names](clean-names.md) of multiplex channels: one for each study,
+  built in, and approved by merging.
+- **Five genes at most**, as many as can be shown together. The colours go to the genes that the panel has, in the set's
+  order, as the first colours are the easiest to tell apart.
+- **Honest about what is missing.** Panels differ. A gene that is not on the panel is named, and a set with fewer than two
+  genes left is not offered.
+- **Whose findings they are is always said**: this run's paper, another study of the same cancer, or a study of
+  another tissue. Most of 10x Genomics' example runs have no paper, and they are the ones on patina.bio, so sets from
+  other studies matter there.
+- **Showing a set is showing its genes.** It goes through the same command as any genes, so Undo, links and agents
+  work without anything new.
+
+## Turned down
+
+- **Scores** (the mean of many genes in each cell). They need normalised counts to be fair, and Patina shows
+  the counts as the instrument gave them.
+- **Pathway collections** such as MSigDB. They have tens to hundreds of genes, which no one can see at once, and most are
+  not on a panel of 300.
+
+## Open
+
+- A pathologist's or biologist's check of the choices.
+- Sets that people save for themselves.
+- Sets for mouse runs.

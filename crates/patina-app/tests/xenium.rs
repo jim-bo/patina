@@ -295,3 +295,98 @@ fn a_run_from_the_catalog_keeps_its_name_there() {
     assert_eq!(h.query_all_by_label("Patient 1, before").count(), 2);
     assert_eq!(cells(&mut h), 4);
 }
+
+/// A copy of the run with the genes of `xenium-genes`, as the Data catalog
+/// fetched it from 10x Genomics' glioblastoma when `from_catalog`.
+fn glioma_run(dir: &Path, from_catalog: bool) -> PathBuf {
+    let run = dir.join("run");
+    let genes = fixture().join("../xenium-genes/cell_feature_matrix");
+    for part in ["morphology_focus", "cell_feature_matrix"] {
+        std::fs::create_dir_all(run.join(part)).unwrap();
+    }
+    let files = |d: &Path| std::fs::read_dir(d).unwrap().map(|f| f.unwrap().path());
+    let copy = |from: PathBuf, to: PathBuf| {
+        std::fs::copy(&from, to.join(from.file_name().unwrap())).unwrap();
+    };
+    for f in files(&fixture()).filter(|f| f.is_file() && f.extension().unwrap() != "h5") {
+        copy(f, run.clone());
+    }
+    files(&fixture().join("morphology_focus")).for_each(|f| copy(f, run.join("morphology_focus")));
+    files(&genes).for_each(|f| copy(f, run.join("cell_feature_matrix")));
+    if from_catalog {
+        let table = include_str!("../../../catalog/tables/xenium-10x.tsv");
+        let row = table
+            .lines()
+            .find(|l| l.contains("\tGlioblastoma, added genes\t"));
+        let url = row.unwrap().rsplit('\t').next().unwrap();
+        let text = format!("{url}\nGlioblastoma, added genes\n");
+        std::fs::write(run.join("patina-run.txt"), text).unwrap();
+    }
+    run
+}
+
+#[test]
+fn a_gene_set_from_a_paper_colours_the_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    let path = glioma_run(dir.path(), true);
+    run(&mut h, "file.open-xenium", json!({ "path": path }));
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+
+    // Sets from studies of the same cancer come before those for any tissue.
+    let r = run(&mut h, "genes.sets", json!({}));
+    assert_eq!(
+        (&r["dataset"], &r["run"]),
+        (&json!("xenium-10x"), &json!("Glioblastoma, added genes"))
+    );
+    let sets = r["sets"].as_array().unwrap();
+    let name = "Glioma cells, vessels and macrophages";
+    assert_eq!(
+        (&sets[0]["name"], &sets[0]["from"]),
+        (&json!(name), &json!("same-cancer"))
+    );
+    assert_eq!(sets[0]["missing"], json!(["PECAM1", "RGS5"]));
+    assert_eq!(sets.last().unwrap()["from"], "anywhere");
+    assert!(r["shown"].is_null());
+
+    h.get_by_label("Gene sets: Choose…").click();
+    h.run_steps(4);
+    h.get_by_label("From other studies of glioblastoma");
+    h.get_by_label(name).click();
+    settle(&mut h);
+    // What the colours stand for, and where that comes from.
+    h.get_by_label(&format!("Gene sets: {name}"));
+    h.get_by_label("PECAM1 and RGS5 are not on this panel.");
+    h.get_by_label("From another study: Giordano et al. 2026, glioblastoma");
+    let r = run(&mut h, "genes.sets", json!({}));
+    let genes = r["shown"]["genes"].as_array().unwrap();
+    let genes: Vec<_> = genes.iter().map(|g| (&g["gene"], &g["color"])).collect();
+    let has = |g: &str, c: &str| genes.contains(&(&json!(g), &json!(c)));
+    assert!(has("SOX2", "#ff5fa2") && has("OLIG1", "#ffd23f") && has("CD163", "#3aa6ff"));
+    h.get_by_label("Take away CD163").click();
+    settle(&mut h);
+    h.get_by_label("Gene sets: Choose…");
+
+    // Undo takes the set back, as any colours.
+    run(&mut h, "edit.undo", json!({}));
+    h.get_by_label(&format!("Gene sets: {name}"));
+}
+
+#[test]
+fn a_run_of_ones_own_has_sets_for_any_tissue() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    let path = glioma_run(dir.path(), false);
+    run(&mut h, "file.open-xenium", json!({ "path": path }));
+    let names = |r: &Value| -> Vec<String> {
+        let sets = r["sets"].as_array().unwrap().iter();
+        sets.map(|s| s["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let r = run(&mut h, "genes.sets", json!({}));
+    assert!(r["run"].is_null());
+    assert_eq!(names(&r), ["Regulatory T cells"]);
+    // The others are a search away.
+    let r = run(&mut h, "genes.sets", json!({ "search": "glio" }));
+    assert!(names(&r).contains(&"Glioma cells, vessels and macrophages".to_owned()));
+}

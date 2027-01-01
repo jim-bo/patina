@@ -1,0 +1,38 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-crc-liver-mets-imc"
+paper = "Eapen et al. 2026"
+url = "https://doi.org/10.1158/2767-9764.crc-26-0182"
+tissue = "colorectal cancer"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Colon cancer",
+    "Colon cancer, added genes",
+    "Colorectal cancer, immuno-oncology panel",
+]
+
+[[sets]]
+name = "Epithelial and stem-like tumour cells"
+genes = ["EPCAM", "CDH1", "SOX9", "LGR5", "SNAI2"]
+about = "Epithelial genes (EPCAM, CDH1), stemness genes (SOX9, LGR5) and a gene of epithelial-mesenchymal transition (SNAI2)"
+
+[[sets]]
+name = "Chemokines around lymphoid aggregates"
+genes = ["CXCL9", "CXCL10", "CXCL13", "CCL19", "CCL21"]
+about = "Chemokines that recruit lymphocytes, found at the edge of B cell aggregates"
+anywhere = true
+
+[[sets]]
+name = "Regulatory T cells"
+genes = ["FOXP3", "CTLA4", "TNFRSF9"]
+about = "Genes of regulatory T cells, found together in those of a lymphoid aggregate"
+anywhere = true
+
+[[sets]]
+name = "Immune suppression"
+genes = ["CD274", "HAVCR2", "IDO1"]
+about = "The genes of PD-L1, TIM-3 and IDO, which the authors compared with the proteins"

@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use egui::{Rect, Sense, Vec2};
 use patina_api::{Command, CommandResult, Extension, Layer, Menu, Registry, Viewer, json};
+use patina_core::gene_sets::{self, Offer};
 use patina_core::genes::{ColorBy, Genes, MOST_TOGETHER, is_counts};
 use serde_json::Value;
 
@@ -23,6 +24,8 @@ const LISTED: usize = 12;
 pub struct Coloring {
     pub by: Option<ColorBy>,
     pub genes: Option<Arc<Genes>>,
+    /// The dataset in the catalog that the run is from, and its name there.
+    pub run: Option<(String, String)>,
     /// The measurements there are.
     pub columns: Vec<String>,
     /// The spatial run (Xenium or Visium HD) that the image is of, while its
@@ -404,6 +407,9 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
             .accessible_name(format!("Colour by {now}"))
             .on_hover_text("What the colours of the cells show");
     });
+    if let Some(g) = &c.genes {
+        sets_row(ui, c, g, run);
+    }
     let Some(by) = &c.by else { return };
     if !by.with.is_empty() {
         return gene_rows(ui, by, c.brightfield, run);
@@ -485,6 +491,141 @@ fn gene_rows(ui: &mut egui::Ui, by: &ColorBy, brightfield: bool, run: &mut Vec<E
         "Transcripts per cell for the full colour. A cell with several genes mixes their colours. Grey: not counted."
     };
     ui.label(egui::RichText::new(what).small().weak());
+}
+
+/// The button that lists the gene sets for this run, and what the one that is
+/// shown stands for.
+fn sets_row(ui: &mut egui::Ui, c: &Coloring, genes: &Genes, run: &mut Vec<Edit>) {
+    let of = c.run.as_ref().map(|(d, s)| (d.as_str(), s.as_str()));
+    let columns = c.by.iter().flat_map(ColorBy::together).map(|g| g.0);
+    let shown = gene_sets::shown(genes, of, columns);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Gene sets").small().weak());
+        let now = shown.as_ref().map_or("Choose…", |o| o.set.name.as_str());
+        let label = crate::icons::with_caret(ui, now);
+        let config = egui::containers::menu::MenuConfig::new()
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        egui::containers::menu::MenuButton::new(label)
+            .config(config)
+            .ui(ui, |ui| sets_menu(ui, genes, of, shown.as_ref(), run))
+            .0
+            .accessible_name(format!("Gene sets: {now}"))
+            .on_hover_text("Genes to see together, from published studies");
+    });
+    let Some(o) = shown else { return };
+    ui.label(egui::RichText::new(format!("{}.", o.set.about)).small());
+    if let Some(lacks) = o.lacks() {
+        ui.label(egui::RichText::new(format!("{lacks}.")).small().weak());
+    }
+    ui.hyperlink_to(egui::RichText::new(o.source()).small(), &o.study.url)
+        .on_hover_text("Open the paper that the set is from");
+}
+
+fn sets_menu(
+    ui: &mut egui::Ui,
+    genes: &Genes,
+    of: Option<(&str, &str)>,
+    shown: Option<&Offer>,
+    run: &mut Vec<Edit>,
+) {
+    ui.set_min_width(260.0);
+    let id = egui::Id::unique("gene-sets");
+    let hint = "Find a set by gene, name or cancer";
+    let (mut find, field) = find_field(ui, id, hint);
+    let offers = gene_sets::offers(genes, of, &find);
+    if offers.is_empty() {
+        ui.weak(if find.trim().is_empty() {
+            "No set has two genes of this panel"
+        } else {
+            "No set with that has two genes of this panel"
+        });
+    }
+    let mut chosen = None;
+    egui::ScrollArea::vertical()
+        .max_height(360.0)
+        .show(ui, |ui| {
+            let mut above = String::new();
+            for o in &offers {
+                let heading = o.heading();
+                if heading != above {
+                    ui.label(egui::RichText::new(&heading).small().weak());
+                    above = heading;
+                }
+                let on = shown.is_some_and(|s| std::ptr::eq(s.set, o.set));
+                let r = ui.selectable_label(on, &o.set.name);
+                let names: Vec<&str> = o.genes.iter().map(|g| short(&g.0)).collect();
+                let lacks = o.lacks().map_or(String::new(), |l| format!("{l}.\n"));
+                let tip = format!(
+                    "{}\n{}.\n{lacks}{}",
+                    names.join(", "),
+                    o.set.about,
+                    o.source()
+                );
+                if r.on_hover_text(tip).clicked() {
+                    chosen = Some(o);
+                }
+            }
+        });
+    if entered(ui, &field) && !find.trim().is_empty() {
+        chosen = offers.first();
+    }
+    if let Some(o) = chosen {
+        run.push(("detections.color-by", show_set(o)));
+        find.clear();
+        ui.close();
+    }
+    ui.data_mut(|d| d.insert_temp(id, find));
+}
+
+/// What to give `detections.color-by` to show a set. The genes have the same
+/// colours each time, whatever was shown before.
+fn show_set(o: &Offer) -> Value {
+    let columns: Vec<&str> = o.genes.iter().map(|g| g.0.as_str()).collect();
+    let colors: Vec<usize> = o.genes.iter().map(|g| g.1).collect();
+    json!({ "by": columns[0], "with": columns[1..], "colors": colors })
+}
+
+fn hex(color: usize) -> String {
+    let [r, g, b] = GENE_COLORS[color % GENE_COLORS.len()];
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// The gene sets for the open run.
+fn sets(v: &mut dyn Viewer, args: &Value) -> CommandResult {
+    let d = v.detections().ok_or("no slide open")?;
+    let genes = d.genes().cloned();
+    let genes = genes.ok_or("the cells on this slide have no gene counts")?;
+    let by = d.colored_by().map(|b| b.0.clone());
+    let run = v.catalog_run();
+    let of = run.as_ref().map(|(d, s)| (d.as_str(), s.as_str()));
+    let columns = by.iter().flat_map(ColorBy::together).map(|g| g.0);
+    let shown = gene_sets::shown(&genes, of, columns);
+    let one = |o: &Offer| {
+        let names = o.genes.iter();
+        let names = names.map(|(c, k)| json!({ "gene": short(c), "color": hex(*k) }));
+        json!({
+            "name": o.set.name,
+            "about": o.set.about,
+            "genes": names.collect::<Vec<_>>(),
+            "missing": o.missing,
+            "lacks": o.lacks(),
+            "from": o.from,
+            "heading": o.heading(),
+            "source": o.source(),
+            "paper": o.study.paper,
+            "url": o.study.url,
+            "tissue": o.study.tissue,
+            "show": show_set(o),
+        })
+    };
+    let search = args["search"].as_str().unwrap_or_default();
+    let offers = gene_sets::offers(&genes, of, search);
+    Ok(json!({
+        "dataset": of.map(|o| o.0),
+        "run": of.map(|o| o.1),
+        "sets": offers.iter().map(one).collect::<Vec<_>>(),
+        "shown": shown.as_ref().map(one),
+    }))
 }
 
 /// The command that shows these genes, the first of them alone if it is.
@@ -657,10 +798,6 @@ fn color_by(v: &mut dyn Viewer, args: &Value) -> CommandResult {
         let d = v.detections_mut().ok_or("no slide open")?;
         d.color_by_genes(&all, colors.as_deref())?;
         let (by, _) = d.colored_by().ok_or("the measurement is gone")?;
-        let hex = |c: usize| {
-            let [r, g, b] = GENE_COLORS[c % GENE_COLORS.len()];
-            format!("#{r:02x}{g:02x}{b:02x}")
-        };
         let genes: Vec<Value> = by
             .together()
             .map(
@@ -780,6 +917,21 @@ impl Extension for GeneCommands {
             .hidden()
             .read_only()
             .describe("The genes counted in the slide's cells, most found first: symbol, accession, how many cells have at least one transcript and how many transcripts there are."),
+        );
+        r.add(
+            Command::with_args(
+                "genes.sets",
+                "List gene sets",
+                Menu::Analyze,
+                json!({"type": "object", "properties": {
+                    "search": {"type": "string", "description": "A gene's symbol, or a part of a set's name, of a cancer such as glioblastoma, or of a paper's authors. It finds the sets of all studies. Without it: the sets for this run"}
+                }}),
+                |v, args| sets(v, args),
+            )
+            .needs_slide()
+            .hidden()
+            .read_only()
+            .describe("Sets of 2 to 5 genes to see together on this spatial run, each from a published paper: those of the run's own paper first (from: paper), then of other studies of the same cancer (same-cancer), then ones that fit any tissue (anywhere). Each says what its genes stand for, where that comes from, and which genes this panel lacks. Give a set's show to detections.color-by to colour the cells by it. shown is the set that the cells have now. The genes are markers that authors used; a cell with one is not proof of its type."),
         );
         r.add(
             Command::with_args(

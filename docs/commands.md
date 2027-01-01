@@ -260,6 +260,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `genes.transcripts` | Show transcripts | yes |  |  | Show each transcript of up to 8 genes as a point where it was found, on the image of a Xenium run that has its cells on it, in a colour and shape for each gene. They are read in the background: call it again without arguments for the state, the colours, how many transcripts there are and how many of them are in a cell. Transcripts below quality 20 are left out, as they are from the counts of the cells. The points are not kept with the project. |
 | `genes.list` | List genes | yes | yes |  | The genes counted in the slide's cells, most found first: symbol, accession, how many cells have at least one transcript and how many transcripts there are. |
+| `genes.sets` | List gene sets | yes | yes |  | Sets of 2 to 5 genes to see together on this spatial run, each from a published paper: those of the run's own paper first (from: paper), then of other studies of the same cancer (same-cancer), then ones that fit any tissue (anywhere). Each says what its genes stand for, where that comes from, and which genes this panel lacks. Give a set's show to detections.color-by to colour the cells by it. shown is the set that the cells have now. The genes are markers that authors used; a cell with one is not proof of its type. |
 
 ## `go`
 

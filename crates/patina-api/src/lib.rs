@@ -950,6 +950,12 @@ pub trait Viewer {
         Err("the counts of this gene are not available here".into())
     }
 
+    /// The dataset in the catalog that the open spatial run is from, and its
+    /// name there, when it came from the catalog.
+    fn catalog_run(&mut self) -> Option<(String, String)> {
+        None
+    }
+
     /// Show single transcripts of the open Xenium run as points (see
     /// `genes.transcripts`).
     fn transcripts(&mut self, args: &Value) -> Result<Value, String> {

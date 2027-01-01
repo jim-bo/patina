@@ -1,0 +1,22 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-esophageal-brain-mets"
+paper = "Lawson et al. 2026"
+url = "https://doi.org/10.1016/j.ccell.2026.10.016"
+tissue = "esophageal adenocarcinoma"
+
+[[sets]]
+name = "Tumour cells"
+genes = ["MUC5AC", "REG4", "CEACAM1", "ERBB2", "MKI67"]
+about = "Mucin-producing (MUC5AC, REG4), CEACAM-high (CEACAM1, ERBB2) and cycling (MKI67) tumour cells"
+
+[[sets]]
+name = "Cells around the tumour"
+genes = ["VSIG4", "VCAN", "PLVAP", "CD3E", "GZMA"]
+about = "Macrophages (VSIG4), fibroblasts (VCAN), endothelial cells (PLVAP) and cytotoxic T cells (CD3E, GZMA)"
+
+[[sets]]
+name = "ERBB genes"
+genes = ["ERBB2", "EGFR", "ERBB3", "KRAS"]
+about = "Compared between primary tumours and their brain metastases"

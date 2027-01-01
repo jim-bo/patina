@@ -1,0 +1,31 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-nkg2a-lung-ovary"
+paper = "Lanickova et al. 2026"
+url = "https://doi.org/10.1038/s41467-026-72036-0"
+tissue = "lung and ovarian cancer"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Ovarian cancer, immuno-oncology panel",
+    "Ovarian cancer, Prime 5K",
+    "Ovarian cancer, Prime 5K, XR run",
+]
+
+[[sets]]
+name = "NK1 cells: cytotoxic"
+genes = ["FCGR3A", "CX3CR1", "GZMB", "PRF1", "NKG7"]
+about = "The more cytotoxic kind of NK cell. T cells can have some of these genes"
+
+[[sets]]
+name = "NK2 cells: regulatory"
+genes = ["NCAM1", "KLRC1", "XCL1", "XCL2"]
+about = "KLRC1 is the gene of NKG2A, which the treatment in the paper blocks"
+
+[[sets]]
+name = "Checkpoints of NK2 cells"
+genes = ["KLRC1", "HAVCR2", "TIGIT"]
+about = "Higher in the NK cells of omental metastases of ovarian cancer"

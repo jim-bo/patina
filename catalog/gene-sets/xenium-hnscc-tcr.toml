@@ -1,0 +1,30 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-hnscc-tcr"
+paper = "McCord et al. 2026"
+url = "https://doi.org/10.1126/sciimmunol.aec3133"
+tissue = "head and neck cancer"
+
+[[sets]]
+name = "Exhausted T cells"
+genes = ["ENTPD1", "HAVCR2", "LAG3", "PDCD1"]
+about = "Genes of exhausted T cells. They were higher in T cells near tumour and myeloid cells"
+anywhere = true
+
+[[sets]]
+name = "Effector and naive or memory T cells"
+genes = ["GZMA", "GZMB", "IL7R", "SELL", "CCR7"]
+about = "Effector genes (GZMA, GZMB) were higher near tumour cells; naive and memory genes (IL7R, SELL, CCR7) farther away"
+anywhere = true
+
+[[sets]]
+name = "Regulatory and CD8 T cells"
+genes = ["CD3D", "CD8A", "FOXP3", "IL2RA"]
+about = "CD8 T cells (CD3D, CD8A) and regulatory T cells (FOXP3, IL2RA)"
+anywhere = true
+
+[[sets]]
+name = "Tissue-resident memory T cells"
+genes = ["CD69", "ITGAE", "CD3D"]
+about = "CD69 and ITGAE mark resident memory in T cells; CD3D shows which cells are T cells"

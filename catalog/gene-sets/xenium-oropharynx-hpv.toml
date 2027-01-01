@@ -1,0 +1,27 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-oropharynx-hpv"
+paper = "Sievers et al. 2026"
+url = "https://doi.org/10.1038/s41467-026-74318-z"
+tissue = "HPV-associated oropharyngeal cancer"
+
+[[sets]]
+name = "Two kinds of chemokine foci"
+genes = ["CXCL9", "CXCL10", "CXCL11", "CXCL8", "CXCL2"]
+about = "CXCL9, CXCL10 and CXCL11 attract T cells; foci of CXCL8 and CXCL2 hold neutrophils. The two seldom overlap"
+
+[[sets]]
+name = "Hypoxia in CXCL8 foci"
+genes = ["CXCL8", "VEGFA", "EGLN3", "HK2", "PFKFB3"]
+about = "Hypoxia genes (VEGFA, EGLN3) and glycolysis genes (HK2, PFKFB3), higher in foci of CXCL8"
+
+[[sets]]
+name = "Exhausted T cells"
+genes = ["HAVCR2", "LAG3", "CTLA4", "PDCD1", "PRF1"]
+about = "Inhibitory receptors, with a cytotoxic gene (PRF1)"
+
+[[sets]]
+name = "Regulatory T cells"
+genes = ["CD4", "FOXP3", "IL2RA", "CTLA4"]
+about = "In tumour nests and in stroma"

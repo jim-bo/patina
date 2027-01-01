@@ -1,0 +1,22 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-myeloma-evolution"
+paper = "Koops et al. 2026"
+url = "https://doi.org/10.1158/2643-3230.bcd-26-0080"
+tissue = "multiple myeloma"
+
+[[sets]]
+name = "Activated or exhausted CD8 T cells"
+genes = ["CD69", "RGS1", "LAG3", "TOX"]
+about = "This cluster was enriched in dense nodules of plasma cells"
+
+[[sets]]
+name = "Vessels and stroma of dense nodules"
+genes = ["PLVAP", "CD276", "THY1", "MCAM"]
+about = "Higher in endothelial cells (PLVAP, CD276, THY1) and stromal cells (THY1, MCAM) where plasma cells are dense"
+
+[[sets]]
+name = "Neutrophils by maturity"
+genes = ["ELANE", "MPO", "LTF", "MMP9", "FCGR3B"]
+about = "Progenitors (ELANE, MPO), late immature (LTF, MMP9) and mature (FCGR3B) neutrophils"

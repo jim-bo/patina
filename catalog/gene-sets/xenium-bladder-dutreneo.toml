@@ -1,0 +1,12 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-bladder-dutreneo"
+paper = "Grande et al. 2026"
+url = "https://doi.org/10.1016/j.xcrm.2026.102878"
+tissue = "bladder cancer"
+
+[[sets]]
+name = "Immune checkpoints"
+genes = ["CD274", "PDCD1", "CTLA4", "LAG3", "HAVCR2"]
+about = "PD-L1, PD-1, CTLA-4, LAG-3 and TIM-3: which cells have them, and where, differed between responders and non-responders"

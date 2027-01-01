@@ -1,0 +1,25 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-gbm-niches"
+paper = "Sonpatki et al. 2026"
+url = "https://doi.org/10.1038/s41467-026-69716-2"
+tissue = "glioblastoma"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Glioblastoma",
+    "Glioblastoma, added genes",
+]
+
+[[sets]]
+name = "Oligodendrocytes, vessels and immune cells"
+genes = ["PLP1", "OPALIN", "GSN", "VWF", "PTPRC"]
+about = "Oligodendrocytes (PLP1) and two of their states (OPALIN, GSN), vessels (VWF) and immune cells (PTPRC)"
+
+[[sets]]
+name = "Vessels and immune cells"
+genes = ["ESM1", "PLVAP", "ACTA2", "CD68", "IL7R"]
+about = "Vascular genes (ESM1, PLVAP, ACTA2) and immune genes (CD68, IL7R)"

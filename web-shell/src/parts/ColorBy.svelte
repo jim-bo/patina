@@ -54,6 +54,7 @@
     find = "";
     reading = null;
     several = false;
+    every = false;
     set = [];
   });
   $effect(() => {
@@ -71,6 +72,39 @@
       .catch(() => gone || (found = []));
     return () => (gone = true);
   });
+  // Sets of genes to see together, from the run's paper and from others.
+  // Typing finds sets of any study too, by gene, name or cancer.
+  let sets = $state([]);
+  let set_shown = $state(null);
+  let every = $state(false);
+  const FEW = 6;
+  const colours = $derived(all.map((g) => g.column).join());
+  $effect(() => {
+    const search = find.trim();
+    colours;
+    if (!genes) return void ((sets = []), (set_shown = null));
+    let gone = false;
+    run("genes.sets", { search })
+      .then((r) => gone || ((sets = r.sets), (set_shown = r.shown)))
+      .catch(() => gone || ((sets = []), (set_shown = null)));
+    return () => (gone = true);
+  });
+  // The ones on show, under what they have in common.
+  const groups = $derived.by(() => {
+    const out = [];
+    for (const s of every ? sets : sets.slice(0, FEW)) {
+      if (out.at(-1)?.heading !== s.heading) out.push({ heading: s.heading, sets: [] });
+      out.at(-1).sets.push(s);
+    }
+    return out;
+  });
+  const isShown = (s) => s.name === set_shown?.name && s.url === set_shown?.url;
+  async function chooseSet(s) {
+    reading = s.name;
+    const ok = await act("detections.color-by", s.show);
+    reading = null;
+    if (ok) find = "";
+  }
   async function show(genes, wait) {
     const [first, ...rest] = genes;
     reading = wait ?? "class";
@@ -117,6 +151,9 @@
       <ul class="genes" aria-label="Genes in colour">
         {#each all as g, i (g.column)}<li><i class="dot" style:background={colour(g)}></i><b class="grow">{bare(g.column)}</b><small>full at {top(g, i)}</small><button class="icon" aria-label="Take away {bare(g.column)}" title="Take away {bare(g.column)}" disabled={!!reading} onclick={() => drop(g)}><Icon name="close" size={14} /></button></li>{/each}
       </ul>
+      {#if set_shown}
+        <p class="facts" role="status"><b>{set_shown.name}</b>: {set_shown.about}.{set_shown.lacks ? ` ${set_shown.lacks}.` : ""} <a href={set_shown.url} target="_blank" rel="noopener">{set_shown.source}</a></p>
+      {/if}
     {:else if by?.groups?.length}
       <div class="line"><span class="grow">Coloured by <b>neighbourhood group</b></span><button class="quiet" onclick={() => show([])}>Clear</button></div>
     {:else if by}
@@ -126,11 +163,30 @@
       <p class="facts">{singleNote}</p>
     {/if}
     <input type="search" bind:value={find} onkeydown={enter} placeholder={many && by ? "Add a gene" : "Colour cells by a gene"} aria-label="Find a gene to colour the cells by" autocomplete="off" autocapitalize="off" spellcheck="false" />
-    <p class="facts" role="status">{reading && reading !== "class" ? "Reading its counts…" : all.length >= MOST ? `${MOST} genes at most. Take one away to add another.` : many && all.length < 2 && !find.trim() ? "Add up to 5 genes. Each gets a colour of its own:" : find.trim() ? (found.length ? "" : `None of the ${genes.toLocaleString()} genes of this ${whole ? "run" : "panel"} has that in its name. Try the symbol of the gene.`) : `Most found of ${genes.toLocaleString()} genes:`}</p>
-    <div class="chips" role="group" aria-label="Genes" bind:this={chips}>
-      {#each found as g (g.id)}<button aria-pressed={all.some((o) => bare(o.column) === g.name)} disabled={!!reading || (many && (all.length >= MOST || all.some((o) => bare(o.column) === g.name)))} title="{g.id}: {g.total.toLocaleString()} transcripts in {g.cells.toLocaleString()} cells" onclick={() => choose(g.id)}>{g.name}</button>{/each}
-    </div>
+    {#if find.trim()}{@render geneList()}{@render setList()}{:else}{@render setList()}{@render geneList()}{/if}
     {#if together}<p class="facts">{togetherNote}</p>{/if}
     {#if publicSite()}<p class="facts"><a href={brightfield ? "/docs/visium-hd.html#what-the-colours-mean" : "/docs/xenium.html#what-the-colours-mean"} target="_blank" rel="noopener">What the colours and counts mean</a></p>{/if}
   </section>
 {/if}
+
+{#snippet geneList()}
+    <p class="facts" role="status">{reading && reading !== "class" ? "Reading its counts…" : all.length >= MOST ? `${MOST} genes at most. Take one away to add another.` : many && all.length < 2 && !find.trim() ? "Add up to 5 genes. Each gets a colour of its own:" : find.trim() ? (found.length ? "" : `None of the ${genes.toLocaleString()} genes of this ${whole ? "run" : "panel"} has that in its name. Try the symbol of the gene.`) : `Most found of ${genes.toLocaleString()} genes:`}</p>
+    <div class="chips" role="group" aria-label="Genes" bind:this={chips}>
+      {#each found as g (g.id)}<button aria-pressed={all.some((o) => bare(o.column) === g.name)} disabled={!!reading || (many && (all.length >= MOST || all.some((o) => bare(o.column) === g.name)))} title="{g.id}: {g.total.toLocaleString()} transcripts in {g.cells.toLocaleString()} cells" onclick={() => choose(g.id)}>{g.name}</button>{/each}
+    </div>
+{/snippet}
+
+{#snippet setList()}
+    {#if sets.length}
+      <div class="sets" role="group" aria-label="Gene sets">
+        <b>Gene sets from papers</b>
+        {#each groups as g (g.heading)}
+          <small>{g.heading}</small>
+          <div class="chips">
+            {#each g.sets as s (s.url + s.name)}<button aria-pressed={isShown(s)} disabled={!!reading} title="{s.genes.map((g) => g.gene).join(", ")}. {s.about}.{s.lacks ? ` ${s.lacks}.` : ""} {s.source}" onclick={() => chooseSet(s)}>{s.name}</button>{/each}
+          </div>
+        {/each}
+        {#if sets.length > FEW}<button class="quiet" aria-expanded={every} onclick={() => (every = !every)}>{every ? "Show fewer" : `Show all ${sets.length} sets`}</button>{/if}
+      </div>
+    {/if}
+{/snippet}

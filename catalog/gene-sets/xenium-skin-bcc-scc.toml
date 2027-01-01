@@ -1,0 +1,22 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-skin-bcc-scc"
+paper = "Naara et al. 2026"
+url = "https://doi.org/10.1016/j.cell.2026.07.031"
+tissue = "skin cancer"
+
+[[sets]]
+name = "Kinds of macrophages"
+genes = ["CD163", "CXCL9", "APOE", "CXCL12"]
+about = "Interferon-responsive (CXCL9) and lipid-associated (APOE) macrophages; CXCL12 was high in another group. CD163 is in several groups"
+
+[[sets]]
+name = "CD8 T cells: cytotoxic and exhausted"
+genes = ["CD8A", "GZMB", "PRF1", "PDCD1", "CTLA4"]
+about = "In immunosuppressed patients the cytotoxic genes (GZMB, PRF1) were lower and the genes of exhaustion (PDCD1, CTLA4) higher"
+
+[[sets]]
+name = "Inflammatory fibroblasts"
+genes = ["PDGFRA", "THY1", "CXCL12", "CCL19"]
+about = "Found beside T cells in the tissue"

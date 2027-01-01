@@ -157,6 +157,23 @@ pub fn run_name(image: &Path) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// The dataset that the run of `image` is from, and what the catalog calls
+/// it there, if it was fetched from the catalog.
+pub fn run_dataset(image: &Path) -> Option<(String, String)> {
+    let of = image.ancestors().skip(1).take(2);
+    let mut from = of.filter_map(|d| std::fs::read_to_string(d.join(DONE)).ok());
+    let text = from.next()?;
+    let url = text.lines().next()?;
+    crate::builtin().iter().find_map(|e| {
+        if e.source.adapter != "xenium" {
+            return None;
+        }
+        let table = crate::table::table(e).ok()??;
+        let row = table.find("url", url)?;
+        Some((e.id.clone(), table.get(row, "slide").to_owned()))
+    })
+}
+
 fn on_disk(p: &Path, e: impl std::fmt::Display) -> FetchError {
     FetchError::Disk(format!("{}: {e}", p.display()))
 }

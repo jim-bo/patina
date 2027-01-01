@@ -1,0 +1,22 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-hnscc-bintrafusp"
+paper = "Hoffmann et al. 2026"
+url = "https://doi.org/10.1172/jci198718"
+tissue = "head and neck cancer"
+
+[[sets]]
+name = "Activated fibroblasts"
+genes = ["LRRC15", "CTHRC1", "COL11A1", "MMP11"]
+about = "LRRC15+ fibroblasts, which the treatment reduced"
+
+[[sets]]
+name = "Inflammatory fibroblasts"
+genes = ["MME", "IL24", "CXCL1", "IL6"]
+about = "The CD10+ fibroblasts of the paper (MME is the gene of CD10)"
+
+[[sets]]
+name = "Response to interferon gamma"
+genes = ["CXCL9", "IDO1", "MMP12", "GBP1"]
+about = "Rose in all kinds of cells after treatment, most in macrophages and dendritic cells"

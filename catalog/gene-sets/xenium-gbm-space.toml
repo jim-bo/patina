@@ -1,0 +1,25 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-gbm-space"
+paper = "de Jong et al. 2026"
+url = "https://doi.org/10.1038/s41586-026-11234-8"
+tissue = "glioblastoma"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Glioblastoma",
+    "Glioblastoma, added genes",
+]
+
+[[sets]]
+name = "From developmental to hypoxic tumour cells"
+genes = ["PDGFRA", "AQP4", "ITGB1", "SERPINE1", "HILPDA"]
+about = "Oligodendrocyte-like (PDGFRA), astrocyte-progenitor-like (AQP4), gliosis-like (ITGB1, SERPINE1) and hypoxic (HILPDA) tumour cells"
+
+[[sets]]
+name = "Resident and infiltrating myeloid cells"
+genes = ["P2RY12", "CX3CR1", "CD163", "STAB1", "CD14"]
+about = "Resident and pro-inflammatory cells (P2RY12, CX3CR1); infiltrating and anti-inflammatory cells (CD163, STAB1, CD14)"

@@ -1,0 +1,17 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-breast-xen-spat"
+paper = "Joseph et al. 2026"
+url = "https://doi.org/10.3390/genes17111333"
+tissue = "breast cancer"
+
+[[sets]]
+name = "Proliferation and MMP11"
+genes = ["MMP11", "MKI67", "RRM2", "TOP2A", "CCNB1"]
+about = "Transcripts that the authors mapped in DCIS and in breast tissue without cancer"
+
+[[sets]]
+name = "Macrophages near and away from tumour"
+genes = ["HAVCR2", "WNT5A", "MRC1", "FCER1A"]
+about = "HAVCR2 and WNT5A were higher in macrophages near tumour cells, MRC1 and FCER1A in those at the margin"

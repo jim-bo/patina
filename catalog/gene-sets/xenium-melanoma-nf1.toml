@@ -1,0 +1,30 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-melanoma-nf1"
+paper = "Ibrahim et al. 2026"
+url = "https://doi.org/10.1186/s12943-026-02781-9"
+tissue = "melanoma"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Skin melanoma",
+    "Primary dermal melanoma, Prime 5K",
+]
+
+[[sets]]
+name = "T cell chemokines"
+genes = ["CXCL9", "CXCL10", "CXCL11", "CXCL13"]
+about = "They attract T cells, and were lower in melanomas with an NF1 mutation"
+
+[[sets]]
+name = "Immune checkpoints"
+genes = ["PDCD1", "CD274", "CTLA4", "LAG3", "HAVCR2"]
+about = "Immune-inhibiting genes, lower in melanomas with an NF1 mutation"
+
+[[sets]]
+name = "Antigen presentation"
+genes = ["TAP1", "TAP2", "CANX", "CIITA"]
+about = "Genes that let cells show antigens to T cells, lower in the tumour cells of melanomas with an NF1 mutation"

@@ -26,6 +26,7 @@ How it works today: [Xenium runs](../docs/xenium.md).
 | 5. No false pen marks from the PHI check on Xenium images | Done, on nine test images: where ink can't be told from tissue, a person is asked to look | [#644](https://github.com/jim-bo/patina/pull/644) |
 | 6. Every openly available cancer Xenium dataset in the [data catalog](../docs/datasets.md) | Done, Mac app only: 80 datasets, 990 runs. [Left out](../docs/reference/catalog.md#xenium-runs-xenium): those that need a sign-in, and those without an image or cells. 31 runs were opened, and their counts match the published files | [#648](https://github.com/jim-bo/patina/pull/648) |
 | 7. A few runs in the browser, also on a phone: image, cells, and colours by any gene | Done: four small runs are on [patina.bio](https://patina.bio/app/#/catalog/xenium-10x) since 2026-12-27 | [#673](https://github.com/jim-bo/patina/pull/673) |
+| 8. Sets of genes to see together, from the datasets' papers ([design](designs/gene-sets.md)) | Done in the Mac app and the browser: 73 sets from 29 studies. No specialist has checked them | @@PR@@ |
 
 ## Not tried yet
 
