@@ -102,7 +102,8 @@
     <h3>{title}</h3>
     {#each all as t, k (k)}
       <details bind:this={tables[found.published.indexOf(t)]}>
-        <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{t.rows?.length ? many(t.rows.length, "row") : many(t.values.length, "value")}</small></summary>
+        <summary>{t.table}{t.sample ? `, sample ${t.sample}` : ""} <small>{t.rows?.length ? many(t.rows.length, "row") : many(t.values.length, "value")}{t.changed ? ", counted before the cells changed" : ""}</small></summary>
+        {#if t.changed}<p class="differs">The cells on this slide have changed since they were counted.</p>{/if}
         <table><tbody>{#each t.values as [column, value], n (n)}{@const on = column === t.image_column && onImage(t)}<tr><th scope="row">{column}</th>{#if on}<td><a href={linkTo(project, on)}>{nameOf(on)}</a></td>{:else}<td title={whole(t, value)}>{text(t, value)}</td>{/if}</tr>{/each}</tbody></table>
         {#if t.columns?.length}
           <WideTable label="{t.table}, row by row"><table><thead><tr>{#each t.columns as c (c)}<th scope="col">{c}</th>{/each}</tr></thead><tbody>{#each t.rows as r, n (n)}<tr>{#each r as v, i (i)}<td title={whole(t, v)}>{text(t, v)}</td>{/each}</tr>{/each}</tbody></table></WideTable>

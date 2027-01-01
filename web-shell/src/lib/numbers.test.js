@@ -4,6 +4,7 @@ import { measuredText, publishedText } from "./numbers.js";
 
 test("a measured number is rounded, and nothing else is touched", () => {
   for (const [from, to] of [
+    ["39.23076923076923", "39.2"],
     ["12.340000000000001", "12.3"],
     ["1.23456789", "1.23"],
     ["0.012345678", "0.0123"],

@@ -162,7 +162,7 @@ const page = () => window.patina.page();
 const pause = () => new Promise((r) => setTimeout(r, 50));
 
 /// The scan the viewer holds: its route key, project, and the last link
-/// (key, series, slice, window) it was opened or moved by.
+/// (key, series, slice, window, visit) it was opened or moved by.
 let held = null;
 /// Scans opened since the viewer last closed one. It shows them again as
 /// they were left, so where the site says to start is for the first time.
@@ -207,7 +207,10 @@ async function settle(w) {
     return !!p?.slide && p.place?.slide === w.slide && p.place?.project === w.project && !p.place?.browser;
   };
   const holds = () => !!(held && page()?.series);
-  if (w.scan && !(holds() && held.key === w.scan.key && held.series === w.scan.series)) {
+  // The address names the series of a study once it is up; before that, it
+  // is the one it opened with.
+  const sameSeries = () => held.series === w.scan.series || !w.scan.series || page().series.uids?.[page().series.current] === w.scan.series;
+  if (w.scan && !(holds() && held.key === w.scan.key && sameSeries())) {
     if (!page()?.series) seen.clear();
     const start = seen.has(w.scan.key) ? {} : (w.scan.start ?? {});
     const slice = w.scan.slice ?? start.slice;
@@ -220,7 +223,10 @@ async function settle(w) {
     // A link to a slice of the scan already open.
     if (w.scan.link !== held.link) {
       held.link = w.scan.link;
-      if (w.scan.slice != null) await run("series.slice", { index: w.scan.slice });
+      const at = page().series;
+      if (w.scan.slice != null && w.scan.slice !== at.slice) await run("series.slice", { index: w.scan.slice });
+      // One that shows already keeps its name ("Lung").
+      if (at.window && w.scan.window && sameWindow(w.scan.window, at.window)) w.scan.window = null;
     } else w.scan.window = null;
   }
   if (w.slide) {
@@ -238,9 +244,14 @@ async function settle(w) {
 
 const sameView = (a, b) => !!b && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - b[1]) <= 1 && Math.abs(a[2] / b[2] - 1) < 1e-3;
 
+/// The same window, as far as an address says.
+export const sameWindow = (a, b) => a.every((n, i) => Math.abs(n - b[i]) <= 1e-4 * Math.max(Math.abs(n), Math.abs(a[0])));
+
 /// Wait until the scan's series are listed and a slice is on screen.
 async function firstSlice(w) {
   let wl = w.scan.window;
+  // The page hears of the window a moment after it is set.
+  let setting = 10;
   // It was on its way: once it is gone again, that failed.
   let coming = false;
   for (let i = 0; i < 1200 && want === w; i++) {
@@ -248,6 +259,12 @@ async function firstSlice(w) {
     if (wl && s && !s.opening && !s.error) {
       await run("series.window", { width: wl[0], center: wl[1] });
       wl = null;
+      await pause();
+      continue;
+    }
+    if (s?.window && w.scan.window && !wl && !sameWindow(w.scan.window, s.window) && setting-- > 0) {
+      await pause();
+      continue;
     }
     if (s && !s.opening && (s.loaded > 0 || s.error)) break;
     coming ||= !!s;

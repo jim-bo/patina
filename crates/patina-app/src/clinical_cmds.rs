@@ -252,6 +252,32 @@ fn people(
     Ok((people, read))
 }
 
+/// The patients of the project's tables who have no image, or of those of the
+/// projects that were read.
+fn imageless(
+    ctx: &Ctx,
+    read: Option<&[Place]>,
+    text: &str,
+) -> Result<Option<clinical_stats::Imageless>, String> {
+    let ids: Vec<patina_core::project::ProjectId> = match read {
+        None => vec![ctx.1.clone()],
+        Some(places) => places.iter().map(|p| p.id.as_str().into()).collect(),
+    };
+    let mut out: Option<clinical_stats::Imageless> = None;
+    for id in ids {
+        let tables = block_on(ctx.0.list_clinical(&id)).map_err(e)?;
+        if tables.is_empty() {
+            continue;
+        }
+        let images = block_on(ctx.0.images(&id)).map_err(e)?;
+        out = match (out, clinical_stats::imageless(&tables, &images, text)) {
+            (Some(a), Some(b)) => Some(a.and(b)),
+            (a, b) => a.or(b),
+        };
+    }
+    Ok(out)
+}
+
 fn measures(args: &Value) -> Result<Measures, String> {
     let get = |k: &str, or: Value| args.get(k).cloned().unwrap_or(or);
     serde_json::from_value(json!({
@@ -311,7 +337,8 @@ fn summary(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     ask.check()?;
     let also = [&*ask.by, &*ask.x, &*ask.y];
     let (all, read) = people(&ctx, args, (&ask.measures, &who, &also))?;
-    let sum = clinical_stats::summary(&all, &who, &ask);
+    let mut sum = clinical_stats::summary(&all, &who, &ask);
+    sum.imageless = imageless(&ctx, read.as_deref(), &who.text)?;
     let mut out = serde_json::to_value(sum).map_err(|err| err.to_string())?;
     if let Some(read) = read {
         out["projects"] = json!(read);
@@ -444,6 +471,9 @@ fn patients(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     if !who.filters.is_empty() {
         out["fitting"] = clinical_stats::fitting(&shown, &who);
     }
+    if let Some(none) = imageless(&ctx, read.as_deref(), &who.text)? {
+        out["imageless"] = json!(none);
+    }
     if let Some(read) = read {
         out["projects"] = json!(read);
     }
@@ -511,7 +541,8 @@ impl Extension for ClinicalCommands {
                 Menu::File,
                 json!({"type": "object"}),
                 |v, _| {
-                    let all = tables(&project(v)?)?;
+                    let ctx = project(v)?;
+                    let all = block_on(ctx.0.tables_by_patient(&ctx.1)).map_err(e)?;
                     Ok(all.iter().map(about).collect())
                 },
             )
@@ -549,7 +580,7 @@ impl Extension for ClinicalCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. With filters, fitting has for each patient shown the ids of the slides that fit: a patient's samples can differ, so use those and not all of their slides."),
+            .describe("The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. With filters, fitting has for each patient shown the ids of the slides that fit: a patient's samples can differ, so use those and not all of their slides. imageless names the patients of the tables that no slide or scan is of: they are in no number here. A measured number with changed was counted before the slide's cells last changed: count them again (clinical.count-cells) before you report it."),
         );
         #[cfg(not(target_arch = "wasm32"))]
         r.add(

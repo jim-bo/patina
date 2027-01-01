@@ -441,6 +441,11 @@ pub struct Slide {
     /// Its agent notes in numbers, as last saved.
     #[serde(default, skip_serializing_if = "crate::notes::Tally::is_empty")]
     pub notes: crate::notes::Tally,
+    /// Another text each time the cells stored for it are saved, so that what
+    /// was counted in them can tell that they have changed. `None` without
+    /// any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cells: Option<String>,
     #[serde(default)]
     pub has_thumbnail: bool,
     #[serde(default)]
@@ -1605,11 +1610,17 @@ pub trait ProjectStore: MaybeSendSync {
         Ok(tables)
     }
 
+    /// Its slides and every scan it has, by which its patients are known.
+    async fn images(&self, project: &ProjectId) -> Result<Vec<Slide>> {
+        let mut images = self.query_slides(project, &SlideQuery::default()).await?;
+        images.extend(crate::scans::as_images(&self.list_scans(project).await?));
+        Ok(images)
+    }
+
     /// Its patients: of its slides and of every scan it has, with what the
     /// tables say about them.
     async fn list_patients(&self, project: &ProjectId) -> Result<Vec<Patient>> {
-        let mut images = self.query_slides(project, &SlideQuery::default()).await?;
-        images.extend(crate::scans::as_images(&self.list_scans(project).await?));
+        let images = self.images(project).await?;
         let tables = self.list_clinical(project).await?;
         Ok(crate::clinical::patients(&tables, &images))
     }

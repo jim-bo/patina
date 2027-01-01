@@ -54,7 +54,7 @@ impl LinkMode {
         })
     }
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Off => "off",
             Self::Screen => "screen",

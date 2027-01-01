@@ -1,7 +1,7 @@
 <script>
   // Which of the numbers that Patina measured on scans and slides are shown
   // beside the patients' own. There can be thousands, so each is chosen.
-  import { pts, addNumber, dropNumber, nameOf } from "../lib/patients.svelte.js";
+  import { pts, addNumber, dropNumber, hidden, nameOf } from "../lib/patients.svelte.js";
   import Icon from "./Icon.svelte";
   let table = $state("");
   const all = $derived(pts.numbers ?? []);
@@ -25,9 +25,11 @@
     {/each}
     {#if pts.measured.length}<label class="only"><input type="checkbox" bind:checked={pts.checked} /> Only what a person checked</label>{/if}
   </div>
+  {#each hidden() as field (field)}<p class="none" role="note">No person has checked any of these: {nameOf(field)}.</p>{/each}
 {/if}
 
 <style>
+  .none { border-left: 3px solid #e9b35a; padding: 2px 0 2px 12px; margin: 0 0 14px; overflow-wrap: anywhere; }
   .measured { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; } .measured > span { color: var(--muted); }
   label { flex-direction: row; align-items: center; gap: 6px; max-width: 100%; } select { max-width: 260px; min-width: 0; }
   .chip { display: flex; align-items: center; gap: 6px; max-width: 100%; white-space: normal; text-align: left; border-radius: 16px; padding: 4px 10px 4px 12px; }

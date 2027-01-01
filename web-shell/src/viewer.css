@@ -213,6 +213,7 @@ input[type="range"] { accent-color: var(--acc); } input[type="checkbox"] { accen
   .stage-tip.selecting { display: flex; align-items: center; gap: 12px; padding-right: 8px; } .stage-tip button { pointer-events: auto; flex: none; background: #1d4a40; color: #fff; border-radius: 7px; padding: 6px 12px; font-weight: 600; }
   .canvas.phone .dock .wide.other { flex: none; width: auto; padding: 6px 14px; background: #1d4a40; color: #fff; font-weight: 600; }
   .palette li[aria-disabled="true"] button { opacity: .5; cursor: default; } .palette li small { margin-left: 8px; }
+  @media (max-width: 720px) { .palette li button { flex-wrap: wrap; } .palette li span { flex-basis: 100%; } .palette li[aria-disabled="true"] small { margin-left: 0; white-space: normal; } }
   .review .primary { justify-self: start; background: #2f7d6d; color: #fff; padding: 8px 14px; border-radius: 8px; font-weight: 600; }
   .verdict { grid-template-columns: repeat(2, 1fr); }
   .phone .acct > button { height: 46px; }

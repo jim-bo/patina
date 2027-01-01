@@ -135,6 +135,22 @@ try {
   await box(page).getByRole("button", { name: "Import" }).click();
   await counts(page, "60 patients");
   step("a file is imported after saying what it holds, without the names in it");
+  // Issue 1153: the 61st has no image, so nothing here counts them.
+  const none = (who = "1 patient") => says(page, `${who} in follow-up has no slide or scan here and is not counted: DEMO-999.`);
+  await none();
+  await page.getByRole("link", { name: "Patients", exact: true }).click();
+  await none();
+  await page.getByPlaceholder("Find a patient by name").fill("999");
+  await counts(page, "0 of 60 patients");
+  await none("1 patient with such a name");
+  await shot(page, "no-image");
+  await page.getByPlaceholder("Find a patient by name").fill("demo-004");
+  await counts(page, "1 of 60 patients");
+  await page.locator("[role=note]").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Show all patients" }).click();
+  await page.getByRole("link", { name: "Summary", exact: true }).click();
+  await chart(page, "Stage group").waitFor();
+  step("a patient of the table without an image is named, and found by a search");
 
   // ---- the summary ----
   const stage = chart(page, "Stage group");
@@ -249,7 +265,17 @@ try {
   await page.getByRole("button", { name: /^Volume, Liver on CT/, exact: false }).last().click();
   await page.getByRole("columnheader", { name: /Volume, Liver on CT ↑/ }).waitFor();
   await page.getByRole("cell", { name: "1,101,000; 1,102,001" }).waitFor();
+  // Issue 1139: the list tells those that nobody checked from the others.
+  const beside = (one) => one.locator("tbody td").filter({ hasText: /^1,471,12\d\s*not checked$/ });
+  await beside(page).waitFor();
+  assert.equal(await page.getByRole("cell", { name: "1,101,000; 1,102,001", exact: true }).count(), 1, "those a person checked say nothing");
+  await page.getByText("“Not checked”: no person has checked the outline or the cells", { exact: false }).waitFor();
   await shot(page, "measured-table");
+  await page.setViewportSize(PHONE);
+  await beside(page).scrollIntoViewIfNeeded();
+  await shot(page, "measured-table-phone");
+  await fits(page, "the patients' measured numbers on a phone");
+  await page.setViewportSize(LAPTOP);
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as a table (CSV)" }).click()]);
   const lines = readFileSync(await file.path(), "utf8").trim().split("\n");
   assert.ok(lines[0].includes('"Volume, Liver on CT (mm³)"') && lines[0].includes("Outline checked") === false, lines[0]);
@@ -411,8 +437,43 @@ try {
   await page.getByLabel("Measured on").waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await page.getByLabel("Measured on").waitFor();
-  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: /^Stop showing Lymphocyte/ }).first().click();
   step("cells on slides are counted in outlines and charted, and that can be undone");
+  // Issue 1152: the cells of a slide are other ones now.
+  const changed = patients[12];
+  const other12 = await fetch(`${origin}/api/v1/projects/${id}/slides/${at(changed).id}/detections`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/octet-stream" }, body: cells(50) });
+  assert.ok(other12.ok, await other12.text());
+  await page.goto(`${origin}/app/${project}/patients`);
+  await page.reload();
+  const old = page.getByText("Cells in outlines of Tumor: the cells on 1 slide have changed since they were counted.");
+  await old.waitFor();
+  await page.getByLabel("Measured on").selectOption({ label: "Cells in outlines of Tumor" });
+  await page.getByLabel("Add a measurement").selectOption({ label: "Lymphocyte: share of cells, %" });
+  const row = page.getByRole("row", { name: new RegExp(changed.id) });
+  await row.getByText("counted before cells changed").waitFor();
+  assert.equal(await page.locator("tbody").getByText("counted before cells changed").count(), 1);
+  await shot(page, "cells-changed");
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as a table (CSV)" }).click()]);
+  const [top, ...rest] = readFileSync(await saved.path(), "utf8").trim().split("\n");
+  const since = top.replaceAll(/"[^"]*"/g, (q) => q.replaceAll(",", ";")).split(",").findIndex((h) => h.includes("cells changed since"));
+  assert.ok(since > 0, top);
+  assert.equal(rest.filter((l) => l.includes(",yes")).length, 1, "the file says so of one slide");
+  // Nobody checked any of these numbers: the column stays and says so.
+  await page.getByLabel("Only what a person checked").check();
+  await page.getByText("No person has checked any of these: Lymphocyte: share of cells, Cells in outlines of Tumor.").waitFor();
+  await page.getByRole("columnheader", { name: /Lymphocyte: share of cells/ }).waitFor();
+  await row.getByText("not checked", { exact: true }).waitFor();
+  await shot(page, "none-checked");
+  await page.getByLabel("Only what a person checked").uncheck();
+  await page.goto(`${origin}/app/${project}/patients/${changed.id}?study=demo-ct`);
+  await page.locator("summary").filter({ hasText: "counted before the cells changed" }).click();
+  await says(page, "The cells on this slide have changed since they were counted.");
+  await page.goto(`${origin}/app/${project}/patients`);
+  await old.waitFor();
+  await page.getByRole("button", { name: "Count again" }).click();
+  await old.waitFor({ state: "detached", timeout: 30000 });
+  await page.waitForFunction(() => !document.querySelector("tbody")?.innerText.includes("counted before"));
+  while (await page.getByRole("button", { name: /^Stop showing Lymphocyte/ }).count()) await page.getByRole("button", { name: /^Stop showing Lymphocyte/ }).first().click();
+  step("numbers counted from cells that have changed since say so, and can be counted again");
 
   // ---- all projects ----
   // Another study, and the first ten patients of the one above once more.

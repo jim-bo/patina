@@ -13,12 +13,12 @@
   // of actions. Panel contents live in ../parts and don't know where they
   // are placed.
   import { untrack } from "svelte";
-  import { route, href, replaceView, replaceGene, replaceChannels, replaceCompare, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
+  import { route, href, replaceView, replaceGene, replaceChannels, replaceCompare, replaceSlice, readdress, classicViewer, catalogPage } from "../lib/router.svelte.js";
   import { api } from "../lib/api.js";
   import { checks as slideChecks, isBlind, loadChecks, waits } from "../lib/checks.svelte.js";
   import { checksOf } from "../lib/scanruns.svelte.js";
   import { session, signOut, displayName, viewOnly, publicSite, hasOwn, signInUrl, saysViewOnly } from "../lib/session.svelte.js";
-  import { viewer, startViewer, show, run, reason, isOn } from "../lib/viewer.svelte.js";
+  import { viewer, startViewer, show, sameWindow, run, reason, isOn } from "../lib/viewer.svelte.js";
   import { ui, drawn, qcOutlines, act, openNote, say, sayUnsaved, elsewhere, unlock, lockedPassed, stepped, closeProblem, countsText, drawnText, messages, closeMessage, tasks, scanOnly as onlyScan, TITLE, setTask, selectedFeature, isLocked, hasCells, areTiles, multichannel } from "../lib/shell.svelte.js";
   import { usage, countsUsage, startUsage, closeNotice } from "../lib/usage.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
@@ -120,8 +120,8 @@
   /// What the viewer opens for a scan's key. A view-only site keeps the
   /// slice headers of the public series it links to, so the first slice
   /// shows without reading every file; its own list says where to start.
-  async function scanAt({ scan: key, project, series, slice, window: wl }) {
-    const link = [key, slice, wl].join();
+  async function scanAt({ scan: key, project, series, slice, window: wl, visit }) {
+    const link = [key, slice, wl, visit].join();
     if (key.startsWith("study:")) return { key, series, slice, link, window: wl, open: { project, study: key.slice(6), ...(series ? { series } : {}) } };
     const site = await siteScan(key);
     const index = site ? { index: `/radiology/${key.replace(/^idc:/, "")}.json` } : {};
@@ -145,7 +145,7 @@
   // Start the wasm on first visit, then follow the address bar.
   $effect(() => {
     if (route.name !== "viewer" || !canvas) return;
-    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, check: route.check, scan: route.scan, series: route.series, slice: route.slice, window: route.window };
+    const at = { project: route.project, slide: route.slide, view: route.view, note: route.note, check: route.check, scan: route.scan, series: route.series, slice: route.slice, window: route.window, visit: route.visit };
     again;
     let left = false;
     opening = true;
@@ -547,24 +547,57 @@
   });
   // And the slide it is compared with, which a link brings back.
   const otherSlide = $derived(viewer.page?.mode === "compare" ? (viewer.page.panes?.find((p) => p.pane === 1)?.slide ?? null) : null);
+  const otherAt = $derived(otherSlide ? JSON.stringify([otherSlide, viewer.page.panes.find((p) => p.pane === 1).view, viewer.page.link]) : null);
   let bringing = $state(false);
-  async function compareWith(id) {
+  async function compareWith(id, { view, link }) {
     route.compare = null;
-    if (id === route.slide || id === otherSlide) return;
+    if (id === route.slide) return;
     bringing = true;
     try {
-      if ((await act("compare.open", { slide: id, pane: 1 })) === undefined) return;
-      if (ui.phone) await act("compare.layout", { rows: 2, cols: 1 });
-      for (let i = 0; i < 100 && otherSlide !== id; i++) await new Promise((r) => setTimeout(r, 50));
+      if (id !== otherSlide) {
+        if ((await act("compare.open", { slide: id, pane: 1 })) === undefined) return;
+        if (ui.phone) await act("compare.layout", { rows: 2, cols: 1 });
+        for (let i = 0; i < 100 && otherSlide !== id; i++) await new Promise((r) => setTimeout(r, 50));
+      }
+      if (!view || otherSlide !== id) return;
+      // Where it was, and only then linked, or it would move to the first.
+      await run("compare.link", { mode: "off" });
+      await run("compare.view", { pane: 1, center_px: view.slice(0, 2), zoom: view[2] });
+      if (!link || link === "off") return;
+      // What lined them up isn't in the address, and may not be kept here.
+      const pair = [id, route.slide].sort().join();
+      if (link === "registered" && !(await run("compare.state")).registrations.some((r) => [r.fixed, r.moving].map(String).sort().join() === pair)) {
+        return say("The slides in this link moved together through a registration that isn't kept here. They are where they were, but not linked.", null);
+      }
+      await run("compare.link", { mode: link });
+    } catch (e) {
+      say(e);
     } finally {
       bringing = false;
     }
   }
   $effect(() => {
-    if (slideUp && !route.scan && route.compare) untrack(() => compareWith(route.compare));
+    if (slideUp && !route.scan && route.compare) untrack(() => compareWith(route.compare, $state.snapshot(route.compareAt)));
   });
   $effect(() => {
-    if (slideUp && route.name === "viewer" && !route.scan && !route.compare && !bringing) replaceCompare(otherSlide);
+    if (slideUp && route.name === "viewer" && !route.scan && !route.compare && !bringing) replaceCompare(...JSON.parse(otherAt ?? "[null]"));
+  });
+
+  // And a scan's slice, with its window once that isn't the one it opened
+  // with. An Auto window settles by itself, which changes nothing here.
+  const slices = $derived(scanUp && viewer.page.series.slices ? viewer.page.series : null);
+  const sliceAt = $derived(slices ? JSON.stringify([route.scan, slices.uids.length > 1 ? slices.uids[slices.current] : null, slices.slice, slices.window, slices.preset]) : "");
+  const openedWith = new Map();
+  $effect(() => {
+    if (!sliceAt || route.name !== "viewer") return;
+    const [scan, series, slice, window, preset] = JSON.parse(sliceAt);
+    const key = `${scan}/${series}`;
+    if (!openedWith.has(key)) openedWith.set(key, untrack(() => route.window) ? null : { window, preset });
+    const first = openedWith.get(key);
+    const unchanged = !!first && first.preset === preset && (preset === "Auto" || sameWindow(first.window, window));
+    // Not for each slice gone through: browsers limit how often it changes.
+    const t = setTimeout(() => replaceSlice({ slice, window: unchanged ? null : window, series }), 200);
+    return () => clearTimeout(t);
   });
 
   // On a site that keeps no changes, the address holds the gene that the
@@ -598,17 +631,21 @@
     }
   }
   // The slide whose gene was asked for, and whether it came.
-  let asked = null, came = false;
+  let asked = null, came = false, visited = 0, before = null;
   $effect(() => {
     if (!publicSite() || opening || !counted || String(counted) !== route.slide) return;
-    if (asked !== counted) {
+    // Another slide, or an address with other genes for this one.
+    const anew = visited !== route.visit && route.gene && route.gene !== untrack(() => gene);
+    visited = route.visit;
+    if (asked !== counted || anew) {
+      before = anew && asked === counted ? gene : null;
       asked = counted;
       came = !route.gene;
       // Two genes of one name are told apart by their whole column.
       const names = (route.gene ?? "").split(",").slice(0, 5).map((g) => (/[( ]/.test(g) ? `Gene: ${g}` : g));
       if (names.some(Boolean)) untrack(() => showGenes(counted, names));
     }
-    came ||= !!gene;
+    came ||= !!gene && gene !== before;
     if (came) replaceGene(gene);
   });
 
@@ -638,10 +675,10 @@
   }
   $effect(() => {
     if (!channelsNow || following) return;
-    if (channelsOf !== route.slide) [channelsOf, opened, followed] = [route.slide, channelsNow, null];
+    if (channelsOf !== route.slide) [channelsOf, opened, followed] = [route.slide, channelsNow, 0];
     const link = route.channels;
-    if (link && link !== followed) {
-      followed = link;
+    if (link && route.visit !== followed) {
+      followed = route.visit;
       if (/^(none|\d+:[0-9a-f]{6}(,\d+:[0-9a-f]{6})*)$/.test(link) && link !== channelsNow) return void untrack(() => showChannels(link));
     }
     replaceChannels(channelsNow === opened ? null : channelsNow);

@@ -21,15 +21,21 @@ use crate::theme::tokens;
 pub fn read(store: &dyn ProjectStore, p: &ProjectId, s: &Slide) -> Result<OnSlide, String> {
     let cells = block_on(store.read_detections(p, &s.id)).map_err(|e| e.to_string())?;
     let cells = cells.unwrap_or_default();
-    let mut drawn = Vec::new();
+    let (mut drawn, mut size) = (Vec::new(), None);
     if !cells.is_empty() {
         let saved = block_on(store.load_annotations(p, &s.id)).map_err(|e| e.to_string())?;
         drawn = patina_core::geojson::parse(&saved.features)?.0;
+    }
+    // Says how much of an outline is on the slide.
+    if !drawn.is_empty() {
+        let file = crate::project::open_uri(&s.uri).ok();
+        size = file.and_then(|f| slide_cells::size_of(f.info()));
     }
     Ok(OnSlide {
         cells,
         drawn,
         microns_per_pixel: slide_cells::pixel_size(s),
+        size,
     })
 }
 
@@ -53,6 +59,8 @@ pub struct CellCount {
     like: Option<What>,
     /// The groups of the open slide, for when they are chosen again.
     learned: Option<Model>,
+    /// The ids of the only slides to look at; all of them where it is empty.
+    only: Vec<String>,
     job: Option<Job>,
     outcome: Option<Result<Report, String>>,
 }
@@ -66,19 +74,49 @@ impl CellCount {
         }
     }
 
+    /// The window that brings a table up to date, for these slides.
+    pub fn again(what: What, slides: Vec<String>) -> Self {
+        let (within, like) = match what {
+            What::Counts(within) => (within, None),
+            other => (String::new(), Some(other)),
+        };
+        Self {
+            within,
+            like,
+            only: slides,
+            ..Self::default()
+        }
+    }
+
     fn start(&mut self, p: &Session, ctx: &egui::Context) {
         let (tx, rx) = channel();
         let (store, id): (Arc<dyn ProjectStore>, _) = (p.store.clone(), p.id.clone());
-        let (slides, ctx) = (p.slides.clone(), ctx.clone());
+        let (only, ctx) = (self.only.clone(), ctx.clone());
         let within = || What::Counts(self.within.clone());
         let what = self.like.clone().unwrap_or_else(within);
         self.outcome = None;
         self.job = Some(Job {
             done: 0,
-            total: slides.len(),
+            total: match only.len() {
+                0 => p.slides.len(),
+                n => n,
+            },
             rx,
         });
         crate::awake::spawn(move || {
+            // Read now: which cells are counted is kept with the numbers.
+            let every = patina_core::project::SlideQuery::default();
+            let all = store.query_slides(&id, &every);
+            let mut slides = match block_on(all) {
+                Ok(all) => all,
+                Err(e) => {
+                    let _ = tx.send(News::Over(Box::new(Err(e.to_string()))));
+                    return ctx.request_repaint();
+                }
+            };
+            if !only.is_empty() {
+                slides.retain(|s| only.contains(&s.id));
+            }
             let look = |s: &Slide| read(store.as_ref(), &id, s);
             // Nobody listens any more once it was stopped.
             let work = slide_cells::run(&slides, &what, look, |_| {
@@ -212,7 +250,7 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session) -> Option<Model> {
             ui.add_space(8.0);
             let every = "All detected cells of a slide";
             let of = |c: &str| format!("Only those in outlines of {c}");
-            ui.add_enabled_ui(d.job.is_none(), |ui| {
+            ui.add_enabled_ui(d.job.is_none() && d.only.is_empty(), |ui| {
                 ui.horizontal(|ui| {
                     let l = ui.label("Which cells");
                     let now = if d.within.is_empty() { every.to_owned() } else { of(&d.within) };
@@ -233,6 +271,10 @@ pub fn dialog(ctx: &egui::Context, p: &mut Session) -> Option<Model> {
             } else {
                 "Overlapping outlines are counted once. There is no number per mm² where the cells were not searched for in all of the outlines."
             });
+            }
+            if !d.only.is_empty() {
+                ui.add_space(8.0);
+                ui.label(format!("Looks at {} again. Any other slides keep their numbers.", slides(d.only.len())));
             }
             ui.add_space(8.0);
             let mut stop = false;

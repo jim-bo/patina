@@ -7,18 +7,18 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use patina_stats::survival::{Followed, kaplan_meier, log_rank};
 use serde::{Deserialize, Serialize};
 
 use crate::clinical::{
-    self, Choice, Field, Kind, Level, Origin, Patient, Row, Table, Value, fields, same,
+    self, Choice, Field, Kind, Level, Origin, Patient, Row, Table, Value, case_of, fields, same,
 };
 use crate::clinical_import;
 use crate::measured::{self, Measures};
-use crate::project::SlideId;
+use crate::project::{Slide, SlideId};
 use crate::terms;
 
 /// The fields survival is worked out from.
@@ -431,6 +431,10 @@ pub struct Summary {
     /// counts, though they may be one person.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub namesakes: Vec<Namesakes>,
+    /// The patients of the tables that have no image, and so are in none of
+    /// these numbers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imageless: Option<Imageless>,
     /// The fields anyone has a value for.
     pub charts: Vec<Chart>,
     /// `None` where nobody has a follow-up time.
@@ -476,6 +480,91 @@ pub fn study_said(study: &str) -> &str {
         "no public study"
     } else {
         study
+    }
+}
+
+/// The patients that tables name and no image is of.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Imageless {
+    /// How many there are. With a name searched for, how many of them have it.
+    pub count: usize,
+    /// The first of them, by name.
+    pub patients: Vec<String>,
+    /// The tables they are in.
+    pub tables: Vec<String>,
+}
+
+/// Patients named of those without an image.
+const IMAGELESS: usize = 50;
+
+/// The patients of one project's tables that none of its images is of, where
+/// `text` is part of their name (empty for all of them). A name that an
+/// image of another study has counts as having one: it may be that patient.
+pub fn imageless(tables: &[Table], images: &[Slide], text: &str) -> Option<Imageless> {
+    let cases: BTreeSet<String> = images.iter().filter_map(case_of).map(same).collect();
+    let text = same(text);
+    let mut all: BTreeMap<String, &str> = BTreeMap::new();
+    let mut named: Vec<String> = Vec::new();
+    // What was measured is of an image by itself.
+    for t in tables.iter().filter(|t| t.measured.is_none()) {
+        let before = named.len();
+        for r in &t.rows {
+            let id = same(&r.patient);
+            if id.is_empty() || !id.contains(&text) || cases.contains(&id) {
+                continue;
+            }
+            if named.len() == before {
+                named.push(t.name.clone());
+            }
+            all.entry(id).or_insert(r.patient.trim());
+        }
+    }
+    let mut patients: Vec<String> = all.into_values().map(str::to_owned).collect();
+    patients.sort_by(|a, b| natural(a, b));
+    let count = patients.len();
+    patients.truncate(IMAGELESS);
+    (count > 0).then_some(Imageless {
+        count,
+        patients,
+        tables: named,
+    })
+}
+
+impl Imageless {
+    /// With those of another project.
+    pub fn and(mut self, other: Self) -> Self {
+        self.count += other.count;
+        self.patients.extend(other.patients);
+        self.patients.sort_by(|a, b| natural(a, b));
+        self.patients.truncate(IMAGELESS);
+        for t in other.tables {
+            if !self.tables.contains(&t) {
+                self.tables.push(t);
+            }
+        }
+        self
+    }
+
+    /// What to say of them. `searched`: a part of a name was asked for.
+    pub fn said(&self, searched: bool) -> String {
+        let list = |all: &[String], n: usize| {
+            let first: Vec<&str> = all.iter().take(5).map(String::as_str).collect();
+            match n - first.len() {
+                0 => first.join(", "),
+                more => format!("{} and {more} more", first.join(", ")),
+            }
+        };
+        let (who, have, are) = match self.count {
+            1 => ("1 patient".to_owned(), "has", "is"),
+            n => (format!("{n} patients"), "have", "are"),
+        };
+        format!(
+            "{who}{} in {} {have} no slide or scan here and {are} not counted: {}.",
+            if searched { " with such a name" } else { "" },
+            list(&self.tables, self.tables.len()),
+            list(&self.patients, self.count),
+        )
     }
 }
 
@@ -812,6 +901,7 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
         slides: Count::default(),
         scans: Count::default(),
         namesakes: namesakes(people.iter().copied().filter(|p| who.fits(p, ""))),
+        imageless: None,
         charts: study
             .into_iter()
             .chain(asked.filter_map(|id| known(id, &people)))
@@ -1006,6 +1096,9 @@ pub struct Published {
     /// published by anyone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub measured: bool,
+    /// Counted from cells that have been saved again since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
     /// Names a treatment the patient had, or says that they had one, apart
     /// from what the shared field for treatment before surgery or sampling
     /// already says.
@@ -1040,6 +1133,7 @@ impl Published {
                 .unwrap_or_default(),
             sample: sample.to_owned(),
             measured: t.measured.is_some(),
+            changed: false,
             treatments: t.measured.is_none() && treated(t, rows),
             image: String::new(),
             image_column: String::new(),
@@ -1066,6 +1160,8 @@ impl Published {
                 out.values.push((h, first.clone()));
             }
         }
+        let m = t.measured.as_ref();
+        out.changed = m.is_some_and(|m| m.is_old(&out.image));
         // Rows without any difference are still that many rows.
         if rows.len() > 1 {
             let of = |r: &&Row| differ.iter().map(|&i| r.values[i].clone()).collect();
@@ -1150,6 +1246,51 @@ mod tests {
             unchecked: Default::default(),
             projects: Vec::new(),
         }
+    }
+
+    #[test]
+    fn patients_without_an_image_are_named() {
+        let table = |name: &str, ids: &[&str]| {
+            let row = |id: &&str| Row {
+                patient: (*id).into(),
+                sample: String::new(),
+                values: Vec::new(),
+            };
+            Table {
+                name: name.into(),
+                rows: ids.iter().map(row).collect(),
+                ..Table::default()
+            }
+        };
+        let mut image = Slide::default();
+        image.metadata.push(crate::project::KeyValue {
+            source: "user".into(),
+            key: "Case".into(),
+            value: "p1".into(),
+        });
+        let images = [image];
+        let tables = [
+            table("outcomes", &["P1", "P10", "P2"]),
+            table("more", &["P2"]),
+        ];
+        let all = imageless(&tables, &images, "").unwrap();
+        assert_eq!(
+            (all.count, &*all.patients),
+            (2, &["P2".into(), "P10".into()][..])
+        );
+        assert_eq!(
+            all.said(false),
+            "2 patients in outcomes, more have no slide or scan here and are not counted: P2, P10."
+        );
+        // #1153: a search says so of the one that it is for.
+        let one = imageless(&tables, &images, " p10").unwrap();
+        assert_eq!((one.count, &*one.tables), (1, &["outcomes".into()][..]));
+        assert!(one.said(true).contains("with such a name"));
+        assert_eq!(imageless(&tables, &images, "P1").unwrap().count, 1);
+        assert_eq!(imageless(&tables[..1], &images, "x"), None);
+        let many = table("many", &["a", "b", "c", "d", "e", "f", "g"]);
+        let said = imageless(&[many], &images, "").unwrap().said(false);
+        assert!(said.ends_with(": a, b, c, d, e and 2 more."), "{said}");
     }
 
     #[test]

@@ -1011,7 +1011,9 @@ impl LocalStore {
             let mut st = c.prepare(&format!(
                 "SELECT id, name, description, reader, series, pixel_size_x, pixel_size_y,
                         pixel_size_overridden, thumbnail IS NOT NULL, annotation_counts,
-                        created_by, created_at, updated_at FROM slide{filter}"
+                        created_by, created_at, updated_at,
+                        (SELECT d.updated_at FROM detection_set d WHERE d.slide_id = slide.id)
+                 FROM slide{filter}"
             ))?;
             let rows = st.query_map([], |r| {
                 let x: Option<f64> = r.get(5)?;
@@ -1029,6 +1031,7 @@ impl LocalStore {
                         pixel_size_overridden: r.get(7)?,
                         has_thumbnail: r.get(8)?,
                         annotation_counts: serde_json::from_str(&counts).unwrap_or_default(),
+                        cells: r.get(13)?,
                         details: Details {
                             created_by: r.get(10)?,
                             created_at: r.get(11)?,

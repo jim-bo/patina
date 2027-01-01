@@ -163,6 +163,9 @@ pub struct Measurement {
     pub checks: String,
     /// The program that measured, with its version.
     pub by: String,
+    /// The slide's cells have been saved again since they were counted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
 }
 
 /// The scan or slide and the series that a row of the saved table is of.
@@ -299,6 +302,7 @@ pub fn attach<'a>(
                         checked,
                         checks: m.checked_column.clone(),
                         by: format!("{} {}", m.by, m.version).trim_end().to_owned(),
+                        changed: m.is_old(on),
                     };
                     if !p.measured.contains(&new) {
                         p.measured.push(new);
@@ -307,6 +311,37 @@ pub fn attach<'a>(
             }
         }
     }
+}
+
+/// What a list has to say beside a patient's numbers of one field: how many
+/// of them nobody checked, how many such were left out, and how many are of
+/// cells that have changed since. `cell` in the browser's
+/// `patients.svelte.js` has the same words.
+pub fn remarks(p: &Patient, field: &str) -> Vec<String> {
+    let all: Vec<&Measurement> = p.measured.iter().filter(|m| m.field == field).collect();
+    let count = |is: &dyn Fn(&Measurement) -> bool| all.iter().filter(|m| is(m)).count();
+    let say = |n: usize, what: &str| match (n, all.len()) {
+        (0, _) => None,
+        (n, of) if n == of => Some(what.to_owned()),
+        (n, of) => Some(format!("{n} of {of} {what}")),
+    };
+    let left = p.unchecked.get(field).copied().unwrap_or(0);
+    [
+        say(count(&|m| m.checked == Checked::No), "not checked"),
+        say(
+            count(&|m| m.checked == Checked::NotStated),
+            "not stated if checked",
+        ),
+        match (left, all.len()) {
+            (0, _) => None,
+            (_, 0) => Some("not checked".into()),
+            (n, _) => Some(format!("{n} more not checked")),
+        },
+        say(count(&|m| m.changed), "counted before cells changed"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Where a chart's numbers come from, in words.
@@ -344,6 +379,13 @@ pub(crate) fn note(people: &[&Patient], field: &str) -> String {
         out.push_str(&format!("; not stated for {unknown}"));
     }
     out.push('.');
+    let old = all.iter().filter(|m| m.changed).count();
+    if old > 0 {
+        out.push_str(&format!(
+            " {old} {} counted before the cells on the slide last changed.",
+            if old == 1 { "was" } else { "were" }
+        ));
+    }
     let several = people
         .iter()
         .filter(|p| p.measured.iter().filter(|m| m.field == field).count() > 1)
@@ -534,6 +576,11 @@ pub fn csv(people: &[Patient], measures: &Measures) -> String {
             let left = ids.iter().filter_map(|id| p.unchecked.get(*id)).max();
             left.map(usize::to_string).unwrap_or_default()
         });
+        // #1152
+        column(format!("{about}: cells changed since"), &|p, on| {
+            let old = any(p, on).filter(|m| m.changed);
+            old.map_or("", |_| "yes").to_owned()
+        });
         column(format!("{about}: measured by"), &|p, on| {
             any(p, on).map(|m| m.by).unwrap_or_default()
         });
@@ -583,6 +630,7 @@ mod tests {
                 scan_column: "Scan".into(),
                 outlines_column: "Outlined by".into(),
                 groups: None,
+                counted: None,
                 checked_column: "Outline checked by a person".into(),
                 units: [("shape_volume", "mm³"), ("intensity_mean", "HU")]
                     .map(|(a, b)| (a.to_owned(), b.to_owned()))

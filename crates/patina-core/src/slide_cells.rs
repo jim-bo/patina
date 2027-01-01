@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::analysis::Region;
 use crate::annotation::{Annotation, difference, union_all};
-use crate::clinical::{Measured, Origin, Row, Table, case_of};
+use crate::clinical::{CountedCells, Measured, Origin, Row, Table, case_of};
 use crate::detection::Detections;
 use crate::multiplex::{RegionCounts, region_counts};
 use crate::project::Slide;
@@ -72,10 +72,26 @@ const NO_CELLS: &str = "no cells have been detected on it";
 /// of now. A slide's case can have been set, changed or removed since, and
 /// the numbers are the slide's. Those of a slide without a case are left
 /// out, until it has one again.
+///
+/// It says too which slides' cells have been saved again since they were
+/// counted ([`CountedCells::changed`]).
 pub fn follow_cases(tables: &mut [Table], slides: &[Slide]) {
     let on_slides = |t: &&mut Table| t.measured.as_ref().is_some_and(|m| m.scan_column == SLIDE);
     let mut cases: Option<HashMap<&str, Option<&str>>> = None;
+    let mut now: Option<HashMap<&str, Option<&str>>> = None;
     for t in tables.iter_mut().filter(on_slides) {
+        if let Some(c) = t.measured.as_mut().and_then(|m| m.counted.as_mut()) {
+            let now = now.get_or_insert_with(|| {
+                let all = slides.iter();
+                all.map(|s| (&*s.id, s.cells.as_deref())).collect()
+            });
+            let is_old = |(s, then): &(&String, &String)| {
+                let now = now.get(s.as_str());
+                now.is_some_and(|n| *n != Some(then.as_str()))
+            };
+            let old = c.cells.iter().filter(is_old);
+            c.changed = old.map(|(s, _)| s.clone()).collect();
+        }
         let Some(at) = t.headers.iter().position(|h| h == SLIDE) else {
             continue;
         };
@@ -247,13 +263,36 @@ pub(crate) fn found_by(runs: &[Value]) -> (String, &'static str) {
     (by, if ours { "no" } else { "not stated" })
 }
 
+/// The part of an area that is on a slide of `size` pixels. Without a size
+/// only what lies before its first pixel is known to be off it.
+fn on_slide(area: &MultiPolygon<f64>, size: Option<[f64; 2]>) -> MultiPolygon<f64> {
+    let [w, h] = size.unwrap_or([EVERYWHERE; 2]);
+    area.intersection(&MultiPolygon::from(
+        Rect::new((0.0, 0.0), (w, h)).to_polygon(),
+    ))
+}
+
+/// A run in an outline that reaches past the slide's edge has looked only at
+/// the part on it.
+fn keep_on_slide(runs: &mut [Value], [w, h]: [f64; 2]) {
+    for r in runs {
+        let box_of: Option<[f64; 4]> = serde_json::from_value(r["region"].clone()).ok();
+        if let Some([x0, y0, x1, y1]) = box_of {
+            let kept = [x0.max(0.0), y0.max(0.0), x1.min(w), y1.min(h)];
+            r["region"] = serde_json::json!(kept);
+        }
+    }
+}
+
 /// Count a slide's cells: inside the outlines of the class `within`, or all
-/// of them where it is empty.
+/// of them where it is empty. An outline counts as far as the slide of
+/// `size` pixels reaches.
 pub fn count(
     dets: &Detections,
     drawn: &[Annotation],
     within: &str,
     microns_per_pixel: Option<f64>,
+    size: Option<[f64; 2]>,
 ) -> Result<Counted, String> {
     if dets.is_empty() {
         return Err(NO_CELLS.into());
@@ -261,6 +300,7 @@ pub fn count(
     let marks = dets.gating.as_ref().filter(|g| !g.markers.is_empty());
     let marks = marks.map(|g| g.positivity(dets)).transpose()?;
     let (looked, outlined) = searched(&dets.runs, drawn);
+    let looked = on_slide(&looked, size);
     let mut no_density = None;
     let area = if within.is_empty() {
         if !outlined {
@@ -269,12 +309,12 @@ pub fn count(
         outlined.then_some(looked)
     } else {
         let of_class = |a: &&Annotation| a.class.as_deref() == Some(within);
-        let area = areas(drawn.iter().filter(of_class));
-        let size = area.unsigned_area();
-        if size <= 0.0 {
+        let area = on_slide(&areas(drawn.iter().filter(of_class)), size);
+        let all = area.unsigned_area();
+        if all <= 0.0 {
             return Err(format!("nothing on it is outlined as {within}"));
         }
-        if difference(&area, &looked).unsigned_area() > size * MISSED {
+        if difference(&area, &looked).unsigned_area() > all * MISSED {
             no_density = Some("the cells may not have been searched for in all of the outlines");
         }
         Some(area)
@@ -569,7 +609,7 @@ fn joined(
             outlines_column: by.into(),
             checked_column: checked.into(),
             units,
-            groups: None,
+            ..Measured::default()
         }),
         ..Table::default()
     }
@@ -773,7 +813,7 @@ pub fn table(
             outlines_column: BY.into(),
             checked_column: CHECKED.into(),
             units,
-            groups: None,
+            ..Measured::default()
         }),
         ..Table::default()
     }
@@ -914,6 +954,35 @@ impl What {
         Ok(one)
     }
 
+    /// What to ask for to get the same again.
+    fn ask(&self) -> Value {
+        match self {
+            Self::Counts(within) => serde_json::json!({ "within": within }),
+            Self::Distances(s) => serde_json::json!({ "distances": s }),
+            Self::Groups(s) => serde_json::json!({ "groups": s }),
+        }
+    }
+
+    /// What a table was counted by, and the slides to look at to bring it up
+    /// to date: those that changed, or all of them where the slides are
+    /// grouped together. `None` while nothing changed.
+    pub fn again(c: &CountedCells) -> Option<(Self, Vec<String>)> {
+        if c.changed.is_empty() {
+            return None;
+        }
+        let part = |k: &str| c.ask.get(k).cloned().filter(|v| !v.is_null());
+        let within = c.ask["within"].as_str().unwrap_or_default();
+        let distances = part("distances").and_then(|v| serde_json::from_value(v).ok());
+        let groups = part("groups").and_then(|v| serde_json::from_value(v).ok());
+        let what = Self::of(within, distances, groups).ok()?;
+        let together = matches!(&what, Self::Groups(s) if s.like.is_none());
+        let slides = match together {
+            true => c.cells.keys().cloned().collect(),
+            false => c.changed.clone(),
+        };
+        Some((what, slides))
+    }
+
     /// The id and name of the table that it goes in.
     pub fn table_name(&self) -> (String, String) {
         match self {
@@ -929,6 +998,14 @@ pub struct OnSlide {
     pub cells: Detections,
     pub drawn: Vec<Annotation>,
     pub microns_per_pixel: Option<f64>,
+    /// Its width and height in pixels, if known.
+    pub size: Option<[f64; 2]>,
+}
+
+/// The size of a slide, for [`OnSlide`].
+pub fn size_of(info: &crate::SlideInfo) -> Option<[f64; 2]> {
+    let full = info.levels.first()?;
+    Some([full.width as f64, full.height as f64])
 }
 
 /// A slide's pixel size as its record has it.
@@ -966,12 +1043,15 @@ where
             )),
             (None, _) => Err(NO_CASE.into()),
         };
-        let one = ready.and_then(|(p, on)| {
+        let one = ready.and_then(|(p, mut on)| {
+            if let Some(size) = on.size {
+                keep_on_slide(&mut on.cells.runs, size);
+            }
             let mpp = on.microns_per_pixel;
             Ok(match what {
                 What::Counts(within) => (
                     p,
-                    Numbers::Counted(Box::new(count(&on.cells, &on.drawn, within, mpp)?)),
+                    Numbers::Counted(Box::new(count(&on.cells, &on.drawn, within, mpp, on.size)?)),
                 ),
                 What::Groups(g) => {
                     let mixes = groups::mixes(&on.cells, &on.drawn, g)?;
@@ -1014,6 +1094,9 @@ where
             Err(why) => out.report.left_out.push(left(&why)),
         }
         out.asked.insert(s.id.clone());
+        if let Some(cells) = &s.cells {
+            out.cells.insert(s.id.clone(), cells.clone());
+        }
         step(s)?;
     }
     out.report.slides = out.counted.len() + out.measured.len() + out.around.len();
@@ -1032,6 +1115,8 @@ enum Numbers {
 pub struct Work {
     what: What,
     asked: BTreeSet<String>,
+    /// The cells of each, as they were when it was asked ([`Slide::cells`]).
+    cells: BTreeMap<String, String>,
     counted: Vec<(String, String, Counted)>,
     measured: Vec<(String, String, Spatial)>,
     around: Vec<Around>,
@@ -1053,7 +1138,7 @@ impl Work {
                 false => format!("no slide could be counted: {}", why.join("; ")),
             });
         }
-        let t = match &self.what {
+        let mut t = match &self.what {
             What::Counts(within) => self.counts_table(within, had),
             What::Distances(s) => {
                 let id = distances_name(s).0;
@@ -1068,6 +1153,27 @@ impl Work {
             }
         };
         self.report.table = Some(t.id.clone());
+        let at = t.headers.iter().position(|h| h == SLIDE);
+        let here: BTreeSet<&str> = at
+            .into_iter()
+            .flat_map(|i| t.rows.iter().map(move |r| r.values[i].as_str()))
+            .collect();
+        let old = had.iter().find(|o| o.id == t.id);
+        let old = old.and_then(|o| o.measured.as_ref()?.counted.as_ref());
+        let old = old.iter().flat_map(|c| &c.cells);
+        let cells = old
+            .filter(|(s, _)| !self.asked.contains(*s))
+            .chain(&self.cells)
+            .filter(|(s, _)| here.contains(s.as_str()))
+            .map(|(s, c)| (s.clone(), c.clone()))
+            .collect();
+        if let Some(m) = &mut t.measured {
+            m.counted = Some(CountedCells {
+                ask: self.what.ask(),
+                cells,
+                changed: Vec::new(),
+            });
+        }
         for (list, n) in [
             (&mut self.report.left_out, &mut self.report.left_out_count),
             (
@@ -1143,11 +1249,11 @@ mod tests {
             (1400.0, 100.0, "Immune cells"),
             (2500.0, 100.0, "Immune cells"),
         ];
-        let c = count(&cells(&at, whole()), &drawn, "Tumor", Some(1.0)).unwrap();
+        let c = count(&cells(&at, whole()), &drawn, "Tumor", Some(1.0), None).unwrap();
         assert_eq!((c.counts.cells, c.no_density), (3, None));
         assert!((c.counts.area.unwrap() - 1.5e6).abs() < 1.0);
         assert_eq!((c.by.as_str(), c.checked), ("Net", "no"));
-        let err = count(&cells(&at, whole()), &drawn, "Necrosis", Some(1.0)).unwrap_err();
+        let err = count(&cells(&at, whole()), &drawn, "Necrosis", Some(1.0), None).unwrap_err();
         assert!(err.contains("Necrosis"), "{err}");
     }
 
@@ -1163,7 +1269,7 @@ mod tests {
             }] });
             let drawn = crate::geojson::parse(&f).unwrap().0;
             let at = [(100.0, 100.0, ""), (500.0, 500.0, "")];
-            let c = count(&cells(&at, whole()), &drawn, "Tumor", Some(1.0)).unwrap();
+            let c = count(&cells(&at, whole()), &drawn, "Tumor", Some(1.0), None).unwrap();
             assert_eq!((c.counts.cells, c.counts.area), (1, Some(960_000.0)));
             hole.reverse();
         }
@@ -1244,38 +1350,136 @@ mod tests {
     }
 
     #[test]
+    fn an_outline_counts_as_far_as_the_slide_reaches() {
+        let at = [(100.0, 100.0, "Tumor"), (200.0, 300.0, "Tumor")];
+        let density = |x: [f64; 4], run: &Value, within: &str| {
+            let drawn = vec![outline("a", "Tumor", x)];
+            let slide = Slide {
+                id: "s".into(),
+                ..Slide::default()
+            };
+            let slide = with_case(slide, "P1");
+            let read = |_: &Slide| {
+                Ok(OnSlide {
+                    cells: cells(&at, run.clone()),
+                    drawn: drawn.clone(),
+                    microns_per_pixel: Some(1.0),
+                    size: Some([4000.0, 4000.0]),
+                })
+            };
+            let what = What::Counts(within.into());
+            let work = run_all(&[slide], &what, read);
+            get(&work.0, "s", "All cells: density").to_owned()
+        };
+        // #1157: half of it is off the slide.
+        let (over, on) = ([-1000.0, 0.0, 1000.0, 1000.0], [0.0, 0.0, 1000.0, 1000.0]);
+        assert_eq!(density(on, &whole(), "Tumor"), "2");
+        assert_eq!(density(over, &whole(), "Tumor"), "2");
+        // The same where only the outline was searched.
+        let inside = json!({ "model": "Net", "region": over, "parent": "a" });
+        for within in ["", "Tumor"] {
+            assert_eq!(density(over, &inside, within), "2");
+        }
+    }
+
+    #[test]
+    fn a_count_says_that_the_cells_have_changed_since() {
+        let slide = |id: &str, cells: Option<&str>| {
+            let s = Slide {
+                id: id.into(),
+                cells: cells.map(str::to_owned),
+                ..Slide::default()
+            };
+            with_case(s, "P1")
+        };
+        let read = |_: &Slide| {
+            Ok(OnSlide {
+                cells: cells(&[(1.0, 1.0, "Tumor")], whole()),
+                drawn: Vec::new(),
+                microns_per_pixel: Some(1.0),
+                size: None,
+            })
+        };
+        let changed = |t: &Table, slides: &[Slide]| {
+            let mut all = [t.clone()];
+            follow_cases(&mut all, slides);
+            all[0].measured.clone().unwrap().counted.unwrap()
+        };
+        let what = What::default();
+        let first = [slide("a", Some("1")), slide("b", Some("1"))];
+        let (t, _) = run_all(&first, &what, read);
+        assert_eq!(What::again(&changed(&t, &first)), None);
+        // #1152: one has other cells now, and another none any more.
+        let now = [slide("a", Some("2")), slide("b", Some("1"))];
+        let old = changed(&t, &now);
+        assert_eq!(old.changed, ["a"]);
+        assert_eq!(What::again(&old), Some((what.clone(), vec!["a".into()])));
+        assert_eq!(changed(&t, &[slide("b", None)]).changed, ["b"]);
+        // Counted again, it says so no longer, and the other one is kept.
+        let work = run(&now[..1], &what, read, |_| Ok(())).unwrap();
+        let (t, _) = work.table(&[t]).unwrap();
+        assert_eq!(t.rows.len(), 2);
+        assert!(changed(&t, &now).changed.is_empty());
+        let old = changed(&t, &[slide("b", Some("3"))]);
+        assert_eq!(old.changed, ["b"]);
+        // Groups that are learned on the slides together are learned anew.
+        let of = groups::Settings::default();
+        let mut old = old;
+        old.ask = What::Groups(of).ask();
+        assert_eq!(What::again(&old).unwrap().1, ["a", "b"]);
+    }
+
+    #[test]
     fn no_density_without_a_known_searched_area() {
         let drawn = [outline("a", "Tumor", [0.0, 0.0, 1000.0, 1000.0])];
         let at = [(100.0, 100.0, ""), (2000.0, 100.0, "")];
         // The whole slide has glass on it.
-        let c = count(&cells(&at, whole()), &drawn, "", Some(1.0)).unwrap();
+        let c = count(&cells(&at, whole()), &drawn, "", Some(1.0), None).unwrap();
         assert_eq!((c.counts.cells, c.counts.area), (2, None));
         assert!(c.no_density.is_some());
         // Half of the outline was searched.
         let half = json!({ "model": "Net", "region": [0.0, 0.0, 500.0, 1000.0] });
-        let c = count(&cells(&at, half), &drawn, "Tumor", Some(1.0)).unwrap();
+        let c = count(&cells(&at, half), &drawn, "Tumor", Some(1.0), None).unwrap();
         assert!(c.no_density.unwrap().contains("searched"));
         // Searched in the outline alone, which gives the area by itself.
         let run = json!({ "model": "Net", "region": [0.0, 0.0, 1000.0, 1000.0], "parent": "a" });
-        let c = count(&cells(&at[..1], run), &drawn, "", Some(1.0)).unwrap();
+        let c = count(&cells(&at[..1], run), &drawn, "", Some(1.0), None).unwrap();
         assert_eq!((c.counts.cells, c.no_density), (1, None));
         // A published layer says nothing of where it looked, nor who checked.
         let run = json!({ "model": "Published", "catalogLayer": "x/cells" });
-        let c = count(&cells(&at, run), &drawn, "Tumor", Some(1.0)).unwrap();
+        let c = count(&cells(&at, run), &drawn, "Tumor", Some(1.0), None).unwrap();
         assert!(c.no_density.is_some());
         assert_eq!(c.checked, "not stated");
         // One that does say where it looked, and one its makers rejected.
         let mut run = json!({ "model": "Published", "catalogLayer": "x/cells", "region": [0, 0, 4000, 4000] });
-        let c = count(&cells(&at, run.clone()), &drawn, "Tumor", Some(1.0)).unwrap();
+        let c = count(&cells(&at, run.clone()), &drawn, "Tumor", Some(1.0), None).unwrap();
         assert_eq!((c.no_density, c.checked), (None, "not stated"));
-        let c = count(&cells(&at, run.clone()), &drawn, "", Some(1.0)).unwrap();
+        let c = count(&cells(&at, run.clone()), &drawn, "", Some(1.0), None).unwrap();
         assert!(c.no_density.is_some());
         run["rejected"] = json!(true);
-        let c = count(&cells(&at, run), &drawn, "Tumor", Some(1.0)).unwrap();
+        let c = count(&cells(&at, run), &drawn, "Tumor", Some(1.0), None).unwrap();
         assert!(c.no_density.unwrap().contains("not acceptable"));
-        let c = count(&cells(&at, whole()), &drawn, "Tumor", None).unwrap();
+        let c = count(&cells(&at, whole()), &drawn, "Tumor", None, None).unwrap();
         assert!(c.no_density.unwrap().contains("pixel size"));
-        assert!(count(&Detections::new(), &drawn, "", None).is_err());
+        assert!(count(&Detections::new(), &drawn, "", None, None).is_err());
+    }
+
+    fn with_case(mut s: Slide, case: &str) -> Slide {
+        s.metadata.push(crate::project::KeyValue {
+            source: "user".into(),
+            key: "Case".into(),
+            value: case.into(),
+        });
+        s
+    }
+
+    fn run_all(
+        slides: &[Slide],
+        what: &What,
+        read: impl FnMut(&Slide) -> Result<OnSlide, String>,
+    ) -> (Table, Report) {
+        let work = run(slides, what, read, |_| Ok(())).unwrap();
+        work.table(&[]).unwrap()
     }
 
     fn get<'a>(t: &'a Table, slide: &str, column: &str) -> &'a str {
@@ -1290,7 +1494,7 @@ mod tests {
         let on = |at: &[(f32, f32, &str)], model: &str| {
             let mut run = whole();
             run["model"] = model.into();
-            count(&cells(at, run), &drawn, "Tumor", Some(1.0)).unwrap()
+            count(&cells(at, run), &drawn, "Tumor", Some(1.0), None).unwrap()
         };
         let both = [(1.0, 1.0, "T cell"), (2.0, 2.0, "B cell")];
         let counted = [
@@ -1484,6 +1688,7 @@ mod tests {
                 },
                 drawn: Vec::new(),
                 microns_per_pixel: Some(1.0),
+                size: None,
             })
         };
         let work = run(&slides, &What::default(), read, |_| Ok(())).unwrap();

@@ -1009,6 +1009,7 @@ fn view(s: SlideDoc, around: &mut Around) -> Slide {
         channel_names: s.channel_names,
         annotation_counts: serde_json::from_str(&s.annotation_counts).unwrap_or_default(),
         notes: serde_json::from_str(&s.notes).unwrap_or_default(),
+        cells: s.detections,
         has_thumbnail: s.thumbnail.is_some(),
         details: s.details,
     }

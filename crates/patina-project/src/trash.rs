@@ -756,7 +756,7 @@ impl LocalStore {
         let back = tx.execute(
             "INSERT OR IGNORE INTO detection_set (slide_id, data, created_by, created_at, updated_at)
              SELECT ?1, data, ?3, ?4, ?5 FROM trash_part WHERE trash_id = ?2 AND what = 'detections'",
-            params![id, e.id, d.created_by, d.created_at, d.updated_at],
+            params![id, e.id, d.created_by, d.created_at, s.cells.as_ref().unwrap_or(&d.updated_at)],
         )
         .map_err(db)?;
         if back > 0 {

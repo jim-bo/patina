@@ -20228,6 +20228,37 @@
           }
         }
       },
+      "CountedCells": {
+        "type": "object",
+        "description": "The cells that a table's numbers were counted from.",
+        "required": [
+          "ask",
+          "cells"
+        ],
+        "properties": {
+          "ask": {
+            "type": "object",
+            "description": "What was asked for (`within`, `distances` or `groups`), to count them\nagain the same way."
+          },
+          "cells": {
+            "type": "object",
+            "description": "Each slide's cells as they were then ([`Slide::cells`]).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The slides whose cells have changed since. Worked out whenever the\ntable is read, so what is stored here means nothing."
+          }
+        }
+      },
       "Counts": {
         "type": "object",
         "description": "What the top of My work counts.",
@@ -21346,6 +21377,36 @@
           }
         }
       },
+      "Imageless": {
+        "type": "object",
+        "description": "The patients that tables name and no image is of.",
+        "required": [
+          "count",
+          "patients",
+          "tables"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "How many there are. With a name searched for, how many of them have it.",
+            "minimum": 0
+          },
+          "patients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first of them, by name."
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tables they are in."
+          }
+        }
+      },
       "Import": {
         "type": "object",
         "description": "A table to import.",
@@ -22123,6 +22184,17 @@
               "null"
             ],
             "description": "The groups of cells that the columns count, for finding the same ones\non a slide ([`crate::spatial::groups::Model`])."
+          },
+          "counted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CountedCells",
+                "description": "Where cells were counted: which ones, and how."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -22191,6 +22263,10 @@
           "by": {
             "type": "string",
             "description": "The program that measured, with its version."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "The slide's cells have been saved again since they were counted."
           }
         }
       },
@@ -23631,6 +23707,10 @@
           "measured": {
             "type": "boolean",
             "description": "Measured by Patina on the scan or slide that `values` names, not\npublished by anyone."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Counted from cells that have been saved again since."
           },
           "treatments": {
             "type": "boolean",
@@ -25340,6 +25420,13 @@
             "$ref": "#/components/schemas/Tally",
             "description": "Its agent notes in numbers, as last saved."
           },
+          "cells": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another text each time the cells stored for it are saved, so that what\nwas counted in them can tell that they have changed. `None` without\nany."
+          },
           "has_thumbnail": {
             "type": "boolean"
           },
@@ -25982,6 +26069,17 @@
               "$ref": "#/components/schemas/Namesakes"
             },
             "description": "The names that several patients of a project have. Each of them\ncounts, though they may be one person."
+          },
+          "imageless": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Imageless",
+                "description": "The patients of the tables that have no image, and so are in none of\nthese numbers."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "charts": {
             "type": "array",
