@@ -188,6 +188,8 @@ async function look(size, r) {
     const find = page.getByRole("searchbox", { name: "Find a gene to colour the cells by" });
     if (!(await find.isVisible())) await page.getByRole("button", { name: /^Cells/ }).first().click();
     await find.waitFor({ timeout: 20_000 });
+    // The made-up run has too few genes for any set, and says so.
+    if (!RUNS) await page.getByRole("group", { name: "Gene sets" }).getByText("None: no set for this run").waitFor({ timeout: 20_000 });
     await find.fill(GENE);
     await page.getByRole("group", { name: "Genes" }).getByRole("button", { name: GENE, exact: true }).waitFor({ timeout: 20_000 });
     await shot("find");
@@ -351,7 +353,7 @@ async function sets(size, r) {
     if (size === "phone") await page.getByRole("button", { name: /^(Look|Layers|On this slide|Cells)$/ }).first().click();
     const box = page.getByRole("group", { name: "Gene sets" });
     if (!(await box.isVisible())) await page.getByRole("button", { name: /^Cells/ }).first().click();
-    await box.getByText("From other studies of glioblastoma").waitFor({ timeout: 20_000 });
+    await box.getByText("From studies of glioblastoma").waitFor({ timeout: 20_000 });
     await box.getByRole("button", { name: SET }).click();
     await until("the set's colours", "SOX2 0,OLIG1 1,RGS5 2,CD163 3");
     const panel = page.getByRole("region", { name: "Colour cells by a gene" });

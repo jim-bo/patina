@@ -6,6 +6,21 @@ paper = "Wainberg et al. 2026"
 url = "https://doi.org/10.1038/s41467-026-68976-2"
 tissue = "pancreatic cancer"
 
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Pancreatic cancer, added genes",
+    "Pancreatic adenocarcinoma",
+    "Pancreatic adenocarcinoma, immuno-oncology panel",
+]
+
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Pancreatic cancer, 3' poly-A (fresh frozen), 6.5 mm",
+]
+
 [[sets]]
 name = "Lymphoid aggregates"
 genes = ["CCL19", "CXCL13"]

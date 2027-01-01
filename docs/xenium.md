@@ -113,7 +113,7 @@ Patina knows sets of two to five genes that published studies used to tell cells
 tumour, such as *Macrophages and microglia* or *DCIS and invasive tumour*. Choose one under **Gene sets** to
 see its genes together.
 
-- **The sets for the run come first**: those of its own paper, then those of other studies of the same cancer,
+- **The sets for the run come first**: those of its own paper, then those of other studies of the same or a related cancer,
   then a few on immune cells that fit any tissue. The headings say which is which.
 - **Type to find more**, by gene, by name or by cancer. In the browser, the field for genes finds sets too.
 - Once a set is shown, a line says what each gene stands for, in how many cells it was found, which genes this panel lacks, and

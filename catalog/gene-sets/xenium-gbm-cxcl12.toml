@@ -14,6 +14,13 @@ slides = [
     "Glioblastoma, added genes",
 ]
 
+# Another kind of glioma; the heading over the sets says glioblastoma.
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Brain cancer (anaplastic oligodendroglioma), 6.5 mm",
+]
+
 [[sets]]
 name = "Glioma cells, vessels and macrophages"
 genes = ["SOX2", "OLIG1", "PECAM1", "RGS5", "CD163"]

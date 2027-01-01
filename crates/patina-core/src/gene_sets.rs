@@ -216,13 +216,13 @@ pub struct Offer {
 }
 
 impl Offer {
-    /// "From the paper of this run", "From other studies of breast cancer".
+    /// "From the paper of this run", "From studies of breast cancer". It names
+    /// what was studied, as a run can be of a close relative of that cancer.
     pub fn heading(&self) -> String {
         match self.from {
             From::Paper => "From the paper of this run".into(),
-            From::SameCancer => format!("From other studies of {}", self.study.tissue),
             From::Anywhere => "Immune cells, from studies of other tissues".into(),
-            From::Search => format!("From studies of {}", self.study.tissue),
+            From::SameCancer | From::Search => format!("From studies of {}", self.study.tissue),
         }
     }
 
@@ -505,11 +505,50 @@ mod tests {
         // Another breast cancer run has them as another study's.
         let other = offers(&g, Some(("xenium-10x", "Breast ILC")), "");
         assert_eq!(other[0].from, From::SameCancer);
-        assert_eq!(other[0].heading(), "From other studies of breast cancer");
+        assert_eq!(other[0].heading(), "From studies of breast cancer");
         // A run from nowhere, and one of other tissue, have only the last.
         for run in [None, Some(("xenium-10x", "Kidney cancer"))] {
             let any = offers(&g, run, "");
             assert!(!any.is_empty() && any.iter().all(|o| o.from == From::Anywhere));
+        }
+    }
+
+    #[test]
+    fn every_run_on_the_public_site_has_sets() {
+        // The skin panel has few genes of immune cells, and this run had none.
+        let skin = panel_of(&[
+            "CD3E", "CD8A", "CD79A", "MZB1", "PDGFRA", "THY1", "CXCL12", "CCL19",
+        ]);
+        let melanoma = offers(&skin, Some(("xenium-10x", "Skin melanoma")), "");
+        let names: Vec<&str> = melanoma.iter().map(|o| o.set.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Inflammatory fibroblasts", "Lymphoid and plasma cells"]
+        );
+        assert_eq!(
+            melanoma[0].heading(),
+            "From studies of basal and squamous cell skin cancer"
+        );
+        // A Visium HD run counts every gene.
+        let all: Vec<&str> = (builtin().iter().flat_map(|s| &s.sets))
+            .flat_map(|s| s.genes.iter().map(String::as_str))
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let whole = panel_of(&all);
+        for (run, tissue) in [
+            (
+                "Brain cancer (anaplastic oligodendroglioma), 6.5 mm",
+                "glioblastoma",
+            ),
+            (
+                "Breast cancer (DCIS, fresh frozen, Ultima), 6.5 mm",
+                "breast cancer",
+            ),
+        ] {
+            let sets = offers(&whole, Some(("visium-hd-10x", run)), "");
+            assert_eq!(sets[0].from, From::SameCancer, "{run}");
+            assert_eq!(sets[0].study.tissue, tissue, "{run}");
         }
     }
 
