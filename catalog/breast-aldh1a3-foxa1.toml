@@ -1,0 +1,30 @@
+# Checked 2027-01-01 against the study's file list. The source doesn't say
+# what the letters in the slide names mean, or which slides are whole
+# sections. Left out: the scanner's .lock and .temp files.
+schema = 1
+id = "breast-aldh1a3-foxa1"
+version = "2026-11-30"
+title = "Breast cancer: ALDH1A3, FOXA1 and T cells in multiplex immunofluorescence"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD3055"
+citation = "BioImage Archive S-BIAD3055"
+licence = "CC0-1.0"
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 106
+size_bytes = 467418822328
+description = "106 unmixed QPTIFF scans from a study of how ALDH1A3 and FOXA1 relate to T cells in triple-negative and hormone receptor positive breast cancer. The slide names carry no key, so neither the patient nor the receptor status is given here."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "biostudies"
+record = "S-BIAD3055"
+list = "WalkerMarcato_BioimageArchive_filesubmission.json"
+
+[[files]]
+match = "{folder}/{scan}/{slide}.unmixed.qptiff"
+role = "slide"
+action = "stream"
+slide = "{slide}"
+stain = "Multiplex IF"

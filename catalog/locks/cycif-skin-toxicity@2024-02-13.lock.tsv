@@ -1,0 +1,25 @@
+# patina-lock 1
+# catalog cycif-skin-toxicity 2024-02-13
+# source s3://lsp-public-data/maliga-2024-skin-adverse-events/
+# resolved 2027-01-01T05:31:46Z
+# checksums S3 ETags (md5: = single-part upload; etag: = multipart, size check only)
+key	url	size	checksum	case	slide	role	dataset	stain	licence	action
+CyCIF/Images/LSP10925_CyCIF_Image.ome.tif	s3://lsp-public-data/maliga-2024-skin-adverse-events/CyCIF/Images/LSP10925_CyCIF_Image.ome.tif	5683019713	etag:3587d9bdcc0ee494f242ae58c3c1f24a-678		LSP10925	slide		Multiplex IF	CC-BY-4.0	stream
+CyCIF/Images/LSP10929_CyCIF_Image.ome.tif	s3://lsp-public-data/maliga-2024-skin-adverse-events/CyCIF/Images/LSP10929_CyCIF_Image.ome.tif	3466656483	etag:ec2d72e7c87da7201f85a20f7a9ffb0c-414		LSP10929	slide		Multiplex IF	CC-BY-4.0	stream
+CyCIF/Images/LSP10931_CyCIF_Image.ome.tif	s3://lsp-public-data/maliga-2024-skin-adverse-events/CyCIF/Images/LSP10931_CyCIF_Image.ome.tif	4142378328	etag:d2b23e2c017ed3ef6664765b9af865ea-494		LSP10931	slide		Multiplex IF	CC-BY-4.0	stream
+CyCIF/Images/LSP10933_CyCIF_Image.ome.tif	s3://lsp-public-data/maliga-2024-skin-adverse-events/CyCIF/Images/LSP10933_CyCIF_Image.ome.tif	3483532876	etag:96a1fda8a4da27ce003c806f7a236d41-416		LSP10933	slide		Multiplex IF	CC-BY-4.0	stream
+CyCIF/Images/LSP10951_CyCIF_Image.ome.tif	s3://lsp-public-data/maliga-2024-skin-adverse-events/CyCIF/Images/LSP10951_CyCIF_Image.ome.tif	5342559926	etag:079a9843e3aeaf00d63c8f0e47beba46-637		LSP10951	slide		Multiplex IF	CC-BY-4.0	stream
+CyCIF/Images/LSP10980_CyCIF_Image.ome.tif	s3://lsp-public-data/maliga-2024-skin-adverse-events/CyCIF/Images/LSP10980_CyCIF_Image.ome.tif	5533078827	etag:6ebdd6bf63fd734bd093daf1260ac55f-660		LSP10980	slide		Multiplex IF	CC-BY-4.0	stream
+HE/LSP16236_HE.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/HE/LSP16236_HE.ome.tiff	14005218712	etag:cd8779cc760d0a893c9e9f03fee27db8-1670		LSP16236	slide		H&E	CC-BY-4.0	stream
+IHC/LSP16237_IHC_CD103.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16237_IHC_CD103.ome.tiff	2938208817	etag:f9a5ea6ac1c7a00a4128de3e1e0921ed-351		LSP16237_CD103	slide		IHC: CD103	CC-BY-4.0	stream
+IHC/LSP16240_IHC_PD1.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16240_IHC_PD1.ome.tiff	3252791217	etag:e861ed99516b22312b6ea0558e4ae98d-388		LSP16240_PD1	slide		IHC: PD-1	CC-BY-4.0	stream
+IHC/LSP16241_IHC_MART1.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16241_IHC_MART1.ome.tiff	3098645841	etag:1a62046ded7c682f10f4247d2de3cb0d-370		LSP16241_MART1	slide		IHC: MART1	CC-BY-4.0	stream
+IHC/LSP16242_IHC_FOXP3.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16242_IHC_FOXP3.ome.tiff	3724664818	etag:11a3a509997c65ba2f319a1dc782b49f-445		LSP16242_FOXP3	slide		IHC: FOXP3	CC-BY-4.0	stream
+IHC/LSP16243_IHC_CD3.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16243_IHC_CD3.ome.tiff	3098645841	etag:ac6a6f5f46a60255ef379b2533146cff-370		LSP16243_CD3	slide		IHC: CD3	CC-BY-4.0	stream
+IHC/LSP16244_IHC_CD4.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16244_IHC_CD4.ome.tiff	3428957361	etag:d9415095433df8640fefbd28567b30d6-409		LSP16244_CD4	slide		IHC: CD4	CC-BY-4.0	stream
+IHC/LSP16245_IHC_CD8.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16245_IHC_CD8.ome.tiff	3428957361	etag:822cf02a65b8bb52b9999c8b554392cd-409		LSP16245_CD8	slide		IHC: CD8	CC-BY-4.0	stream
+IHC/LSP16246_IHC_CD20.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16246_IHC_CD20.ome.tiff	3428957361	etag:9d2236b4bd11673e13b373c08ccf840d-409		LSP16246_CD20	slide		IHC: CD20	CC-BY-4.0	stream
+IHC/LSP16247_IHC_CD19.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16247_IHC_CD19.ome.tiff	3925997554	etag:4fb9c1f02b0e3c2814df34c3212683d1-469		LSP16247_CD19	slide		IHC: CD19	CC-BY-4.0	stream
+IHC/LSP16248_IHC_CD163.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16248_IHC_CD163.ome.tiff	4256309074	etag:266b3774a517ef185262832bbf893b2d-508		LSP16248_CD163	slide		IHC: CD163	CC-BY-4.0	stream
+IHC/LSP16249_IHC_PDL1.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16249_IHC_PDL1.ome.tiff	3925997554	etag:e5b5f14e681212e4353a99c965440e9e-469		LSP16249_PDL1	slide		IHC: PD-L1	CC-BY-4.0	stream
+IHC/LSP16250_IHC_CD69.ome.tiff	s3://lsp-public-data/maliga-2024-skin-adverse-events/IHC/LSP16250_IHC_CD69.ome.tiff	3428957361	etag:0b18ba3c634862d098487f44ed42b9f5-409		LSP16250_CD69	slide		IHC: CD69	CC-BY-4.0	stream

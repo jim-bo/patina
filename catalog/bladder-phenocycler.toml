@@ -1,0 +1,28 @@
+# Checked 2027-01-01 against the study's file list and by opening a core.
+schema = 1
+id = "bladder-phenocycler"
+version = "2026-11-23"
+title = "Bladder cancer tissue microarray cores: 25-channel PhenoCycler"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD4471"
+citation = "BioImage Archive S-BIAD4471"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 198
+size_bytes = 9096363652
+description = "198 tissue microarray cores from 74 patients with urothelial carcinoma of the bladder: 58 muscle-invasive and 16 non-muscle-invasive. DAPI and 24 protein markers for immune, stromal and epithelial cells, by CODEX/PhenoCycler-Fusion at 0.5 µm per pixel. Small files, about 50 MB a core."
+organs = ["bladder"]
+contents = ["slides"]
+
+[source]
+adapter = "biostudies"
+record = "S-BIAD4471"
+list = "file_list.json"
+
+[[files]]
+match = "{folder}/{case:[A-Z]\\d+}_{block:block\\d+}_{core}.ome.tif"
+role = "slide"
+case = "{case}"
+slide = "{case}_{block}_{core}"
+stain = "Multiplex IF"
