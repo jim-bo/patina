@@ -23,27 +23,21 @@
   let several = $state(false);
   const many = $derived(together || several);
   const colour = (g) => `rgb(${s.gene_colors[g.color % s.gene_colors.length]})`;
-  const top = (g, i) => (afar ? Number((s.colors_afar[i] ?? 0).toPrecision(2)).toLocaleString() : text(g.max));
-  // From afar the colours are averages, on a scale of their own.
-  const afar = $derived(s?.color_afar ?? null);
+  const top = (g) => text(g.max);
   const counts = $derived(/^(Gene|Control): /.test(by?.column ?? ""));
   const singleNote = $derived(
     !counts
       ? "Grey: no value."
-      : afar
-        ? "Average transcripts per cell in each place. Zoom in for single cells."
-        : brightfield
-          ? whole
-            ? "Transcripts per cell, not normalised. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
-            : "Transcripts per cell, not normalised. Outline only: 0. Grey: not counted."
-          : "Transcripts per cell, not normalised. A dark cell is not proof that the gene is off.",
+      : brightfield
+        ? whole
+          ? "Transcripts per cell, not normalised. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
+          : "Transcripts per cell, not normalised. Outline only: 0. Grey: not counted."
+        : "Transcripts per cell, not normalised. A dark cell is not proof that the gene is off.",
   );
   const togetherNote = $derived(
-    afar
-      ? "Average transcripts per cell that give the full colour. Few cells with much and many with little look alike from here: zoom in for single cells."
-      : brightfield
-        ? "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. Outline only: 0. Grey: not counted."
-        : "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. A dark cell is not proof that a gene is off.",
+    brightfield
+      ? "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. Outline only: 0. Grey: not counted."
+      : "Transcripts per cell that give the full colour, set for each gene by itself. Fewer are fainter, and a cell with several genes mixes their colours. A dark cell is not proof that a gene is off.",
   );
   let chips = $state();
   let find = $state("");
@@ -159,7 +153,7 @@
     </div>
     {#if together}
       <ul class="genes" aria-label="Genes in colour">
-        {#each all as g, i (g.column)}<li><i class="dot" style:background={colour(g)}></i><b class="grow">{bare(g.column)}</b><small>full at {top(g, i)}</small><button class="icon" aria-label="Take away {bare(g.column)}" title="Take away {bare(g.column)}" disabled={!!reading} onclick={() => drop(g)}><Icon name="close" size={14} /></button></li>{/each}
+        {#each all as g (g.column)}<li><i class="dot" style:background={colour(g)}></i><b class="grow">{bare(g.column)}</b><small>full at {top(g)}</small><button class="icon" aria-label="Take away {bare(g.column)}" title="Take away {bare(g.column)}" disabled={!!reading} onclick={() => drop(g)}><Icon name="close" size={14} /></button></li>{/each}
       </ul>
       {#if set_shown}
         <p class="facts" role="status" bind:this={setText}><b>{set_shown.name}</b>: {set_shown.about}.{set_shown.lacks ? ` ${set_shown.lacks}.` : ""} {set_shown.found}. <a href={set_shown.url} target="_blank" rel="noopener">{set_shown.source}</a></p>
@@ -169,7 +163,7 @@
     {:else if by}
       <div class="line"><span class="grow">Coloured by <b>{name}</b></span><button class="quiet" onclick={() => show([])}>Clear</button></div>
       <i class="ramp" aria-hidden="true"></i>
-      <div class="ends"><small>{text(afar ? 0 : by.min)}</small><small>{afar ? Number(afar.toPrecision(2)).toLocaleString() : text(by.max)} or more</small></div>
+      <div class="ends"><small>{text(by.min)}</small><small>{text(by.max)} or more</small></div>
       <p class="facts">{singleNote}</p>
     {/if}
     <input type="search" bind:value={find} onkeydown={enter} placeholder={many && by ? "Add a gene" : "Colour cells by a gene"} aria-label="Find a gene to colour the cells by" autocomplete="off" autocapitalize="off" spellcheck="false" />

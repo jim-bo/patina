@@ -277,35 +277,27 @@ fn two_digits(v: f32) -> String {
     v.to_string()
 }
 
-/// "Gene: EPCAM (transcripts per cell)"; from afar, that they are averages.
-fn title(by: &ColorBy, afar: bool) -> String {
-    let unit = match (is_counts(&by.column), afar) {
-        (true, true) => " (average transcripts per cell)",
-        (true, false) => " (transcripts per cell)",
-        _ => "",
+/// "Gene: EPCAM (transcripts per cell)".
+fn title(by: &ColorBy) -> String {
+    let unit = if is_counts(&by.column) {
+        " (transcripts per cell)"
+    } else {
+        ""
     };
     format!("{}{unit}", by.column)
 }
 
 /// The key to the colours, over the image at its bottom left; `up` moves it
 /// over a density map legend, and `status_up` clears the bottom-left status
-/// pill ("Saving…", "Saved", etc.). From afar the colours are averages, with
-/// their own bright end: `afar`.
-pub fn legend(
-    painter: &egui::Painter,
-    by: &ColorBy,
-    afar: &[f32],
-    canvas: Rect,
-    up: bool,
-    status_up: bool,
-) {
+/// pill ("Saving…", "Saved", etc.).
+pub fn legend(painter: &egui::Painter, by: &ColorBy, canvas: Rect, up: bool, status_up: bool) {
     let mut y = if up { -154.0 } else { -102.0 };
     if status_up {
         y -= 38.0;
     }
     let o = canvas.left_bottom() + Vec2::new(12.0, y);
     if !by.with.is_empty() {
-        return legend_together(painter, by, afar, o + Vec2::new(0.0, 46.0));
+        return legend_together(painter, by, o + Vec2::new(0.0, 46.0));
     }
     if !by.groups.is_empty() {
         let rows = by.groups.iter().enumerate();
@@ -317,23 +309,15 @@ pub fn legend(
             o + Vec2::new(0.0, 46.0),
         );
     }
-    let afar = afar.first().copied();
-    let [min, max] = match afar {
-        Some(top) => ["0".to_owned(), or_more(top)],
-        None => ends(by.min, by.max),
-    };
-    color_bar(painter, o, &title(by, afar.is_some()), [&min, &max]);
+    let [min, max] = ends(by.min, by.max);
+    color_bar(painter, o, &title(by), [&min, &max]);
 }
 
 /// Each gene's colour and the count that has it in full, above `bottom`.
-fn legend_together(painter: &egui::Painter, by: &ColorBy, afar: &[f32], bottom: egui::Pos2) {
-    let what = if afar.is_empty() {
-        "Transcripts per cell for full colour"
-    } else {
-        "Average per cell for full colour"
-    };
-    let rows = by.together().enumerate().map(|(k, (column, max, color))| {
-        let top = full(afar.get(k).copied().unwrap_or(max));
+fn legend_together(painter: &egui::Painter, by: &ColorBy, bottom: egui::Pos2) {
+    let what = "Transcripts per cell for full colour";
+    let rows = by.together().map(|(column, max, color)| {
+        let top = full(max);
         let color = GENE_COLORS[color % GENE_COLORS.len()];
         (format!("{}  {top}", short(column)), color)
     });
@@ -375,16 +359,6 @@ fn full(v: f32) -> String {
         format!("{v:.0}")
     } else {
         two_digits(v)
-    }
-}
-
-/// The bright end of an average's scale: "0.53 or more".
-fn or_more(top: f32) -> String {
-    if top < 10.0 {
-        // Two digits are plenty for an average.
-        format!("{} or more", two_digits(top))
-    } else {
-        ends(0.0, top.round())[1].clone()
     }
 }
 
@@ -445,17 +419,13 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
         .is_some_and(|g| g.features().iter().filter(|f| f.is_gene()).count() >= 5_000);
     let what = match (is_counts(&by.column), c.brightfield, whole_transcriptome) {
         (true, true, true) => {
-            "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
+            "Transcripts per cell. Most genes are zero in most cells. Outline only: 0. Grey: not counted."
         }
-        (true, true, false) => {
-            "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted."
-        }
+        (true, true, false) => "Transcripts per cell. Outline only: 0. Grey: not counted.",
         (true, false, true) => {
-            "Transcripts per cell; from afar, their average. Most genes are zero in most cells. Grey: not counted."
+            "Transcripts per cell. Most genes are zero in most cells. Grey: not counted."
         }
-        (true, false, false) => {
-            "Transcripts per cell; from afar, their average. Grey: not counted."
-        }
+        (true, false, false) => "Transcripts per cell. Grey: not counted.",
         (false, _, _) => "Grey: no value.",
     };
     ui.label(egui::RichText::new(what).small().weak());
@@ -1043,10 +1013,10 @@ mod tests {
     #[test]
     fn the_key_says_what_is_counted() {
         assert_eq!(
-            title(&by("Gene: EPCAM"), false),
+            title(&by("Gene: EPCAM")),
             "Gene: EPCAM (transcripts per cell)"
         );
-        assert_eq!(title(&by("Nucleus: CD8 mean"), true), "Nucleus: CD8 mean");
+        assert_eq!(title(&by("Nucleus: CD8 mean")), "Nucleus: CD8 mean");
         let [_, top] = ends(0.0, by("Gene: EPCAM").max);
         assert_eq!(top, "7 or more");
         assert_eq!([0.1134, 0.8, 2.37].map(two_digits), ["0.11", "0.8", "2.4"]);

@@ -346,6 +346,39 @@ fn measured_look(place: Option<f32>) -> ([u8; 3], f32) {
     })
 }
 
+/// The look of a place that cells without a value cover.
+pub fn uncounted_look() -> ([u8; 3], f32) {
+    measured_look(None)
+}
+
+/// The look of a place that several small cells share, as [`cell_look`] says
+/// it of one: `place` is where they are on the scale of each measurement
+/// shown.
+pub fn place_look(
+    by: &patina_core::genes::ColorBy,
+    place: impl Fn(usize) -> Option<f32>,
+    brightfield: bool,
+) -> ([u8; 3], f32) {
+    let genes = if by.with.is_empty() {
+        1
+    } else {
+        by.together().count()
+    };
+    let none = (0..genes).all(|k| place(k).is_some_and(|t| t <= 0.0));
+    if brightfield && none && patina_core::genes::is_counts(&by.column) {
+        return (BRIGHTFIELD_ZERO_OUTLINE, 0.0);
+    }
+    if by.with.is_empty() {
+        return measured_look(place(0));
+    }
+    let places = by.together().enumerate();
+    let places = places.filter_map(|(k, (_, _, color))| Some((place(k)?, color)));
+    (
+        crate::genes::together(places).0,
+        crate::genes::TOGETHER_FILL,
+    )
+}
+
 /// The triangles that fill an outline which can't be filled by a fan from
 /// `middle`, because it bends in on itself; none where a fan will do, as it
 /// does for most cells.
@@ -1206,8 +1239,8 @@ pub fn detection_layers(dets: &Detections, classes: &[PathClass]) -> Vec<DetLaye
 
 /// Draw the detections on screen: cell outlines in the class colour,
 /// nuclei fainter, the selected one in yellow. With too many on screen to
-/// outline smoothly, a map of them instead ([`crate::cells_afar`]); when a
-/// gene colours it, returns the average at the bright end of its scale.
+/// outline smoothly, a map of them instead ([`crate::cells_afar`]), or small
+/// pictures of them in the colours of a gene ([`crate::cells_small`]).
 #[allow(clippy::too_many_arguments)]
 pub fn paint(
     painter: &egui::Painter,
@@ -1220,9 +1253,9 @@ pub fn paint(
     opacity: f32,
     filter: &DetectionFilter,
     gpu: Option<&mut crate::outlines::OutlineGpu>,
-) -> Vec<f32> {
+) {
     if dets.is_empty() {
-        return Vec::new();
+        return;
     }
     let vis = vp.visible_slide_rect(screen);
     let rect = [
@@ -1243,7 +1276,17 @@ pub fn paint(
     // zoomed-out frame does not touch every cell.
     if scale < 0.02 || dets.more_in_rect_than(rect, MAX_OUTLINES) {
         let shade = fade * opacity;
-        let brightest = crate::cells_afar::paint(painter, dets, classes, vp, screen, filter, shade);
+        if crate::cells_small::draws(dets) {
+            let look = crate::cells_small::Look {
+                classes,
+                filter,
+                fill,
+                brightfield,
+            };
+            crate::cells_small::paint(painter, dets, &look, vp, screen, shade);
+        } else {
+            crate::cells_afar::paint(painter, dets, classes, vp, screen, filter, shade);
+        }
         // Selected cells on top.
         if !cells.is_empty() {
             let mut top = egui::Mesh::default();
@@ -1259,7 +1302,7 @@ pub fn paint(
             }
             painter.add(top);
         }
-        return brightest;
+        return;
     }
     // Outlines kept on the GPU between frames; Explore's faded selection
     // recolours every cell, so it is drawn here as before.
@@ -1288,7 +1331,7 @@ pub fn paint(
             ring_quads(&mut top, &line(&d.nucleus), 2.0, SELECTED);
         }
         painter.add(top);
-        return Vec::new();
+        return;
     }
     let mut idx = dets.in_rect(rect);
     if !filter.is_empty() {
@@ -1351,7 +1394,6 @@ pub fn paint(
     painter.add(fills);
     painter.add(lines);
     painter.add(top);
-    Vec::new()
 }
 
 /// A closed ring as quads `width` points wide, added to `mesh`.

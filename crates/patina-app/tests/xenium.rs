@@ -86,7 +86,7 @@ fn a_xenium_run_opens_with_its_cells_and_a_gene_colours_them() {
     );
     h.get_by_label("EPCAM").click();
     settle(&mut h);
-    h.get_by_label("Transcripts per cell; from afar, their average. Grey: not counted.");
+    h.get_by_label("Transcripts per cell. Grey: not counted.");
     let table = run(
         &mut h,
         "detections.table",

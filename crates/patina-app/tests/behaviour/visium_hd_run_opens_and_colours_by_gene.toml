@@ -14,5 +14,5 @@ type = "epc"
 
 [[steps]]
 click = "EPCAM"
-see = ["Colour by EPCAM", "Transcripts per cell; from afar, their average. Outline only: 0. Grey: not counted."]
+see = ["Colour by EPCAM", "Transcripts per cell. Outline only: 0. Grey: not counted."]
 not_see = ["Add a gene…"]
