@@ -40,6 +40,9 @@ const LAYER_BYTES: usize = 256 << 20;
 /// the mouse is down, are one step: a slider moved, a colour picked.
 const SAME: f64 = 1.0;
 
+/// What Undo takes back while an outline is being clicked.
+const CORNER: &str = "last corner";
+
 struct Step {
     step: u64,
     label: String,
@@ -114,6 +117,12 @@ enum What {
         project: (String, String),
         edits: Vec<ProjectEdit>,
     },
+    /// What Undo can't take back, such as signing a slide off. Undo says
+    /// why, once, and leaves what came before alone.
+    Final {
+        project: (String, String),
+        why: String,
+    },
 }
 
 #[derive(Default)]
@@ -161,12 +170,67 @@ impl State {
             What::Classifier { .. } => true,
             #[cfg(not(target_arch = "wasm32"))]
             What::Anatomy { series, .. } => self.has_series(series),
-            What::Project { project, .. } => self.this_project().as_ref() == Some(project),
+            What::Project { project, .. } | What::Final { project, .. } => {
+                self.this_project().as_ref() == Some(project)
+            }
         }
     }
 
     fn last(&self, steps: &[Step]) -> Option<usize> {
         steps.iter().rposition(|s| self.reachable(s))
+    }
+
+    /// Whether Undo and Redo are about the corners of an outline that a person
+    /// is clicking. An agent's leave those alone.
+    fn on_corners(&self) -> bool {
+        self.draw.corners().is_some() && self.actor != crate::Source::Agent
+    }
+
+    /// Put away the shape being drawn; false when there is none. An outline
+    /// that was clicked and has corners enough is kept, and a message says so.
+    pub(super) fn stop_drawing(&mut self) -> bool {
+        let clicked = self.draw.corners().is_some();
+        if !clicked || self.selection_mode {
+            return self.draw.cancel();
+        }
+        let what = self.tool.name();
+        if let Some(args) = self.draw.stop() {
+            // It is the person's, also where an agent's command ended it.
+            let actor = std::mem::replace(&mut self.actor, crate::Source::User);
+            let result = crate::objects::add(self, &args);
+            match &result {
+                Ok(_) => self.say_did(format!("Kept the {what} you were drawing")),
+                Err(e) => {
+                    self.notice = Some(crate::toasts::Notice::error(format!(
+                        "The {what} was not kept: {e}"
+                    )));
+                }
+            }
+            let time = crate::actions::now_rfc3339();
+            self.log
+                .push(self.actor, "objects.add", &args, &result, time);
+            self.actor = actor;
+        }
+        true
+    }
+
+    /// Say that finding cells took the classes of `n` of those it replaced.
+    pub(super) fn say_classes_lost(&mut self, n: usize) {
+        if n > 0 {
+            let had = if n == 1 { "a class" } else { "classes" };
+            self.say_did(format!(
+                "Finding cells replaced {} that had {had}. The new ones have none until you classify them again",
+                cells(n)
+            ));
+        }
+    }
+
+    /// Say how many cells lost their class when they were classified by one
+    /// measurement, which its answer has.
+    pub(super) fn say_classes_replaced(&mut self, answer: &Value) {
+        if let Some(did) = classes_replaced(answer) {
+            self.say_did(did);
+        }
     }
 
     fn next_undo(&self) -> Option<(u64, Next)> {
@@ -198,19 +262,31 @@ impl State {
 
     /// The step that Undo takes back next.
     pub(super) fn undo_step(&self) -> Option<u64> {
+        // No message is about a corner, so none offers Undo meanwhile.
+        if self.on_corners() {
+            return None;
+        }
         Some(self.next_undo()?.0)
     }
 
     /// Say that a drag moved a shape, with Undo beside it.
-    pub(super) fn say_moved(&mut self, now: f64) {
+    pub(super) fn say_moved(&mut self) {
         if let Some(s) = &self.slide {
-            let step = self.undo_step();
-            self.toasts
-                .did(crate::objects::moved(&s.annotations), step, now);
+            self.say_did(crate::objects::moved(&s.annotations));
         }
     }
 
+    /// Say what the last change was, with Undo beside it.
+    pub(super) fn say_did(&mut self, did: String) {
+        let (step, now) = (self.undo_step(), self.ctx.input(|i| i.time));
+        self.toasts.did(did, step, step, now);
+        self.ctx.request_repaint();
+    }
+
     pub(super) fn label_of_undo(&self) -> Option<String> {
+        if self.on_corners() {
+            return Some(CORNER.to_owned());
+        }
         let a = || self.slide.as_ref()?.annotations.undo_label();
         match self.next_undo()?.1 {
             Next::Shapes => a().map(str::to_owned),
@@ -219,6 +295,9 @@ impl State {
     }
 
     pub(super) fn label_of_redo(&self) -> Option<String> {
+        if self.on_corners() {
+            return self.draw.corner_undone().then(|| CORNER.to_owned());
+        }
         let a = || self.slide.as_ref()?.annotations.redo_label();
         match self.next_redo()?.1 {
             Next::Shapes => a().map(str::to_owned),
@@ -281,7 +360,7 @@ impl State {
             | What::Prediction { slide, .. } => slide.strong_count() > 0,
             #[cfg(not(target_arch = "wasm32"))]
             What::Classifier { .. } | What::Anatomy { .. } => true,
-            What::Project { .. } => true,
+            What::Project { .. } | What::Final { .. } => true,
         });
         #[cfg(not(target_arch = "wasm32"))]
         keep(&mut h.done, SWAPPED_STEPS, |w| {
@@ -499,6 +578,26 @@ impl State {
         }
     }
 
+    /// A person did what Undo can't take back.
+    pub(super) fn remember_for_good(&mut self, label: String, why: String) {
+        if let Some(project) = self.this_project() {
+            self.add_step(label, What::Final { project, why });
+        }
+    }
+
+    /// The same for a project that may not be the open one any more.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn remember_edits_of(
+        &mut self,
+        project: (String, String),
+        label: String,
+        edits: Vec<ProjectEdit>,
+    ) {
+        if !edits.is_empty() {
+            self.add_step(label, What::Project { project, edits });
+        }
+    }
+
     /// A prediction layer was added, replaced or removed on the open slide.
     pub(super) fn remember_prediction(
         &mut self,
@@ -538,15 +637,20 @@ impl State {
                 return Err(e);
             }
         }
-        if let Some(s) = &mut self.slide {
-            for c in layers {
-                match &c.now {
-                    Some(layer) => drop(s.predictions.upsert(layer.clone())),
-                    None => drop(s.predictions.remove(&c.id)),
-                }
-            }
-        }
+        self.show_predictions(layers);
         Ok(())
+    }
+
+    /// Bring every layer to `now` on screen.
+    fn show_predictions(&mut self, layers: &[SetChange]) {
+        let Some(s) = &mut self.slide else { return };
+        for c in layers.iter().filter(|c| c.now.is_none()) {
+            s.predictions.remove(&c.id);
+        }
+        // Last gone, first back: each finds the view it left.
+        for layer in layers.iter().rev().filter_map(|c| c.now.as_ref()) {
+            s.predictions.put_back(layer.clone());
+        }
     }
 
     /// Take away every layer of the run that made `id`, as one step.
@@ -561,7 +665,11 @@ impl State {
         let changes: Vec<SetChange> = ids.iter().map(gone).collect();
         let name = s.predictions.get(id).map(|e| e.layer.name.clone());
         self.put_predictions(&changes)?;
-        let label = format!("Remove the run of {}", name.unwrap_or_default());
+        let name = name.unwrap_or_default();
+        if self.project.as_ref().is_some_and(|p| p.open.is_some()) {
+            self.notify(format!("Moved the run of {name} to the trash"));
+        }
+        let label = format!("Remove the run of {name}");
         self.remember_predictions(label, changes);
         self.ctx.request_repaint();
         Ok(serde_json::json!({ "removed": ids }))
@@ -586,12 +694,15 @@ impl State {
 
     /// Undo the last change, or with `again` redo the last one undone.
     pub(super) fn go_back(&mut self, again: bool) -> Result<Option<String>, String> {
+        if self.on_corners() {
+            return Ok(self.draw.step_corner(again).then(|| CORNER.to_owned()));
+        }
         let next = if again {
             self.next_redo()
         } else {
             self.next_undo()
         };
-        let Some((_, next)) = next else {
+        let Some((step, next)) = next else {
             return Ok(None);
         };
         let Next::Step(i) = next else {
@@ -599,11 +710,22 @@ impl State {
             let Some(s) = &mut self.slide else {
                 return Ok(None);
             };
-            return Ok(if again {
+            let locked = |a: &&patina_core::Annotation| a.locked;
+            let ids = s.annotations.all().iter().filter(locked);
+            let ids: Vec<String> = ids.map(|a| a.id.clone()).collect();
+            let label = if again {
                 s.annotations.redo()
             } else {
                 s.annotations.undo()
-            });
+            };
+            self.toasts.undid();
+            // A lock was there to keep the shape safe, and only a small
+            // padlock shows that it has gone.
+            if let Some(said) = crate::objects::unlocked(&s.annotations, &ids, again) {
+                let (at, now) = (self.undo_step(), self.ctx.input(|i| i.time));
+                self.toasts.did(said, step.into(), at, now);
+            }
+            return Ok(label);
         };
         let h = &mut self.history;
         let mut s = if again { &mut h.undone } else { &mut h.done }.remove(i);
@@ -738,21 +860,29 @@ impl State {
                         std::mem::swap(&mut c.to, &mut c.now);
                     }
                 };
-                // Someone saved a layer since: putting the old one back
-                // would lose theirs, so this step is over.
-                for c in &*layers {
-                    if let Err(e) = self.prediction_is(&c.id, c.now.as_ref()) {
+                // Put back from the trash already: there is nothing left to do.
+                let there = |c: &SetChange| self.prediction_is(&c.id, c.to.as_ref()).is_ok();
+                if layers.iter().all(there) {
+                    turn(layers);
+                    self.show_predictions(layers);
+                    self.notify(done_again(&label, verb));
+                } else {
+                    // Someone saved a layer since: putting the old one back
+                    // would lose theirs, so this step is over.
+                    for c in &*layers {
+                        if let Err(e) = self.prediction_is(&c.id, c.now.as_ref()) {
+                            return Err(format!("\"{label}\" could not be {verb}: {e}"));
+                        }
+                    }
+                    turn(layers);
+                    if let Err(e) = self.put_predictions(layers) {
+                        turn(layers);
+                        let h = &mut self.history;
+                        if again { &mut h.undone } else { &mut h.done }.insert(i, s);
                         return Err(format!("\"{label}\" could not be {verb}: {e}"));
                     }
+                    self.notify(done_again(&label, verb));
                 }
-                turn(layers);
-                if let Err(e) = self.put_predictions(layers) {
-                    turn(layers);
-                    let h = &mut self.history;
-                    if again { &mut h.undone } else { &mut h.done }.insert(i, s);
-                    return Err(format!("\"{label}\" could not be {verb}: {e}"));
-                }
-                self.notify(done_again(&label, verb));
                 Ok(())
             }
             What::Sets { sets, cells, .. } => {
@@ -784,6 +914,14 @@ impl State {
                         return Err(format!("\"{label}\" could not be {verb}: {e}"));
                     }
                 }
+            }
+            What::Final { why, .. } => {
+                let why = why.clone();
+                // It is for the person to read; an agent's Undo stops here.
+                if self.actor == crate::Source::Agent {
+                    self.history.done.insert(i, s);
+                }
+                return Err(why);
             }
             What::Project { edits, .. } => {
                 let taken = std::mem::take(edits);
@@ -878,7 +1016,15 @@ impl State {
                     {
                         self.reload_display();
                     }
-                    back.insert(0, made.back);
+                    if let ProjectEdit::Predictions(l) = &e
+                        && l.iter().any(|l| Some(&l.slide) == open.as_ref())
+                    {
+                        self.sync_predictions();
+                    }
+                    let nothing = matches!(&made.back, ProjectEdit::Predictions(l) if l.is_empty());
+                    if !nothing {
+                        back.insert(0, made.back);
+                    }
                     said.extend(made.left_out);
                 }
                 Err(e2) => {
@@ -989,6 +1135,35 @@ fn keep_swapped(steps: &mut Vec<Step>) {
 pub fn cells(n: usize) -> String {
     let word = if n == 1 { "cell" } else { "cells" };
     format!("{} {word}", crate::annotate::thousands(n))
+}
+
+/// What to say of the answer of `detections.classify`, where cells lost a
+/// class by it.
+pub(super) fn classes_replaced(answer: &Value) -> Option<String> {
+    let n = answer[crate::analysis::REPLACED].as_u64()?;
+    let had = if n == 1 { "the class" } else { "the classes" };
+    let cells = cells(usize::try_from(n).ok()?);
+    Some(format!("Classifying replaced {had} that {cells} had"))
+}
+
+/// How many cells with a class a run took away, where it brought cells
+/// without one. A detector that gives types brings classes of its own.
+pub(super) fn classes_lost(before: &Detections, after: &Detections) -> usize {
+    let ids = |d: &Detections| -> std::collections::HashSet<u64> {
+        d.items().iter().map(|c| c.id).collect()
+    };
+    let classed = |c: &&patina_core::Detection| c.class.as_deref().is_some_and(|c| !c.is_empty());
+    let (had, has) = (ids(before), ids(after));
+    let mut new = after
+        .items()
+        .iter()
+        .filter(|c| !had.contains(&c.id))
+        .peekable();
+    if new.peek().is_none() || new.any(|c| classed(&c)) {
+        return 0;
+    }
+    let gone = before.items().iter().filter(|c| !has.contains(&c.id));
+    gone.filter(classed).count()
 }
 
 /// The decision on a finding before a command ran.

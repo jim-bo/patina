@@ -1,0 +1,29 @@
+# Checked 2026-12-30: 334 biopsies on 335 slides, matched by the biopsy's whole
+# number. Copied by scripts/make-htan-portal-tables.py from three series in GEO and
+# from the paper's Source Data.
+schema = 1
+id = "htan-bronchial-grades"
+name = "HTAN Boston: histologic grade of bronchial biopsies"
+datasets = ["htan-bu-he", "htan-bu-multiplex"]
+format = "csv"
+copy = "htan-bronchial-grades.tsv"
+url = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE109743"
+page = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE109743"
+licence = "CC-BY-4.0 (the paper); open data in GEO, no licence stated"
+licence_seen = "PubMed Central lists the paper as CC BY; NCBI places no restrictions on the use or distribution of GEO data, though submitters may claim rights, 2026-12-30"
+citation = "Beane et al. 2019, https://doi.org/10.1038/s41467-019-09834-2; GEO series GSE109743, GSE313145 (https://doi.org/10.1158/2326-6066.CIR-25-0431) and GSE320381 (https://doi.org/10.1186/s13073-026-01636-8)"
+level = "sample"
+patient = "HTANParticipantID"
+sample = "biopsy"
+notes = [
+    "Patina's own copy of 2026-12-30.",
+    "The grade is of the biopsy, as given with its gene expression data. Grades of brushings are left out.",
+    "A patient's biopsies can differ, so no grade stands for the patient.",
+    "The paper calls one biopsy (PCGA-01-0014-010-20660-00748BX) carcinoma in situ where GEO says severe dysplasia. GEO's word is shown first; Dysplasia_Grade has the paper's.",
+]
+
+[[columns]]
+source = "histologic grade"
+field = "diagnosis"
+detail = "of this biopsy"
+values = { "unknown" = "" }

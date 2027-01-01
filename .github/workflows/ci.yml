@@ -100,6 +100,11 @@ jobs:
           fetch-depth: 2
       - name: Check the scripts that pick
         run: node --test scripts/test-plan.test.mjs scripts/runners.test.mjs
+      # GitHub starts no job of a workflow it can't read, and says so nowhere
+      # a pull request shows.
+      - name: Every workflow can be read
+        run: |
+          python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
       # GitHub's machines, or for a pull request Namespace's while
       # NAMESPACE_UNTIL is set (scripts/runners.mjs).
       - name: Pick the machines
@@ -125,11 +130,15 @@ jobs:
       CMAKE: cmake-must-not-be-needed
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      # Own cache key: [profile.dev] changed, and rust-cache does not save over
+      # an exact key hit.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --features patina-server/firestore,patina-server/postgres -- -D warnings
@@ -152,7 +161,7 @@ jobs:
       # Fails if a dependency's licence is not on the list in deny.toml.
       # The prebuilt binary, not cargo-deny-action: that action pulls a
       # Docker Hub image, and Docker Hub refuses busy runners (429).
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: cargo-deny
       - run: cargo deny check licenses
@@ -167,14 +176,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      # Own cache key: [profile.dev] changed, and rust-cache does not save over
+      # an exact key hit.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          key: dev-line-tables
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p patina-types -p patina-core -p patina-api -p patina-remote -p patina-app --target wasm32-unknown-unknown -- -D warnings
 
   # The HTML shell around the browser viewer (web-shell/, Svelte) compiles.
   web-shell:
@@ -203,14 +216,16 @@ jobs:
     runs-on: ${{ fromJSON(needs.changes.outputs.machines).test }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
       # Own cache key: the ci profile's artifacts differ from dev's, and
       # rust-cache does not save over an exact key hit.
       - uses: ./.github/actions/namespace-cache
         if: needs.changes.outputs.cloud == 'namespace'
         with:
           main-key: v0-rust-ci-profile-core-test-Linux-x64
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.changes.outputs.cloud == 'github'
         with:
           key: ci-profile-core
@@ -251,7 +266,7 @@ jobs:
           echo "PATINA_TEST_POSTGRES=postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       # nextest runs every test in its own process and tests of all crates
       # side by side; `cargo test` runs one crate's file at a time.
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: nextest
       # The ci profile (Cargo.toml) optimises dependencies; see there.
@@ -302,12 +317,14 @@ jobs:
         --config profile.ci.package.patina-slide.opt-level=2
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ci-profile
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         with:
           tool: nextest
       - name: Compile the tests
@@ -335,12 +352,14 @@ jobs:
     runs-on: ${{ fromJSON(needs.changes.outputs.machines)[format('app{0}', matrix.id)] }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
       - uses: ./.github/actions/namespace-cache
         if: needs.changes.outputs.cloud == 'namespace'
         with:
           main-key: v0-rust-full-tests-Linux-x64
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: needs.changes.outputs.cloud == 'github'
         with:
           shared-key: full-tests
@@ -355,8 +374,24 @@ jobs:
         run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-run
       - if: needs.changes.outputs.cloud == 'namespace'
         run: scripts/source-times.sh save
+      - run: scripts/crash-report.sh keep
       - name: Test the app
-        run: cargo test --profile ci -p patina-app ${{ matrix.args }} --no-fail-fast
+        run: |
+          ulimit -c unlimited
+          status=0
+          if [ -n "${{ matrix.filter }}" ]; then
+            cargo test --profile ci -p patina-app --test app --no-fail-fast -- ${{ matrix.filter }} || status=1
+          fi
+          if [ -n "${{ matrix.bins }}" ]; then
+            cargo test --profile ci -p patina-app ${{ matrix.bins }} --no-fail-fast || status=1
+          fi
+          if [ "${{ matrix.unit }}" = "true" ]; then
+            cargo test --profile ci -p patina-app --lib --bins --no-fail-fast || status=1
+          fi
+          exit $status
+      - name: Where it crashed, if it did
+        if: failure()
+        run: scripts/crash-report.sh show
       - name: Documentation examples
         if: matrix.unit && !cancelled()
         run: cargo test --profile ci -p patina-app --doc
@@ -385,7 +420,7 @@ jobs:
 
   # docs/evidence.md is made from evidence/ and the model catalogue, and its
   # numbers have to be in the pages they come from. Any page can change that,
-  # so it runs for every change. It takes seconds and installs nothing.
+  # so it runs for every change. It takes seconds.
   evidence:
     name: records of the methods
     runs-on: ubuntu-latest
@@ -393,6 +428,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest evidence/test_build.py
       - run: python3 evidence/build.py --check
+      # The scorer of the nuclei benchmark, on cases worked out by hand.
+      - run: python3 -m pip install --quiet --break-system-packages numpy scipy pillow
+      - run: python3 -m unittest test_score.py && python3 report.py --check
+        working-directory: e2e/nuclei-benchmark
 
   # The one check to require on main and for auto-merge: passes when every
   # job above passed or was not needed for this change.

@@ -8,8 +8,10 @@
 
 use egui::{Color32, RichText, Sense, Ui};
 use patina_api::{Value, json};
+use patina_core::clinical::case_of;
 use patina_core::phi_standing::PhiStanding;
 use patina_core::project::{KvCondition, Op, Scope, Slide};
+use patina_core::review::tag_words;
 
 use crate::annotate::Edit;
 use crate::project::{ConfirmDelete, Session};
@@ -92,8 +94,13 @@ pub fn browser(
             ui.add_space(40.0);
             ui.vertical_centered(|ui| {
                 ui.label(format!("This {} has no slides yet.", p.words().container));
-                ui.label("Drop slide files or folders here, or use File > Add slides….");
-                let why = p.check(Action::Organise).err();
+                ui.label(if cfg!(target_arch = "wasm32") {
+                    "Slides are added in the desktop app."
+                } else {
+                    "Drop slide files or folders here, or use File > Add slides…."
+                });
+                let why = crate::in_page::why_not_here("project.add-slides")
+                    .or_else(|| p.check(Action::Organise).err());
                 if ui
                     .add_enabled(why.is_none(), egui::Button::new("Add slides…"))
                     .on_disabled_hover_text(why.unwrap_or_default())
@@ -138,6 +145,11 @@ pub(crate) fn tree_row(ui: &mut Ui, selected: bool, text: String) -> egui::Respo
     )
 }
 
+/// Set for one frame when the field for a new group's name opens.
+fn new_group_id() -> egui::Id {
+    egui::Id::unique("new-group-opened")
+}
+
 fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     let w = p.words();
     if p.in_library && !p.library_view {
@@ -170,6 +182,12 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     {
         new_scope = Some(Scope::All);
     }
+    // Come to from the Patients tab, which says how many there are.
+    if scope == Scope::NoPatient {
+        let alone = p.slides.iter().filter(|s| case_of(s).is_none()).count();
+        tree_row(ui, true, format!("Without a patient ({alone})"))
+            .on_hover_text("Slides with no Case among their values");
+    }
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.strong(w.groups);
@@ -185,27 +203,31 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 .on_disabled_hover_text(why.unwrap_or_default())
                 .clicked()
             {
-                p.ui.new_dataset = format!("New {}", w.group_lc);
+                p.ui.new_dataset = Some(String::new());
+                ui.data_mut(|d| d.insert_temp(new_group_id(), true));
             }
         });
     });
-    if !p.ui.new_dataset.is_empty() {
+    if let Some(name) = &mut p.ui.new_dataset {
         let r = ui
-            .add(
-                egui::TextEdit::singleline(&mut p.ui.new_dataset)
-                    .hint_text(format!("{} name", w.group)),
-            )
+            .add(egui::TextEdit::singleline(name).hint_text(format!("{} name", w.group)))
             .accessible_name(format!("{} name", w.group));
+        // Typing goes there at once, as in File > New project… (#1033).
+        if ui
+            .data_mut(|d| d.remove_temp::<bool>(new_group_id()))
+            .is_some()
+        {
+            r.request_focus();
+        }
         if r.lost_focus() {
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !p.ui.new_dataset.trim().is_empty()
-            {
-                let mut args = json!({ "name": p.ui.new_dataset.trim() });
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !name.trim().is_empty() {
+                let mut args = json!({ "name": name.trim() });
                 if !p.selection.is_empty() {
                     args["slides"] = list(&p.selection);
                 }
                 pending.push(("project.create-dataset", args));
             }
-            p.ui.new_dataset.clear();
+            p.ui.new_dataset = None;
         }
     }
     let datasets = p.datasets.clone();
@@ -311,7 +333,11 @@ fn tree(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                 let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
                 ui.painter()
                     .circle_filled(dot.center(), 4.0, colour_of(t.colour.as_deref()));
-                tree_row(ui, selected, format!("{} ({})", t.name, t.slide_count))
+                tree_row(
+                    ui,
+                    selected,
+                    format!("{} ({})", tag_words(&t.name), t.slide_count),
+                )
             })
             .inner;
         if r.clicked() {
@@ -439,7 +465,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
         if !free_tags.is_empty() {
             ui.menu_button("+ Tag", |ui| {
                 for t in free_tags {
-                    if ui.button(t).clicked() {
+                    if ui.button(tag_words(t)).clicked() {
                         p.query.filter.tags.push(t.clone());
                         changed = true;
                         ui.close();
@@ -532,7 +558,7 @@ fn filter_bar(ui: &mut Ui, p: &mut Session) {
     if !p.query.filter.tags.is_empty() || !p.query.filter.metadata.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for (i, t) in p.query.filter.tags.iter().enumerate() {
-                if ui.button(format!("tag: {t}  ×")).clicked() {
+                if ui.button(format!("tag: {}  ×", tag_words(t))).clicked() {
                     remove_tag = Some(i);
                 }
             }
@@ -895,15 +921,7 @@ const READER_KEYS: [&str; 6] = [
 /// The chip that says where a slide stands with PHI: text, fill and text
 /// colour. None while it has not been checked.
 fn phi_badge(slide: &Slide) -> Option<(&'static str, Color32, Color32)> {
-    let text = match PhiStanding::of(slide, None) {
-        PhiStanding::ContainsPhi => "PHI",
-        PhiStanding::Original => "original",
-        PhiStanding::Flagged => "PHI?",
-        PhiStanding::BlackoutsUnchecked => "check blackouts",
-        PhiStanding::Deidentified => "de-identified",
-        PhiStanding::NothingFound => "checked",
-        PhiStanding::NotChecked | PhiStanding::PublicSource => return None,
-    };
+    let text = PhiStanding::of(slide, None).chip()?;
     let quiet = matches!(text, "de-identified" | "checked");
     Some(if text == "PHI" {
         // Not the colour of the copy beside it, which waits for a check.
@@ -994,7 +1012,14 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                         })
                         .collect();
                     ui.label(ds.join(", "));
-                    ui.label(slide.tags.join(", "));
+                    ui.label(
+                        slide
+                            .tags
+                            .iter()
+                            .map(|t| tag_words(t))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    );
                     let standing = PhiStanding::of(&slide, None);
                     match standing {
                         PhiStanding::ContainsPhi => {
@@ -1166,7 +1191,7 @@ pub(crate) fn project_details(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Ed
         if p.library_view && id.starts_with("clinical.") {
             continue;
         }
-        let why = p.check(action).err();
+        let why = crate::in_page::why_not_here(id).or_else(|| p.check(action).err());
         if ui
             .add_enabled(why.is_none(), egui::Button::new(label))
             .on_disabled_hover_text(why.unwrap_or_default())
@@ -1488,7 +1513,7 @@ fn tags_section(
     ui.horizontal_wrapped(|ui| {
         for t in tags {
             if ui
-                .button(format!("{t}  ×"))
+                .button(format!("{}  ×", patina_core::review::tag_words(t)))
                 .on_hover_text("Remove tag")
                 .clicked()
             {
@@ -1518,7 +1543,7 @@ fn tags_section(
         if !free.is_empty() {
             ui.menu_button("Pick", |ui| {
                 for n in free {
-                    if ui.button(n).clicked() {
+                    if ui.button(tag_words(n)).clicked() {
                         pending.push(("project.tag", json!({ "slides": list(ids), "add": [n] })));
                         ui.close();
                     }
@@ -1540,7 +1565,7 @@ fn kv_section(
         if s.metadata.is_empty() {
             ui.weak("None yet");
         }
-        let column = ((ui.available_width() - 72.0) / 2.0).max(60.0);
+        let column = ((ui.available_width() - 100.0) / 2.0).max(60.0);
         egui::Grid::new("kv")
             .num_columns(3)
             .max_col_width(column)
@@ -1564,7 +1589,12 @@ fn kv_section(
                     };
                     ui.add(egui::Label::new(value).truncate());
                     ui.horizontal(|ui| {
-                        ui.weak(RichText::new(&kv.source).small());
+                        // A method's name can be long, and the whole panel
+                        // would grow with it.
+                        ui.set_max_width(68.0);
+                        let from = RichText::new(&kv.source).small().weak();
+                        let button = egui::vec2(44.0, ui.spacing().interact_size.y);
+                        ui.add_sized(button, egui::Label::new(from).truncate());
                         // What the slide reader found (width, levels...)
                         // is a fact about the file: it comes back on the
                         // next read, so it has no remove button.
@@ -1752,7 +1782,10 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     let w = p.words();
     if let Some(d) = &mut p.ui.add_dialog {
         let mut close = crate::dialog::escape(ctx);
-        crate::dialog::window(format!("Add {} slides", d.paths.len()), ctx)
+        crate::dialog::window(match d.paths.len() {
+            1 => "Add 1 slide".to_owned(),
+            n => format!("Add {n} slides"),
+        }, ctx)
             .resizable(false)
             .show(ctx, |ui| {
                 for path in d.paths.iter().take(6) {
@@ -1760,6 +1793,9 @@ pub fn dialogs(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
                 }
                 if d.paths.len() > 6 {
                     ui.weak(format!("and {} more", d.paths.len() - 6));
+                }
+                if let Some(left) = crate::project::scans_left_out(d.scan_files) {
+                    ui.label(left);
                 }
                 ui.add_space(6.0);
                 egui::Grid::new("add-fields").num_columns(2).show(ui, |ui| {

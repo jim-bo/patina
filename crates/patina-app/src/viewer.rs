@@ -43,15 +43,24 @@ mod anatomy;
 mod asks;
 mod cell_sets;
 mod cells_elsewhere;
-mod compare;
+#[cfg(not(target_arch = "wasm32"))]
+mod clinical_project;
+pub(crate) mod compare;
 #[cfg(not(target_arch = "wasm32"))]
 mod features;
 #[cfg(not(target_arch = "wasm32"))]
 mod guide;
 mod history;
+#[cfg(target_arch = "wasm32")]
+mod leaving;
+mod log_window;
+#[cfg(not(target_arch = "wasm32"))]
+mod method_batch;
 #[cfg(not(target_arch = "wasm32"))]
 mod methods;
+mod reopen;
 pub use history::cells as count_cells;
+pub(crate) use log_window::LogCommands;
 #[cfg(not(target_arch = "wasm32"))]
 mod sections;
 mod work_mode;
@@ -427,6 +436,20 @@ fn merge_and_save(
     Ok(note)
 }
 
+/// Whether someone changed how `s` is shown, which is `now`, since `saved`.
+fn display_edited(
+    s: &OpenSlide,
+    saved: Option<&patina_core::DisplaySettings>,
+    now: Option<&patina_core::DisplaySettings>,
+) -> bool {
+    now.is_some_and(|now| {
+        Some(now) != saved
+            && (s.displays_edited
+                || saved.map(|d| d.adjust) != Some(now.adjust)
+                || saved.map(|d| &d.views[..]).unwrap_or_default() != &now.views[..])
+    })
+}
+
 /// Annotation changes that could not be saved, and what the person was told.
 struct Unsaved {
     slide: patina_core::SlideId,
@@ -465,6 +488,11 @@ struct OpenSlide {
     failed: crate::loader::FailedTiles,
     /// Tiles on screen are waiting for channels that were just shown.
     channels_loading: bool,
+    /// Since when, in seconds, part of the view has been coarser or in other
+    /// colours than it will be ([`State::still_loading`]).
+    unfinished: Option<f64>,
+    /// Long enough to say so.
+    unfinished_said: bool,
     viewport: Option<Viewport>,
     /// The canvas and view of the automatic fit when the slide opened.
     /// While the view is still exactly that fit, a canvas that changes size
@@ -491,6 +519,8 @@ struct OpenSlide {
     blackout: crate::blackout::Blackout,
     /// Where two people's outlines differ, as last drawn.
     differ: annotate::DifferCache,
+    /// Where the cells were looked for, as last drawn.
+    searched: crate::searched::Searched,
     /// Agents' notes on this slide (Phase 15).
     notes: crate::notes::Notes,
     /// The mapping that knows this slide's published channel names, and
@@ -514,6 +544,13 @@ struct EmbedRun {
 }
 
 impl OpenSlide {
+    /// Moves on with every change to the prediction layers and to the kept
+    /// sets of cells, which the store lists together.
+    #[cfg(target_arch = "wasm32")]
+    fn layers_generation(&self) -> (u64, u64) {
+        (self.predictions.generation, self.cell_sets.generation)
+    }
+
     fn new(source: Arc<dyn TileSource>, ctx: &egui::Context) -> Self {
         let displays = ChannelDisplay::defaults(&source.info().channels);
         let overview_job = spawn_overview(ctx, &source, &displays);
@@ -538,19 +575,24 @@ impl OpenSlide {
             }
             out
         });
+        let info = source.info().clone();
         Self {
             loader: TileLoader::new(source.clone(), displays.clone(), ctx.clone()),
-            info: source.info().clone(),
             source,
             displays,
             views: Vec::new(),
             annotations: Annotations::new(actions::id_seed()),
             detections: Detections::new(),
-            predictions: Default::default(),
+            predictions: crate::predictions::PredictionState {
+                size: Some([info.width() as f64, info.height() as f64]),
+                ..Default::default()
+            },
+            info,
             cell_sets: Default::default(),
             explore: Default::default(),
             blackout: Default::default(),
             differ: Default::default(),
+            searched: Default::default(),
             notes: Default::default(),
             generation: 0,
             overview_dirty: false,
@@ -561,6 +603,8 @@ impl OpenSlide {
             readout_job: None,
             failed: Default::default(),
             channels_loading: false,
+            unfinished: None,
+            unfinished_said: false,
             viewport: None,
             auto_fit: None,
             first_error: None,
@@ -787,6 +831,10 @@ fn spawn_overview(
     })
 }
 
+/// Seconds that part of the view may be unfinished before it is said: most
+/// tiles are there sooner, and words that flash by say nothing.
+const UNFINISHED_AFTER: f64 = 0.4;
+
 /// Seconds the pointer rests before the pixel values under it are read.
 const READOUT_REST: f32 = 0.25;
 
@@ -907,6 +955,8 @@ struct PendingDetections {
     slide: String,
     /// For a slide that shows cells already: the fingerprint of those.
     again: Option<Option<String>>,
+    /// Bytes read so far, and of how many where the server says.
+    read: std::rc::Rc<std::cell::Cell<(u64, Option<u64>)>>,
     result: std::rc::Rc<std::cell::RefCell<Option<FetchedDetectionsWithPrint>>>,
 }
 
@@ -947,8 +997,9 @@ struct FetchedPredictions {
 #[cfg(target_arch = "wasm32")]
 struct PendingPredictions {
     slide: String,
-    /// The layers' generation here when they were asked for.
-    generation: u64,
+    /// The generations of the layers and of the kept sets of cells here when
+    /// they were asked for.
+    generation: (u64, u64),
     result: std::rc::Rc<std::cell::RefCell<Option<Result<FetchedPredictions, String>>>>,
 }
 
@@ -1014,6 +1065,8 @@ pub(crate) struct State {
     want_open_folder: bool,
     /// A series source still listing its series (a fetch in the browser).
     series_pending: Option<Box<crate::series::PendingSeries>>,
+    /// Why the scan last asked for could not be opened.
+    series_failed: Option<String>,
     /// How the open series shares the canvas with an open slide, and
     /// whether opening one leaves the other open (`series.open` with
     /// `show`; only in shell mode).
@@ -1093,6 +1146,9 @@ pub(crate) struct State {
     library: Option<crate::project::Library>,
     /// The name being typed for a new project in the library.
     new_project: Option<String>,
+    /// Making a project to keep patient data in.
+    #[cfg(not(target_arch = "wasm32"))]
+    clinical_project: Option<clinical_project::ClinicalProject>,
     /// Detectors from the registry.
     detectors: Vec<Arc<dyn Detector>>,
     /// The detection running in the background.
@@ -1143,6 +1199,8 @@ pub(crate) struct State {
     project_tabs: crate::project_tabs::TabData,
     /// ⌘K: find a command.
     palette: Option<crate::palette::Palette>,
+    /// The Action log window is open.
+    log_open: bool,
     /// The Help panel: `Some(true)` shows Getting around, `Some(false)`
     /// the page for what is shown.
     help: Option<bool>,
@@ -1204,15 +1262,27 @@ pub(crate) struct State {
     alignments: alignments::Alignments,
     #[cfg(not(target_arch = "wasm32"))]
     guides: guide::Guides,
-    /// The cells of a Xenium run on their way to its image.
+    /// The cells of a Xenium or Visium HD run on their way to its image.
     #[cfg(not(target_arch = "wasm32"))]
     xenium: Option<crate::genes::Reading>,
     /// Ask for a Xenium run's folder in the next frame.
     #[cfg(not(target_arch = "wasm32"))]
     ask_xenium: bool,
+    /// Ask for a Visium HD run's folder in the next frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    ask_visium_hd: bool,
     /// The Xenium run that the open slide is of, looked up once a slide.
     #[cfg(not(target_arch = "wasm32"))]
     xenium_run: Option<(crate::trident::Key, Option<patina_analysis::xenium::Folder>)>,
+    /// The dataset and the run that the open slide is, looked up once a slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    catalog_run: Option<(crate::trident::Key, Option<(String, String)>)>,
+    /// The Visium HD run beside the open H&E slide, looked up once a slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    visium_hd_run: Option<(
+        crate::trident::Key,
+        Option<patina_analysis::visium_hd::Folder>,
+    )>,
     /// The transcripts shown as points.
     #[cfg(not(target_arch = "wasm32"))]
     transcripts: crate::transcripts::Shown,
@@ -1365,6 +1435,95 @@ fn slide_photo(ui: &mut egui::Ui, tex: &egui::TextureHandle, size: egui::Vec2, f
     );
 }
 
+/// The control that withdraws a sign-off: a button, and once it is pressed
+/// a field for the reason.
+#[cfg(not(target_arch = "wasm32"))]
+fn withdraw_controls(
+    ui: &mut egui::Ui,
+    slide: &patina_core::Slide,
+    run: &mut Option<(&'static str, Value)>,
+) {
+    // The reason so far, for this sign-off only; None until asked for.
+    let at = patina_core::review::pair(slide, patina_core::review::KEY_AT);
+    let id = ui.make_persistent_id(("withdraw-sign-off", &slide.id, at));
+    let reason: Option<String> = ui.data(|d| d.get_temp(id)).flatten();
+    let Some(mut reason) = reason else {
+        if ui.button("Withdraw sign-off…").clicked() {
+            ui.data_mut(|d| d.insert_temp(id, Some(String::new())));
+        }
+        ui.weak("Changing an answer also ends the sign-off, and the record says so.");
+        return;
+    };
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.strong("Withdraw this sign-off?");
+        ui.weak("The answers stay, and the slide waits for a new sign-off. The record keeps the sign-off, who withdrew it and the reason.");
+        if has_copy(slide) {
+            ui.colored_label(crate::theme::tokens::WARNING, COPY_STAYS);
+        }
+        let l = ui.label("Reason");
+        ui.add(
+            egui::TextEdit::multiline(&mut reason)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY),
+        )
+        .labelled_by(l.id);
+        let mut kept = Some(reason.clone());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(!reason.trim().is_empty(), egui::Button::new("Withdraw sign-off"))
+                .on_disabled_hover_text("Write the reason first")
+                .clicked()
+            {
+                *run = Some(("review.withdraw", serde_json::json!({ "reason": reason })));
+            }
+            if ui.button("Keep sign-off").clicked() {
+                kept = None;
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(id, kept));
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const COPY_STAYS: &str = "The de-identified copy already made stays in the project. Don't share it until this slide is signed off again.";
+
+#[cfg(not(target_arch = "wasm32"))]
+fn has_copy(slide: &patina_core::Slide) -> bool {
+    patina_core::review::pair(slide, patina_core::review_sheet::KEY_COPY_SLIDE)
+        .is_some_and(|c| !c.is_empty())
+}
+
+/// The sign-offs that were withdrawn, with the reason for each.
+#[cfg(not(target_arch = "wasm32"))]
+fn withdrawn_lines(
+    ui: &mut egui::Ui,
+    slide: &patina_core::Slide,
+    sheet: &patina_core::review_sheet::Sheet,
+) {
+    let Some((last, earlier)) = sheet.withdrawn.split_last() else {
+        return;
+    };
+    let open = sheet.signed_off.is_none();
+    for w in earlier {
+        ui.weak(format!("{} Reason: {}", w.text(), w.reason));
+    }
+    if open {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                crate::icons::icon(crate::icons::WARNING).color(crate::theme::tokens::WARNING),
+            );
+            ui.colored_label(crate::theme::tokens::WARNING, "Sign-off withdrawn");
+        });
+        ui.label(format!("{} Reason: {}", last.text(), last.reason));
+        if has_copy(slide) {
+            ui.label(COPY_STAYS);
+        }
+    } else {
+        ui.weak(format!("{} Reason: {}", last.text(), last.reason));
+    }
+}
+
 /// "2026-12-14 10:00" from an RFC 3339 time.
 #[cfg(not(target_arch = "wasm32"))]
 fn short_time(at: &str) -> String {
@@ -1408,6 +1567,7 @@ impl State {
     /// Open a slide of the project in the first pane, whoever the slides
     /// beside it are of.
     fn open_in_first_pane(&mut self, slide: &str) -> Result<(), String> {
+        self.stop_drawing();
         self.sheet_epoch += 1;
         let p = self.project.as_ref().ok_or("no project is open")?;
         let (store, id) = (p.store.clone(), p.id.clone());
@@ -1677,7 +1837,11 @@ impl State {
             || phi(KEY_PHI_CHECK) == Some("flagged")
             || slide.tags.iter().any(|t| t == crate::review::DEFAULT_TAG)
             || patina_core::review::pair(slide, sheet::KEY_ITEMS).is_some()
-            || patina_core::review::pair(slide, sheet::KEY_OUTCOME).is_some();
+            || patina_core::review::pair(slide, sheet::KEY_OUTCOME).is_some()
+            // A sign-off that was withdrawn or sent back, also on a slide
+            // with nothing found: the reason is on the sheet.
+            || patina_core::review::pair(slide, sheet::KEY_WITHDRAWN).is_some()
+            || sheet::second_check_of(slide).is_some();
         if !wanted {
             return None;
         }
@@ -1786,6 +1950,7 @@ impl State {
     }
 
     fn open_source(&mut self, source: Arc<dyn TileSource>) {
+        self.stop_drawing();
         self.close_slide_behind();
         self.project_autosave(f64::INFINITY, true);
         if let Some(p) = &mut self.project {
@@ -1967,6 +2132,7 @@ impl State {
         source: crate::series::Source,
         start: Option<usize>,
     ) -> Result<(), String> {
+        self.series_failed = None;
         match crate::series::SeriesView::open_source(source, start, &self.ctx)? {
             crate::series::Opened::Ready(view) => self.show_series(*view, start.is_some()),
             crate::series::Opened::Pending(p) => {
@@ -2047,11 +2213,26 @@ impl State {
 
     /// Why a command cannot run right now, allowing zoom/fit commands when an
     /// open scan is the only image on screen.
-    fn command_disabled_reason(&self, c: &patina_api::Command) -> Option<String> {
+    pub(super) fn command_disabled_reason(&self, c: &patina_api::Command) -> Option<String> {
         if self.series_only() && series_zoom_args(c.id).is_some() {
             return None;
         }
+        // The page around the canvas asks for itself (`publish_page_state`).
+        if !self.shell
+            && let Some(why) = crate::in_page::why_not_here(c.id)
+        {
+            return Some(why);
+        }
         c.disabled_reason(self)
+    }
+
+    /// Why Find anything can't run a command now. It can be opened anywhere,
+    /// so what decides on a slide needs that slide on screen.
+    fn why_not_found(&self, c: &patina_api::Command) -> Option<String> {
+        let decides = c.id == "review.sign-off" || c.id.starts_with("review.mark-");
+        let seen = self.current_place() == crate::nav::Place::Viewer;
+        self.command_disabled_reason(c)
+            .or_else(|| (decides && !seen).then(|| "Go to the slide first (Viewer)".into()))
     }
 
     /// Why a drawing tool can't be picked now: they draw on slides, and only
@@ -2093,6 +2274,37 @@ impl State {
         self.series.is_some() || self.series_pending.is_some()
     }
 
+    /// Note whether part of the view is still to be drawn as it will be.
+    fn note_unfinished(&mut self, ctx: &egui::Context, unfinished: bool) {
+        let now = ctx.input(|i| i.time);
+        let Some(s) = &mut self.slide else { return };
+        if unfinished {
+            let since = *s.unfinished.get_or_insert(now);
+            s.unfinished_said = now - since >= UNFINISHED_AFTER;
+            if !s.unfinished_said {
+                let left = UNFINISHED_AFTER - (now - since);
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+            }
+        } else {
+            (s.unfinished, s.unfinished_said) = (None, false);
+        }
+    }
+
+    /// What to say while part of the view is coarser than it will be, or
+    /// lacks a channel: it can be taken for what is on the slide.
+    fn still_loading(&self) -> Option<&'static str> {
+        let s = self.slide.as_ref().filter(|s| s.unfinished_said)?;
+        let others = self.compare.panes.iter().flatten().map(|p| &p.slide);
+        let channels = std::iter::once(s)
+            .chain(others)
+            .any(|s| s.stats_job.is_some() || s.channels_loading);
+        Some(if channels {
+            "Still loading: colours can change"
+        } else {
+            "Still loading: parts are not sharp yet"
+        })
+    }
+
     /// Put away the detection panels (table, Explore, gating) on a slide
     /// they don't apply to, so they don't eat the canvas; bring back the
     /// ones the person had open once the slide has detections (N14).
@@ -2104,6 +2316,21 @@ impl State {
         return self.pending_detections.is_some();
         #[cfg(not(target_arch = "wasm32"))]
         false
+    }
+
+    /// How far they are: the part read, or how much where the whole isn't
+    /// known.
+    fn detections_read(&self) -> Option<Value> {
+        #[cfg(target_arch = "wasm32")]
+        return self.pending_detections.as_ref().map(|p| {
+            // No finer than what is said: each change makes the page look.
+            match p.read.get() {
+                (read, Some(of)) => serde_json::json!({ "percent": (100 * read / of).min(100) }),
+                (read, None) => serde_json::json!({ "mb": read / 1_000_000 }),
+            }
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        None
     }
 
     /// The open project, if any, may be annotated by whoever is here.
@@ -2342,6 +2569,34 @@ impl State {
             }
             return;
         }
+        // The folder of a Space Ranger 4+ (or older) Visium HD run.
+        #[cfg(not(target_arch = "wasm32"))]
+        if patina_analysis::visium_hd::is_older_run(std::path::Path::new(target)) {
+            let p = std::path::Path::new(target);
+            match patina_analysis::visium_hd::older_run_image(p) {
+                patina_analysis::visium_hd::ImageLookup::One(img) => {
+                    self.open_target(&img.to_string_lossy());
+                    if self.notice.as_ref().is_none_or(|n| n.kind != Kind::Error) {
+                        self.notice = Some(Notice::news(
+                            "This Visium HD run has no cells (needs Space Ranger 4 or later). Opened the H&E image alone.",
+                        ));
+                    }
+                }
+                _ => {
+                    self.notice = Some(Notice::error(
+                        "This Visium HD run has no cells (needs Space Ranger 4 or later), and no single full-size H&E image was found beside it.",
+                    ));
+                }
+            }
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if patina_analysis::visium_hd::is_run(std::path::Path::new(target)) {
+            if let Err(e) = self.open_visium_hd_run(std::path::Path::new(target), None, false) {
+                self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
+            }
+            return;
+        }
         // The person's project, if another slide is open in front of it.
         self.project_in_front();
         // A slide file goes into the library, so its annotations and display
@@ -2567,6 +2822,7 @@ impl State {
         let uri = slide.ok_or("the open slide has no address")?;
         let called = self.open_slide_name();
         self.project_in_front();
+        self.add_as_listed(&uri)?;
         self.add_and_open(uri, called)?;
         self.notice = Some(Notice::news(format!("Added to {name}.")));
         Ok(self.project_json())
@@ -2627,6 +2883,7 @@ impl State {
     /// Save and close the project and its slide, nothing more: opening
     /// another project does this, and review mode carries on through it.
     fn close_project_quietly(&mut self) {
+        self.stop_drawing();
         self.review = None;
         let behind = self.close_slide_behind();
         self.project_autosave(f64::INFINITY, true);
@@ -3112,13 +3369,7 @@ impl State {
         let waits = !force && open.refused_generation == Some(generation);
         let unchanged =
             |open: &crate::project::OpenEntry| waits || generation == open.saved_generation;
-        let display_changed = display.is_some()
-            && display != open.saved_display
-            && (s.displays_edited || {
-                let saved = open.saved_display.as_ref();
-                saved.map(|d| d.adjust) != Some(self.adjust)
-                    || saved.map(|d| &d.views[..]).unwrap_or_default() != &s.views[..]
-            });
+        let display_changed = display_edited(s, open.saved_display.as_ref(), display.as_ref());
         let det_generation = s.detections.generation();
         if unchanged(open) && !display_changed && det_generation == open.saved_detections {
             open.dirty_since = None;
@@ -3488,7 +3739,12 @@ impl State {
                             } else {
                                 format!("Measure {}", history::cells(s.detections.len()))
                             };
+                            let lost = history::classes_lost(&before, &s.detections);
                             self.remember_swapped(label, before);
+                            // Those kept as a set have their classes there.
+                            if job.status.result["kept"].is_null() {
+                                self.say_classes_lost(lost);
+                            }
                         }
                         self.hidden.remove(&Layer::Detections);
                         if let Some(name) = job.status.result["kept"]["name"].as_str() {
@@ -3669,11 +3925,17 @@ impl State {
     #[cfg(target_arch = "wasm32")]
     fn fetch_detections(&self, slide: String, url: String) -> PendingDetections {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let read = std::rc::Rc::new(std::cell::Cell::new((0, None)));
         let (out, ctx) = (result.clone(), self.ctx.clone());
+        let far = read.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let r = match patina_remote::http::fetch_bytes_with_header(
                 &url,
                 Some(patina_remote::http::FINGERPRINT_HEADER),
+                |n, of| {
+                    far.set((n, of));
+                    ctx.request_repaint();
+                },
             )
             .await
             {
@@ -3689,6 +3951,7 @@ impl State {
         PendingDetections {
             slide,
             again: None,
+            read,
             result,
         }
     }
@@ -3835,9 +4098,9 @@ impl State {
         let result = std::rc::Rc::new(std::cell::RefCell::new(None));
         let (out, ctx, slide_id) = (result.clone(), self.ctx.clone(), slide.clone());
         let open = self.open_project_slide_id().as_ref() == Some(&slide);
-        let here = self.slide.as_ref().filter(|_| open).map(|s| &s.predictions);
-        let have = here.map_or_else(Vec::new, |p| p.stored());
-        let generation = here.map_or(0, |p| p.generation);
+        let here = self.slide.as_ref().filter(|_| open);
+        let have = here.map_or_else(Vec::new, |s| s.predictions.stored());
+        let generation = here.map_or((0, 0), OpenSlide::layers_generation);
         wasm_bindgen_futures::spawn_local(async move {
             let loaded: Result<FetchedPredictions, String> = async {
                 let all = match store.list_predictions(&project, &slide_id).await {
@@ -3888,7 +4151,7 @@ impl State {
             return;
         }
         // Something changed here while they were on their way: ask again.
-        let now = self.slide.as_ref().map(|s| s.predictions.generation);
+        let now = self.slide.as_ref().map(OpenSlide::layers_generation);
         if result.is_ok() && now != Some(generation) {
             self.sync_predictions();
             return;
@@ -4064,7 +4327,7 @@ impl State {
     fn open_xenium_run(&mut self, path: &std::path::Path, again: bool) -> Result<Value, String> {
         use patina_analysis::xenium::{Folder, TAG};
         if self.xenium.is_some() {
-            return Err("another Xenium run is still being read".into());
+            return Err("another spatial run is still being read".into());
         }
         let mut run = Folder::around(path).ok_or_else(|| {
             format!(
@@ -4084,8 +4347,9 @@ impl State {
         }
         let name = image.to_string_lossy().into_owned();
         let s = self.slide.as_ref().ok_or("the image did not open")?;
-        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
-        if there && !again {
+        let has_cells = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        let has_genes = s.detections.genes().is_some();
+        if has_cells && has_genes && !again {
             return Ok(
                 serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
             );
@@ -4093,16 +4357,172 @@ impl State {
         if !self.may_annotate() {
             return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
         }
+        let restore_genes_only = has_cells && !has_genes && !again;
         let source = s.source.clone();
         run.set_pixel(source.info().microns_per_pixel);
-        let job = crate::loader::Job::spawn(&self.ctx, move || run.read());
+        let job = crate::loader::Job::spawn(&self.ctx, move || {
+            run.read().map(crate::genes::SpatialCells::Xenium)
+        });
         self.xenium = Some(crate::genes::Reading {
+            task: "xenium",
+            label: "Xenium",
             source,
             started: std::time::Instant::now(),
+            restore_genes_only,
             job,
         });
-        self.notice = Some(Notice::progress("Reading the cells of the Xenium run…"));
+        self.notice = Some(Notice::progress(if restore_genes_only {
+            "Reading the gene counts of the Xenium run…"
+        } else {
+            "Reading the cells of the Xenium run…"
+        }));
         Ok(serde_json::json!({ "image": name, "state": "running" }))
+    }
+
+    /// Open the full-size H&E image of a Space Ranger 4+ Visium HD run, unless
+    /// it is already open, and start reading Space Ranger's cells and gene
+    /// counts in the background.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_visium_hd_run(
+        &mut self,
+        path: &std::path::Path,
+        explicit_image: Option<&std::path::Path>,
+        again: bool,
+    ) -> Result<Value, String> {
+        use patina_analysis::visium_hd::{Folder, ImageLookup, TAG};
+        if self.xenium.is_some() {
+            return Err("another spatial run is still being read".into());
+        }
+        if patina_analysis::visium_hd::is_older_run(path) {
+            let fallback = explicit_image
+                .map(std::path::Path::to_path_buf)
+                .or_else(|| match patina_analysis::visium_hd::older_run_image(path) {
+                    ImageLookup::One(p) => Some(p),
+                    _ => None,
+                });
+            if let Some(img) = fallback {
+                self.open_target(&img.to_string_lossy());
+                self.take_error()?;
+                return Err(
+                    "this Visium HD run has no cells: Space Ranger 4 or later is needed for cell outlines (opened the H&E image alone)".into(),
+                );
+            }
+            return Err(
+                "this Visium HD run has no cells: Space Ranger 4 or later is needed for cell outlines".into(),
+            );
+        }
+        let mut run = Folder::open(path)?;
+        let image = match explicit_image {
+            Some(p) => {
+                if !p.exists() {
+                    return Err(format!("H&E image not found: {}", p.display()));
+                }
+                p.to_path_buf()
+            }
+            None => match run.image() {
+                ImageLookup::One(p) => p,
+                ImageLookup::None => {
+                    return Err(format!(
+                        "no full-size H&E image was found beside {} — pass image or choose it with File > Open Visium HD run…",
+                        run.dir().display()
+                    ));
+                }
+                ImageLookup::Multiple(paths) => {
+                    let names: Vec<String> = paths
+                        .iter()
+                        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                        .collect();
+                    return Err(format!(
+                        "more than one slide image was found beside {} ({}) — pass image to choose the matching full-size H&E",
+                        run.dir().display(),
+                        names.join(", ")
+                    ));
+                }
+            },
+        };
+        let full = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_owned());
+        let shown = |s: &Self| {
+            let uri = s.slide.as_ref().and_then(|s| s.uri.clone());
+            uri.is_some_and(|u| full(std::path::Path::new(&u)) == full(&image))
+        };
+        if !shown(self) {
+            self.open_target(&image.to_string_lossy());
+            self.take_error()?;
+        }
+        let name = image.to_string_lossy().into_owned();
+        let s = self.slide.as_ref().ok_or("the image did not open")?;
+        let has_cells = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        let has_genes = s.detections.genes().is_some();
+        if has_cells && has_genes && !again {
+            return Ok(
+                serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
+            );
+        }
+        if !self.may_annotate() {
+            return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
+        }
+        let restore_genes_only = has_cells && !has_genes && !again;
+        let source = s.source.clone();
+        let info = source.info();
+        let level0 = info.levels.first().ok_or("the image has no levels")?;
+        // Strict pixel-size priority: OME-XML / trusted scanner metadata first,
+        // then scalefactors_json.json; never plain-TIFF XResolution alone
+        // (neither OmeTiffSlide's "TIFF" nor wsi-rs's "generic-tiff").
+        let plain_tiff = info.vendor.as_deref().is_some_and(|v| {
+            v.eq_ignore_ascii_case("tiff") || v.eq_ignore_ascii_case("generic-tiff")
+        });
+        let trusted_mpp = (!plain_tiff).then_some(info.microns_per_pixel).flatten();
+        run.set_image(level0.width, level0.height, trusted_mpp);
+        // Propagate scalefactors_json.json pixel size to the open slide when the
+        // image itself lacks OME-XML/scanner MPP, so scale bar, areas, and
+        // densities per mm² all follow the same priority order.
+        if trusted_mpp.is_none()
+            && let Some(sf_mpp) = run.pixel_size_um()
+            && let Some(s) = self.slide.as_mut()
+        {
+            s.info.microns_per_pixel = Some(f64::from(sf_mpp));
+        }
+        let job = crate::loader::Job::spawn(&self.ctx, move || {
+            run.read().map(crate::genes::SpatialCells::VisiumHd)
+        });
+        self.xenium = Some(crate::genes::Reading {
+            task: "visium-hd",
+            label: "Visium HD",
+            source,
+            started: std::time::Instant::now(),
+            restore_genes_only,
+            job,
+        });
+        self.notice = Some(Notice::progress(if restore_genes_only {
+            "Reading the gene counts of the Visium HD run…"
+        } else {
+            "Reading the cells of the Visium HD run…"
+        }));
+        Ok(serde_json::json!({ "image": name, "state": "running" }))
+    }
+
+    /// Whether the bottom-left status pill ("Saving…", "Saved", loading, etc.)
+    /// is currently visible above the scale bar, so legends lift clear of it.
+    fn status_shown(&self, now: f64) -> bool {
+        let Some(s) = &self.slide else { return false };
+        let sync = self.sync_status();
+        let kind = sync
+            .as_ref()
+            .and_then(|v| v["state"].as_str().map(str::to_owned));
+        let saved = self.saved_at.filter(|t| now - t < 4.0);
+        let row = self.still_loading().is_some()
+            || saved.is_some()
+            || matches!(
+                kind.as_deref(),
+                Some("conflict" | "offline" | "refused" | "saving")
+            )
+            || self.analysis.is_some()
+            || (s.detections.is_empty() && self.detections_loading())
+            || self.measurements_loading()
+            || self.readout.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        let row = row || self.compare.job.is_some();
+        row || s.first_error.is_some()
     }
 
     /// The Xenium run the open slide is of.
@@ -4121,6 +4541,18 @@ impl State {
         self.xenium_run.as_ref()?.1.as_ref()
     }
 
+    /// The Space Ranger 4+ Visium HD run beside the open H&E slide, if any.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn visium_hd_run_of_slide(&mut self) -> Option<&patina_analysis::visium_hd::Folder> {
+        let key = self.slide_key()?;
+        if self.visium_hd_run.as_ref().map(|r| &r.0) != Some(&key) {
+            let path = std::path::Path::new(&key.0);
+            let run = patina_analysis::visium_hd::Folder::around(path).filter(|r| r.is_image(path));
+            self.visium_hd_run = Some((key, run));
+        }
+        self.visium_hd_run.as_ref()?.1.as_ref()
+    }
+
     /// Are the cells of its Xenium run on the open slide?
     #[cfg(not(target_arch = "wasm32"))]
     fn has_xenium_cells(&self) -> bool {
@@ -4129,13 +4561,76 @@ impl State {
         runs.is_some_and(|r| r.iter().any(|r| r["catalogLayer"] == tag))
     }
 
-    /// The folder of the Xenium run the open slide is of, while its cells
-    /// are not on the slide and may be added.
+    /// Are the cells of its Visium HD run on the open slide?
     #[cfg(not(target_arch = "wasm32"))]
-    fn xenium_offer(&mut self) -> Option<String> {
-        let dir = self.run_of_slide()?.dir().to_string_lossy().into_owned();
-        let there = self.has_xenium_cells();
-        (!there && self.xenium.is_none() && self.may_annotate()).then_some(dir)
+    fn has_visium_hd_cells(&self) -> bool {
+        let runs = self.slide.as_ref().map(|s| &s.detections.runs);
+        let tag = patina_analysis::visium_hd::TAG;
+        runs.is_some_and(|r| r.iter().any(|r| r["catalogLayer"] == tag))
+    }
+
+    /// Offer to add the cells of a Xenium or Visium HD run beside the open
+    /// slide, while its cells or gene counts are not yet on the slide and may
+    /// be added.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn xenium_offer(&mut self) -> Option<crate::genes::RunOffer> {
+        if self.xenium.is_some() || !self.may_annotate() {
+            return None;
+        }
+        let has_genes = self
+            .slide
+            .as_ref()
+            .is_some_and(|s| s.detections.genes().is_some());
+        if (!self.has_xenium_cells() || !has_genes)
+            && let Some(dir) = self
+                .run_of_slide()
+                .map(|r| r.dir().to_string_lossy().into_owned())
+        {
+            let (note, action) = if self.has_xenium_cells() {
+                (
+                    "The gene counts for this Xenium run are not in the project. Read the run again to restore them.",
+                    "Restore gene counts",
+                )
+            } else {
+                (
+                    "This image has cells and gene counts beside it, from the Xenium software.",
+                    "Add its cells and genes",
+                )
+            };
+            return Some(crate::genes::RunOffer {
+                title: "Xenium run",
+                note,
+                action,
+                command: "file.open-xenium",
+                args: serde_json::json!({ "path": dir }),
+            });
+        }
+        if (!self.has_visium_hd_cells() || !has_genes)
+            && let Some(dir) = self
+                .visium_hd_run_of_slide()
+                .map(|r| r.dir().to_string_lossy().into_owned())
+            && let Some(slide) = self.slide_key().map(|k| k.0)
+        {
+            let (note, action) = if self.has_visium_hd_cells() {
+                (
+                    "The gene counts for this Visium HD run are not in the project. Read the run again to restore them.",
+                    "Restore gene counts",
+                )
+            } else {
+                (
+                    "This image has cells and gene counts beside it, from Space Ranger.",
+                    "Add its cells and genes",
+                )
+            };
+            return Some(crate::genes::RunOffer {
+                title: "Visium HD run",
+                note,
+                action,
+                command: "file.open-visium-hd",
+                args: serde_json::json!({ "path": dir, "image": slide }),
+            });
+        }
+        None
     }
 
     /// Take in the transcripts that have been read.
@@ -4153,7 +4648,7 @@ impl State {
         self.transcripts = shown;
     }
 
-    /// Put a Xenium run's cells on its image once they are read.
+    /// Put a Xenium or Visium HD run's cells on its image once they are read.
     #[cfg(not(target_arch = "wasm32"))]
     fn poll_xenium(&mut self) {
         let Some(run) = &mut self.xenium else { return };
@@ -4166,9 +4661,52 @@ impl State {
         let secs = run.started.elapsed().as_secs_f64();
         let same = |s: &&mut OpenSlide| Arc::ptr_eq(&s.source, &run.source);
         self.last_analysis = match (result, self.slide.as_mut().filter(same)) {
+            (Ok(cells), Some(s)) if run.restore_genes_only => {
+                let before = s.detections.clone();
+                let left_out = cells.without_outline();
+                let uncounted = cells.uncounted_outlines();
+                match cells.attach_genes_to(&mut s.detections) {
+                    Ok(n) => {
+                        let genes = s
+                            .detections
+                            .genes()
+                            .map_or(0, |g| g.features().iter().filter(|f| f.is_gene()).count());
+                        self.remember_swapped(
+                            format!("Restore gene counts for {}", history::cells(n)),
+                            before,
+                        );
+                        let mut text = format!(
+                            "Restored counts of {} genes for {} (cell classes and measurements kept). Choose a gene under \"Colour by\"",
+                            annotate::thousands(genes),
+                            history::cells(n)
+                        );
+                        if self.project.as_ref().is_some_and(|p| p.is_remote()) {
+                            text += ". A server keeps the cells and the genes you colour by, not the other counts";
+                        }
+                        self.notice = Some(Notice::news(text));
+                        let mut status = serde_json::json!({
+                            "state": "done", "task": run.task, "cells": n, "genes": genes,
+                            "restored_genes": true,
+                            "cells_without_outline": left_out, "seconds": secs,
+                        });
+                        if run.task == "visium-hd" || uncounted > 0 {
+                            status["outlines_without_counts"] = serde_json::json!(uncounted);
+                        }
+                        status
+                    }
+                    Err(e) => {
+                        self.notice = Some(Notice::error(format!(
+                            "Could not restore the {} run's gene counts: {e}",
+                            run.label
+                        )));
+                        serde_json::json!({ "state": "failed", "task": run.task, "error": e, "seconds": secs })
+                    }
+                }
+            }
             (Ok(cells), Some(s)) => {
                 let before = s.detections.clone();
-                let left_out = cells.without_outline;
+                let left_out = cells.without_outline();
+                let uncounted = cells.uncounted_outlines();
                 let time = actions::now_rfc3339().unwrap_or_default();
                 let n = cells.add_to(&mut s.detections, &time);
                 let genes = s
@@ -4176,11 +4714,20 @@ impl State {
                     .genes()
                     .map_or(0, |g| g.features().iter().filter(|f| f.is_gene()).count());
                 self.remember_swapped(format!("Add {}", history::cells(n)), before);
-                let mut text = format!(
-                    "Added {} with counts of {} genes. Choose a gene under \"Colour by\"",
-                    history::cells(n),
-                    annotate::thousands(genes)
-                );
+                let mut text = if uncounted > 0 {
+                    format!(
+                        "Added {} ({} with no counts) with counts of {} genes. Choose a gene under \"Colour by\"",
+                        history::cells(n),
+                        annotate::thousands(uncounted),
+                        annotate::thousands(genes)
+                    )
+                } else {
+                    format!(
+                        "Added {} with counts of {} genes. Choose a gene under \"Colour by\"",
+                        history::cells(n),
+                        annotate::thousands(genes)
+                    )
+                };
                 if left_out > 0 {
                     text += &format!(". {} without an outline left out", history::cells(left_out));
                 }
@@ -4189,19 +4736,24 @@ impl State {
                 }
                 self.notice = Some(Notice::news(text));
                 self.hidden.remove(&Layer::Detections);
-                serde_json::json!({
-                    "state": "done", "task": "xenium", "cells": n, "genes": genes,
+                let mut status = serde_json::json!({
+                    "state": "done", "task": run.task, "cells": n, "genes": genes,
                     "cells_without_outline": left_out, "seconds": secs,
-                })
+                });
+                if run.task == "visium-hd" || uncounted > 0 {
+                    status["outlines_without_counts"] = serde_json::json!(uncounted);
+                }
+                status
             }
             (Ok(_), None) => {
-                serde_json::json!({ "state": "dropped", "task": "xenium", "seconds": secs })
+                serde_json::json!({ "state": "dropped", "task": run.task, "seconds": secs })
             }
             (Err(e), _) => {
                 self.notice = Some(Notice::error(format!(
-                    "Could not read the Xenium run's cells: {e}"
+                    "Could not read the {} run's cells: {e}",
+                    run.label
                 )));
-                serde_json::json!({ "state": "failed", "task": "xenium", "error": e, "seconds": secs })
+                serde_json::json!({ "state": "failed", "task": run.task, "error": e, "seconds": secs })
             }
         };
     }
@@ -4280,8 +4832,11 @@ impl State {
                     let s = self.slide.as_ref().expect("checked");
                     if n > 0 || s.detections.len() != done.before.len() {
                         let label = format!("Find {}", history::cells(n));
+                        let lost = history::classes_lost(&done.before, &s.detections);
+                        let lost = if done.kept.is_empty() { lost } else { 0 };
                         let cells = Some((done.before, s.detections.marks()));
                         self.remember_sets(label, done.kept, cells);
+                        self.say_classes_lost(lost);
                     }
                     self.notice = Some(match done.unsaved {
                         None => Notice::news(news),
@@ -4420,6 +4975,7 @@ impl State {
                 serde_json::Value::Null
             },
         });
+        state["still_loading"] = serde_json::json!(self.still_loading());
         state["predictions"] = serde_json::json!(s.predictions.list_json());
         // The part of the canvas no card or page panel covers.
         let r = self.clear();
@@ -4688,8 +5244,39 @@ impl crate::catalog::CatalogHost for State {
 
     fn open_public(&mut self, url: &str) -> Result<(), String> {
         self.notice = None;
+        self.catalog.open = false;
         self.open_from_catalog(url);
         self.take_error()
+    }
+
+    fn library_project(
+        &mut self,
+        name: &str,
+    ) -> Result<(Arc<dyn patina_core::ProjectStore>, String, String), String> {
+        let lib = self
+            .library
+            .as_ref()
+            .ok_or("no slide library on this computer")?;
+        let id = match lib.store.find_project(name).map_err(|e| e.to_string())? {
+            Some(id) => id,
+            None => lib.create(name)?,
+        };
+        let actual_name = lib
+            .store
+            .projects()
+            .ok()
+            .and_then(|all| all.into_iter().find(|p| p.id == id).map(|p| p.name))
+            .unwrap_or_else(|| name.to_owned());
+        Ok((lib.store.clone(), id, actual_name))
+    }
+
+    fn refresh_library(&mut self) {
+        State::refresh_library(self);
+        if let Some(p) = self.project.as_mut()
+            && p.in_library
+        {
+            p.dirty = true;
+        }
     }
 }
 
@@ -4973,8 +5560,11 @@ impl Viewer for State {
     }
 
     fn request_open_url(&mut self) {
-        self.url_dialog
-            .get_or_insert_with(|| "http://127.0.0.1:7171".to_owned());
+        // A server that is there, or nothing: a made-up address only fails.
+        let of_project = self.project.as_ref().and_then(|p| p.server_url.clone());
+        let known = || self.servers.first_signed_in().ok().map(|(url, _)| url);
+        let url = of_project.or_else(known).unwrap_or_default();
+        self.url_dialog.get_or_insert(url);
     }
 
     fn notify_error(&mut self, message: String) {
@@ -5040,12 +5630,27 @@ impl Viewer for State {
     }
 
     fn set_tool(&mut self, tool: Tool) {
+        self.stop_drawing();
         self.tool = tool;
-        self.draw.cancel();
     }
 
     fn cancel_drawing(&mut self) -> bool {
-        self.draw.cancel()
+        self.stop_drawing()
+    }
+
+    fn pick_point(&mut self, point: Option<usize>) {
+        let Some(s) = &self.slide else { return };
+        let of = s.annotations.primary().map(|a| a.id.as_str());
+        self.draw.pick_point(&s.annotations, of.zip(point));
+    }
+
+    fn picked_point(&self) -> Option<(String, usize)> {
+        let (a, i) = self.draw.picked_point(&self.slide.as_ref()?.annotations)?;
+        Some((a.id.clone(), i))
+    }
+
+    fn picked_point_went(&self) -> bool {
+        (self.slide.as_ref()).is_some_and(|s| self.draw.picked_point_went(&s.annotations))
     }
 
     fn selection_mode(&self) -> bool {
@@ -5053,8 +5658,8 @@ impl Viewer for State {
     }
 
     fn set_selection_mode(&mut self, on: bool) {
+        self.stop_drawing();
         self.selection_mode = on;
-        self.draw.cancel();
     }
 
     fn wand(
@@ -5264,6 +5869,10 @@ impl Viewer for State {
         self.remember_edits(label, back);
     }
 
+    fn remember_final(&mut self, label: String, why: String) {
+        self.remember_for_good(label, why);
+    }
+
     fn undo_label(&self) -> Option<String> {
         self.label_of_undo()
     }
@@ -5435,6 +6044,11 @@ impl Viewer for State {
         }
     }
 
+    fn reload_predictions(&mut self) {
+        self.sync_predictions();
+        self.ctx.request_repaint();
+    }
+
     fn request_project_dialog(&mut self, kind: &str) {
         self.project_dialog = Some(kind.to_owned());
     }
@@ -5514,6 +6128,10 @@ impl Viewer for State {
             };
             return Ok(serde_json::json!({ "open": self.help.is_some() }));
         }
+        if place == "action-log" {
+            self.log_open = true;
+            return Ok(serde_json::json!({ "open": true }));
+        }
         if place == "palette" {
             self.palette = Some(Default::default());
             return Ok(serde_json::json!({ "open": true }));
@@ -5544,9 +6162,9 @@ impl Viewer for State {
             "back" | "forward" => {
                 let mut nav = std::mem::take(&mut self.nav);
                 let to = if place == "back" {
-                    nav.take_back(|s| self.open_stop(s))
+                    nav.take_back(|s, was| self.return_to(s, was))
                 } else {
-                    nav.take_forward(|s| self.open_stop(s))
+                    nav.take_forward(|s, was| self.return_to(s, was))
                 };
                 self.nav = nav;
                 let to = to.ok_or_else(|| format!("nothing to go {place} to"))?;
@@ -5587,6 +6205,21 @@ impl Viewer for State {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_visium_hd(&mut self, args: &Value) -> Result<Value, String> {
+        match args["path"].as_str() {
+            Some(p) => self.open_visium_hd_run(
+                std::path::Path::new(p),
+                args["image"].as_str().map(std::path::Path::new),
+                args["again"] == true,
+            ),
+            None => {
+                self.ask_visium_hd = true;
+                Ok(Value::Null)
+            }
+        }
+    }
+
     fn gene_counts(&mut self, f: usize) -> Result<Vec<u8>, String> {
         let p = self.project.as_ref().ok_or("no project is open")?;
         let open = p.open.as_ref().ok_or("no slide open")?;
@@ -5594,8 +6227,35 @@ impl Viewer for State {
             .map_err(|e| format!("Could not read the counts of this gene: {e}"))
     }
 
+    fn catalog_run(&mut self) -> Option<(String, String)> {
+        // A project that shows a dataset of the catalog has its name, with
+        // the version after a dot when there are several.
+        if let Some(p) = &self.project
+            && let Some(dataset) = p.id.as_str().strip_prefix("catalog.")
+        {
+            let dataset = dataset.split('.').next().unwrap_or(dataset).to_owned();
+            return Some((dataset, self.open_slide_name()?));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let key = self.slide_key()?;
+            if self.catalog_run.as_ref().map(|r| &r.0) != Some(&key) {
+                let run = patina_catalog::run_dataset(std::path::Path::new(&key.0));
+                self.catalog_run = Some((key, run));
+            }
+            self.catalog_run.as_ref()?.1.clone()
+        }
+        #[cfg(target_arch = "wasm32")]
+        None
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn transcripts(&mut self, args: &Value) -> Result<Value, String> {
+        if self.has_visium_hd_cells() && self.run_of_slide().is_none() {
+            return Err(
+                "Visium HD captures transcripts on squares, not as single transcript points".into(),
+            );
+        }
         let names = |k: &str| -> Option<Vec<String>> {
             let all = args[k].as_array()?.iter();
             Some(all.filter_map(|g| g.as_str().map(str::to_owned)).collect())
@@ -5656,6 +6316,7 @@ impl Viewer for State {
                 if matches!(layer.data, PredictionData::Cells(_)) {
                     return Err("add a set of cells with cellsets.add".into());
                 }
+                layer.check_new()?;
                 if self
                     .slide
                     .as_ref()
@@ -5726,6 +6387,9 @@ impl Viewer for State {
                     .remove(id)
                     .expect("checked");
                 let label = format!("Remove prediction {}", before.name);
+                if self.project.as_ref().is_some_and(|p| p.open.is_some()) {
+                    self.notify(format!("Moved {} to the trash", before.name));
+                }
                 self.remember_prediction(label, id.to_owned(), Some(before), None);
                 self.ctx.request_repaint();
                 Ok(serde_json::json!({ "removed": id }))
@@ -6246,12 +6910,17 @@ impl Viewer for State {
                     return Err("signing off PHI reviews is a person's to do".into());
                 }
                 let note = args["note"].as_str().map(str::to_owned);
-                block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
+                let r = block_on(patina_core::project::ProjectStore::sign_off_clean_phi(
                     store.as_ref(),
                     &project,
                     &str_list(&args["slides"]),
                     note,
-                ))
+                ));
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Ok(r) = &r {
+                    self.signed_together(&project, r);
+                }
+                r
             }
             "run" => {
                 let mut body = serde_json::json!({});
@@ -6445,7 +7114,7 @@ impl Viewer for State {
         if let Some(x) = &self.xenium {
             return serde_json::json!({
                 "state": "running",
-                "task": "xenium",
+                "task": x.task,
                 "seconds": x.started.elapsed().as_secs_f64(),
             });
         }
@@ -7357,6 +8026,7 @@ impl ViewerApp {
                 want_open_file: false,
                 want_open_folder: false,
                 series_pending: None,
+                series_failed: None,
                 series_show: Default::default(),
                 series_project: None,
                 series_keep: false,
@@ -7401,6 +8071,8 @@ impl ViewerApp {
                     .unwrap_or_default(),
                 library: None,
                 new_project: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                clinical_project: None,
                 config_dir: options.config_dir.clone(),
                 servers: crate::servers::Servers::load(
                     options.config_dir.as_deref(),
@@ -7413,6 +8085,7 @@ impl ViewerApp {
                 nav: Default::default(),
                 project_tabs: Default::default(),
                 palette: None,
+                log_open: false,
                 help: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 pixel_dialog: None,
@@ -7425,7 +8098,13 @@ impl ViewerApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 ask_xenium: false,
                 #[cfg(not(target_arch = "wasm32"))]
+                ask_visium_hd: false,
+                #[cfg(not(target_arch = "wasm32"))]
                 xenium_run: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                catalog_run: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                visium_hd_run: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 transcripts: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
@@ -7653,6 +8332,11 @@ impl ViewerApp {
         {
             app.state.notice = Some(Notice::error(e));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(link) = (options.target.as_deref()).filter(|t| crate::links::is_link(t)) {
+            app.open_link(link);
+            return app;
+        }
         if let Some(t) = &options.target {
             if t.ends_with(".patina") {
                 if let Err(e) = app.state.open_project(t, None) {
@@ -7858,13 +8542,32 @@ impl ViewerApp {
         let finding = (id == "notes.review")
             .then(|| self.state.finding_now(args["id"].as_str()?))
             .flatten();
+        let counted = (source == Source::User)
+            .then(|| {
+                let picked = self.state.picked_point();
+                crate::objects::change_to_points(self.state.annotations()?, picked, id, args)
+            })
+            .flatten()
+            .map(|said| (said, self.state.undo_step()));
         let result = c.call(&mut self.state, args);
         self.state.compare.target = None;
+        if let Some((said, step)) = counted
+            && result.is_ok()
+            && self.state.undo_step() != step
+        {
+            self.state.say_did(said);
+        }
         if let Some(before) = finding {
             self.state.remember_finding(before);
         }
         if let Some(before) = cells {
             self.state.remember_cells(c.label, args, before);
+            // An agent's message has Undo, and says it itself.
+            if let Ok(answer) = &result
+                && source != Source::Agent
+            {
+                self.state.say_classes_replaced(answer);
+            }
         }
         if let Some(before) = swapped
             && let Some(d) = self.state.detections()
@@ -7910,19 +8613,13 @@ impl ViewerApp {
                 .project
                 .as_ref()
                 .filter(|s| !s.library_view)
-                .map(|s| (s.info.name.clone(), s.source.clone())),
-            project_server: self
-                .state
-                .project
-                .as_ref()
-                .filter(|s| !s.library_view)
-                .and_then(|s| s.server_url.clone()),
-            project_own_accounts: self
-                .state
-                .project
-                .as_ref()
-                .and_then(|s| s.server.as_ref())
-                .is_some_and(|s| s.own_accounts()),
+                .map(|s| crate::catalog::OpenProjectChoice {
+                    id: s.id.clone(),
+                    name: s.info.name.clone(),
+                    source: s.source.clone(),
+                    server: s.server_url.clone(),
+                    own_accounts: s.server.as_ref().is_some_and(|st| st.own_accounts()),
+                }),
             servers: self
                 .state
                 .servers
@@ -7941,19 +8638,50 @@ impl ViewerApp {
 
     /// Run a command for the person at the keyboard; errors go to the
     /// status line.
-    /// Add the slides the Data catalog picked: to the open
-    /// project (in the background when it is on a server), or to a project
-    /// on a signed-in server. The outcome shows in the window.
+    /// Add the slides the Data catalog picked: to the slide library, to the
+    /// open project (in the background when it is on a server), or to a
+    /// project on a signed-in server. The outcome shows in the window.
     #[cfg(not(target_arch = "wasm32"))]
     fn catalog_add(&mut self, req: crate::catalog::AddRequest) {
-        use crate::catalog::AddTarget;
+        use crate::catalog::{AddTarget, OpenProject};
+        // What an earlier add wrote to is not what this one's outcome is about.
+        self.state.catalog.browse.opened_project = None;
+        let to_library = matches!(req.target, AddTarget::Library);
         let server = match &req.target {
-            AddTarget::Here => self
-                .state
-                .project
-                .as_ref()
-                .filter(|s| !s.library_view)
-                .and_then(|s| s.server.clone().map(|st| (st, s.info.name.clone()))),
+            AddTarget::Library => None,
+            AddTarget::OpenProject {
+                id,
+                server: Some(url),
+            } => {
+                let open = self.state.project.as_ref().filter(|s| {
+                    !s.library_view && s.id == *id && s.server_url.as_deref() == Some(url.as_str())
+                });
+                match open.and_then(|s| s.server.clone().map(|st| (st, s.info.name.clone()))) {
+                    Some(pair) => Some(pair),
+                    None => {
+                        self.state.catalog.browse.message = Some(Err(
+                            "that project is no longer open; choose where to add the slides again"
+                                .to_owned(),
+                        ));
+                        return;
+                    }
+                }
+            }
+            AddTarget::OpenProject { id, server: None } => {
+                let open = self
+                    .state
+                    .project
+                    .as_ref()
+                    .is_some_and(|s| !s.library_view && s.id == *id && s.server_url.is_none());
+                if !open {
+                    self.state.catalog.browse.message = Some(Err(
+                        "that project is no longer open; choose where to add the slides again"
+                            .to_owned(),
+                    ));
+                    return;
+                }
+                None
+            }
             AddTarget::Server(url) => match self.state.servers.store(url) {
                 Ok(st) => Some((st, req.project.clone())),
                 Err(e) => {
@@ -7995,33 +8723,76 @@ impl ViewerApp {
             );
             return;
         }
-        let args = serde_json::json!({"id": req.id, "slides": req.keys, "layers": req.layers, "phi_check": req.phi_check});
+        let args = serde_json::json!({
+            "id": req.id,
+            "slides": req.keys,
+            "layers": req.layers,
+            "phi_check": req.phi_check,
+            "library": to_library,
+        });
         let n = req.keys.len();
-        let out = self.invoke("catalog.add-to-project", &args, Source::User);
-        let where_ = self
+        let whence = if self
             .state
-            .project
-            .as_ref()
-            .filter(|s| !s.library_view)
-            .map_or("the slide library".to_owned(), |s| s.info.name.clone());
+            .catalog
+            .request_rows(&req)
+            .is_none_or(|(e, _, _)| patina_catalog::search::loads(&e) == "streams")
+        {
+            "They stream from the source; nothing was copied."
+        } else {
+            "They open from your local copy, so keep it."
+        };
+        let out = self.invoke("catalog.add-to-project", &args, Source::User);
+        let open_of = |v: &Value| -> Option<OpenProject> {
+            let pid = v["project"]["id"].as_str()?;
+            let name = v["project"]["name"].as_str()?;
+            if pid.is_empty() || name.is_empty() {
+                return None;
+            }
+            Some(OpenProject {
+                server: None,
+                id: pid.to_owned(),
+                name: name.to_owned(),
+            })
+        };
+        let fallback_where = if to_library {
+            "the slide library".to_owned()
+        } else {
+            self.state
+                .project
+                .as_ref()
+                .filter(|s| !s.library_view)
+                .map_or("the slide library".to_owned(), |s| s.info.name.clone())
+        };
+        let said = |v: &Value| {
+            let added = v["added"].as_u64().unwrap_or(n as u64);
+            let existing = v["existing"].as_u64().unwrap_or(0);
+            let place = match (
+                v["project"]["name"].as_str().filter(|s| !s.is_empty()),
+                v["project"]["library"].as_bool().unwrap_or(to_library),
+            ) {
+                (Some(name), true) => format!("{name} (in your slide library)"),
+                (Some(name), false) => name.to_owned(),
+                (None, _) => fallback_where.clone(),
+            };
+            crate::catalog::added_words(added, existing, &place)
+        };
+        let opened = out.as_ref().ok().and_then(open_of);
         // The layers' files are on their way: the bar shows the job, and its
         // outcome will say this first.
         if let (Ok(v), Some(job)) = (&out, &mut self.state.catalog.browse.job)
             && v["layers"]["background"] == true
         {
-            let added = v["added"].as_u64().unwrap_or(n as u64);
-            job.before = format!("Added {added} slides to {where_}. ");
+            job.before = format!("{}. ", said(v));
+            job.opened = opened;
             return;
         }
+        self.state.catalog.browse.opened_project = opened;
         self.state.catalog.browse.message = Some(out.map(|v| {
-            let added = v["added"].as_u64().unwrap_or(n as u64);
             let layers = v["layers"]
                 .as_array()
                 .map(|a| crate::catalog::layer_message(a))
                 .unwrap_or_default();
-            format!(
-                "Added {added} slides to {where_}{layers}. They stream from the source; nothing was copied."
-            )
+            format!("{}{layers}. {whence}", said(&v))
         }));
     }
 
@@ -8133,7 +8904,12 @@ impl ViewerApp {
                     });
                 }
                 ui.menu_button("Help", |ui| {
-                    if ui.button("Guided demos…").clicked() {
+                    let why = crate::in_page::why_not_here("guide.open");
+                    if ui
+                        .add_enabled(why.is_none(), egui::Button::new("Guided demos…"))
+                        .on_disabled_hover_text(why.unwrap_or_default())
+                        .clicked()
+                    {
                         self.invoke_ui("guide.open", &serde_json::json!({}));
                         ui.close();
                     }
@@ -8293,15 +9069,60 @@ impl ViewerApp {
             return;
         };
         let st = &self.state;
-        let (run, close) = crate::palette::window(ctx, &mut p, &self.registry, &|c| {
-            st.command_disabled_reason(c)
-        });
+        let (run, close) =
+            crate::palette::window(ctx, &mut p, &self.registry, &|c| st.why_not_found(c));
         if !close {
             self.state.palette = Some(p);
         }
         if let Some(id) = run {
-            self.invoke_ui(id, &Value::Object(Default::default()));
+            self.run_found(id);
         }
+    }
+
+    /// Run a command picked in Find anything. The search closes whatever
+    /// happens, so where nothing else on screen tells, a message does (#1005).
+    /// Returns whether there is a message.
+    pub fn run_found(&mut self, id: &'static str) -> bool {
+        let seen = |app: &Self| {
+            let st = &app.state;
+            let mut s = st.state_json();
+            if let Some(s) = s.as_object_mut() {
+                s.remove("cursor");
+                s.remove("tiles_read");
+            }
+            let open = (st.log_open, st.help, st.place());
+            (s, open)
+        };
+        let (before, was_on) = (seen(self), self.command_on(id));
+        let step = self.state.undo_step();
+        self.state.notice = None;
+        self.invoke_ui(id, &Value::Object(Default::default()));
+        if self.state.notice.is_some() {
+            return true;
+        }
+        let label = self.registry.get(id).map_or(id, |c| c.label);
+        // What it changed may be on another tab: name it, with Undo beside.
+        if id.starts_with("project.")
+            && self.state.undo_step() != step
+            && let Some(did) = self.state.label_of_undo()
+        {
+            self.state.say_did(format!("Done: {did}"));
+            return true;
+        }
+        // "…" opens a window, or asks for a file.
+        if label.ends_with('…') || seen(self) != before {
+            return false;
+        }
+        self.state.notice = Some(Notice::news(match self.command_on(id) {
+            Some(on) if was_on != Some(on) => {
+                format!("“{label}” is now {}.", if on { "on" } else { "off" })
+            }
+            _ if STATE_TELLS.contains(&id) => format!("{label}: there was nothing to do."),
+            _ => format!(
+                "Ran “{label}”. If nothing looks different, it had nothing to change or is still working."
+            ),
+        }));
+        true
     }
 
     /// Settings (⌘, on the Mac): the viewer preferences kept between
@@ -9009,6 +9830,10 @@ impl ViewerApp {
                 }
             });
         }
+        if sheet.signed_off.is_some() && copied.is_none() {
+            withdraw_controls(ui, slide, &mut run);
+        }
+        withdrawn_lines(ui, slide, sheet);
         // A copy with something blacked out waits for a second person.
         let blackouts = patina_core::review_sheet::copy_blackouts(slide);
         // A second checker's verdict, or the controls to give one.
@@ -9753,8 +10578,9 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 ui.weak("The project is kept in the slide library. Use Save project as file… to share it.");
                 let r = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Project name")).accessible_name("Project name");
-                r.request_focus();
+                // Enter takes the keyboard away from the field.
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                r.request_focus();
                 ui.horizontal(|ui| {
                     let ok = !name.trim().is_empty();
                     if (ui.add_enabled(ok, crate::theme::primary_button("Create")).clicked() || enter) && ok {
@@ -10161,19 +10987,27 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 let l = ui.label("Server or slide URL, from patina-server:");
                 let r = ui
-                    .add(egui::TextEdit::singleline(&mut url).desired_width(360.0))
+                    .add(
+                        egui::TextEdit::singleline(&mut url)
+                            .hint_text("https://patina.example.org")
+                            .desired_width(360.0),
+                    )
                     .labelled_by(l.id);
+                // Enter takes the keyboard away from the field.
+                let left = r.lost_focus();
                 r.request_focus();
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if left && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     go = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(crate::theme::primary_button("Open")).clicked() {
+                    let some = !url.trim().is_empty();
+                    let r = ui.add_enabled(some, crate::theme::primary_button("Open"));
+                    if r.on_disabled_hover_text("Type an address first").clicked() {
                         go = true;
                     }
                 });
             });
-        if go {
+        if go && !url.trim().is_empty() {
             self.state.open_target(url.trim());
         } else if open {
             self.state.url_dialog = Some(url);
@@ -10214,6 +11048,7 @@ impl ViewerApp {
             // without another it would keep the size from before.
             ctx.request_repaint();
         }
+        let me = patina_api::Viewer::actor(st);
         st.screen = screen;
         st.ppp = f64::from(ctx.pixels_per_point());
         st.frame += 1;
@@ -10343,6 +11178,7 @@ impl ViewerApp {
                 pan: false,
                 double_click_zoom: false,
                 edits: Vec::new(),
+                said: None,
             }
         } else {
             let (source, displays, wand) = (&s.source, &s.displays, &mut st.wand);
@@ -10351,6 +11187,7 @@ impl ViewerApp {
                 |p, r, sens| wand.region(source.as_ref(), displays, downsample, p, r, sens);
             st.draw.read_only = read_only;
             st.draw.hidden = hidden.clone();
+            st.draw.me.clone_from(&me);
             let out = annotate::input(
                 &mut st.draw,
                 st.tool,
@@ -10367,6 +11204,14 @@ impl ViewerApp {
             }
             out
         };
+        // From here on someone works on what is under the pointer, so a card
+        // that opens doesn't fit the slide again.
+        if !tools.edits.is_empty() || st.draw.under_way() {
+            s.auto_fit = None;
+        }
+        if let Some(why) = tools.said {
+            st.notice = Some(Notice::news(why));
+        }
         // A click on a note's pin opens the note, and picks nothing under it.
         let pin = response
             .interact_pointer_pos()
@@ -10438,7 +11283,13 @@ impl ViewerApp {
             let d = response.drag_delta();
             vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
         }
-        if response.hovered() {
+        let held = (tools.pan && !overview_dragging)
+            .then(|| still_held(&ctx, &response))
+            .flatten();
+        if let Some(d) = held {
+            vp.pan_by_screen(Vec2::new(f64::from(d.x), f64::from(d.y)));
+        }
+        if response.hovered() || held.is_some() {
             let (scroll, pinch, pointer, source) = ctx.input(|i| {
                 (
                     i.smooth_scroll_delta(),
@@ -10516,9 +11367,11 @@ impl ViewerApp {
         let mut missing_target = Vec::new();
         let mut missing_coarse = Vec::new();
         let mut holes = 0usize;
+        let mut shown = 0;
         let generation = s.generation;
         for level in (target..=coarsest).rev() {
             for t in vp.visible_tiles(&info, level, screen) {
+                shown += 1;
                 if renderer.touch(&t.key, frame) {
                     quads.push((t.key, to_erect(t.screen_rect)));
                     if renderer.is_current(&t.key, generation) {
@@ -10556,8 +11409,10 @@ impl ViewerApp {
         } else {
             let mut wanted = missing_coarse;
             wanted.extend(missing_target);
+            let ahead = vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN);
             wanted.extend(
-                vp.prefetch_tiles(&info, target, screen, PREFETCH_MARGIN)
+                renderer
+                    .prefetch(ahead, shown, MAX_TEXTURES, frame)
                     .into_iter()
                     .filter(|k| !renderer.is_current(k, generation) && !s.failed.waiting(k)),
             );
@@ -10610,6 +11465,7 @@ impl ViewerApp {
         if let Some(y) = compare::header_bottom(st, &painter, screen_e) {
             below.min.y = below.min.y.max(y - 6.0);
         }
+        let status_up = st.status_shown(ctx.input(|i| i.time));
         let Some(s) = &mut st.slide else { return };
 
         let painter = painter.with_clip_rect(screen_e);
@@ -10640,7 +11496,11 @@ impl ViewerApp {
                 st.people.by_person || compared.is_some(),
             ),
         };
-        if !st.hidden.contains(&Layer::Detections) {
+        let cells_shown = !st.hidden.contains(&Layer::Detections);
+        let size = [info.width() as f64, info.height() as f64];
+        (s.searched).look(&s.detections, &s.annotations, size, cells_shown);
+        s.searched.paint(&painter, &vp, screen);
+        if cells_shown {
             s.cell_sets.paint(&painter, &vp, screen, st.draw.opacity);
             st.color_afar = analysis::paint(
                 &painter,
@@ -10649,6 +11509,7 @@ impl ViewerApp {
                 &vp,
                 screen,
                 !st.hidden.contains(&Layer::DetectionFill),
+                info.channels.is_rgb(),
                 st.draw.opacity,
                 &st.det_filter,
                 st.outlines.as_mut(),
@@ -10661,7 +11522,14 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::Detections)
             && let Some((by, _)) = s.detections.colored_by()
         {
-            crate::genes::legend(&painter, by, &st.color_afar, to_erect(clear), maps);
+            crate::genes::legend(
+                &painter,
+                by,
+                &st.color_afar,
+                to_erect(clear),
+                maps,
+                status_up,
+            );
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
@@ -10797,6 +11665,9 @@ impl ViewerApp {
         } else {
             compare::PanesFrame { loaded: true }
         };
+        // What failed is said elsewhere, and so is an empty canvas.
+        let finished = drew_nothing || (all_loaded && overlay_loaded && panes.loaded);
+        self.state.note_unfinished(&ctx, !finished);
         let all_loaded = all_loaded && !drew_nothing && overlay_loaded && panes.loaded;
         let dt = ctx.input(|i| i.unstable_dt);
         if self.options.bench {
@@ -10907,6 +11778,7 @@ impl ViewerApp {
         toggled_layer(id)
             .map(|layer| self.state.layer_visible(layer))
             .or_else(|| crate::objects::tool_of(id).map(|t| self.state.tool == t))
+            .or_else(|| (id == "tools.selection-mode").then_some(self.state.selection_mode))
     }
 
     /// Refresh [`Self::page_state`], if an embedding asked for it.
@@ -10987,8 +11859,13 @@ impl ViewerApp {
                     self.state.show_series(view, asked);
                 }
                 Some(Err(e)) => {
-                    self.state.notice =
-                        Some(Notice::error(format!("Could not open {}: {e}", p.name)));
+                    let why = format!("Could not open {}: {e}", p.name);
+                    // The page says it in the scan's place, not over the
+                    // image from before.
+                    if !self.options.shell {
+                        self.state.notice = Some(Notice::error(why.clone()));
+                    }
+                    self.state.series_failed = Some(why);
                     self.state.series_pending = None;
                 }
                 None => {
@@ -11101,8 +11978,10 @@ impl ViewerApp {
                     }),
                 })
             });
-            serde_json::json!({
+            let mut slide = serde_json::json!({
                 "tool": s.tool.name(),
+                // The drawing tools select instead of draw.
+                "selecting": s.selection_mode,
                 "annotations": sl.annotations.len(),
                 // Bumped when one is added, changed or taken away.
                 "annotations_rev": sl.annotations.edits(),
@@ -11116,7 +11995,14 @@ impl ViewerApp {
                 "undo": s.label_of_undo(),
                 "redo": s.label_of_redo(),
                 "detections": sl.detections.len(),
+                // They are tiles, such as a model's scores, not cells.
+                "tiles": sl.detections.are_tiles(),
+                // A dashed line shows where they were looked for.
+                "searched_edge": sl.searched.shown(),
                 "detections_loading": s.detections_loading(),
+                // Part of the view is not as sharp as it will be, or lacks a
+                // channel: what to say about it.
+                "still_loading": s.still_loading(),
                 // They come once something shows them (the Cells task).
                 "measurements_pending": s.measurements_pending(),
                 // Bumped when cells are added, removed or re-classified,
@@ -11170,7 +12056,15 @@ impl ViewerApp {
                     Some(patina_api::SlideScroll::Move) => "move",
                 },
                 "display": display,
-            })
+            });
+            // The corners of the outline being clicked.
+            slide["corners"] = s.draw.corners().into();
+            // How far the cells are that are on their way.
+            slide["detections_read"] = s.detections_read().into();
+            // The point picked by itself, counted from 1.
+            let point = s.draw.picked_point(&sl.annotations);
+            slide["point"] = point.map(|(_, i)| i + 1).into();
+            slide
         });
         // The other slides on the canvas, each with a display of its own.
         let panes: Vec<_> = s
@@ -11183,6 +12077,10 @@ impl ViewerApp {
                     "pane": match w {
                         compare::OnCanvas::Pane(k) => serde_json::json!(k),
                         compare::OnCanvas::Overlay => serde_json::json!("overlay"),
+                    },
+                    "slide": match w {
+                        compare::OnCanvas::Pane(k) => s.pane_slide_id(k),
+                        compare::OnCanvas::Overlay => None,
                     },
                     "place": place,
                     "name": s.name_on_canvas(w),
@@ -11231,11 +12129,15 @@ impl ViewerApp {
             "active": s.active_pane_json(),
             "main_place": s.shown_slides().first().map(|(_, place)| place.clone()),
             "series": series,
+            "series_failed": s.series_failed,
             // Where each is on the canvas, [left, top, right, bottom].
             "parts": {
                 "series": s.series_rect.map(corners),
                 // The slice's details, written on the scan.
                 "details": (s.series.as_ref()).and_then(|v| v.details).map(|r| corners(to_rect(r))),
+                "heading": (s.series.as_ref()).and_then(|v| v.heading).map(|r| corners(to_rect(r))),
+                "names": (s.series.as_ref()).map(|v| v.names.iter().map(|r| corners(to_rect(*r))).collect::<Vec<_>>()),
+                "notice": (s.series.as_ref()).and_then(|v| v.notice).map(|r| corners(to_rect(r))),
                 "slide": (s.slide.is_some() && !s.slide_covered()).then(|| corners(s.screen)),
             },
             "commands": commands,
@@ -11273,6 +12175,20 @@ impl ViewerApp {
         self.state.annotations()
     }
 
+    /// What Find anything can offer: ids, and why one is greyed now. For
+    /// tests.
+    pub fn found_by_search(&self) -> Vec<(&'static str, Option<String>)> {
+        let all = self.registry.commands().iter();
+        all.filter(|c| crate::palette::runnable(c))
+            .map(|c| (c.id, self.state.why_not_found(c)))
+            .collect()
+    }
+
+    /// What a command is called, for tests.
+    pub fn command_label(&self, id: &str) -> &'static str {
+        self.registry.get(id).map_or("", |c| c.label)
+    }
+
     /// The active tool, for tests.
     pub fn tool(&self) -> Tool {
         self.state.tool
@@ -11290,13 +12206,21 @@ impl ViewerApp {
         self.auto.shot_done.store(true, Ordering::Relaxed);
     }
 
-    /// True once `quit` has run (or a script failed).
     /// The next frame's injected input (automation `key`, `click`, `drag`
     /// and so on), if any.
     pub fn take_input_frame(&mut self) -> Option<Vec<egui::Event>> {
         self.auto.input.pop_front()
     }
 
+    /// Headless: free the memory of uploads, as drawing the frame would.
+    #[cfg(feature = "headless")]
+    pub fn flush_gpu(&self) {
+        if let Some(r) = &self.state.renderer {
+            r.flush();
+        }
+    }
+
+    /// True once `quit` has run (or a script failed).
     pub fn quit_requested(&self) -> bool {
         self.quit
     }
@@ -11528,12 +12452,17 @@ impl ViewerApp {
         #[cfg(target_arch = "wasm32")]
         let transcripts = None;
         let compared = st.compared().cloned();
+        let genes = st.slide.as_ref().and_then(|s| s.detections.genes());
+        let run = genes.is_some();
+        let run = run.then(|| st.catalog_run()).flatten();
         let Some(s) = &mut st.slide else { return };
         let coloring = crate::genes::Coloring {
+            run,
             by: s.detections.colored_by().map(|b| b.0.clone()),
             genes: s.detections.genes().cloned(),
             columns: s.detections.columns().to_vec(),
             offer,
+            brightfield: s.info().channels.is_rgb(),
         };
         let generation = (s.detections.generation(), s.detections.len());
         if st.det_summary.as_ref().map(|d| d.0) != Some(generation) {
@@ -11775,6 +12704,11 @@ impl ViewerApp {
             );
             self.state.analysis_dialog = keep;
             self.pending.extend(run);
+        }
+        #[cfg(target_arch = "wasm32")]
+        if self.state.analysis_file.take().is_some() {
+            let why = "Opening and saving files is not available in the browser";
+            self.state.notice = Some(Notice::error(why));
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(kind) = self.state.analysis_file.take() {
@@ -12785,6 +13719,26 @@ impl ViewerApp {
         self.open_paths(dropped);
     }
 
+    /// Show what a `patina://` link names, and nothing more.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_link(&mut self, link: &str) {
+        let Some(id) = crate::links::dataset(link) else {
+            self.state.notice = Some(Notice::error(crate::links::UNKNOWN));
+            return;
+        };
+        if self
+            .state
+            .catalog
+            .lists(id, self.options.config_dir.as_deref())
+        {
+            self.invoke_ui("catalog.browse", &serde_json::json!({ "id": id }));
+        } else {
+            self.state.notice = Some(Notice::error(format!(
+                "This version of Patina doesn't list the dataset \"{id}\". Get the newest version, then open the link again."
+            )));
+        }
+    }
+
     /// Open files dropped on the window or opened from Finder: a project
     /// file opens the project, a QuPath project is imported into the open
     /// one, slides go into the project browser when it shows and otherwise
@@ -12793,6 +13747,10 @@ impl ViewerApp {
         let Some(first) = dropped.first().cloned() else {
             return;
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::links::is_link(&first) {
+            return self.open_link(&first);
+        }
         if first.ends_with(".patina") {
             self.invoke_ui("project.open", &serde_json::json!({ "path": first }));
         } else if first.ends_with(".qpproj") {
@@ -12954,6 +13912,7 @@ impl ViewerApp {
         if add {
             p.ui.add_dialog = Some(crate::project::AddDialog {
                 paths: std::mem::take(&mut f.chosen),
+                scan_files: 0,
                 dataset: match &p.query.filter.scope {
                     patina_core::Scope::Dataset(d) => d.clone(),
                     _ => String::new(),
@@ -13006,16 +13965,17 @@ impl ViewerApp {
                 {
                     // A folder picked inside an OME-Zarr image adds the image.
                     let dir = enclosing_zarr(&dir);
-                    let paths =
+                    let found =
                         crate::project::expand_slide_paths(&[dir.to_string_lossy().into_owned()]);
-                    if paths.is_empty() {
-                        self.state.notice = Some(Notice::error(format!(
-                            "No slide files found in {}",
-                            dir.display()
-                        )));
+                    if let Err(e) = found.check() {
+                        self.state.notice = Some(Notice::error(e));
+                    } else if found.slides.is_empty() {
+                        let place = dir.display().to_string();
+                        self.state.notice = Some(Notice::error(found.why_none(&place)));
                     } else if let Some(p) = &mut self.state.project {
                         p.ui.add_dialog = Some(crate::project::AddDialog {
-                            paths,
+                            paths: found.slides,
+                            scan_files: found.scan_files,
                             dataset: match &p.query.filter.scope {
                                 patina_core::Scope::Dataset(d) => d.clone(),
                                 _ => String::new(),
@@ -13077,6 +14037,7 @@ impl ViewerApp {
                 if let (false, Some(p)) = (paths.is_empty(), &mut self.state.project) {
                     p.ui.add_dialog = Some(crate::project::AddDialog {
                         paths,
+                        scan_files: 0,
                         dataset: match &p.query.filter.scope {
                             patina_core::Scope::Dataset(d) => d.clone(),
                             _ => String::new(),
@@ -13125,6 +14086,7 @@ impl ViewerApp {
                     p.ui.cell_count.get_or_insert_default();
                 }
             }
+            "published-clinical" if self.state.ask_clinical_project() => {}
             "published-clinical" => self.plan_clinical(ClinicalDialog::new(None)),
             "import-qupath" => {
                 if let Some(qp) = rfd::FileDialog::new()
@@ -13167,10 +14129,13 @@ impl ViewerApp {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn project_dialog(&mut self, _kind: &str) {
-        self.state.notice = Some(Notice::error(
-            "Projects are not available in the browser yet",
-        ));
+    fn project_dialog(&mut self, kind: &str) {
+        // Home has the field for a new project's name.
+        if kind == "new" {
+            self.invoke_ui("go.home", &serde_json::json!({}));
+            return;
+        }
+        self.state.notice = Some(Notice::error("This is not available in the browser yet"));
     }
 
     /// Show what a file of patient data would add, to import it from there.
@@ -13398,6 +14363,18 @@ fn draw_rgb_histogram(ui: &mut egui::Ui, h: &[Vec<u32>; 3]) {
     }
 }
 
+/// Commands whose every effect is in [`State::state_json`]: when that is as
+/// it was, there was nothing for them to do.
+const STATE_TELLS: &[&str] = &[
+    "analysis.cancel",
+    "compare.link-off",
+    "detections.clear",
+    "edit.delete",
+    "edit.select-all",
+    "selection.clear",
+    "series.close",
+];
+
 /// Undo and Redo in a menu: with the change they are about, or why they
 /// can't run. `None` for other commands.
 fn undo_item(st: &State, id: &str, label: &str) -> Option<Result<String, String>> {
@@ -13449,6 +14426,26 @@ fn menu_group(id: &str) -> &str {
 /// `[left, top, right, bottom]` in whole points.
 fn corners(r: Rect) -> [f64; 4] {
     [r.min.x, r.min.y, r.max.x, r.max.y].map(f64::round)
+}
+
+/// How far a finger that began on `r` moved, where egui has let go of it: a
+/// finger held still for a while is a long press to egui, also while another
+/// one moves, and after it nothing is hovered or dragged until it is lifted.
+fn still_held(ctx: &egui::Context, r: &egui::Response) -> Option<egui::Vec2> {
+    let (touched, began, moved) = ctx.input(|i| {
+        let p = &i.pointer;
+        (
+            i.any_touches() && p.primary_down(),
+            p.press_origin(),
+            p.delta(),
+        )
+    });
+    (touched
+        && !r.hovered()
+        && r.contains_pointer()
+        && ctx.dragged_id().is_none()
+        && began.is_some_and(|p| ctx.layer_id_at(p) == Some(r.layer_id)))
+    .then_some(moved)
 }
 
 /// What drove the last scroll event this frame (a wheel, a trackpad, its
@@ -13969,7 +14966,30 @@ fn to_erect(r: Rect) -> ERect {
     )
 }
 
+#[cfg(target_arch = "wasm32")]
+impl ViewerApp {
+    /// The page is closed or loaded again: see [`State::send_unsaved`].
+    pub(crate) fn send_unsaved(&mut self, try_only: bool) -> bool {
+        self.run_asked();
+        self.state.send_unsaved(try_only)
+    }
+
+    /// The page is out of sight, where it draws nothing and may be thrown
+    /// away: save now.
+    pub(crate) fn save_now(&mut self) {
+        self.run_asked();
+        self.state.project_autosave(f64::INFINITY, true);
+    }
+}
+
 impl eframe::App for ViewerApp {
+    /// For the page to reach the viewer between two frames
+    /// (`eframe::WebRunner::app_mut`).
+    #[cfg(target_arch = "wasm32")]
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     /// Save the open project slide before the window closes.
     fn on_exit(&mut self) {
         self.state.project_autosave(f64::INFINITY, true);
@@ -14044,6 +15064,31 @@ impl eframe::App for ViewerApp {
             self.pending.push(("file.open-xenium", path));
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.state.ask_visium_hd)
+            && let Some(path) = rfd::FileDialog::new()
+                .set_title("Open the output folder of a Visium HD run")
+                .pick_folder()
+        {
+            let mut args = serde_json::json!({ "path": path.to_string_lossy() });
+            let needs_image = patina_analysis::visium_hd::Folder::open(&path)
+                .ok()
+                .is_some_and(|f| {
+                    !matches!(f.image(), patina_analysis::visium_hd::ImageLookup::One(_))
+                });
+            if needs_image {
+                if let Some(image) = rfd::FileDialog::new()
+                    .set_title("Choose the full-size H&E image for this Visium HD run")
+                    .set_directory(&path)
+                    .pick_file()
+                {
+                    args["image"] = serde_json::json!(image.to_string_lossy());
+                    self.pending.push(("file.open-visium-hd", args));
+                }
+            } else {
+                self.pending.push(("file.open-visium-hd", args));
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if std::mem::take(&mut self.state.trident.ask)
             && let Some(path) = rfd::FileDialog::new()
                 .set_title("Open the folder given to Trident as --job_dir")
@@ -14090,7 +15135,8 @@ impl eframe::App for ViewerApp {
         self.state.nav.follow(shown);
         let stop = self.state.current_stop();
         let place = stop.place;
-        self.state.nav.observe(stop);
+        let canvas = self.state.canvas_at(place);
+        self.state.nav.observe(stop, canvas);
         if self.options.shell {
             self.shell_ui(ui, &ctx);
         } else {
@@ -14278,6 +15324,21 @@ impl eframe::App for ViewerApp {
             if let Some(req) = self.state.catalog.browse.want_add_to.take() {
                 self.catalog_add(req);
             }
+            if let Some(open) = self.state.catalog.browse.want_open_project.take() {
+                self.state.catalog.open = false;
+                match open.server {
+                    Some(server) => self.invoke_ui(
+                        "server.open-project",
+                        &serde_json::json!({ "server": server, "project": open.id }),
+                    ),
+                    None => self.invoke_ui("project.open", &serde_json::json!({ "path": open.id })),
+                }
+            }
+            if let Some(url) = self.state.catalog.browse.want_projects.take()
+                && let Err(e) = self.state.servers.refresh(&url)
+            {
+                log::debug!("could not list the projects of {url}: {e}");
+            }
             if std::mem::take(&mut self.state.catalog.browse.want_reload)
                 && let Some(s) = self.state.project.as_mut()
             {
@@ -14286,9 +15347,12 @@ impl eframe::App for ViewerApp {
         }
         self.about_dialog(&ctx);
         self.palette(&ctx);
+        self.action_log_window(&ctx);
         self.settings_dialog(&ctx);
         self.sign_in_dialog(&ctx);
         self.new_project_dialog(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.clinical_project_dialog(&ctx);
         self.server_files_dialog(&ctx);
         self.state.poll_analysis();
         self.state.poll_measure();
@@ -14363,7 +15427,7 @@ impl eframe::App for ViewerApp {
                     // Only a drag on the slide queues this, and one that was
                     // meant to move the slide does too.
                     if id == "objects.translate" && self.state.undo_step() != step {
-                        self.state.say_moved(ctx.input(|i| i.time));
+                        self.state.say_moved();
                     }
                     continue;
                 }
@@ -14429,7 +15493,7 @@ impl eframe::App for ViewerApp {
         };
         let undo = self.state.undo_step();
         if self.options.shell {
-            if self.state.toasts.pass(&ctx, now) {
+            if self.state.toasts.pass(&ctx, now, undo) {
                 ctx.request_repaint();
             }
         } else if self.state.toasts.show(&ctx, now, [side, below], undo) {
@@ -14553,6 +15617,16 @@ impl State {
             .extend(fresh.into_iter().map(|(k, ..)| k.clone()));
     }
 
+    /// Slides of `project` were signed off together, perhaps not the open
+    /// one's: only that one's changes are the next that Undo takes back.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn signed_together(&mut self, project: &str, done: &Value) {
+        let open = self.project.as_ref().is_some_and(|p| p.id == project);
+        if open && done["signed"].as_u64().unwrap_or(0) > 0 {
+            crate::review::signed(self, None);
+        }
+    }
+
     /// The person steps of a server project's workflows (other than PHI
     /// review, which has its own panel) on `slide`, shown beside it.
     /// `workflow.<op>` on a library project.
@@ -14594,6 +15668,7 @@ impl State {
                     note,
                 ))
                 .map_err(|e| e.to_string())?;
+                self.signed_together(&project, &r);
                 self.project_changed();
                 self.refresh_library();
                 return Ok(r);
@@ -14921,6 +15996,8 @@ impl State {
                 self.close_catalog();
                 self.nav.work = false;
                 self.nav.home = true;
+                // The cards count what was added to a project since.
+                self.refresh_library();
             }
             Place::Work => {
                 self.close_catalog();
@@ -14989,11 +16066,12 @@ impl State {
         crate::nav::Stop {
             place,
             mode: tasks.then(|| self.current_mode()),
+            open: self.open_at(place),
         }
     }
 
     /// A stop in the history as it can be gone to now, or None if it can't.
-    fn open_stop(&self, s: crate::nav::Stop) -> Option<crate::nav::Stop> {
+    fn open_stop(&self, s: &crate::nav::Stop) -> Option<crate::nav::Stop> {
         if self.place_blocked(s.place).is_some() {
             return None;
         }
@@ -15009,6 +16087,7 @@ impl State {
         Some(crate::nav::Stop {
             place: s.place,
             mode,
+            open: self.open_at(s.place),
         })
     }
 

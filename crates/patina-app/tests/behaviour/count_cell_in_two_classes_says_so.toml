@@ -1,0 +1,27 @@
+rule = "WORD-3"
+title = "A cell counted in a second class says that it counts twice, and undo takes it back"
+issue = 930
+start = "multiplex"
+
+[[steps]]
+run = { command = "tools.class", args = { class = "Tumor" } }
+
+[[steps]]
+run = { command = "tools.points" }
+
+[[steps]]
+click_slide = [0.4, 0.4]
+expect = { annotations = 1, "undo" = "Add points" }
+
+[[steps]]
+run = { command = "tools.class", args = { class = "Stroma" } }
+
+[[steps]]
+click_slide = [0.4, 0.4]
+meanwhile = true
+see = ["This cell is now counted twice: it was already counted as Tumor. Undo takes this one back."]
+expect = { annotations = 2 }
+
+[[steps]]
+run = { command = "edit.undo" }
+expect = { annotations = 1 }

@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-duke-cores"
+version = "2026-12-30"
+title = "HTAN Duke: breast tissue microarray cores, H&E"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E"]
+slides = 662
+size_bytes = 146252578672
+description = "662 images from 510 patients of the Human Tumor Atlas Network (HTAN). Single cores from the atlas of ductal carcinoma in situ (DCIS). The source's two lists of patients disagree on who had invasive carcinoma, so no diagnosis is given here. Some cores show seams where the camera fields were joined. The files give no pixel size. Patina downloads each file before it opens it; no account is needed."
+organs = ["breast"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-duke-cores.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "download"

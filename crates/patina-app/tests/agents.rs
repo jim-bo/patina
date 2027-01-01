@@ -2,7 +2,7 @@
 //! commands sent through the queue `patina --mcp` and the viewer relay use,
 //! with and without an approval.
 
-mod common;
+use crate::common;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -226,12 +226,7 @@ fn an_unapproved_agent_gets_only_cleared_slides() {
 /// agent that may see the slide still learns nothing about that project.
 #[test]
 fn a_project_behind_a_catalog_slide_stays_hidden() {
-    let slides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
-    let text = format!(
-        "[[storage]]\nname = \"demo\"\nkind = \"posix\"\nroot = {:?}\n",
-        slides.canonicalize().unwrap()
-    );
-    patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    crate::behaviour::guide_slides_as_stores();
     let dir = strict("checked_is_enough = true\n");
     let mut a = app(dir.path());
     open_unchecked(&mut a);

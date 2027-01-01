@@ -5,19 +5,19 @@ area = "PHI review"
 workflow = "phi-review"
 library = true
 phi_check = true
-about = "The PHI check flags connective tissue on a nerve section as pen. Dismiss it and sign the slide off as de-identified."
+about = "The PHI check flags a piece of skeletal muscle as pen. Dismiss it and sign the slide off as de-identified."
 minutes = 1
-credit = "Peripheral nerve: GTEx, slide GTEX-15D79-0325, from the NCI Imaging Data Commons, CC BY 4.0. Saved again as a scanner would."
-open = "demo-slide-3"
+credit = "Skeletal muscle: GTEx, slide GTEX-11NSD-2025, from the NCI Imaging Data Commons, CC BY 4.0. Cut out and saved again as a scanner would."
+open = "demo-slide-4"
 
 [[slides]]
-file = "demo-slide-3.svs"
-name = "demo-slide-3"
+file = "demo-slide-4.svs"
+name = "demo-slide-4"
 
 [[steps]]
 title = "Is this slide de-identified?"
 say = """
-Peripheral nerve, H&E, to be shared for research. A whole-slide image can carry protected health information (PHI) in its metadata, in the image of the slide label, or handwritten on the glass.
+Skeletal muscle, H&E, to be shared for research. A whole-slide image can carry protected health information (PHI) in its metadata, in the image of the slide label, or handwritten on the glass.
 
 Patina checks each slide for PHI when it is added. That is running now and takes a few seconds."""
 done = { "sheet.checked" = true }
@@ -26,8 +26,8 @@ done = { "sheet.checked" = true }
 title = "Review the finding"
 say = "The PHI review is on the right. Metadata, label image and macro image have a green tick: nothing was flagged in them. One mark on the slide needs an answer."
 do = "Look at the box on the slide, then press **Next**."
-on_slide = { how = "point", at = [0.69, 0.5], to = [0.89, 0.5] }
-see = "A false positive. The box is on eosinophilic connective tissue around the nerve fascicles, which the check took for red pen. It is set to over-call, because a missed name is worse than an extra question."
+on_slide = { how = "point", at = [0.35, 0.35], to = [0.6, 0.6] }
+see = "A false positive. The box is on skeletal muscle, which stains deeply with eosin, and the check took it for red pen. It is set to over-call, because a missed name is worse than an extra question."
 
 [[steps]]
 title = "Dismiss the false positive"

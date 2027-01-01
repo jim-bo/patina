@@ -4,7 +4,9 @@
   // undone; nothing is added before it says what it would add.
   import { org } from "../lib/organise.svelte.js";
   import * as d from "../lib/patients.svelte.js";
+  import { ui } from "../lib/shell.svelte.js";
   import Dialog from "./Dialog.svelte";
+  import Organise from "./Organise.svelte";
   let { start = "tables", may, onclose, distances = null, groups = null, show = null } = $props();
   const { pts, many } = d;
   // svelte-ignore state_referenced_locally
@@ -63,11 +65,20 @@
   const column = ({ source, field, detail, values, scale }) => ({ source, field, detail, values, scale });
   const send = () => d.importTable({ name: name.trim(), text: file, columns: fields.filter((f) => f.on).map(column) });
 
+  /// Two columns can fill one field, such as clinical and pathologic stage.
+  const fieldsOf = (columns) => [...new Map(columns.map((c) => [c.field, c.label])).values()];
+
   // ---- the cells on the slides ----
   let within = $state("");
   let job = $state(null);
   let counted = $state(null);
   let box = $state(null);
+  let settingCase = $state(null);
+  let cased = $state(false);
+  const noCase = (l) => /no case/i.test(l.why ?? "");
+  const slideFor = (l) => ui.slides.find((s) => String(s.id) === String(l.slide)) ?? { id: l.slide, name: l.name, metadata: [], case: null };
+  const uncasedLeft = $derived((counted?.left_out ?? []).filter(noCase).map(slideFor).filter((s) => !s.case));
+  const uncasedSlides = $derived(ui.slides.filter((s) => !s.case));
   const sayDistances = (s) => [
     s.from && `${s.from} to the nearest ${s.to}, neighbours within ${s.radius_um} µm`,
     s.border && `bands of ${s.band_um} µm along the border of ${s.border}`,
@@ -81,7 +92,10 @@
     failed = null;
     const ok = await went(d.countCells(what(), (j) => (job = j), (r) => (counted = r)));
     job = null;
-    if (ok) step = "counted";
+    if (ok) {
+      cased = false;
+      step = "counted";
+    }
     // What came of it is still to be read.
     return false;
   }
@@ -98,7 +112,8 @@
       <div class="offer">
         <label class="pick"><input type="checkbox" value={o.table} bind:group={picked} disabled={!o.plan} /><span><strong>{o.name}</strong>{@render origin(o)}</span></label>
         {#if o.plan}
-          <p>{many(o.plan.matched, "patient")} of this project {o.plan.matched === 1 ? "is" : "are"} in it{o.plan.without_row.length ? `, ${o.plan.without_row.length} not` : ""}. {many(o.plan.columns.length, "column")} can be compared with other studies: {o.plan.columns.map((c) => c.label).join(", ") || "none"}.</p>
+          {@const fields = fieldsOf(o.plan.columns)}
+          <p>{many(o.plan.matched, "patient")} of this project {o.plan.matched === 1 ? "is" : "are"} in it{o.plan.without_row.length ? `, ${o.plan.without_row.length} not` : ""}. {many(fields.length, "field")} can be compared with other studies{fields.length ? `: ${fields.join(", ")}` : ""}.</p>
         {:else}<p class="error">{o.error}</p>{/if}
         {#if o.notes?.length}<ul>{#each [o.notes].flat() as n (n)}<li>{n}</li>{/each}</ul>{/if}
         {#if o.citation}<p class="muted small">Cite: {o.citation}</p>{/if}
@@ -147,9 +162,28 @@
     {/if}
     {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `${groups ? "Grouping" : distances ? "Measuring" : "Counting"}: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
     {@render wrong()}
+    {#if failed && may && /no case/i.test(failed) && uncasedSlides.length}
+      <div class="case-fix">
+        <p class="muted small">Give {uncasedSlides.length === 1 ? "this slide" : "these slides"} a case here, then try again:</p>
+        <ul class="left-list">
+          {#each uncasedSlides.slice(0, 8) as s (s.id)}
+            <li>
+              <span>{s.name}</span>
+              <button type="button" class="case-btn" aria-label="Set case for {s.name}" disabled={org.busy || !!job} onclick={() => (settingCase = [s])}>Set case…</button>
+            </li>
+          {/each}
+          {#if uncasedSlides.length > 8}<li>and {uncasedSlides.length - 8} more (set cases on the Images tab)</li>{/if}
+        </ul>
+        {#if uncasedSlides.length > 1 && uncasedSlides.length <= 8}
+          <p class="case-all"><button type="button" class="case-btn" disabled={org.busy || !!job} onclick={() => (settingCase = uncasedSlides)}>Set one case for all {uncasedSlides.length}…</button></p>
+        {/if}
+      </div>
+    {:else if cased && !failed}
+      <p class="muted small" role="status">Case saved. Choose {groups ? "Group" : distances ? "Measure" : "Count"} to run again.</p>
+    {/if}
   </Dialog>
 {:else if step === "counted"}
-  <Dialog bind:this={box} title={counted.name} wide cancel="Close" {onclose}>
+  <Dialog bind:this={box} title={counted.name} wide action={cased ? (groups ? "Group again" : distances ? "Measure again" : "Count again") : null} cancel="Close" ready={!job} onsubmit={count} {onclose}>
     <p>{groups ? "Grouped the cells of" : distances ? "Measured" : "Counted the cells of"} <strong>{many(counted.slides, "slide")}</strong>. {distances || groups ? "The numbers are with the project's patients: choose them" : "Choose the numbers to show"} next to <em>Measured</em>, above the charts. No one has checked these cells.</p>
     {#if counted.compared}{@const c = counted.compared}
       <div class="wide-table"><table>
@@ -165,11 +199,28 @@
     {/if}
     {#each [[counted.left_out, counted.left_out_count, "left out"], [counted.no_density, counted.no_density_count, "without a number per mm²"]] as [list, n, what] (what)}
       {#if n}
-        <details><summary>{many(n, "slide")} {what}</summary>
-          <ul>{#each list as l (l.slide)}<li>{l.name}: {l.why}</li>{/each}{#if n > list.length}<li>and {n - list.length} more</li>{/if}</ul>
+        <details open={what === "left out" && counted.slides === 0}><summary>{many(n, "slide")} {what}</summary>
+          <ul class="left-list">{#each list as l (l.slide)}
+            {@const slide = what === "left out" && may && noCase(l) ? slideFor(l) : null}
+            <li>
+              <span>{l.name}: {l.why}</span>
+              {#if slide}
+                {#if slide.case}
+                  <span class="cased">Case: {slide.case} <button type="button" class="case-btn" aria-label="Change case for {l.name}" disabled={org.busy || !!job} onclick={() => (settingCase = [slide])}>Change…</button></span>
+                {:else}
+                  <button type="button" class="case-btn" aria-label="Set case for {l.name}" disabled={org.busy || !!job} onclick={() => (settingCase = [slide])}>Set case…</button>
+                {/if}
+              {/if}
+            </li>
+          {/each}{#if n > list.length}<li>and {n - list.length} more</li>{/if}</ul>
+          {#if what === "left out" && may && uncasedLeft.length > 1}
+            <p class="case-all"><button type="button" class="case-btn" disabled={org.busy || !!job} onclick={() => (settingCase = uncasedLeft)}>Set one case for all {uncasedLeft.length}…</button></p>
+          {/if}
         </details>
       {/if}
     {/each}
+    {#if job}<p role="status">{job.state === "queued" ? "Waiting for another job on the server to end…" : `${groups ? "Grouping" : distances ? "Measuring" : "Counting"}: ${job.done} of ${many(job.total, "slide")}`} <button type="button" onclick={() => d.stopCounting(job).catch((e) => (failed = e.message))}>Stop</button></p>{/if}
+    {@render wrong()}
   </Dialog>
 {:else}
   <Dialog title="Patient data in this project" wide cancel="Close" {onclose}>
@@ -185,15 +236,18 @@
     {@render wrong()}
   </Dialog>
 {/if}
+{#if settingCase}<Organise ask={{ what: "case", slides: settingCase }} onclose={() => (settingCase = null)} ondone={() => { cased = true; if (step === "cells" && !uncasedSlides.length && /no case/i.test(failed ?? "")) failed = null; }} />{/if}
 
 <style>
   .offer { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; } .row { display: flex; align-items: center; gap: 12px; }
   .offer ul { margin: 0 0 8px; padding-left: 20px; font-size: 14px; } .grow { overflow-wrap: anywhere; } details { margin-bottom: 8px; } summary { cursor: pointer; } details ul { padding-left: 20px; font-size: 14px; overflow-wrap: anywhere; }
+  .case-fix { margin-top: 8px; } .case-fix ul { padding-left: 20px; font-size: 14px; margin: 4px 0; }
+  .left-list li { margin: 4px 0; } .case-btn { margin-left: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; } .cased { margin-left: 6px; color: var(--muted); white-space: nowrap; } .case-all { margin: 8px 0 4px 20px; }
   .pick { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; color: var(--text); font-size: 15px; min-height: 32px; margin: 0 0 6px; } .pick input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); } .pick span { overflow-wrap: anywhere; min-width: 0; }
   small { display: block; color: var(--muted); font-size: 13px; } h3 { font-size: 15px; margin: 16px 0 4px; }
   .match { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; } .match label { margin: 0; flex: 1; min-width: 140px; } .match select { width: 100%; }
 .wide-table { overflow-x: auto; margin: 10px 0; } table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; } caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 4px; } th, td { padding: 5px 14px 5px 0; border-top: 1px solid var(--line); } thead th { border: 0; } th { text-align: left; font-weight: 500; } td, th + th { text-align: right; white-space: nowrap; } .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
   .under { margin: 0 0 12px 30px; } .show { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; }
   .warn { border-left: 3px solid #d28e05; padding-left: 10px; } .add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 44px; } summary { padding: 12px 0; } .pick { min-height: 44px; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { button { min-height: 44px; } summary { padding: 12px 0; } .pick { min-height: 44px; } .case-btn { margin: 6px 0 0; display: inline-flex; align-items: center; } }
 </style>

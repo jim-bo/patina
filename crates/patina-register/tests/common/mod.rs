@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use patina_core::{
+use patina_register::fit::Rng;
+use patina_types::{
     Channels, LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource, Vec2,
 };
-use patina_register::fit::Rng;
 
 /// An RGB slide held in memory, one level.
 pub struct MemorySlide {

@@ -155,9 +155,27 @@ fn url_name_items(url: &str) -> Vec<Item> {
         out.push(text("name", name));
     }
     for (i, d) in parts.iter().rev().take(5).enumerate() {
-        out.push(text(format!("path/{i}"), *d));
+        let above = parts.len().checked_sub(i + 2).map(|k| parts[k]);
+        if !named_by_patina(d, above) {
+            out.push(text(format!("path/{i}"), *d));
+        }
     }
     out
+}
+
+/// The folder a server keeps the de-identified copies of its projects in, a
+/// folder to each, named by the project's id.
+pub const COPIES: &str = "deidentified";
+
+/// Whether Patina named folder `name` in `above` itself: a project's id is
+/// random, so it says nothing about anyone, whatever digits it holds.
+fn named_by_patina(name: &str, above: Option<&str>) -> bool {
+    let parts: Vec<&str> = name.split('-').collect();
+    above == Some(COPIES)
+        && parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12])
+        && parts
+            .iter()
+            .all(|p| p.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 /// The file name (without extensions, and with them) and every folder above
@@ -172,7 +190,10 @@ fn name_items(path: &Path) -> Vec<Item> {
     while let Some(d) = dir
         && i < 5
     {
-        if let Some(n) = d.file_name().and_then(|n| n.to_str()) {
+        let name = |p: &Path| p.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+        if let Some(n) = name(d)
+            && !named_by_patina(&n, d.parent().and_then(name).as_deref())
+        {
             out.push(text(format!("path/{i}"), n));
         }
         dir = d.parent();
@@ -746,6 +767,38 @@ mod tests {
     }
 
     use super::*;
+
+    /// A project's id with a run of digits is no record number, but a
+    /// folder that a person named may hold one.
+    #[test]
+    fn a_folder_patina_named_is_not_flagged() {
+        let rules = crate::rules::Rules::default_rules();
+        let dir = tempfile::tempdir().unwrap();
+        let id = "635747b0-1c2d-4e3f-8a9b-0c1d2e3f4a5b";
+        let flagged = |folder: &str| {
+            let at = dir.path().join(folder);
+            std::fs::create_dir_all(&at).unwrap();
+            let file = at.join("copy.ome.tif");
+            std::fs::write(&file, b"not a slide").unwrap();
+            let on_disk = crate::check(&file, &rules);
+            let on_disk = on_disk.findings.iter().any(|f| f.location == "path/0");
+            let url = url_name_items(&format!("s3://bucket/{folder}/copy.ome.tif"));
+            assert_eq!(
+                on_disk,
+                url.iter().any(|i| i.location == "path/0"),
+                "{folder}"
+            );
+            on_disk
+        };
+        assert!(!flagged(&format!("deidentified/{id}")));
+        for person in [
+            format!("slides/{id}"),
+            "deidentified/MRN 635747".to_owned(),
+            "deidentified/6357470".to_owned(),
+        ] {
+            assert!(flagged(&person), "{person}");
+        }
+    }
 
     #[test]
     fn aperio_descriptions_split_into_fields() {

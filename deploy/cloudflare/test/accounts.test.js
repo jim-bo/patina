@@ -251,15 +251,20 @@ test("a catalog slide is added by its image id, with who to credit", async () =>
   ]) {
     assert.equal((await add(images)).status, status, JSON.stringify(images));
   }
-  // A Xenium run is not one file that the accounts server can read.
+  // A Xenium or Visium HD run is not one file that the accounts server can read.
   const list = LISTS[`/catalog-data/images/${SLIDE.slice(0, 2)}.json`];
   const was = list[SLIDE];
-  list[SLIDE] = [was[0], was[1], "https://x/run.zip#{cells.parquet}"];
-  reset();
-  const run = await add([SLIDE]);
+  for (const uri of [
+    "https://x/run.zip#{cells.parquet}",
+    "https://x/Visium_HD_{tissue_image.btf=tissue_image.btf,outs/segmented_outputs/cell_segmentations.geojson=segmented_outputs.tar.gz#segmented_outputs/cell_segmentations.geojson}",
+  ]) {
+    list[SLIDE] = [was[0], was[1], uri];
+    reset();
+    const run = await add([SLIDE]);
+    assert.equal(run.status, 400);
+    assert.match((await run.json()).message, /Xenium and Visium HD/);
+  }
   list[SLIDE] = was;
-  assert.equal(run.status, 400);
-  assert.match((await run.json()).message, /Xenium/);
   assert.deepEqual(asked, []);
 });
 
@@ -379,6 +384,8 @@ test("a slide can't be added by its address, nor work started", async () => {
     ["POST", "/dicomweb/idc"],
     ["POST", "/dicomweb/studies"],
     ["PUT", "/phi"],
+    ["POST", "/phi/check"],
+    ["POST", "/steps"],
     ["POST", "/workflows"],
     ["GET", "/slides/s/tiles/0/0/0"],
   ]) {

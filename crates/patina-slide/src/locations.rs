@@ -37,7 +37,7 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 use serde::Deserialize;
 
 use crate::sigv4::{Credentials, Signer};
@@ -635,7 +635,7 @@ pub fn list(url: &str) -> Result<Vec<Entry>> {
     out.sort_by(|a, b| {
         b.dir
             .cmp(&a.dir)
-            .then_with(|| patina_core::project::natural_cmp(&a.name, &b.name))
+            .then_with(|| patina_types::natural_cmp(&a.name, &b.name))
     });
     Ok(out)
 }

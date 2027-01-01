@@ -13,6 +13,7 @@ import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const bin = process.argv[2] || "target/debug/patina-server";
@@ -37,7 +38,7 @@ for (const [login, name] of Object.entries(NAMES)) {
   await run("user", "add", login, "--name", name);
   await run("group", "member", "lab", login);
 }
-const port = 9300 + Math.floor(Math.random() * 600);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--name", "E2E Lab"], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((resolve, reject) => {
@@ -118,8 +119,14 @@ try {
   await ben.page.mouse.move(705, 405);
   await pointer(ann.page, "Ben Boyd").waitFor();
   // Same window size and view, so the same place on screen.
-  const box = await pointer(ann.page, "Ben Boyd").boundingBox();
-  assert.ok(Math.hypot(box.x - 705, box.y - 405) < 6, JSON.stringify(box));
+  // The first of the two moves can arrive on its own, so wait for the second.
+  let box;
+  for (let i = 0; i < 50; i++) {
+    box = await pointer(ann.page, "Ben Boyd").boundingBox();
+    if (box && Math.hypot(box.x - 705, box.y - 405) < 6) break;
+    await ann.page.waitForTimeout(100);
+  }
+  assert.ok(box && Math.hypot(box.x - 705, box.y - 405) < 6, JSON.stringify(box));
   await ann.page.screenshot({ path: `${out}/here-pointer.png` });
   step("a pointer shows at the same place of the slide");
 

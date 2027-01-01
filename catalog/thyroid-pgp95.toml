@@ -1,0 +1,26 @@
+# Checked 2027-01-01 against Zenodo's record and a file's header.
+schema = 1
+id = "thyroid-pgp95"
+version = "2021-01-25"
+title = "Thyroid: nerves in PGP9.5 IHC"
+homepage = "https://zenodo.org/records/4459863"
+citation = "Rowe et al. 2021, https://doi.org/10.5281/zenodo.4459863"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["IHC: PGP9.5"]
+slides = 22
+size_bytes = 16579644924
+description = "22 whole slides of benign and malignant thyroid tissue, stained for the nerve marker PGP9.5 to find nerves. Scanned at 20x. The record doesn't say which slides are malignant."
+organs = ["thyroid"]
+contents = ["slides"]
+
+[source]
+adapter = "zenodo"
+record = "4459863"
+
+[[files]]
+match = "{slide}.svs"
+role = "slide"
+slide = "{slide}"
+stain = "IHC: PGP9.5"

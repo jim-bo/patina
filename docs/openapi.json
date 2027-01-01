@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.2.4"
+    "version": "0.2.6"
   },
   "paths": {
     "/api/v1/server": {
@@ -526,7 +526,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StartBody"
+                "$ref": "#/components/schemas/ViewerStart"
               }
             }
           },
@@ -3362,7 +3362,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Ask"
+                "$ref": "#/components/schemas/OutlineAsk"
               }
             }
           },
@@ -3594,7 +3594,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Ask"
+                "$ref": "#/components/schemas/MeasureAsk"
               }
             }
           },
@@ -4567,7 +4567,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunBody"
+                "$ref": "#/components/schemas/StepRun"
               }
             }
           },
@@ -5065,7 +5065,7 @@
               "schema": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/CheckBody"
+                    "$ref": "#/components/schemas/PhiCheckBody"
                   },
                   {
                     "type": "null"
@@ -5613,7 +5613,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CheckBody"
+                "$ref": "#/components/schemas/MappingCheck"
               }
             }
           },
@@ -5780,6 +5780,48 @@
           },
           "403": {
             "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/outlines/{scan}": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "The outlines others published for one of the catalog's scans, and who made them",
+        "operationId": "outlines",
+        "parameters": [
+          {
+            "name": "scan",
+            "in": "path",
+            "description": "The scan's CRDC series UUID in the Imaging Data Commons",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "outlines: for each file its source, set, made, software (nobody drew or corrected it), title, note, doi and licence; none for a scan without any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
             "content": {
               "application/json": {
                 "schema": {
@@ -6205,7 +6247,7 @@
               "schema": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/StartBody"
+                    "$ref": "#/components/schemas/ReviewStart"
                   },
                   {
                     "type": "null"
@@ -6670,7 +6712,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnswerBody"
+                "$ref": "#/components/schemas/ItemAnswer"
               }
             }
           },
@@ -7416,6 +7458,85 @@
         }
       }
     },
+    "/api/v1/projects/{p}/review/withdraw": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Withdraw a slide's PHI sign-off, with a reason",
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "name": "p",
+            "in": "path",
+            "description": "Project id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{p}/review/copy": {
       "post": {
         "tags": [
@@ -7802,7 +7923,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Change"
+                "$ref": "#/components/schemas/WorkflowChange"
               }
             }
           },
@@ -7980,7 +8101,7 @@
               "schema": {
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/RunBody"
+                    "$ref": "#/components/schemas/WorkflowRun"
                   },
                   {
                     "type": "null"
@@ -8160,7 +8281,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AnswerBody"
+                "$ref": "#/components/schemas/StepAnswer"
               }
             }
           },
@@ -9315,7 +9436,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Change"
+                "$ref": "#/components/schemas/FindingChange"
               }
             }
           },
@@ -13767,7 +13888,7 @@
         "tags": [
           "annotations"
         ],
-        "summary": "Remove a prediction layer from a slide",
+        "summary": "Move a slide's prediction layer to the project's trash",
         "operationId": "delete_prediction",
         "parameters": [
           {
@@ -15707,6 +15828,7 @@
           "clinical"
         ],
         "summary": "Find patients by the shared fields",
+        "description": "With `filters`, `fitting` has for each patient shown the ids of the slides to look at: where a field is stated for samples, those of the samples that fit. `slides` has all of the patient's.",
         "operationId": "find",
         "parameters": [
           {
@@ -15989,7 +16111,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Ask"
+                "$ref": "#/components/schemas/CellsAsk"
               }
             }
           },
@@ -19009,29 +19131,6 @@
           }
         }
       },
-      "AnswerBody": {
-        "type": "object",
-        "required": [
-          "slide",
-          "step",
-          "answers"
-        ],
-        "properties": {
-          "slide": {
-            "type": "string"
-          },
-          "step": {
-            "type": "string"
-          },
-          "answers": {
-            "description": "Item id to answer."
-          },
-          "agent": {
-            "type": "boolean",
-            "description": "An agent answers, not a person (the MCP tool `answer_step` always\nsays so). Only steps a template opens to agents\n(`sign_off = \"any\"`) take it; the record says an agent answered."
-          }
-        }
-      },
       "ApproveCaseBody": {
         "type": "object",
         "required": [
@@ -19077,38 +19176,36 @@
         }
       },
       "Ask": {
-        "type": "object",
-        "description": "Which slides, and where on them.",
-        "properties": {
-          "within": {
-            "type": "string",
-            "description": "Count only inside the outlines of this annotation class, such as\n`Tumor`. Without it, all the cells of a slide.",
-            "default": ""
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Measures",
+            "description": "Measured numbers to chart as well.",
+            "default": {
+              "measured": [],
+              "checked": false
+            }
           },
-          "distances": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "In place of counting: measure how near the cells lie to each other or\nto a border. `from` and `to` name two classes of cells, `radius_um` how\nnear neighbours are, `border` an annotation class and `band_um` how\nwide the bands along it are. `within` goes in here then."
-          },
-          "groups": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "In place of counting: put the cells in groups by the classes of the\ncells nearest to them, and give the share of each group. The groups are\nlearned on all the slides together, or are those of `like`, the `model`\nof an earlier result."
-          },
-          "slides": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Slide ids (default: every slide of the project).",
-            "default": []
+          {
+            "type": "object",
+            "properties": {
+              "by": {
+                "type": "string",
+                "description": "Split survival by this shared field, or `group`: the patients who fit\nagainst all others. One curve when left out.",
+                "default": ""
+              },
+              "x": {
+                "type": "string",
+                "description": "Two number fields: also list each patient's values of both.",
+                "default": ""
+              },
+              "y": {
+                "type": "string",
+                "default": ""
+              }
+            }
           }
-        },
-        "additionalProperties": false
+        ],
+        "description": "What to work out besides the charts."
       },
       "AssignBody": {
         "type": "object",
@@ -19172,7 +19269,7 @@
       "Bar": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/Count"
+            "$ref": "#/components/schemas/PatientCount"
           },
           {
             "type": "object",
@@ -19195,7 +19292,7 @@
       "Bin": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/Count"
+            "$ref": "#/components/schemas/PatientCount"
           },
           {
             "type": "object",
@@ -19395,7 +19492,7 @@
             },
             "propertyNames": {
               "type": "string",
-              "description": "Where one slide is in a PHI review.",
+              "description": "Where one slide is in a run. A PHI review reads it from the check and\nthe decision sheet, any other run from its template's steps.",
               "enum": [
                 "check",
                 "review",
@@ -19466,23 +19563,39 @@
           }
         }
       },
-      "Change": {
+      "CellsAsk": {
         "type": "object",
-        "required": [
-          "base_revision",
-          "finding"
-        ],
+        "description": "Which slides, and where on them.",
         "properties": {
-          "base_revision": {
-            "type": "integer",
-            "format": "u-int64",
-            "description": "The revision this change was made from; a newer one is a conflict.",
-            "minimum": 0
+          "within": {
+            "type": "string",
+            "description": "Count only inside the outlines of this annotation class, such as\n`Tumor`. Without it, all the cells of a slide.",
+            "default": ""
           },
-          "finding": {
-            "$ref": "#/components/schemas/Body"
+          "distances": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "In place of counting: measure how near the cells lie to each other or\nto a border. `from` and `to` name two classes of cells, `radius_um` how\nnear neighbours are, `border` an annotation class and `band_um` how\nwide the bands along it are. `within` goes in here then."
+          },
+          "groups": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "In place of counting: put the cells in groups by the classes of the\ncells nearest to them, and give the share of each group. The groups are\nlearned on all the slides together, or are those of `like`, the `model`\nof an earlier result."
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slide ids (default: every slide of the project).",
+            "default": []
           }
-        }
+        },
+        "additionalProperties": false
       },
       "ChannelAsk": {
         "oneOf": [
@@ -19723,7 +19836,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ChannelCard",
-                "description": "What a dataset's mapping says about it: the published name, dye,\nantibody and sources (see [`crate::mapping`]). Files never carry it."
+                "description": "What a dataset's mapping says about it: the published name, dye,\nantibody and sources (see `mapping`). Files never carry it."
               },
               {
                 "type": "null"
@@ -19786,6 +19899,11 @@
               "minimum": 0
             },
             "description": "[`BINS`] counts spread evenly over `hist_lo..hist_hi`."
+          },
+          "tissue": {
+            "type": "number",
+            "format": "float",
+            "description": "Share of the slide that is tissue, by its nuclear stain; 1 when it\nisn't known."
           }
         }
       },
@@ -19905,7 +20023,7 @@
             "minimum": 0
           },
           "missing": {
-            "$ref": "#/components/schemas/Count"
+            "$ref": "#/components/schemas/PatientCount"
           },
           "details": {
             "type": "array",
@@ -19917,31 +20035,6 @@
           "note": {
             "type": "string",
             "description": "For a measured number: what measured it, on how much, and how many\noutlines a person checked."
-          }
-        }
-      },
-      "CheckBody": {
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "properties": {
-          "text": {
-            "type": "string",
-            "description": "The mapping file (TOML)."
-          },
-          "files": {
-            "type": "boolean",
-            "description": "Also compare it with the channel names in the dataset's files."
-          },
-          "slides": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "u-int32",
-            "description": "Read at most this many slides for that (default 12, up to 200).",
-            "minimum": 0
           }
         }
       },
@@ -20148,7 +20241,7 @@
         "properties": {
           "to_review": {
             "type": "integer",
-            "description": "Slides waiting for the person's decision sheet.",
+            "description": "Slides waiting for the person's decision sheet or step.",
             "minimum": 0
           },
           "second_look": {
@@ -20158,7 +20251,7 @@
           },
           "waiting": {
             "type": "integer",
-            "description": "Slides still waiting for the PHI check.",
+            "description": "Slides still waiting for automatic steps (the PHI check in a PHI\nreview).",
             "minimum": 0
           },
           "sent_back": {
@@ -20734,6 +20827,24 @@
           }
         ],
         "description": "A finding as the API returns it."
+      },
+      "FindingChange": {
+        "type": "object",
+        "required": [
+          "base_revision",
+          "finding"
+        ],
+        "properties": {
+          "base_revision": {
+            "type": "integer",
+            "format": "u-int64",
+            "description": "The revision this change was made from; a newer one is a conflict.",
+            "minimum": 0
+          },
+          "finding": {
+            "$ref": "#/components/schemas/Body"
+          }
+        }
       },
       "Findings": {
         "type": "object",
@@ -21328,6 +21439,29 @@
           }
         }
       },
+      "ItemAnswer": {
+        "type": "object",
+        "required": [
+          "slide",
+          "key"
+        ],
+        "properties": {
+          "slide": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "description": "The item's key, as the sheet lists it."
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An answer id, or null to clear the answer."
+          }
+        }
+      },
       "JobStatus": {
         "type": "object",
         "description": "A background analysis job on a Patina server, as its API reports it.\nThe desktop app, the browser build and agents read the same shape.",
@@ -21366,6 +21500,13 @@
               "string",
               "null"
             ]
+          },
+          "slide_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of `slide`, where the list says it (the home page)."
           },
           "label": {
             "type": "string",
@@ -21454,6 +21595,14 @@
               "null"
             ],
             "description": "What the jobs started together share, such as those of one run over\nmany slides."
+          },
+          "ahead": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How many others must end before it can start, while it is queued. Not\ngiven in lists.",
+            "minimum": 0
           }
         }
       },
@@ -21566,6 +21715,38 @@
           },
           "value": {
             "type": "string"
+          }
+        }
+      },
+      "LayerReach": {
+        "type": "object",
+        "description": "How far a layer's tiles or points reach, in level-0 pixels. It is kept in\nthe layer's header, so that a list can say what lies outside the slide\nwithout reading the layer.",
+        "required": [
+          "starts",
+          "ends"
+        ],
+        "properties": {
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Of all left and top edges, the least and the greatest."
+          },
+          "ends": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "Of all right and bottom edges, the least and the greatest."
           }
         }
       },
@@ -21689,6 +21870,31 @@
           },
           "user": {
             "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "MappingCheck": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The mapping file (TOML)."
+          },
+          "files": {
+            "type": "boolean",
+            "description": "Also compare it with the channel names in the dataset's files."
+          },
+          "slides": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int32",
+            "description": "Read at most this many slides for that (default 12, up to 200).",
+            "minimum": 0
           }
         }
       },
@@ -21821,6 +22027,51 @@
           }
         }
       },
+      "MeasureAsk": {
+        "type": "object",
+        "description": "Which structures to measure, where, and how.",
+        "required": [
+          "structures"
+        ],
+        "properties": {
+          "study": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Study Instance UID. Without it, every study of the project."
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Series Instance UID of the CT, with its study. Without it, every CT\nseries on which one of the structures is outlined."
+          },
+          "structures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The structures by the names the outlines give them, 20 at most."
+          },
+          "outlines": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which outlines, where a structure is in several files: the SOP\nInstance UID of a file, or `patina` for those Patina's model drew."
+          },
+          "settings": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ct` for any structure (the default), or `lung-ct`: with the filters\nof a published lung tumour study."
+          }
+        },
+        "additionalProperties": false
+      },
       "Measured": {
         "type": "object",
         "description": "How a table's numbers were measured, where a program did it.",
@@ -21905,6 +22156,10 @@
           "image": {
             "type": "string",
             "description": "The scan or slide, as in the patient's `scans` or `slides`."
+          },
+          "image_name": {
+            "type": "string",
+            "description": "What it is called."
           },
           "series": {
             "type": "string",
@@ -22112,6 +22367,26 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Namesakes": {
+        "type": "object",
+        "description": "Patients of a project who have the same name, each from another study.",
+        "required": [
+          "id",
+          "studies"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "studies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their studies, one for each patient; empty for no study."
           }
         }
       },
@@ -22330,12 +22605,6 @@
         "properties": {
           "name": {
             "type": "string"
-          },
-          "kind": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "protocol": {
             "type": "string"
@@ -22596,6 +22865,39 @@
           }
         }
       },
+      "OutlineAsk": {
+        "type": "object",
+        "description": "Which series to outline, and how.",
+        "properties": {
+          "study": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Study Instance UID. Without it, every study of the project."
+          },
+          "series": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Series Instance UID, with its study. Without it, every CT series that\nhas at least 10 slices and no outlines from here yet."
+          },
+          "fast": {
+            "type": "boolean",
+            "description": "The coarse network (voxels of 3 mm instead of 1.5 mm): much faster,\nand small structures come out rough."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Outside": {
+        "type": "string",
+        "description": "How much of a layer lies outside its slide.",
+        "enum": [
+          "partly",
+          "wholly"
+        ]
+      },
       "PartDone": {
         "type": "object",
         "required": [
@@ -22630,6 +22932,13 @@
             "type": "string",
             "description": "The catalog dataset, or empty for slides that come from none."
           },
+          "namesakes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The studies of the project's other patients with this name, empty for\nno study. Nothing says whether they are the same person, so each\ncounts."
+          },
           "slides": {
             "type": "array",
             "items": {
@@ -22643,6 +22952,16 @@
               "type": "string"
             },
             "description": "The keys of the patient's scans."
+          },
+          "names": {
+            "type": "object",
+            "description": "What the slides and scans are called, by their ids and keys.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "values": {
             "type": "array",
@@ -22662,12 +22981,41 @@
             },
             "description": "What Patina measured on the scans and slides, as far as it was asked\nfor ([`crate::measured::attach`])."
           },
+          "unchecked": {
+            "type": "object",
+            "description": "How many measurements were left out of `measured`, by field, because\nonly those that a person checked were asked for.",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "projects": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Place"
             },
             "description": "In a search across projects ([`across`]): those the patient is in,\nfirst the one that `slides` and `scans` are of."
+          }
+        }
+      },
+      "PatientCount": {
+        "type": "object",
+        "description": "How many patients: all of the project's, and those who fit.",
+        "required": [
+          "all",
+          "fit"
+        ],
+        "properties": {
+          "all": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fit": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -22797,6 +23145,17 @@
           }
         }
       },
+      "PhiCheckBody": {
+        "type": "object",
+        "properties": {
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "PhiRulesVersion": {
         "type": "object",
         "description": "The PHI rules a server checks slides under.",
@@ -22814,6 +23173,20 @@
             "description": "The ink rules, starting with their date."
           }
         }
+      },
+      "PhiStanding": {
+        "type": "string",
+        "description": "Where a slide stands, from the most to the least worrying.",
+        "enum": [
+          "contains_phi",
+          "original",
+          "flagged",
+          "blackouts_unchecked",
+          "not_checked",
+          "nothing_found",
+          "public_source",
+          "deidentified"
+        ]
       },
       "PhiStatus": {
         "type": "object",
@@ -22844,6 +23217,24 @@
               "string",
               "null"
             ]
+          },
+          "standing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhiStanding",
+                "description": "Where the slide stands, from this status and from what its check and\nits review say: what slide lists show. Only a server's list has it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "found": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What kinds of thing its check found, in words and without any value,\nfor a slide that nobody has signed off. Only a server's list has it."
           }
         }
       },
@@ -23049,6 +23440,28 @@
           "content": {
             "type": "string",
             "description": "Fingerprint of what it says: its name and values, without its colours\nor who saved it. See [`PredictionLayer::content_fingerprint`]."
+          },
+          "reach": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LayerReach",
+                "description": "How far its tiles or points reach. Layers saved before 2026-12-29\ndon't say."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outside": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Outside",
+                "description": "Set when some or all of it lies outside the slide, where nobody can\nsee it. The server works it out when it answers; it is not stored."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -23191,6 +23604,13 @@
           "origin": {
             "$ref": "#/components/schemas/Origin"
           },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to know before trusting the table, where Patina knows it."
+          },
           "sample": {
             "type": "string",
             "description": "Empty in a table of patients."
@@ -23198,6 +23618,17 @@
           "measured": {
             "type": "boolean",
             "description": "Measured by Patina on the scan or slide that `values` names, not\npublished by anyone."
+          },
+          "treatments": {
+            "type": "boolean",
+            "description": "Names a treatment the patient had, or says that they had one, apart\nfrom what the shared field for treatment before surgery or sampling\nalready says."
+          },
+          "image": {
+            "type": "string",
+            "description": "The scan or slide it was measured on, by its key or id, and the\ncolumn of `values` that gives its name."
+          },
+          "image_column": {
+            "type": "string"
           },
           "values": {
             "type": "array",
@@ -24066,6 +24497,20 @@
           }
         }
       },
+      "ReviewStart": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reshuffle": {
+            "type": "boolean"
+          }
+        }
+      },
       "RevisionInfo": {
         "type": "object",
         "description": "One saved revision of a slide's annotations, as kept by a store that\nkeeps history (the server).",
@@ -24129,25 +24574,6 @@
               "type": "string"
             },
             "description": "One for each of the table's headers."
-          }
-        }
-      },
-      "RunBody": {
-        "type": "object",
-        "properties": {
-          "step": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "One step; every automatic step when left out."
-          },
-          "slides": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Some slides; every slide of the run when left out."
           }
         }
       },
@@ -24362,6 +24788,13 @@
             "description": "Slides in no dataset.",
             "enum": [
               "unsorted"
+            ]
+          },
+          {
+            "type": "string",
+            "description": "Slides that name no case, so they are of none of the project's\npatients.",
+            "enum": [
+              "no_patient"
             ]
           },
           {
@@ -25146,6 +25579,17 @@
           "copy_made": {
             "type": "boolean",
             "description": "True when a de-identified copy has been made for this slide's current\nsign-off."
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "description": "Its sign-off was withdrawn and nobody has signed it off since: it is\nlooked at on its own, not signed off with the clean ones."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last automatic step failed, when it did and nothing has run\nsince: the slide waits (`check`) for a person, not for a job. Jobs are\nthe server's, so [`case_rows`] leaves it out."
           }
         }
       },
@@ -25220,7 +25664,7 @@
       },
       "Stage": {
         "type": "string",
-        "description": "Where one slide is in a PHI review.",
+        "description": "Where one slide is in a run. A PHI review reads it from the check and\nthe decision sheet, any other run from its template's steps.",
         "enum": [
           "check",
           "review",
@@ -25259,20 +25703,6 @@
           }
         }
       },
-      "StartBody": {
-        "type": "object",
-        "properties": {
-          "tag": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reshuffle": {
-            "type": "boolean"
-          }
-        }
-      },
       "Started": {
         "type": "object",
         "description": "The jobs started.",
@@ -25291,6 +25721,29 @@
             "type": "integer",
             "description": "CT series left alone: outlined already or with too few slices, or\nwithout outlines that can be measured.",
             "minimum": 0
+          }
+        }
+      },
+      "StepAnswer": {
+        "type": "object",
+        "required": [
+          "slide",
+          "step",
+          "answers"
+        ],
+        "properties": {
+          "slide": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "answers": {
+            "description": "Item id to answer."
+          },
+          "agent": {
+            "type": "boolean",
+            "description": "An agent answers, not a person (the MCP tool `answer_step` always\nsays so). Only steps a template opens to agents\n(`sign_off = \"any\"`) take it; the record says an agent answered."
           }
         }
       },
@@ -25313,6 +25766,40 @@
           }
         ],
         "description": "A person's step, and whether the caller may answer it."
+      },
+      "StepRun": {
+        "type": "object",
+        "description": "A step over many slides.",
+        "required": [
+          "step"
+        ],
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "`detect`, `measure`, `slide_qc` or `phi_check`."
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slide ids; all of the project's when left out."
+          },
+          "detector": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `detect`: which detector (see `/analysis/detectors`). For\n`embed`: which encoder, `dinov2-small` when left out."
+          },
+          "params": {
+            "description": "The step's settings: the detector's, the measuring's, `min_part_mm2`\nfor slide QC, or `pixel_size_um` and `min_tissue` for embedding."
+          },
+          "again": {
+            "type": "boolean",
+            "description": "Also do slides that have this step's result with these settings."
+          }
+        }
       },
       "Study": {
         "type": "object",
@@ -25464,13 +25951,20 @@
         ],
         "properties": {
           "patients": {
-            "$ref": "#/components/schemas/Count"
+            "$ref": "#/components/schemas/PatientCount"
           },
           "slides": {
-            "$ref": "#/components/schemas/Count"
+            "$ref": "#/components/schemas/PatientCount"
           },
           "scans": {
-            "$ref": "#/components/schemas/Count"
+            "$ref": "#/components/schemas/PatientCount"
+          },
+          "namesakes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Namesakes"
+            },
+            "description": "The names that several patients of a project have. Each of them\ncounts, though they may be one person."
           },
           "charts": {
             "type": "array",
@@ -26033,7 +26527,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`slide`, `dataset` or `tag`; in the library also `project`. Or\n`annotations`: a second set for a slide that has another now."
+            "description": "`slide`, `dataset` or `tag`; in the library also `project`. Or\n`annotations`: a second set for a slide that has another now. Or\n`prediction`: a layer ([`TrashedPrediction`])."
           },
           "name": {
             "type": "string"
@@ -26148,6 +26642,20 @@
           }
         }
       },
+      "ViewerStart": {
+        "type": "object",
+        "properties": {
+          "wait_secs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int64",
+            "description": "Seconds to wait for the window to join (default 30, at most 60).",
+            "minimum": 0
+          }
+        }
+      },
       "Which": {
         "type": "object",
         "description": "Which patient.",
@@ -26199,6 +26707,22 @@
             "items": {
               "$ref": "#/components/schemas/Published"
             }
+          }
+        }
+      },
+      "WithdrawBody": {
+        "type": "object",
+        "required": [
+          "slide",
+          "reason"
+        ],
+        "properties": {
+          "slide": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why; it stays on the slide's record."
           }
         }
       },
@@ -26307,6 +26831,88 @@
               "type": "string"
             },
             "description": "The addresses of the slides whose copies were deleted."
+          }
+        }
+      },
+      "WorkflowChange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protocol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A date, or `\"\"` to clear it."
+          },
+          "reviewers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "second_check": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "u-int32",
+            "minimum": 0
+          },
+          "second_checkers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "cases": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The cases covered; `[]` (or `null` with `all_cases`) covers every case."
+          },
+          "all_cases": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkflowRun": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One step; every automatic step when left out."
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Some slides; every slide of the run when left out."
           }
         }
       }

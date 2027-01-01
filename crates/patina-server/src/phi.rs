@@ -233,8 +233,15 @@ impl Server {
                 .into_iter()
                 .map(|v| v.into_inner().expect("check result"))
                 .collect();
+            let failed = out.iter().filter(|r| r["error"].is_string()).count();
+            let checked = out.len() - failed;
             let flagged = out.iter().filter(|r| r["status"] == "flagged").count();
-            Ok(json!({ "checked": out.len(), "flagged": flagged, "slides": out }))
+            Ok(json!({
+                "checked": checked,
+                "flagged": flagged,
+                "failed": failed,
+                "slides": out,
+            }))
         })
     }
 
@@ -316,6 +323,7 @@ impl Server {
 }
 
 #[derive(Deserialize, Default, utoipa::ToSchema)]
+#[schema(as = PhiCheckBody)]
 pub(crate) struct CheckBody {
     #[serde(default)]
     slides: Vec<String>,

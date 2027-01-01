@@ -8,9 +8,10 @@
   let dialog;
   let busy = $state(false);
   $effect(() => dialog.showModal());
-  export const close = () => dialog.close();
+  export const close = () => dialog?.close();
   async function submit(e) {
     e.preventDefault();
+    if (!action || !ready || busy) return;
     busy = true;
     const ok = await onsubmit();
     busy = false;
@@ -28,7 +29,7 @@
 {/snippet}
 
 <dialog bind:this={dialog} class={{ wide }} aria-labelledby="{id}-h" {onclose}>
-  {#if action}<form onsubmit={submit}>{@render body()}</form>{:else}{@render body()}{/if}
+  {#if onsubmit}<form onsubmit={submit}>{@render body()}</form>{:else}{@render body()}{/if}
 </dialog>
 
 <style>

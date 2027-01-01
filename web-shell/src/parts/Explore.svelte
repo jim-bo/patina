@@ -4,7 +4,7 @@
   // the cell selection, which lights up on the slide.
   import { untrack } from "svelte";
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, classColor, keys } from "../lib/shell.svelte.js";
+  import { ui, act, cellsWord, classColor, keys } from "../lib/shell.svelte.js";
   import { plotColumnName } from "../lib/columns.js";
 
   const measurements = $derived(ui.summary?.measurements ?? []);
@@ -15,18 +15,19 @@
   let box = $state(null), start = null;
   let picked = $state(null);
 
+  let lastSlide = null;
   $effect(() => {
-    keys.slide;
-    ax = [null, null];
-    pts = null;
-    box = null;
-    picked = null;
-  });
-
-  $effect(() => {
+    const slide = keys.slide;
+    const switched = slide !== lastSlide;
+    lastSlide = slide;
+    if (switched) {
+      pts = null;
+      box = null;
+      picked = null;
+    }
     // Default to the first two markers, else the first two measurements.
-    // If a new detection drops a chosen measurement, fall back to what the
-    // current cells have.
+    // On a new slide, or if a new detection drops a chosen measurement,
+    // pick from what the current cells have.
     if (measurements.length < 2) {
       ax = [null, null];
       pts = null;
@@ -35,7 +36,7 @@
       return;
     }
     const names = new Set(measurements.map((m) => m.name));
-    const cur = untrack(() => ax);
+    const cur = switched ? [null, null] : untrack(() => ax);
     const ok0 = cur[0] && names.has(cur[0]);
     const ok1 = cur[1] && names.has(cur[1]);
     if (ok0 && ok1) return;
@@ -48,9 +49,11 @@
     picked = null;
   });
 
+  const slideRev = $derived(keys.slide);
   const cellsRev = $derived(keys.cells);
   const rev = $derived(keys.cellSelection);
   $effect(() => {
+    slideRev;
     cellsRev;
     rev;
     const [x, y] = ax;
@@ -76,7 +79,7 @@
   };
   const sx = $derived(scale(ax[0])), sy = $derived(scale(ax[1]));
 
-  let cv, W = $state(260);
+  let cv = $state(), W = $state(260);
   const H = 200;
   const X = (v) => ((sx.f(v) - sx.lo) / (sx.hi - sx.lo || 1)) * W;
   const Y = (v) => H - ((sy.f(v) - sy.lo) / (sy.hi - sy.lo || 1)) * H;
@@ -124,6 +127,7 @@
   const selectedCells = $derived(viewer.page?.slide?.cells_selected ?? 0);
   const short = (n) => plotColumnName(n, measurements);
 </script>
+{#if measurements.length < 2 && !selectedCells}<p class="facts">A plot needs two measurements, and these {cellsWord()} have {measurements.length ? "one" : "none"}.</p>{:else}
 <div class="explore">
   <div class="axes">
     {#each [0, 1] as k}
@@ -143,7 +147,8 @@
     {#if box}<i style:left="{box.x}px" style:top="{box.y}px" style:width="{box.w}px" style:height="{box.h}px"></i>{/if}
   </div>
   {#if selectedCells}
-    <p class="big">{selectedCells.toLocaleString()} <small>of {(pts?.cells ?? 0).toLocaleString()} cells picked</small> <button class="quiet" onclick={clear}>Clear</button></p>
+    <p class="big">{selectedCells.toLocaleString()} <small>of {(viewer.page?.slide?.detections ?? 0).toLocaleString()} {cellsWord()} picked</small> <button class="quiet" onclick={clear}>Clear</button></p>
     {#if top.length}<ul class="bars">{#each top as t}<li><span>{t.name || "Unclassified"}</span><i><b style:width="{t.f * 100}%" style:background={classColor(t.name)}></b></i><small>{Math.round(t.f * 100)}%</small></li>{/each}</ul>{/if}
-  {:else}<p class="facts">Drag a box on the plot to pick cells. They light up on the slide.{pts && pts.step > 1 ? ` Showing 1 in ${pts.step} cells.` : ""}</p>{/if}
+  {:else}<p class="facts">Drag a box on the plot to pick {cellsWord()}. They light up on the slide.{pts && pts.step > 1 ? ` Showing 1 in ${pts.step} ${cellsWord()}.` : ""}</p>{/if}
 </div>
+{/if}

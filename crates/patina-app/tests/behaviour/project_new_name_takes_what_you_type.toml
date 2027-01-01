@@ -1,0 +1,18 @@
+rule = "PAR-1"
+title = "+ beside Projects puts the cursor in the name of the new project"
+issue = 1033
+start = "multiplex"
+
+[[steps]]
+run = { command = "library.open" }
+
+[[steps]]
+click = "New project"
+
+[[steps]]
+type = "lymph nodes"
+see = ["lymph nodes"]
+
+[[steps]]
+key = "Enter"
+see = ["lymph nodes (0)"]

@@ -33,6 +33,7 @@ import https from "node:https";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { freePort } from "./port.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -190,7 +191,6 @@ const kits = [];
 const kit = (name) => (kits.push(new Kit(name)), kits.at(-1));
 const gateway = `patina-${id}-gateway`;
 const theirDatabase = `patina-${id}-database`;
-const newPort = () => 20000 + Math.floor(Math.random() * 10000);
 const part = args.includes("--part") ? args[args.indexOf("--part") + 1] : "all";
 assert.ok(["all", "site", "patient-data", "postgres"].includes(part), `no part ${part}`);
 
@@ -200,7 +200,7 @@ async function site() {
 
   step("a server and a worker");
   const home = kit("site");
-  const port = newPort();
+  const port = await freePort({ host: "0.0.0.0" });
   const flags = ["--host", HOST, "--port", String(port), "--slides", join(work, "slides"), "--image", image];
   home.setup(flags, { PATINA_PASSWORD: PASSWORD });
   const env = readFileSync(join(home.dir, ".env"), "utf8");
@@ -290,7 +290,7 @@ async function site() {
 async function patientData() {
   step("a server with a Keycloak of its own");
   const kit1 = kit("phi");
-  const port = newPort();
+  const port = await freePort({ host: "0.0.0.0" });
   const ssoPort = port + 1;
   kit1.setup(["--with-keycloak", "--host", HOST, "--port", String(port), "--sign-in-port", String(ssoPort), "--slides", join(work, "slides"),
     "--image", image], { PATINA_PASSWORD: PASSWORD });
@@ -424,7 +424,7 @@ USER patina
 async function postgres() {
   step("a server with a PostgreSQL of its own");
   const home = kit("records");
-  const port = newPort();
+  const port = await freePort({ host: "0.0.0.0" });
   const flags = ["--host", HOST, "--port", String(port), "--slides", join(work, "slides"), "--image", image];
   home.setup([...flags, "--with-postgres"], { PATINA_PASSWORD: PASSWORD });
   home.setup([]);

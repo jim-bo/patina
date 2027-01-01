@@ -42,7 +42,7 @@ behind a **Filters** button.
 | `modality` | shown as **Image type**: `brightfield`, `multiplex`, `spatial transcriptomics`, `ct`, `mr`, `pet` |
 | `licence` | `open` (CC0, CC BY, public domain), `non-commercial` (any NC), `not-stated` (`NOASSERTION`), `other` |
 | `access` | `open` (anyone can read it), `needs-access` ([your own account](#datasets-that-need-your-own-account), with the terms accepted) |
-| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x`, `huggingface`, `synapse` |
+| `source` | Where the files are: `aws` (S3), `google` (GCS), `geo` (Gene Expression Omnibus), `zenodo`, `biostudies` (BioImage Archive), `figshare`, `10x`, `huggingface`, `synapse`, `general-commons` (NCI) |
 | `state` | `loadable`, `verified`; `retired` entries only show when asked for |
 
 **Open dataset** (or a double click) shows its slides, listed straight away
@@ -214,6 +214,9 @@ Browse now, fill in behind: slides open straight away by streaming while the
 study downloads in the background, and each one is read from your disk as
 soon as its file is there. When it finishes, the whole study is on your disk
 and its slides open without a network.
+
+Some datasets can't stream, such as ACROBAT, whose slides are inside zip files.
+Theirs open once they are downloaded, one by one as they arrive.
 
 1. **File > Data catalog…**, then **Open dataset**.
 2. In the **Local copy** row at the bottom, choose a **Folder…**: any folder
@@ -405,6 +408,32 @@ annotations in explicit or implicit VR little endian: points, polylines,
 polygons, rectangles and ellipses, single or double precision coordinates,
 and per-annotation measurements. 3D (slide coordinate) annotations are
 refused.
+
+#### Tumour areas and lymphoid structures on TCGA slides (annotation layers)
+
+Two groups outlined tissue on TCGA's diagnostic slides by hand and put the files
+on Zenodo. Both are small, so they come with the slides:
+
+| Layer | Slides | What it holds |
+| --- | --- | --- |
+| `tumour-outlines` | 10,096 in 24 studies | Areas of invasive tumour, outlined roughly by trained observers to pick tissue for models (Loeffler and Kather 2021, CC BY 4.0) |
+| `lymphoid-structures` | 923 in TCGA-BLCA, KIRC and LUSC | Tertiary lymphoid structures, germinal centres and lymph nodes, looked for on the whole slide, with examples of other tissue (van Rijthoven et al. 2024, CC BY-NC 4.0) |
+
+- **Where they come from:** the layer's `from` is what comes before each
+  `series` in its table, here the record's address, and `series` names a zip
+  archive and the file in it (`BLCA.zip#BLCA/<slide>.csv`). An archive up to 32 MB is
+  downloaded once and kept while files are taken from it, so that adding hundreds of slides
+  doesn't ask Zenodo for each.
+- **The tumour files** (`format = "outline-csv"`) hold only points. Some also hold
+  the square tiles QuPath cut from an outline, and join its rings without saying
+  where one ends. Patina leaves out the tiles, specks of a few cells and slivers under 1% of the
+  outline they were cut from, and splits the rings where the next point is far off. On files that have both, the
+  rings cover what the tiles do within 5% for 98 in 100; the other 67 slides are
+  not listed. Neither are 373 empty files.
+- **A slide with no outline** was not necessarily free of tumour.
+
+`scripts/make-slide-outline-tables.py <folder>` writes the tables, and
+`scripts/make-idc-entries.py slide-outlines` the layers.
 
 #### Cell types on bone marrow smears (annotation layers)
 
@@ -727,7 +756,7 @@ state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 
 [source]
-adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, zip, aspera, xenium: see "Other sources"
+adapter = "s3"                  # or idc, zenodo, biostudies, huggingface, synapse, general-commons, zip, aspera, xenium, visium-hd: see "Other sources"
 bucket = "camelyon-dataset"
 region = "us-east-1"
 prefix = "CAMELYON16/"
@@ -760,25 +789,40 @@ organs not in lower case, and a retired entry with no `retired` note.
 | `biostudies` | `record`, `list` | The files named in one of a BioImage Archive study's own lists | None published; size only | Streams, if TIFF-based |
 | `huggingface` | `repo`, `revision`, `prefix` | A dataset repository's files at one commit | SHA-256 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
 | `synapse` | `table`, `record` (one of its files, to test access with) | The entry's slide table | MD5 | Streams, if TIFF-based; [with your own account](#datasets-that-need-your-own-account) |
+| `general-commons` | `table` | The entry's slide table | MD5 | Streams, except rows with `download` under `action`; no account |
 | `zip` | `archives` | The files inside zip archives | CRC-32 | From a local copy |
 | `aspera` | `table` | The entry's slide table | MD5, where the archive gives one | From a local copy |
 | `xenium` | `table` | The entry's table of Xenium runs | None in the lock; CRC-32 inside zip archives | The whole run is fetched, then opened |
+| `visium-hd` | `table` | The entry's table of Space Ranger 4+ Visium HD runs | None in the lock; tar headers and gzip stream checked as read | The run is fetched (only needed files kept on disk), then opened |
 
 A slide in a zip archive is downloaded by itself: Patina reads the archive's
 table of contents, then only that slide. Two ACROBAT slides came out of a
 23 GB archive in 38 seconds. The host has to answer range requests.
+
+#### Datasets sent by Aspera
 
 An `aspera` entry is one of the slide sets that the
 [Cancer Imaging Archive](https://www.cancerimagingarchive.net) sends only by
 IBM Aspera, a protocol of IBM's own that is not HTTP. Patina ships no IBM
 software. It runs IBM's open-source
 [`ascli`](https://github.com/IBM/aspera-cli) to fetch such a slide, so that
-has to be installed on the computer that keeps the copy:
+has to be on the computer that keeps the copy. Where it is not, the dataset's page
+in the Data catalog has a **Set up Aspera** button. It says what it will install and
+does nothing until you press it. `patina catalog set-up-aspera` does the same in a
+terminal. The steps, which you can also type yourself:
 
 ```sh
-gem install aspera-cli          # needs Ruby 3.2 or newer; on Windows: choco install aspera-cli
-ascli config transferd install  # the part that does the transfers, from IBM
+brew install ruby                         # only where Ruby is older than 3.3 or missing
+gem install aspera-cli --user-install     # IBM's open-source program, about 30 MB
+ascli transferd install                   # IBM's transfer program, about 60 MB
 ```
+
+It all goes in your own account, apart from Homebrew's Ruby, and asks for no
+password. IBM's own terms apply to its programs. The Ruby that comes with macOS is
+too old, so a Mac needs [Homebrew](https://brew.sh), which you install yourself
+because it asks for an administrator's password. On Windows, use
+`choco install aspera-cli`. To take it all away again, run
+`gem uninstall aspera-cli` and delete the folder `~/.aspera`.
 
 Patina looks for `ascli` on the `PATH` and where Ruby puts it on a Mac or
 Linux; set `PATINA_ASCLI` to the program itself if it is somewhere else. No
@@ -793,7 +837,8 @@ lists the files with their sizes and MD5s, and
 [`scripts/make-tcia-tables.py`](https://github.com/jim-bo/patina/blob/main/scripts/make-tcia-tables.py)
 adds the patients from the archive's spreadsheets.
 
-patina.bio lists slides from `s3` and `idc` only.
+patina.bio opens slides from `s3` and `idc` only. It lists the others under
+[For the desktop app](../view-only.md#datasets-that-dont-open-on-the-site).
 
 **States.** `loadable` resolves; `verified` means sample slides were opened
 and the lock is committed under `catalog/locks/`; `retired` keeps an entry
@@ -865,8 +910,9 @@ collection = "cptac_ov"        # the IDC collection id
 table = "cptac-ov.tsv"         # in catalog/tables/
 ```
 
-A table has one row per slide or scan: `series` (the folder), `case` (patient),
-`slide` (the container id), `size`, and what IDC knows about the specimen:
+A table has one row per slide or scan: `series` (the folder), `case` (the
+patient, left empty where the source doesn't say who that is or the slide holds
+several), `slide` (the container id), `size`, and what IDC knows about the specimen:
 `modality` (`Slide`, `CT`, `MR`, `PET`), `dataset`, `stain`, `organ`,
 `fixative`, `embedding`, `objective`, `mpp`, `width`, `height`, `images` (for
 a scan), and `bucket` when a collection uses more than one. Each becomes a lock row whose key and URL
@@ -875,8 +921,11 @@ end in `/` (`s3://idc-open-data/<series>/`), which streams as a DICOM series.
 MD5 and the folder's total size.
 
 `scan-outlines.tsv` is a table of its own: which published masks and
-radiotherapy contours belong to which scan, written by `scripts/make-idc-entries.py outlines` after the others.
-[`outlines.rs`](https://github.com/jim-bo/patina/blob/main/crates/patina-catalog/src/outlines.rs) holds what is said about each set.
+radiotherapy contours belong to which scan, and how each was made (`automatic`:
+only software did), written by `scripts/make-idc-entries.py outlines` after the
+others. `catalog/lists/outline-sets.toml` says who published each set and what to
+know before trusting it. To check that a sample of them goes on its scans, run the
+`outlines_check` example of `patina-radiology`.
 
 The entries hold about 77,600 slides and 177,000 scans (one per DICOM series) from IDC release 26
 (December 2026). Left out:
@@ -899,6 +948,48 @@ too, used on [patina.bio's front page](../view-only.md).
 They open as one slide with a channel per marker, named as the file names it.
 Such a slide can be tens of gigabytes in hundreds of files, so opening one
 takes some seconds.
+
+### NCI's General Commons (`general-commons`)
+
+The [General Commons](https://general.datacommons.cancer.gov) holds the images of
+the Human Tumor Atlas Network (HTAN), study `phs002371_image`, in the formats the
+centres made: SVS, QPTIFF, NDPI and OME-TIFF. They are open to everyone, but
+their bucket is not: NCI hands out an address for one file that works for an
+hour. Patina asks for it when you open a slide, with no account, and again before
+it runs out. If NCI's service is down, as it was for a day in December 2026, the
+slide says so and doesn't open; a [local copy](#keep-a-local-copy) still does.
+
+The 22 entries, `htan-<atlas>-he`, `-cores` and `-multiplex`, have 7,288 images,
+36 TB. `scripts/make-general-commons-entries.py` writes them and their tables. It lists
+the files, and every one of them was opened in Patina, so none is
+listed that can't be shown. A row has the file's id (`series`), `case`, `slide`,
+`size`, `md5`, `file`, and what is known of it: `stain`, `organ`, `scanner`,
+`mpp`, `width`, `height` and `channels`, how many.
+
+- **Patients are HTAN's portal's** for Boston, Dana-Farber and Vanderbilt: the General
+  Commons names a biopsy instead of the patient in 26 cases.
+- **The stain is not in the source.** The colour slides were looked at, some of
+  every scanner, by the agent that made the list, not by a pathologist.
+- **Some are also at the Imaging Data Commons** as DICOM (`htan-hms`,
+  `htan-ohsu`, `htan-tnp-sardana`, `htan-vanderbilt`, `htan-wustl`). The
+  descriptions say which.
+- **69 images of DFCI, 93 of Vanderbilt, 66 of Harvard and one of OHSU don't name their
+  markers**: the channels have numbers. The names are in separate tables that
+  Patina doesn't read yet.
+
+Left out are:
+
+- MERFISH, and CODEX of the HTAPP atlas: thousands of single camera fields, not
+  joined into an image
+- imaging mass cytometry kept as `.mcd`
+- 42 images of Stanford whose staining rounds can't be told apart in the file
+- 32 images of Stanford that need a reader for TIFFs with four samples per pixel
+- one image of OHSU that is cut short at the source, and one that is listed twice
+- 10 slides of Boston that are there a second time as a `_deid` copy: the copy is
+  listed, with what the source says about the specimen of the first.
+
+Such slides open in the desktop app and on a server. On patina.bio they are
+listed only: a browser can't read them from NCI directly.
 
 ### Xenium runs (`xenium`)
 
@@ -928,6 +1019,26 @@ border on cancer, and the controls of those studies. Left out are:
 
 A run can be added to a project from its folder on disk (**File > Add slides…**), but not from the catalog
 or on a server yet.
+
+### Visium HD runs (`visium-hd`)
+
+A [Visium HD run](../visium-hd.md) from Space Ranger 4 or later is an H&E microscope image (`.btf` or `.tif`) paired with Space Ranger's `segmented_outputs/` folder (cell and nucleus outlines, gene-by-cell counts, and scale factors). The entry's table in `catalog/tables/` has the same columns as a Xenium table, and its `url` mixes plain files with named members of a `.tar.gz` archive under one common prefix:
+
+```text
+https://host/Run_{tissue_image.btf=tissue_image.btf,outs/segmented_outputs/cell_segmentations.geojson=segmented_outputs.tar.gz#segmented_outputs/cell_segmentations.geojson,…}
+```
+
+Each `.tar.gz` archive is streamed once: Patina extracts only the named members (cell outlines, nucleus outlines, `filtered_feature_cell_matrix.h5`, `spatial/scalefactors_json.json`, and `spatial/tissue_lowres_image.png`), stops reading once every named member has landed, and never writes `cloupe.cloupe`, secondary `analysis/` outputs, `cell_types/`, `raw_feature_cell_matrix/`, or `tissue_hires_image.png` to disk. Because `cloupe.cloupe` sits before `filtered_feature_cell_matrix.h5` and `nucleus_segmentations.geojson` inside Space Ranger's tar archive, `size` is the full download size (H&E image plus `segmented_outputs.tar.gz`), while the optional `kept` column records what stays on disk (H&E image, extracted cell files, and stored cells and gene counts in the project). Disk-space checks use `kept` when set, and the catalog shows both the download size and the kept-on-disk size. Space Ranger 4.0.1 and 4.1.0 both bundle `segmented_outputs/spatial/` inside `segmented_outputs.tar.gz`, so `_spatial.tar.gz` is not needed.
+
+The initial catalog entry (`visium-hd-10x`) was audited in December 2026 across 10x Genomics' public datasets (CC BY 4.0) and all 66 human Visium HD series on the Gene Expression Omnibus. It lists all 13 openly downloadable Space Ranger 4.0.1 and 4.1.0 human cancer runs with cell segmentations (brain, breast, colon, lung, ovary, pancreas, and prostate; both standard Visium HD and Visium HD 3'). Left out are:
+
+- Space Ranger 3.x and earlier binned-only runs, which have no `segmented_outputs/` cell outlines
+- immunofluorescence runs (such as 10x's 11 mm ovarian cancer IF example), which have no Space Ranger `segmented_outputs.tar.gz`
+- downsampled minimum-depth duplicates (`*_Min_Depth`) of runs already listed at full sequencing depth
+- non-cancer human tissues (normal kidney, pancreas, heart) and animal or xenograft studies
+- GEO human Visium HD series, none of which yet publish Space Ranger 4+ `cell_segmentations.geojson` alongside the full-resolution H&E image.
+
+Like Xenium runs, a fetched Visium HD run opens in the slide library and can be added to a project from disk (**File > Add slides…**), but cannot be added from the catalog or on a server yet.
 
 ### Challenge datasets
 
@@ -1047,7 +1158,8 @@ found; and the pixel size comes from the Aperio description's `MPP` when the
 TIFF resolution tags have none. MRXS and OME-Zarr do not stream yet:
 download them.
 
-**Zeiss CZI** opens from a local copy (SurGen).
+**Zeiss CZI** opens from a local copy (SurGen). A CZI with several fluorescence
+channels does not open yet, so those sets are not in the catalog.
 
 **Hamamatsu NDPI** keeps each level as one huge JPEG that starts afresh at
 restart markers, and lists where. Patina's reader takes each stretch between

@@ -173,6 +173,10 @@ impl State {
             })?;
         self.slides_changed(&slides);
         let n = out["signed"].as_u64().unwrap_or(0);
+        #[cfg(not(target_arch = "wasm32"))]
+        if n > 0 {
+            crate::review::signed(self, None);
+        }
         let took = match out["accepted"].as_u64().unwrap_or(0) {
             0 => String::new(),
             1 => ", 1 suggestion accepted".to_owned(),

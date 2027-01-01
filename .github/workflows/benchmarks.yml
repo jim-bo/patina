@@ -12,6 +12,11 @@ name: Benchmarks
 # Both together use 18 of the 20 machines GitHub gives a free account, so
 # other checks may wait meanwhile.
 #
+# `nuclei` is the third (e2e/nuclei-benchmark): the authors' own programs and
+# Patina on the same images. It takes 16 machines for a few hours, so it
+# is not part of `both`. It hands on outlines and counts, and keeps the images
+# only in the cache.
+#
 # No slide leaves the machines: GrandQC's labelled set may not be passed on,
 # and the others have licences of their own (see the two READMEs).
 on:
@@ -20,11 +25,17 @@ on:
       which:
         description: Which benchmark
         type: choice
-        options: [both, registration, slide-qc]
+        options: [both, registration, slide-qc, nuclei]
         default: both
+      originals_from:
+        description: "Nuclei only: the number of an earlier run whose original programs' results to use again (14 days)"
+        default: ""
+      only:
+        description: "Nuclei only: the image sets to run, such as: ocelot puma. Empty for all"
+        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.originals_from }}
   cancel-in-progress: true
 
 permissions:
@@ -40,11 +51,14 @@ env:
 jobs:
   build:
     name: build
+    if: inputs.which != 'nuclei'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: full-release
           save-if: false
@@ -62,7 +76,7 @@ jobs:
   registration:
     name: registration (${{ matrix.share }} of 6)
     needs: build
-    if: inputs.which != 'slide-qc'
+    if: inputs.which == 'both' || inputs.which == 'registration'
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +157,7 @@ jobs:
   slide-qc:
     name: slide QC (${{ matrix.set }} ${{ matrix.shard }})
     needs: build
-    if: inputs.which != 'registration'
+    if: inputs.which == 'both' || inputs.which == 'slide-qc'
     strategy:
       fail-fast: false
       matrix:
@@ -229,3 +243,165 @@ jobs:
         with:
           name: slide-qc-scores
           path: bench/out/
+
+  nuclei-build:
+    name: nuclei build
+    if: inputs.which == 'nuclei'
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: full-release
+          save-if: false
+      - run: cargo build --release -p patina-app -p patina-analysis --example find_nuclei --example fetch_models
+      - run: tar czf programs.tar.gz target/release/examples/find_nuclei target/release/examples/fetch_models
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs
+          path: programs.tar.gz
+          retention-days: 1
+
+  # Once for all machines: nineteen at a time were too many for Zenodo. The
+  # images go through the cache, which only this repository's workflows can
+  # read. An artifact could be downloaded by anyone, and most of the licences
+  # don't let us pass the images on.
+  nuclei-images:
+    name: nuclei images
+    if: inputs.which == 'nuclei'
+    runs-on: ubuntu-latest
+    env:
+      NUC_BENCH: ${{ github.workspace }}/bench
+    steps:
+      - *checkout
+      - id: have
+        uses: actions/cache/restore@v4
+        with: &images
+          path: |
+            bench/images
+            bench/labels
+          key: nuclei-images-${{ hashFiles('e2e/nuclei-benchmark/pixels.json', 'e2e/nuclei-benchmark/sets.py') }}
+      - *python
+      - if: "!steps.have.outputs.cache-hit"
+        working-directory: e2e/nuclei-benchmark
+        run: |
+          python -m pip install --quiet -r requirements/base.txt
+          python fetch.py
+      - if: "!steps.have.outputs.cache-hit"
+        uses: actions/cache/save@v4
+        with: *images
+
+  nuclei:
+    name: nuclei (${{ matrix.method }} ${{ matrix.shard }})
+    needs: [nuclei-build, nuclei-images]
+    strategy:
+      fail-fast: false
+      # Of the 20 GitHub gives, so that other checks don't wait for hours.
+      max-parallel: 16
+      matrix:
+        method: [cellpose-sam]
+        shard: [1/14, 2/14, 3/14, 4/14, 5/14, 6/14, 7/14, 8/14, 9/14, 10/14, 11/14, 12/14, 13/14, 14/14]
+        include:
+          - { method: kongnet-he, shard: 1/3 }
+          - { method: kongnet-he, shard: 2/3 }
+          - { method: kongnet-he, shard: 3/3 }
+          - { method: stardist-he, shard: 1/1 }
+          - { method: nuclei-threshold, shard: 1/1 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      SHARD: ${{ matrix.shard }}
+      METHOD: ${{ matrix.method }}
+      ONLY: ${{ inputs.only }}
+      NUC_BENCH: ${{ github.workspace }}/bench
+      NUC_MODELS: ${{ github.workspace }}/models
+    defaults:
+      run:
+        working-directory: e2e/nuclei-benchmark
+    steps:
+      - *checkout
+      - *python
+      - *programs
+      - name: Unpack the programs and install Python packages
+        run: |
+          tar xzf ../../programs.tar.gz -C ../..
+          python -m pip install --quiet -r requirements/base.txt
+      # In an environment of its own: the three want different versions of the same packages.
+      - name: The authors' program
+        if: matrix.method != 'nuclei-threshold' && !inputs.originals_from
+        run: |
+          python -m venv "$RUNNER_TEMP/original"
+          "$RUNNER_TEMP/original/bin/pip" install --quiet --extra-index-url https://download.pytorch.org/whl/cpu -r "requirements/$METHOD.txt"
+      - run: mkdir -p "$NUC_MODELS"
+      - if: matrix.method != 'nuclei-threshold'
+        run: ../../target/release/examples/fetch_models "$NUC_MODELS" "$METHOD"
+      - &use-images
+        name: The images
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            bench/images
+            bench/labels
+          key: nuclei-images-${{ hashFiles('e2e/nuclei-benchmark/pixels.json', 'e2e/nuclei-benchmark/sets.py') }}
+          fail-on-cache-miss: true
+      - run: ./run.sh "$METHOD" ${{ matrix.method != 'nuclei-threshold' && !inputs.originals_from && '"$RUNNER_TEMP/original/bin/python"' || '' }}
+      - name: Name the results after this machine
+        id: part
+        if: ${{ !cancelled() }}
+        run: echo "part=$(echo "$METHOD-$SHARD" | tr / -)" >> "$GITHUB_OUTPUT"
+      # Outlines and counts, never the images.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: nuclei-part-${{ steps.part.outputs.part }}
+          path: bench/runs/
+          retention-days: 14
+
+  nuclei-scores:
+    name: nuclei scores
+    needs: nuclei
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      NUC_BENCH: ${{ github.workspace }}/bench
+    steps:
+      - *checkout
+      - *python
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nuclei-part-*
+          merge-multiple: true
+          path: bench/runs
+      - uses: actions/download-artifact@v4
+        if: inputs.originals_from
+        with:
+          pattern: nuclei-part-*
+          merge-multiple: true
+          path: earlier
+          run-id: ${{ inputs.originals_from }}
+          github-token: ${{ github.token }}
+      - name: Use the originals of the earlier run
+        if: inputs.originals_from
+        run: |
+          for d in earlier/*/original*; do
+            m=$(basename "$(dirname "$d")")
+            mkdir -p "bench/runs/$m"
+            mv "$d" "bench/runs/$m/"
+          done
+      - *use-images
+      - name: Add up
+        working-directory: e2e/nuclei-benchmark
+        run: |
+          python -m pip install --quiet -r requirements/base.txt
+          python score.py | tee "$RUNNER_TEMP/summary.txt"
+          python by_cancer.py
+          { echo "## Nuclei on H&E"; echo '```'; cat "$RUNNER_TEMP/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuclei-scores
+          path: e2e/nuclei-benchmark/results/

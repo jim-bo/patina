@@ -51,6 +51,7 @@ pub const COLORS: [[u8; 3]; 12] = [
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields, default)]
+#[cfg_attr(feature = "openapi", schema(as = GroupSettings))]
 pub struct Settings {
     /// How many cells make up a cell's surroundings: itself and the nearest.
     pub near: usize,

@@ -31,17 +31,11 @@ use crate::review_sheet;
 use crate::review_triage::{self, Tier};
 use crate::setup::CASE_KEY;
 
-/// The one workflow kind so far.
-pub const KIND_PHI_REVIEW: &str = "phi_review";
-
 /// A review workflow on a project.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Workflow {
     pub id: String,
     pub project: String,
-    /// What is reviewed: [`KIND_PHI_REVIEW`].
-    #[serde(default = "phi_review")]
-    pub kind: String,
     pub name: String,
     /// What the project owner wants reviewers to know, shown above the
     /// decision sheet ("our IRB treats scanner serials as identifiers").
@@ -88,10 +82,6 @@ pub struct Workflow {
     pub lock: Option<crate::multiplex_qc::Lock>,
 }
 
-fn phi_review() -> String {
-    KIND_PHI_REVIEW.to_owned()
-}
-
 fn phi_template() -> String {
     crate::workflow::PHI_REVIEW.to_owned()
 }
@@ -106,7 +96,6 @@ impl Workflow {
         Workflow {
             id: String::new(),
             project: project.to_owned(),
-            kind: phi_review(),
             name: "PHI review".into(),
             protocol: String::new(),
             due: None,
@@ -129,11 +118,6 @@ impl Workflow {
         self.name = self.name.trim().to_owned();
         if self.name.is_empty() {
             return Err("a workflow needs a name".into());
-        }
-        if self.kind != KIND_PHI_REVIEW {
-            return Err(format!(
-                "kind is {KIND_PHI_REVIEW} (the only workflow kind so far)"
-            ));
         }
         self.template = self.template.trim().to_owned();
         if self.template.is_empty() {
@@ -266,14 +250,17 @@ pub struct Assignment {
     pub assigned_at: String,
 }
 
-/// Where one slide is in a PHI review.
+/// Where one slide is in a run. A PHI review reads it from the check and
+/// the decision sheet, any other run from its template's steps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Stage {
-    /// Waiting for Patina's PHI check.
+    /// Waiting for automatic steps: Patina's PHI check in a PHI review, the
+    /// template's own (tissue, metrics) in any other run.
     Check,
-    /// Checked; a person has to go through the decision sheet.
+    /// A person has to go through it: the decision sheet of a PHI review,
+    /// the open step of any other run.
     Review,
     /// A second checker sent it back to its reviewer, with a note.
     SentBack,
@@ -466,6 +453,15 @@ pub struct SlideRow {
     /// sign-off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copy_made: bool,
+    /// Its sign-off was withdrawn and nobody has signed it off since: it is
+    /// looked at on its own, not signed off with the clean ones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
+    /// Why the last automatic step failed, when it did and nothing has run
+    /// since: the slide waits (`check`) for a person, not for a job. Jobs are
+    /// the server's, so [`case_rows`] leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 /// One case of a workflow: its slides, who has it and how far it has got.
@@ -502,6 +498,13 @@ pub struct CaseRow {
     /// together ([`crate::phi_triage`]); PHI reviews only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub risk: Option<crate::phi_triage::Bucket>,
+}
+
+impl CaseRow {
+    /// The slides of the case whose last automatic step failed.
+    pub fn failed(&self) -> impl Iterator<Item = &SlideRow> {
+        self.slides.iter().filter(|s| s.problem.is_some())
+    }
 }
 
 /// The workflow's cases in case order, with their assignees. `default`
@@ -556,6 +559,8 @@ pub fn case_rows(
                             tier: None,
                             is_copy: false,
                             copy_made: false,
+                            withdrawn: false,
+                            problem: None,
                         };
                     }
                     let stage = stage_in(wf, s);
@@ -573,6 +578,9 @@ pub fn case_rows(
                         tier: review_triage::of(s).map(|t| t.tier),
                         is_copy: copy,
                         copy_made: !copy && has_copy(s),
+                        withdrawn: review::pair(s, review_sheet::KEY_OUTCOME).is_none()
+                            && !review_sheet::withdrawals(s).is_empty(),
+                        problem: None,
                     }
                 })
                 .collect();
@@ -771,11 +779,12 @@ pub enum Role {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Counts {
-    /// Slides waiting for the person's decision sheet.
+    /// Slides waiting for the person's decision sheet or step.
     pub to_review: usize,
     /// Slides someone asked a second look at.
     pub second_look: usize,
-    /// Slides still waiting for the PHI check.
+    /// Slides still waiting for automatic steps (the PHI check in a PHI
+    /// review).
     pub waiting: usize,
     /// Slides a second checker sent back to the person.
     #[serde(default)]
@@ -987,6 +996,8 @@ pub fn my_work(login: &str, mut items: Vec<WorkItem>) -> MyWork {
         (_, Stage::SecondLook) => 1,
         (Role::SecondCheck, _) => 2,
         (_, Stage::Review) => 3,
+        // It waits for someone, not for a job.
+        (_, Stage::Check) if i.case.failed().next().is_some() => 3,
         (_, Stage::Check) => 4,
         (_, Stage::SecondCheck) => 5,
         (_, Stage::SignedOff) => 6,
@@ -1472,7 +1483,7 @@ mod tests {
         w.due = Some("next week".into());
         assert!(w.normalise().is_err());
         w.due = None;
-        w.kind = "qc".into();
+        w.template = "no-such-template".into();
         assert!(w.normalise().is_err());
     }
     #[test]

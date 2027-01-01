@@ -14,6 +14,7 @@ import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const bin = process.argv[2] || "target/debug/patina-server";
@@ -37,7 +38,7 @@ for (const login of ["ann", "ben"]) {
   await run("user", "add", login);
   await run("group", "member", "lab", login);
 }
-const port = 9300 + Math.floor(Math.random() * 600);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--slides", resolve("guides/slides"), "--name", "E2E Lab"], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((resolve, reject) => {
@@ -116,6 +117,14 @@ try {
 
   // ---- the person's part, on a phone ----
   const { page, open } = await as("ann", PHONE);
+  // The server looks for patient information meanwhile. It finds the pen mark
+  // on this slide, and says so in Review, below what the run asks.
+  for (let i = 0; ; i++) {
+    const r = await page.context().request.get(`${origin}/api/v1/projects/${p}/phi`);
+    if ((await r.json()).some((s) => s.slide === slides["thin.svs"] && s.standing === "flagged")) break;
+    assert.ok(i < 120, "the check for patient information never flagged the slide with a pen mark");
+    await new Promise((r) => setTimeout(r, 500));
+  }
   // The server's own first page leads to the check too.
   await page.goto(`${origin}/home`);
   assert.match(await page.getByRole("link", { name: "thin" }).first().getAttribute("href"), /\?check$/);
@@ -131,9 +140,9 @@ try {
     return [...document.querySelectorAll(".check .choices button")].every((b) => b.getBoundingClientRect().bottom <= dock.top);
   });
   assert.ok(await inSheet(), "the three choices are in view without scrolling");
-  /// The choices that something else, such as a message, lies over.
+  /// The choices that something else, such as a message, lies over, if only in part.
   const covered = () => page.evaluate(() => [...document.querySelectorAll(".check .choices button")]
-    .filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }).map((b) => b.textContent.trim()));
+    .filter((b) => { const r = b.getBoundingClientRect(); return [r.y + 3, r.y + r.height / 2, r.bottom - 3].some((y) => !b.contains(document.elementFromPoint(r.x + r.width / 2, y))); }).map((b) => b.textContent.trim()));
   assert.deepEqual(await covered(), [], "nothing lies over the choices");
   assert.equal(await page.getByText(/sent back to you by/).count(), 0, "no news of the slide that is open");
   assert.equal(await check.getByRole("button", { name: /^Save/ }).count(), 0, "nothing to save yet");

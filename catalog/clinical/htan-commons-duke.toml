@@ -1,0 +1,46 @@
+# Checked 2026-12-30: it has all 765 patients, one record each. The diagnosis is
+# left out on purpose: see the first note.
+schema = 1
+id = "htan-commons-duke"
+name = "HTAN Duke: patients"
+datasets = [
+    "htan-duke-cores",
+    "htan-duke-he",
+    "htan-duke-multiplex",
+]
+format = "general-commons"
+url = "https://general.datacommons.cancer.gov/v1/graphql/"
+study = "phs002371_image"
+page = "https://general.datacommons.cancer.gov"
+licence = "Open data, no licence stated for the tables"
+licence_seen = "HTAN's documentation lists de-identified clinical data as open access, and the General Commons gives it without signing in; neither names a licence for it, 2026-12-30"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; tables: NCI General Commons, study phs002371_image"
+patient = "participant_id"
+notes = [
+    "Diagnosis is not compared. The General Commons lists these patients in two studies, and for 481 of the 598 who are in both, one says ductal carcinoma in situ where the other says ductal carcinoma.",
+    "The grading system is not stated. 580 of the 765 have a word (low, intermediate or high grade) and 148 a number (G1 to G3).",
+]
+
+[[columns]]
+source = "sex"
+field = "sex"
+values = { "Not specified in data" = "" }
+
+[[columns]]
+source = "age_at_diagnosis"
+field = "age"
+detail = "at diagnosis"
+values = { "0" = "", "18" = "" }
+
+[[columns]]
+source = "tissue_or_organ_of_origin"
+field = "site"
+
+[[columns]]
+source = "tumor_grade"
+field = "grade"
+detail = "system not stated"
+
+[[columns]]
+source = "vital_status"
+field = "vital-status"

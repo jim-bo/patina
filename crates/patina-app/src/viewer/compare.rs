@@ -146,6 +146,16 @@ impl Pane {
             views: self.slide.views.clone(),
         }
     }
+
+    /// How it is shown, where that was changed since it was saved.
+    pub(super) fn display_to_save(&self) -> Option<patina_core::DisplaySettings> {
+        let d = self.display_settings();
+        let saved = self.saved.as_ref();
+        let adjusted = saved.map_or(DisplayAdjust::IDENTITY, |s| s.adjust);
+        let views = saved.map(|s| &s.views[..]).unwrap_or_default();
+        let edited = self.slide.displays_edited || d.adjust != adjusted || d.views != views;
+        (Some(&d) != saved && edited).then_some(d)
+    }
 }
 
 /// Another slide drawn over pane 0 through a registration.
@@ -191,11 +201,16 @@ impl RegJob {
     }
 }
 
-/// Compare as the person left it for another task: which slides were beside
-/// the main one and where, to come back to.
+/// Compare as the person left it for another task, to come back to.
 struct Left {
     /// The main slide: with another one open there is nothing to come back to.
     main: Weak<dyn TileSource>,
+    beside: Beside,
+}
+
+/// Which slides are beside the main one, and where.
+#[derive(Clone)]
+struct Beside {
     rows: usize,
     cols: usize,
     link: LinkMode,
@@ -205,7 +220,17 @@ struct Left {
     panes: Vec<Option<LeftPane>>,
 }
 
+/// What is on the canvas at a stop of the history (#1026).
+#[derive(Clone)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) struct Canvas {
+    /// The main slide's view, unless it is still the opening fit.
+    view: Option<Viewport>,
+    beside: Option<Beside>,
+}
+
 /// The slide a pane had, its view and its offset.
+#[derive(Clone)]
 struct LeftPane {
     slide: String,
     view: Option<Viewport>,
@@ -420,6 +445,18 @@ impl RegPath {
             Self::Forward(r) | Self::Inverse(r) => Some(r.verified_error_um()?.0),
             Self::Via(a, b) => Some(a.verified_error_um()?.0.max(b.verified_error_um()?.0) * 1.4),
         }
+    }
+
+    /// That the slide is registered and how far to trust it, or that
+    /// registering it failed: never both (#1027).
+    fn says(&self) -> String {
+        let trust = self.trust();
+        if self.status() != RegistrationStatus::Failed {
+            return format!("Registered, {trust}");
+        }
+        let mut c = trust.chars();
+        let first = c.next().map(|f| f.to_uppercase().to_string());
+        first.unwrap_or_default() + c.as_str()
     }
 
     /// How far to trust it, in words.
@@ -663,8 +700,10 @@ fn plan_tiles(
     let mut draw = Vec::new();
     let mut missing_target = Vec::new();
     let mut missing_coarse = Vec::new();
+    let mut shown = 0;
     for level in (target..=coarsest).rev() {
         for t in vp.visible_tiles(info, level, screen) {
+            shown += 1;
             if renderer.touch(&t.key, frame) {
                 draw.push((t.key, t.screen_rect));
                 if renderer.is_current(&t.key, s.generation) {
@@ -684,8 +723,10 @@ fn plan_tiles(
     let loaded = missing_coarse.is_empty() && missing_target.is_empty();
     let mut wanted = missing_coarse;
     wanted.extend(missing_target);
+    let ahead = vp.prefetch_tiles(info, target, screen, PREFETCH_MARGIN);
     wanted.extend(
-        vp.prefetch_tiles(info, target, screen, PREFETCH_MARGIN)
+        renderer
+            .prefetch(ahead, shown, MAX_TEXTURES, frame)
             .into_iter()
             .filter(|k| !renderer.is_current(k, s.generation) && !s.failed.waiting(k)),
     );
@@ -1071,20 +1112,10 @@ impl State {
                 continue;
             }
             done.push(pane.slide_id.clone());
-            let d = pane.display_settings();
-            let adjusted = pane
-                .saved
-                .as_ref()
-                .map_or(DisplayAdjust::IDENTITY, |s| s.adjust);
-            let saved_views = pane.saved.as_ref().map(|s| &s.views[..]);
-            if Some(&d) == pane.saved.as_ref()
-                || !(pane.slide.displays_edited
-                    || d.adjust != adjusted
-                    || d.views != saved_views.unwrap_or_default())
-            {
+            let Some(d) = pane.display_to_save() else {
                 pane.dirty_since = None;
                 continue;
-            }
+            };
             let since = *pane.dirty_since.get_or_insert(now);
             if !force && now - since < 1.0 {
                 waiting = true;
@@ -1227,6 +1258,35 @@ impl State {
                     None => Some(physical(p)),
                 }
             }
+        }
+    }
+
+    /// Of pane 0 and pane `k`, linked by position: the one whose slide has
+    /// nothing where the other one is. It stays at its edge, so the two show
+    /// different places (#1124).
+    fn ran_out(&self, k: usize) -> Option<usize> {
+        let (first, its) = (self.pane_viewport(0)?, self.pane_viewport(k)?);
+        let off = |pane: usize, p: Vec2| {
+            let [w, h] = crate::objects::slide_size(self.pane_info(pane)?);
+            Some(p.x < 0.0 || p.y < 0.0 || p.x > w || p.y > h)
+        };
+        let here = self.link_map(0, k, first.center)?;
+        // On screen, so that rounding is no difference.
+        if (here.x - its.center.x).hypot(here.y - its.center.y) * its.zoom < 2.0 {
+            return None;
+        }
+        if off(k, here)? {
+            return Some(k);
+        }
+        let there = self.link_map(k, 0, its.center)?;
+        off(0, there)?.then_some(0)
+    }
+
+    /// Whether pane `k` has nothing where the one it is linked to is.
+    fn pane_ran_out(&self, k: usize) -> bool {
+        match k {
+            0 => (1..self.compare.pane_count()).any(|j| self.ran_out(j) == Some(0)),
+            _ => self.ran_out(k) == Some(k),
         }
     }
 
@@ -1432,9 +1492,18 @@ impl State {
 
     /// Go from Compare to another task, and keep what was compared.
     pub(super) fn leave_compare(&mut self) -> Result<(), String> {
-        let c = &self.compare;
         let left = self.slide.as_ref().map(|s| Left {
             main: Arc::downgrade(&s.source),
+            beside: self.beside(),
+        });
+        self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))?;
+        self.compare.left = left.filter(|l| l.beside.panes.iter().any(Option::is_some));
+        Ok(())
+    }
+
+    fn beside(&self) -> Beside {
+        let c = &self.compare;
+        Beside {
             rows: c.rows,
             cols: c.cols,
             link: c.link,
@@ -1452,10 +1521,39 @@ impl State {
                     })
                 })
                 .collect(),
-        });
-        self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))?;
-        self.compare.left = left.filter(|l| l.panes.iter().any(Option::is_some));
-        Ok(())
+        }
+    }
+
+    /// What `place` has on the canvas, for the history to come back to.
+    pub(super) fn canvas_at(&self, place: crate::nav::Place) -> Option<Canvas> {
+        let s = self.slide.as_ref()?;
+        (place == crate::nav::Place::Viewer).then(|| Canvas {
+            view: s
+                .viewport
+                .filter(|v| s.auto_fit.is_none_or(|(_, fit)| fit != *v)),
+            beside: (self.compare.panes.iter().any(Option::is_some)).then(|| self.beside()),
+        })
+    }
+
+    /// The slide just opened again as it was: the part in view and, for when
+    /// Compare is gone to next, the slides beside it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn put_canvas_back(&mut self, was: &Canvas) {
+        let Some(s) = &mut self.slide else { return };
+        if was.view.is_some() {
+            s.viewport = was.view;
+        }
+        let main = Arc::downgrade(&s.source);
+        let Some(beside) = was.beside.clone() else {
+            return;
+        };
+        // Whatever is beside it now belongs to the place being left.
+        if self.compare.pane_count() > 1
+            && let Err(e) = self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 1 }))
+        {
+            log::warn!("closing the panes: {e}");
+        }
+        self.compare.left = Some(Left { main, beside });
     }
 
     /// Whether going to Compare brings back the slides it had.
@@ -1470,7 +1568,7 @@ impl State {
     /// open slide.
     pub(super) fn enter_compare(&mut self) -> Result<(), String> {
         let kept = self.compare_is_kept();
-        let Some(l) = self.compare.left.take().filter(|_| kept) else {
+        let Some(Left { beside: l, .. }) = self.compare.left.take().filter(|_| kept) else {
             self.compare_op_inner("layout", &json!({ "rows": 1, "cols": 2 }))?;
             return Ok(());
         };
@@ -1693,8 +1791,15 @@ impl State {
             let check = checks.iter().find(|c| c.links(&r.fixed, &r.moving));
             r.measure_at(check, self.slide_um(&r.fixed));
         }
+        let new = self.compare.registrations != list;
         self.compare.registrations = list;
         self.compare.check_points = checks;
+        // Panes that move together through one line up by it now, not at the
+        // next pan.
+        if new && self.compare.link == LinkMode::Registered {
+            self.compare.last.clear();
+            self.sync_panes(0);
+        }
         // Keep the overlay on its registration's latest transform.
         if let Some(ov) = &mut self.compare.overlay
             && let SlideMap::Path(path) = &mut ov.map
@@ -1752,6 +1857,9 @@ impl State {
                     "center_um": vp.zip(info).map(|(v, i)| [v.center.x * mpp(i), v.center.y * mpp(i)]),
                     // How the picture lies on screen, in degrees clockwise.
                     "turned": self.pane_turn(k).map(Turn::degrees),
+                    // Its slide ends before the position of the one it is
+                    // linked to, so the two show different places.
+                    "ran_out": self.pane_ran_out(k),
                     "offset_um": if k == 0 { Some(c.offset0_um) } else {
                         c.panes.get(k - 1).and_then(Option::as_ref).map(|p| p.offset_um)
                     },
@@ -1882,7 +1990,12 @@ impl State {
                             "notes": reg.notes,
                             "seconds": seconds,
                         });
-                        let mut notice = self.registration_notice(&j, &reg);
+                        let pair = format!(
+                            "{} onto {}",
+                            self.slide_name(&j.moving),
+                            self.slide_name(&j.fixed)
+                        );
+                        let mut notice = outcome(&pair, &reg);
                         if let Some([a, b]) = self.two_patients(&j.fixed, &j.moving) {
                             notice.text +=
                                 &format!(". The slides are of two patients, {a} and {b}");
@@ -1923,61 +2036,6 @@ impl State {
         self.compare.given.retain(|(_, r)| r.id != rec.id);
         self.compare.given.push((project.to_owned(), rec.clone()));
         rec
-    }
-
-    /// What a finished registration tells the person. A self-check, not a
-    /// validation: never finer than it can measure (N31), and no distance
-    /// without a check that supports it.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn registration_notice(&self, j: &RegJob, reg: &patina_register::Registration) -> Notice {
-        let pair = format!(
-            "{} onto {}",
-            self.slide_name(&j.moving),
-            self.slide_name(&j.fixed)
-        );
-        let unit = if reg.error_unit == "um" { "µm" } else { "px" };
-        let places = format!(
-            "{} of {} places in the tissue",
-            reg.check.patches.len(),
-            reg.check.sampled
-        );
-        let rigid_kept = reg.method == patina_register::Method::NonRigid
-            && reg.status != RegistrationStatus::Failed
-            && reg.transform.kind() != "warp";
-        let bend = if rigid_kept {
-            ". Deformable registration did not clearly bring the nuclei closer, so the rigid result was kept"
-        } else {
-            ""
-        };
-        let text = match (reg.status, reg.error, reg.error_before_warp) {
-            (RegistrationStatus::Failed, ..) => format!(
-                "Registration failed: could not match {pair}. The result is a rough guess \
-                 only; place landmarks to register them"
-            ),
-            (_, Some(e), _) if e <= reg.resolution * 1.001 => format!(
-                "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue, the \
-                 finest this check can measure ({places} matched)"
-            ),
-            (_, Some(e), _) => format!(
-                "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue{}, \
-                 by a self-check that matched {places}",
-                reg.error_p90
-                    .map_or_else(String::new, |p| format!(" and {p:.2} in 90% of it"))
-            ),
-            (_, None, Some(_)) => bent_notice(&pair),
-            _ => format!(
-                "Registered {pair}, not verified: only {places} could be matched to check it. \
-                 Compare the slides by eye"
-            ),
-        };
-        let kind = match reg.status {
-            RegistrationStatus::Failed => Kind::Error,
-            _ => Kind::News,
-        };
-        Notice {
-            text: text + bend,
-            kind,
-        }
     }
 
     /// Fit and store a landmark registration from its pairs.
@@ -2143,6 +2201,11 @@ impl State {
                 self.compare.panes.resize_with(rows * cols - 1, || None);
                 self.compare.last.clear();
                 self.make_room_for_panes();
+                // The slides to put in an empty pane are on the card (#832).
+                // An agent opens them itself.
+                if self.actor == Source::User && self.compare.panes.iter().any(Option::is_none) {
+                    self.set_layer_visible(Layer::AnnotationPanel, true);
+                }
                 Ok(self.compare_json())
             }
             "select-pane" => {
@@ -2897,6 +2960,8 @@ impl ViewerApp {
         if rects.len() > 1 {
             paint_header(st, &ui.painter_at(rects[0]), rects[0], 0);
         }
+        self.pending
+            .extend(dropped_slide(pane0_response, &ui.painter_at(rects[0]), 0));
         let has_project = st.project.is_some();
         let mut bars = vec![None; rects.len()];
         bars[0] = pane0_bar;
@@ -2907,34 +2972,34 @@ impl ViewerApp {
             let painter = ui.painter_at(*rect);
             painter.rect_filled(*rect, 0.0, crate::theme::tokens::BG_CANVAS);
             let screen = to_rect(*rect);
-            // A slide dragged from the project's slides drawer.
-            if let Some(d) = response.dnd_release_payload::<crate::nav::DraggedSlide>() {
-                self.pending
-                    .push(("compare.open", json!({ "pane": k, "slide": d.id })));
-            }
-            if response
-                .dnd_hover_payload::<crate::nav::DraggedSlide>()
-                .is_some()
-            {
-                painter.rect_stroke(
-                    rect.shrink(2.0),
-                    4.0,
-                    egui::Stroke::new(2.0, crate::theme::tokens::ACCENT),
-                    egui::StrokeKind::Inside,
-                );
-            }
+            self.pending.extend(dropped_slide(&response, &painter, k));
             let Some(Some(pane)) = st.compare.panes.get_mut(k - 1) else {
+                // Where the card with the slides is put away, or there is no
+                // project to have any, the pane leads there.
+                // The web page has its own list beside the canvas.
+                let listed = st.shell || st.slides_listed();
                 painter.text(
-                    rect.center(),
+                    rect.center() - EVec2::new(0.0, if listed { 0.0 } else { 24.0 }),
                     egui::Align2::CENTER_CENTER,
-                    if has_project {
-                        "Drag a slide here"
-                    } else {
-                        "Open a project, then drag its slides here"
+                    match (has_project, listed) {
+                        (true, true) if st.shell => "Drag a slide here",
+                        (true, true) => "Click a slide in the list, or drag one here",
+                        (true, false) => "No slide here yet",
+                        _ => "Open a project to compare its slides",
                     },
                     egui::FontId::proportional(14.0),
                     crate::theme::tokens::TEXT_WEAK,
                 );
+                if has_project && !listed {
+                    let size = EVec2::new(130.0, 28.0);
+                    let at = ERect::from_center_size(rect.center() + EVec2::new(0.0, 8.0), size);
+                    let button = egui::Button::new("Choose a slide…");
+                    if ui.put(at, button).clicked() {
+                        // Also out of Review, whose card has no slides.
+                        self.pending
+                            .push(("view.mode", json!({ "mode": "compare" })));
+                    }
+                }
                 continue;
             };
             pump(&mut pane.slide, &mut pane.renderer, &ctx, st.frame);
@@ -2953,7 +3018,11 @@ impl ViewerApp {
             if response.dragged() {
                 vp.pan_by_screen(moved(response.drag_delta()));
             }
-            if response.hovered() {
+            let held = still_held(&ctx, &response);
+            if let Some(d) = held {
+                vp.pan_by_screen(moved(d));
+            }
+            if response.hovered() || held.is_some() {
                 driver = Some(k);
                 let (scroll, pinch) = ctx.input(|i| (i.smooth_scroll_delta(), i.zoom_delta()));
                 let scroll = if st.slide_scroll == Some(patina_api::SlideScroll::Move) {
@@ -3255,15 +3324,91 @@ fn paint_lens(
     loaded
 }
 
+/// What a finished registration tells the person. A self-check, not a
+/// validation: never finer than it can measure (N31), and no distance
+/// without a check that supports it. One that needs checking stays up, and
+/// says where to look (#982).
+#[cfg(not(target_arch = "wasm32"))]
+fn outcome(pair: &str, reg: &patina_register::Registration) -> Notice {
+    let unit = if reg.error_unit == "um" { "µm" } else { "px" };
+    let places = format!(
+        "{} of {} places in the tissue",
+        reg.check.patches.len(),
+        reg.check.sampled
+    );
+    let rigid_kept = reg.method == patina_register::Method::NonRigid
+        && reg.status != RegistrationStatus::Failed
+        && reg.transform.kind() != "warp";
+    let bend = if rigid_kept {
+        ". Deformable registration did not clearly bring the nuclei closer, so the rigid result was kept"
+    } else {
+        ""
+    };
+    let text = match (reg.status, reg.error) {
+        (RegistrationStatus::Failed, _) => format!(
+            "Registration failed: could not match {pair}. The result is a rough guess \
+             only: see it in Compare > Check registrations…, and place landmarks to register them"
+        ),
+        (_, Some(e)) if e <= reg.resolution * 1.001 => format!(
+            "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue, the \
+             finest this check can measure ({places} matched)"
+        ),
+        (_, Some(e)) => format!(
+            "Registered {pair}: off by at most {e:.2} {unit} in at least half the tissue{}, \
+             by a self-check that matched {places}",
+            reg.error_p90
+                .map_or_else(String::new, |p| format!(" and {p:.2} in 90% of it"))
+        ),
+        // The places counted were matched before the warp, so they say
+        // nothing about it.
+        _ if reg.transform.kind() == "warp" => bent_notice(pair),
+        _ => format!(
+            "Registered {pair}, not verified: only {places} could be matched to check it. \
+             Compare > Check registrations… shows how well they fit"
+        ),
+    };
+    let kind = match reg.status {
+        RegistrationStatus::Failed => Kind::Error,
+        RegistrationStatus::NotVerified => Kind::Check,
+        RegistrationStatus::Verified => Kind::News,
+    };
+    Notice {
+        text: text + bend,
+        kind,
+    }
+}
+
 /// What a deformable result says once saved. The error before it is left
 /// out: it reads as the result's own, which nothing has measured.
 #[cfg(not(target_arch = "wasm32"))]
 fn bent_notice(pair: &str) -> String {
     format!(
         "Registered {pair} and warped it where that brought the nuclei closer. Not verified: some \
-         places may still be well off. Look it over with the lens, or place check points to \
-         measure it"
+         places may still be well off. Look it over in Compare > Check registrations…, or place \
+         check points to measure it"
     )
+}
+
+/// The command for a slide let go over pane `k`, which has a frame while one
+/// is held there.
+fn dropped_slide(
+    pane: &egui::Response,
+    painter: &egui::Painter,
+    k: usize,
+) -> Option<(&'static str, Value)> {
+    if pane
+        .dnd_hover_payload::<crate::nav::DraggedSlide>()
+        .is_some()
+    {
+        painter.rect_stroke(
+            pane.rect.shrink(2.0),
+            4.0,
+            egui::Stroke::new(2.0, crate::theme::tokens::ACCENT),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let d = pane.dnd_release_payload::<crate::nav::DraggedSlide>()?;
+    Some(("compare.open", json!({ "pane": k, "slide": d.id })))
 }
 
 /// Which slide a pane shows and how it moves, in its top left corner.
@@ -3314,6 +3459,9 @@ const GIVEN: &str = "given-";
 /// slides of more than one patient.
 const TWO_PATIENTS: &str = " (different patients)";
 
+/// Said on a slide that ends before the position the linked one shows.
+const NOTHING_THERE: &str = "This slide does not reach the other's position";
+
 fn pane_header(st: &State, k: usize) -> String {
     let name = st.name_on_canvas(OnCanvas::Pane(k)).unwrap_or_default();
     let c = &st.compare;
@@ -3335,7 +3483,10 @@ fn pane_header(st: &State, k: usize) -> String {
     }
     // How they move belongs to the others: they follow the first.
     if k == 0 {
-        return name;
+        return match st.pane_ran_out(0) {
+            true => format!("{name}\n{NOTHING_THERE}"),
+            false => name,
+        };
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(j) = &c.job
@@ -3343,6 +3494,11 @@ fn pane_header(st: &State, k: usize) -> String {
     {
         return format!("{name}\n{}", j.doing());
     }
+    let ran_out = st.ran_out(k).map(|at| match at {
+        0 if c.pane_count() > 2 => "The main slide does not reach this position",
+        0 => "The other slide does not reach this position",
+        _ => NOTHING_THERE,
+    });
     let link = match c.link {
         LinkMode::Registered => {
             let path = st
@@ -3351,16 +3507,21 @@ fn pane_header(st: &State, k: usize) -> String {
                 .and_then(|(a, b)| c.path(&a, &b));
             path.as_ref().map_or_else(
                 || "Not registered yet, moves by position".to_owned(),
-                |p| format!("Registered, {}", p.trust()),
+                RegPath::says,
             )
         }
         // Said only while they do move together: the card has the rest.
         LinkMode::Off => return name,
         LinkMode::Screen => "Moves the same way".into(),
+        LinkMode::Physical if ran_out.is_some() => String::new(),
         LinkMode::Physical => "Moves to the same position".into(),
         LinkMode::Offset => "Moves along, keeping its offset".into(),
     };
-    format!("{name}\n{link}")
+    let lines = [Some(&*link).filter(|l| !l.is_empty()), ran_out];
+    lines
+        .into_iter()
+        .flatten()
+        .fold(name, |all, line| format!("{all}\n{line}"))
 }
 
 fn draw_cursor(painter: &egui::Painter, p: Pos2) {
@@ -3537,5 +3698,68 @@ mod tests {
         c.registrations.truncate(1);
         assert_eq!(used(&c), ("bad".to_owned(), None));
         assert!(c.path("a", "b").unwrap().trust().contains("failed"));
+        // And never registered in the same breath (#1027).
+        let says = c.path("a", "b").unwrap().says();
+        assert_eq!(says, "Registration failed, a rough guess only");
+        c.registrations = vec![reg("new", "a", "b", "not_verified", "2026-01-02")];
+        assert!(c.path("a", "b").unwrap().says().starts_with("Registered, "));
+    }
+
+    /// #982: the end of a registration says how it went, for each outcome,
+    /// and one that needs checking stays up and says where to look.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_end_of_a_registration_is_said() {
+        let end_of = |method: &str, status: &str, error: Option<f64>, before_warp: Option<f64>| {
+            let reg: patina_register::Registration = serde_json::from_value(json!({
+                "method": method,
+                "transform": if method == "non_rigid" {
+                    json!({"kind": "warp", "affine": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], "field": {
+                        "cols": 1, "rows": 1, "origin": [0.0, 0.0], "spacing": [1.0, 1.0],
+                        "dx": [0.0], "dy": [0.0],
+                    }})
+                } else {
+                    json!(patina_core::Transform::Identity)
+                },
+                "matches": 9, "inliers": 5, "status": status,
+                "rigid_residual": null, "fit_residual": null,
+                "error": error, "error_p90": null, "error_before_warp": before_warp,
+                "check": { "sampled": 120, "patches": [] },
+                "resolution": 0.5, "error_unit": "um",
+                "correlation_before": 0.1, "correlation_after": 0.2,
+                "landmarks": [], "seconds": 1.0, "notes": [],
+            }))
+            .unwrap();
+            outcome("HER2 onto H&E", &reg)
+        };
+        let end = |status: &str, error: Option<f64>, before_warp: Option<f64>| {
+            let method = before_warp.map_or("similarity", |_| "non_rigid");
+            end_of(method, status, error, before_warp)
+        };
+        let good = end("verified", Some(3.0), None);
+        assert_eq!(good.kind, Kind::News);
+        assert!(
+            good.text.contains("off by at most 3.00 µm"),
+            "{}",
+            good.text
+        );
+        for (n, kind, words) in [
+            (end("not_verified", None, None), Kind::Check, "not verified"),
+            (
+                end("not_verified", None, Some(3.0)),
+                Kind::Check,
+                "Not verified",
+            ),
+            (
+                end_of("non_rigid", "not_verified", None, None),
+                Kind::Check,
+                "warped it",
+            ),
+            (end("failed", None, None), Kind::Error, "failed"),
+        ] {
+            assert_eq!(n.kind, kind, "{}", n.text);
+            assert!(n.text.contains(words), "{}", n.text);
+            assert!(n.text.contains("Check registrations…"), "{}", n.text);
+        }
     }
 }

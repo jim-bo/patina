@@ -3,6 +3,7 @@
 // taken back (rule UNDO-1 in docs/design.md): slides, datasets and tags that
 // are removed go to the project's trash.
 import { api } from "./api.js";
+import { planCaseChange } from "./cases.js";
 import { loadImages } from "./images.svelte.js";
 import { changeScans, loadProjects } from "./projects.svelte.js";
 import { forget } from "./router.svelte.js";
@@ -220,6 +221,21 @@ export function tagSlides(slides, add, remove) {
   });
 }
 
+/// Set `slides` to `value` as their Case, or remove Case when `value` is blank.
+export function setCase(slides, value) {
+  const to = (value ?? "").trim();
+  const plan = planCaseChange(slides, to);
+  const label = to ? `Set case of ${these(slides)} to ${to}` : `Remove case from ${these(slides)}`;
+  const text = to ? `Set case of ${these(slides)} to ${to}` : `Removed case from ${these(slides)}`;
+  const run = async (steps) => {
+    for (const s of steps) await post(s.path, s.body);
+  };
+  return change(label, text, async () => {
+    await run(plan.forward);
+    return () => run(plan.undo);
+  });
+}
+
 // ---- datasets and tags ----
 
 /// Make a dataset, with `slides` in it.
@@ -243,11 +259,12 @@ export function renameThing(kind, thing, name) {
 export const deleteThing = (kind, thing) =>
   change(`Delete ${kind} ${thing.name}`, `Moved the ${kind} ${thing.name} to the trash; its slides stay`, () => remove(() => drop(`/${kind}s/${one(thing.id)}`)));
 
-/// The project's slides `scope` shows: { kind: "all" | "unsorted" },
+/// The project's slides `scope` shows: { kind: "all" | "unsorted" | "nopatient" },
 /// { kind: "dataset", id } or { kind: "tag", name }.
 export function inScope(slide, scope) {
   const within = slide.datasets ?? [];
   if (scope.kind === "dataset") return within.includes(scope.id);
   if (scope.kind === "tag") return (slide.tags ?? []).some((t) => t.toLowerCase() === scope.name.toLowerCase());
+  if (scope.kind === "nopatient") return !slide.case;
   return scope.kind !== "unsorted" || !within.length;
 }

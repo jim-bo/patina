@@ -17,7 +17,8 @@ All may be shared with attribution (CC BY 4.0).
 | `muscle-he-damaged.ome.tif` | Heart muscle, H&E | GTEx, slide GTEX-1J8Q3-1225, from the same | cut out, 2 µm a pixel; **blur, folds and pen drawn on** |
 | `demo-slide-1.svs` | Artery of the leg, H&E | GTEx, slide GTEX-1HBPI-1625, from the same | 2 µm a pixel, saved as a scanner would. Not used since the check stopped flagging it; older versions of the app still open it |
 | `demo-slide-2.svs` | Pituitary gland, H&E | GTEx, slide GTEX-11WQK-3225, from the same | 2 µm a pixel; **a made-up name, numbers, date, label and handwriting added** |
-| `demo-slide-3.svs` | Nerve of the leg, H&E | GTEx, slide GTEX-15D79-0325, from the same | 2 µm a pixel, saved as a scanner would |
+| `demo-slide-3.svs` | Nerve of the leg, H&E | GTEx, slide GTEX-15D79-0325, from the same | 2 µm a pixel, saved as a scanner would. No demo uses it since the check stopped flagging it; older versions of the app still open it |
+| `demo-slide-4.svs` | Skeletal muscle, H&E | GTEx, slide GTEX-11NSD-2025, from the same | cut out, 2 µm a pixel, saved as a scanner would |
 
 The scan is made by [`../make-scans.py`](../make-scans.py), under the same rules:
 

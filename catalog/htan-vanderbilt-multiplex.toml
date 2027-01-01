@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-vanderbilt-multiplex"
+version = "2026-12-30"
+title = "HTAN Vanderbilt: colorectal, multiplex"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 280
+size_bytes = 1196511522678
+description = "280 images from 65 patients of the Human Tumor Atlas Network (HTAN). From the atlas of colorectal polyps and cancer; the source doesn't say which each image is. 3 to 31 channels. 93 of the files do not name the markers. 240 of the files give no usable pixel size. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["colon"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-vanderbilt-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

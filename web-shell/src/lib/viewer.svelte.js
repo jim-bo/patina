@@ -10,7 +10,9 @@
 export const viewer = $state({
   status: "idle", // idle | loading | ready | failed
   error: null,
-  /// Bytes of wasm fetched so far, and the total when the server says.
+  /// Bytes of the viewer read so far, and all of it once unpacked (0 when
+  /// the build doesn't say). It comes compressed to about a third of that,
+  /// so these say how far along it is and not what was downloaded.
   loaded: 0,
   total: 0,
   /// window.patina.page(): place, mode, slide (tool, counts, selection,
@@ -45,28 +47,30 @@ async function findBuild() {
     const html = await r.text();
     const js = html.match(/from '([^']+\.js)'/)?.[1];
     const wasm = html.match(/module_or_path: '([^']+\.wasm)'/)?.[1];
-    if (js && wasm) return { js, wasm };
+    const bytes = Number(html.match(/name="patina:viewer-bytes" content="(\d+)"/)?.[1]) || 0;
+    if (js && wasm) return { js, wasm, bytes };
   }
   throw new Error("no wasm build at /app/");
 }
 
-/// The wasm as a streaming Response that counts bytes as they arrive, so
-/// the page can show progress and the browser still compiles while it
-/// downloads.
-async function fetchWasm(url) {
-  const r = await fetch(url, { credentials: "same-origin" });
+/// The wasm, as it was fetched, while a copy of it is counted as it arrives
+/// so that the page can show progress. The browser is handed its own
+/// response and not one made here: it keeps what it compiles beside the file
+/// in its cache, and only for a response that came from there.
+async function fetchWasm({ wasm, bytes }) {
+  const r = await fetch(wasm, { credentials: "same-origin" });
   if (!r.ok || !r.body) return r;
-  viewer.total = Number(r.headers.get("content-length")) || 0;
-  const reader = r.body.getReader();
-  const stream = new ReadableStream({
-    async pull(c) {
+  viewer.loaded = 0;
+  viewer.total = bytes;
+  const reader = r.clone().body.getReader();
+  (async () => {
+    for (;;) {
       const { done, value } = await reader.read();
-      if (done) return c.close();
+      if (done) return;
       viewer.loaded += value.byteLength;
-      c.enqueue(value);
-    },
-  });
-  return new Response(stream, { headers: { "content-type": "application/wasm" } });
+    }
+  })().catch(() => {});
+  return r;
 }
 
 let preload = null;
@@ -82,10 +86,10 @@ export function preloadViewer() {
   if (navigator.connection?.saveData) return null;
   const t0 = performance.now();
   preload = (async () => {
-    const { js, wasm } = await findBuild();
+    const build = await findBuild();
     const [glue, module] = await Promise.all([
-      import(/* @vite-ignore */ js),
-      WebAssembly.compileStreaming(fetchWasm(wasm)),
+      import(/* @vite-ignore */ build.js),
+      WebAssembly.compileStreaming(fetchWasm(build)),
     ]);
     viewer.preloadMs = Math.round(performance.now() - t0);
     return { glue, module };
@@ -105,8 +109,8 @@ export function startViewer(canvas) {
   const t0 = performance.now();
   starting = (async () => {
     const ready = (await preloadViewer()) ?? (await (async () => {
-      const { js, wasm } = await findBuild();
-      return { glue: await import(/* @vite-ignore */ js), module: fetchWasm(wasm) };
+      const build = await findBuild();
+      return { glue: await import(/* @vite-ignore */ build.js), module: fetchWasm(build) };
     })());
     await loadScript("/app/patina.js");
     const bindings = ready.glue;
@@ -237,6 +241,8 @@ const sameView = (a, b) => !!b && Math.abs(a[0] - b[0]) <= 1 && Math.abs(a[1] - 
 /// Wait until the scan's series are listed and a slice is on screen.
 async function firstSlice(w) {
   let wl = w.scan.window;
+  // It was on its way: once it is gone again, that failed.
+  let coming = false;
   for (let i = 0; i < 1200 && want === w; i++) {
     const s = page()?.series;
     if (wl && s && !s.opening && !s.error) {
@@ -244,9 +250,10 @@ async function firstSlice(w) {
       wl = null;
     }
     if (s && !s.opening && (s.loaded > 0 || s.error)) break;
-    if (!s && i > 40) {
+    coming ||= !!s;
+    if (!s && (coming || i > 40)) {
       held = null;
-      throw new Error("the scan could not be opened");
+      throw new Error(page()?.series_failed ?? "The scan could not be opened");
     }
     await pause();
   }

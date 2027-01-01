@@ -7,7 +7,9 @@
 // - a message leaves the text over the scan readable (#797);
 // - a freehand line that encloses nothing files no finding, and says so (#796);
 // - a slide's drawing tool does nothing to the scan beside it, and says so (#695).
-//   At a laptop and a phone size.
+//   At a laptop and a phone size;
+// - a scan opened by itself says whose it is, and which kind (#1121);
+// - "not for diagnosis" covers no outline's name on a phone held sideways (#969).
 //
 //   scripts/build-web.sh
 //   cargo build -p patina-server
@@ -77,6 +79,34 @@ async function run(size, options) {
   await open(`studies/${CT}`, CT);
   if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
 
+  // Whose scan it is, by itself (issue 1121).
+  const titled = async (kind) => {
+    const title = page.locator(".slidename strong");
+    const want = `PHANTOM-001 ${kind} · `;
+    const says = await title.innerText();
+    ok(says.startsWith(want) && says.length > want.length, `the ${kind}'s title says whose it is: ${says}`);
+    ok((await page.title()).startsWith(want), `and so does the tab's: ${await page.title()}`);
+    // A narrow screen may cut the study's name off, not the patient's.
+    const seen = await title.evaluate((el, n) => {
+      const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange();
+      r.setStart(text, 0);
+      r.setEnd(text, n);
+      return r.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1;
+    }, want.length - 3);
+    ok(seen, `with the patient and the kind in sight (${kind})`);
+    await shot(`title-${kind}`);
+  };
+  await titled("CT");
+
+  // The search finds a scan by its patient and by its kind.
+  for (const words of ["phantom-001", "PET"]) {
+    await page.getByRole("button", { name: /^Find anything/ }).click();
+    await page.getByRole("textbox", { name: "Find anything" }).fill(words);
+    const found = (await page.getByRole("option").allInnerTexts()).filter((o) => o.startsWith("PHANTOM-001 PET · "));
+    ok(found.length === 1, `the search for ${words} finds the PET: ${found}`);
+    await page.keyboard.press("Escape");
+  }
+
   // Two structures of one name.
   const list = page.locator(".published").first();
   await list.waitFor({ timeout: 10000 }).catch(() => {});
@@ -136,17 +166,29 @@ async function run(size, options) {
     for (const k of all) {
       await page.keyboard.press(k);
       await page.waitForTimeout(150);
+      // Until it is drawn: a slow computer takes longer.
+      await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+    }
+  };
+  // A busy machine draws a key press late: wait for the slice it leads to.
+  const slices = async (by, ...all) => {
+    const to = (await act("series.state")).slice + by;
+    await keys(...all);
+    for (const end = Date.now() + 30000; (await act("series.state")).slice !== to; await page.waitForTimeout(50)) {
+      if (Date.now() > end) throw new Error(`${all} did not lead to slice ${to}: ${await state()}`);
     }
   };
   const fresh = await state();
   await act("series.window", { width: 1500, center: -600 });
-  await keys("ArrowDown", "ArrowDown", "ArrowDown", "+", "+");
+  await keys("+", "+");
+  await slices(3, "ArrowDown", "ArrowDown", "ArrowDown");
   const ct = await state();
   const [, , slice, zoom] = JSON.parse(ct), [, , middle] = JSON.parse(fresh);
   ok(slice !== middle && zoom > 1, `the CT is moved and zoomed (${ct}, opened as ${fresh})`);
   await flip("PET", PET);
+  await titled("PET");
   await act("series.window", { width: 9000, center: 3000 });
-  await keys("ArrowUp", "ArrowUp");
+  await slices(-2, "ArrowUp", "ArrowUp");
   const pet = await state();
   ok(!pet.includes("-600"), `the PET has a window of its own (${pet})`);
   await flip("CT", CT);
@@ -159,8 +201,11 @@ async function run(size, options) {
   // A freehand line that goes nowhere, then one around something.
   if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
   const before = (await api("/findings")).findings.length;
-  await page.getByRole("group", { name: "Shape to draw" }).getByRole("button", { name: "Freehand" }).click();
-  await page.getByRole("button", { name: "New finding on the CT" }).click();
+  // Picking a shape is enough: it looks picked, so a drag must draw (issue 939).
+  const shapes = page.getByRole("group", { name: "Shape to draw" });
+  ok(!(await shapes.locator("[aria-pressed=true]").count()), "no shape looks picked before one is");
+  const plain = await state();
+  await shapes.getByRole("button", { name: "Freehand" }).click();
   await page.locator(".stage-tip, button.wide", { hasText: "Freehand" }).waitFor({ timeout: 5000 });
   await page.waitForTimeout(300);
   await drag([[0.35, 0.5], [0.5, 0.52], [0.65, 0.55]]);
@@ -175,6 +220,22 @@ async function run(size, options) {
     now = (await api("/findings")).findings.length;
   }
   ok(now === before + 1, "one drawn around something is, with the same tool");
+  ok((await state()) === plain, `and none of it changed the scan's window (${await state()} for ${plain})`);
+
+  // A finding's name leads to its slice, not only the button with its size
+  // (issue 940).
+  const at0 = (await act("series.state")).slice;
+  await keys("Escape");
+  await slices(3, "ArrowDown", "ArrowDown", "ArrowDown");
+  if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
+  // What was just drawn may still be the one picked: a press lets it go.
+  const named = page.locator(".pickf").last();
+  if ((await named.getAttribute("aria-pressed")) === "true") await named.click();
+  await named.click();
+  const back = await until(page, (n) => { const s = window.patina.page().series; return s.slice === n && [s.slice]; }, at0, 8000).catch(() => null);
+  ok(back, `its name goes to its slice, ${at0} (${await state()})`);
+  ok(await page.getByLabel("Finding's name").isVisible(), "and its entry stays open");
+  if (phone) await page.evaluate(() => document.querySelector(".sheet [aria-label^=Close]")?.click());
 
   // A slide's tool, with a scan beside the slide.
   if (!phone) {
@@ -193,6 +254,48 @@ async function run(size, options) {
 
 try {
   await run("laptop", { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+} catch (e) {
+  failures.push(String(e));
+  console.error(e);
+}
+/// At every zoom and place of the scan, upright and sideways.
+async function namesAndNotice() {
+  for (const [way, options] of [["sideways", devices["Pixel 7 landscape"]], ["upright", devices["Pixel 7"]]]) {
+    const { context, page } = await signedIn(browser, srv, options);
+    await page.goto(`${srv.url}/app/shell/#/projects/${srv.project}/studies/${CT}`);
+    await until(page, () => { const s = window.patina?.page?.()?.series; return s?.shown && s.outlines.length && s.outlines.every((m) => m.status !== "loading"); }, null, 60000);
+    let seen = 0, near = 0;
+    const under = [];
+    const { width, height } = page.viewportSize();
+    const cdp = await context.newCDPSession(page);
+    // Two fingers move the scan, a little at a time.
+    const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === null ? [] : [{ x: width / 2 - 40, y, id: 0 }, { x: width / 2 + 40, y, id: 1 }] });
+    for (const to of [0.25, 0.75]) {
+      await touch("touchStart", height * 0.5);
+      for (let k = 1; k <= 24; k++) {
+        await touch("touchMove", height * (0.5 + ((to - 0.5) * k) / 24));
+        await page.evaluate(() => new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))));
+        const { names, notice } = await page.evaluate(() => window.patina.page().parts);
+        seen += names.length;
+        for (const n of names) {
+          if (n[0] < notice[2] && n[2] > notice[0] && n[1] < notice[3] && n[3] > notice[1]) under.push(n);
+          if (n[0] < notice[2] && n[2] > notice[0] && n[1] < notice[3] + 30 && n[3] > notice[1] - 30) near++;
+        }
+      }
+      await touch("touchEnd", null);
+      await page.keyboard.press("0");
+      await page.waitForTimeout(200);
+    }
+    await page.screenshot({ path: `e2e-out/made-up-notice-${way}.png` });
+    // The texts of the two left corners, on the scan as it opened (issue 1016).
+    const { heading, details } = await page.evaluate(() => window.patina.page().parts);
+    check(heading && details && heading[3] <= details[1] && details[3] <= height, `${way}: the lower left text (${details}) is below the upper left one (${heading})`);
+    check(seen > 0 && !under.length, `${way}: no name is under "not for diagnosis" (${seen} names, ${near} close to it, ${under.length} under it)`);
+    await context.close();
+  }
+}
+try {
+  await namesAndNotice();
 } catch (e) {
   failures.push(String(e));
   console.error(e);

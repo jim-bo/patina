@@ -14,7 +14,7 @@
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg); color: var(--text);
 }
-.railed { --rail: 68px; }
+.railed { --rail: 80px; }
 .onphone { display: none; }
 @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .railed { --rail: 0px; --tabs: calc(58px + env(safe-area-inset-bottom)); } .onphone { display: block; } }
 * { box-sizing: border-box; }
@@ -59,7 +59,7 @@ h1 { font-size: 26px; margin: 0 0 16px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 24px 0 8px; }
 .continue { display: flex; gap: 16px; align-items: center; text-decoration: none; background: var(--panel);
   border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-width: 560px; }
-.continue img { width: 120px; height: 80px; object-fit: cover; border-radius: 6px; background: #000; }
+.continue img { width: 120px; height: 80px; object-fit: contain; border-radius: 6px; background: #000; }
 .continue > span { display: flex; flex-direction: column; gap: 4px; }
 .cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
@@ -78,7 +78,8 @@ input[type="search"] { font: inherit; color: var(--text); background: var(--pane
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .tile { display: flex; flex-direction: column; text-decoration: none; background: var(--panel);
   border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--raised); }
+/* The whole slide: the middle of a wide one is often bare glass. */
+.tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--raised); }
 .tile .name { padding: 8px 10px; overflow-wrap: anywhere; }
 
 /* Buttons that are links, primary actions, forms */

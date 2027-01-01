@@ -94,7 +94,7 @@ SLIDES = {
     "htan_ohsu": ("HTAN-OHSU: one metastatic breast cancer, multiplex", ["breast", "bone", "liver"], ""),
     "htan_tnp_sardana": ("HTAN SARDANA: one colorectal cancer, CyCIF and H&E", ["colon"], ""),
     "htan_vanderbilt": ("HTAN-Vanderbilt: colon polyps and precancer", ["colon", "rectum"], ""),
-    "htan_wustl": ("HTAN-WUSTL: pancreatic cancer, multiplex and H&E", ["pancreas"], ""),
+    "htan_wustl": ("HTAN-WUSTL: pancreatic cancer, multiplex and H&E", ["pancreas"], "Imaging mass cytometry (IMC) beside H&E."),
     "icdc_glioma": ("ICDC-Glioma: canine brain tumours", ["brain"], "Dogs, not people."),
     "nlst": ("NLST: lung cancers found by CT screening", ["lung"], "The trial's CT scans (over 200,000 series) are not listed here."),
     "pdxnet": ("PDXNet: patient-derived xenografts", None, "Human tumours grown in mice."),
@@ -218,18 +218,21 @@ SEEN = {
 }
 
 
-# Outlines (DICOM SEG) people drew or corrected, on scans the entries hold:
-# IDC's analysis result, or its collection where the scans came with them.
-# Left out: masks no one corrected; ones stored as shades (fractional), which
-# have no edge; IDC's other buckets, which Patina does not read; test runs of
-# algorithms (QIN-LungCT-Seg); PROSTATEx, labelled manual but described as
-# drawn by a network; and NSCLC Radiogenomics, whose tumours are named "Heart".
+# Outlines (DICOM SEG) on scans the entries hold, drawn by people or made by
+# software: IDC's analysis result, or its collection where the scans came with
+# them. catalog/lists/outline-sets.toml says what each set is. Left out: the
+# same outlines published twice (the SEGs of NSCLC-Radiomics and of its
+# interobserver set are their contours, below), test runs of QIBA's phantoms,
+# and maps of a share or a probability, which have no edge.
 OUTLINES = [
-    "adrenal_acc_ki67_seg", "advanced_mri_breast_lesions", "bamf_aimi_annotations", "c4kc_kits",
-    "colorectal_liver_metastases", "ct_lymph_nodes", "dicom_lidc_idri_nodules", "fdg_pet_ct_lesions",
-    "hcc_tace_seg", "mediastinal_lymph_node_seg", "pancreas_ct_seg",
-    "prostate_mri_us_biopsy_dicom_annotations", "psma_pet_ct_lesions", "qin_prostate_repeatability",
-    "rcc_aid", "rider_lung_ct", "rider_lungct_seg", "spine_mets_ct_seg",
+    "acrin_6698", "adrenal_acc_ki67_seg", "advanced_mri_breast_lesions", "bamf_aimi_annotations",
+    "breast_mri_nact_pilot", "c4kc_kits", "colorectal_liver_metastases", "cptac_cmb_ct_seg",
+    "ct_lymph_nodes", "dicom_lidc_idri_nodules", "duke_breast_cancer_mri", "eay131_tumor_annotations",
+    "fdg_pet_ct_lesions", "hcc_tace_seg", "ispy1", "ispy2", "mediastinal_lymph_node_seg",
+    "nnu_net_bpr_annotations", "nsclc_radiogenomics", "pancreas_ct_seg",
+    "prostate_mri_us_biopsy_dicom_annotations", "prostatex_seg_hires", "prostatex_seg_zones",
+    "psma_pet_ct_lesions", "qin_lungct_seg", "qin_prostate_repeatability", "rcc_aid", "remind",
+    "rider_lung_ct", "rider_lungct_seg", "spinal_multiple_myeloma_seg", "spine_mets_ct_seg",
 ]
 # The same in radiotherapy's format (RTSTRUCT). RIDER-LungCT-Seg is left out:
 # it publishes the same outlines as masks, above.
@@ -320,9 +323,9 @@ def stain_of(words, light):
     if "eber" in low:
         return "ISH: EBER"
     if len(words) >= 3 or "fluor" in (light or "").lower():
-        n = len([w for w in words if w not in ("Hematoxylin", "DAPI")])
-        kind = "Multiplex IHC" if "hematoxylin" in low else "Multiplex IF"
-        return f"{kind}: {n} markers" if n != 1 else f"{kind}: 1 marker"
+        # Not how many: IDC's index names fewer markers than the files hold
+        # (5 of the 12 channels of an HTAN-OHSU slide).
+        return "Multiplex IHC" if "hematoxylin" in low else "Multiplex IF"
     if "immun" in low:
         name = words[0]
         for c in CLEAR:
@@ -332,7 +335,16 @@ def stain_of(words, light):
     return words[0]
 
 
-FAMILIES = ["H&E", "IHC", "ISH", "Giemsa", "Multiplex IF", "Multiplex IHC", "Unstained"]
+# Collections whose slides with many channels are not fluorescence, though the
+# index doesn't say so. NCI's General Commons lists the same images of
+# HTAN-WUSTL as made on a Hyperion Imaging System.
+MULTIPLEX = {"htan_wustl": "Imaging mass cytometry"}
+
+# Tissue microarrays, which hold many patients: their "patient" in the index
+# is the name of the slide.
+ARRAYS = re.compile(r"[-_]TMA\d")
+
+FAMILIES = ["H&E", "IHC", "ISH", "Giemsa", "Multiplex IF", "Multiplex IHC", "Imaging mass cytometry", "Unstained"]
 
 
 def family(stain):
@@ -390,76 +402,150 @@ def count(n, one, many=None):
     return f"{n:,} {one if n == 1 else many or one + 's'}"
 
 
-def contours(scans):
-    """The rows of `outlines` that are RTSTRUCT."""
+def how_made(of, kind, program):
+    """How a mask was made, where the file's own label is wrong or too wide."""
+    if of in ("eay131_tumor_annotations", "spinal_multiple_myeloma_seg"):
+        # Labelled automatic; the publisher says people drew them.
+        return "manual"
+    if of in ("ispy1", "breast_mri_nact_pilot") and "VOI" not in program:
+        # A threshold on the whole breast: nobody said where to look.
+        return "automatic"
+    if of == "qin_lungct_seg":
+        return "automatic"
+    kinds = {k for k in (kind or "").lower().split(",") if k}
+    if kinds == {"automatic", "semiautomatic"}:
+        return "semiautomatic"
+    return kinds.pop() if len(kinds) == 1 else "mixed" if kinds else "unstated"
+
+
+# What to call files only software made: it is read when asked for, so its
+# name is all there is to go by. By how the publisher's title starts.
+TITLES = {
+    "AIMI Brain": "Brain tumour", "AIMI FDG breast": "FDG-avid breast tumour", "AIMI Kidney": "Kidneys, tumour and cysts",
+    "AIMI kidney": "Kidneys, tumour and cysts", "AIMI Prostate": "Prostate", "AIMI breast": "Breast and tumour",
+    "AIMI liver-tumor": "Liver and tumour", "AIMI liver": "Liver", "AIMI lung and FDG": "Lungs and FDG-avid tumour",
+    "AIMI lung and nodule": "Lungs and nodules", "Breast Tissue": "Breast tissue", "cerebrum": "Cerebrum",
+    "ventricles": "Ventricles", "2d-tta": "Organs (nnU-Net, 2D)", "3d_lowres": "Organs (nnU-Net, 3D low resolution)",
+    "3d_fullres": "Organs (nnU-Net, 3D full resolution)",
+}
+
+
+def titled(text):
+    if m := re.fullmatch(r"(MOOSE|TotalSegmentator)\((v[\d.]+)\) (?:clin_ct_)?(\w+) Segmentation", text):
+        part = {"total": "Whole body", "cardiac": "Heart and vessels", "digestive": "Digestive tract"}.get(m[3], m[3].replace("_", " ").capitalize())
+        return f"{part} ({m[1]} {m[2]})"
+    if m := re.fullmatch(r"PE Segmentation thresh=(\d+)", text):
+        return f"Enhancement of {m[1]}% or more"
+    if m := re.match(r"QIN CT challenge: ?(?:lesion(\d+) )?alg0*(\d+) run0*(\d+)", text):
+        return (f"Nodule {m[1]}, p" if m[1] else "P") + f"rogram {m[2]}, run {m[3]}"
+    return next(name for start, name in TITLES.items() if text.startswith(start))
+
+
+def masks(scans):
+    """The rows of `outlines` that are DICOM SEG."""
+    idx = idc_index_data.IDC_INDEX_PARQUET_FILEPATH
+    # Two sets name no scan. It is in the same study, and Patina checks that
+    # both share a frame of reference.
     rows = duckdb.connect().execute(f"""
-        select i.aws_bucket, i.crdc_series_uuid, i.PatientID, t.crdc_series_uuid,
+        with drawn as (
+            select i.*, s.AlgorithmType, s.AlgorithmName, s.segmented_SeriesInstanceUID as target
+            from '{idx}' i join '{index('seg_index')}' s using (SeriesInstanceUID)
+            where i.Modality = 'SEG' and i.instanceCount = 1
+        ), pairs as (
+            select d.crdc_series_uuid as mask, t.crdc_series_uuid as scan
+            from drawn d join '{idx}' t on t.SeriesInstanceUID = d.target
+            union
+            select d.crdc_series_uuid, t.crdc_series_uuid from drawn d join '{idx}' t using (StudyInstanceUID)
+            where d.collection_id = 'remind' and t.Modality = 'MR'
+              and trim(t.SeriesDescription) = trim(split_part(d.SeriesDescription, 'MR ref:', 2))
+            union
+            select d.crdc_series_uuid, t.crdc_series_uuid from drawn d join '{idx}' t using (StudyInstanceUID)
+            where d.collection_id = 'spinal_multiple_myeloma_seg' and t.Modality = 'CT'
+              and t.SeriesDescription like '%konv%'
+        )
+        select d.aws_bucket, d.crdc_series_uuid, p.scan,
+               coalesce(nullif(lower(d.analysis_result_id), ''), d.collection_id),
+               d.AlgorithmType, coalesce(d.AlgorithmName, ''), d.source_DOI, d.license_short_name,
+               coalesce(d.SeriesDescription, '')
+        from drawn d join pairs p on p.mask = d.crdc_series_uuid""").fetchall()
+    out = []
+    for bucket, uuid, scan, of, kind, program, doi, licence, text in rows:
+        if of in OUTLINES and scan in scans:
+            made = how_made(of, kind, program)
+            out.append((bucket, uuid, scan, of, made, doi, licence, text, titled(text) if made == "automatic" else ""))
+    return out
+
+
+def contours(scans, drawn):
+    """The rows of `outlines` that are RTSTRUCT; `drawn` are the masks."""
+    rows = duckdb.connect().execute(f"""
+        select i.aws_bucket, i.crdc_series_uuid, t.crdc_series_uuid,
                coalesce(nullif(lower(i.analysis_result_id), ''), i.collection_id) as src,
-               s.ROIGenerationAlgorithms, i.source_DOI, i.license_short_name, s.ROINames
+               s.ROIGenerationAlgorithms, i.source_DOI, i.license_short_name, s.ROINames,
+               coalesce(i.SeriesDescription, '')
         from '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' i
         join '{index('rtstruct_index')}' s using (SeriesInstanceUID)
         join '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' t on t.SeriesInstanceUID = s.referenced_SeriesInstanceUID
-        where i.Modality = 'RTSTRUCT' and i.instanceCount = 1
-        order by src, i.PatientID, t.crdc_series_uuid, i.SeriesDescription, i.crdc_series_uuid""").fetchall()
+        where i.Modality = 'RTSTRUCT' and i.instanceCount = 1""").fetchall()
 
     def flat(v):
         return [x for y in v or [] for x in (y if isinstance(y, list) else [y])]
 
-    def lesion(r):
-        return r[3], r[4], re.sub(r"[ -]*SEED POINT", "", " ".join(flat(r[8])).upper())
+    def lesion(scan, of, name):
+        return scan, of, re.sub(r"[ -]*SEED POINT", "", name.upper()).strip()
 
-    def is_seed(r):
-        return any("SEED POINT" in n for n in flat(r[8]))
-
-    rows = [r for r in rows if r[4] in CONTOURS and r[3] in scans]
+    rows = [r for r in rows if r[3] in CONTOURS and r[2] in scans]
     # A point a program put inside an outline says nothing the outline does
     # not; one with no outline is all there is of that lesion.
-    outlined = {lesion(r) for r in rows if not is_seed(r)}
+    outlined = {lesion(r[2], r[3], r[7]) for r in drawn}
+    seeds = {r[1] for r in rows if any("SEED POINT" in n for n in flat(r[7]))}
+    for r in rows:
+        if r[1] not in seeds:
+            outlined |= {lesion(r[2], r[3], " ".join(flat(r[7]))), lesion(r[2], r[3], r[8])}
     kept = []
     for r in rows:
-        if is_seed(r) and lesion(r) in outlined:
+        if r[1] in seeds and outlined & {lesion(r[2], r[3], " ".join(flat(r[7]))), lesion(r[2], r[3], r[8])}:
             continue
-        made = {m for m in flat(r[5]) if m}
-        if made == {"AUTOMATIC"}:
+        made = {m.lower() for m in flat(r[4]) if m}
+        if made == {"automatic"}:
             continue
-        kept.append((*r[:5], made.pop() if len(made) == 1 else "MIXED" if made else "UNSTATED", *r[6:8]))
-        # Patina finds the bucket by the licence.
-        assert (r[0] == "idc-open-data-cr") == r[7].startswith("CC BY-NC"), r
+        kept.append((*r[:4], made.pop() if len(made) == 1 else "mixed" if made else "unstated", *r[5:7], r[8], ""))
     return kept
 
 
 def outlines():
-    """catalog/tables/scan-outlines.tsv: which masks belong to which scan."""
+    """catalog/tables/scan-outlines.tsv: which outlines belong to which scan."""
+    import tomllib
+    known = {s["id"]: s for s in tomllib.loads((ROOT / "lists" / "outline-sets.toml").read_text())["set"]}
     scans = set()
     for p in (ROOT / "tables").glob("*.tsv"):
         lines = [x.split("\t") for x in p.read_text().splitlines() if not x.startswith("#")]
         if "modality" in lines[0]:
             series, kind = lines[0].index("series"), lines[0].index("modality")
             scans |= {r[series] for r in lines[1:] if r[kind] in SCANS_SQL.values()}
-    rows = duckdb.connect().execute(f"""
-        select i.aws_bucket, i.crdc_series_uuid, i.PatientID, t.crdc_series_uuid,
-               coalesce(nullif(lower(i.analysis_result_id), ''), i.collection_id) as src,
-               s.AlgorithmType, i.source_DOI, i.license_short_name
-        from '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' i
-        join '{index('seg_index')}' s using (SeriesInstanceUID)
-        join '{idc_index_data.IDC_INDEX_PARQUET_FILEPATH}' t on t.SeriesInstanceUID = s.segmented_SeriesInstanceUID
-        where i.Modality = 'SEG' and i.instanceCount = 1 and i.aws_bucket = 'idc-open-data'
-          and s.SegmentationType != 'FRACTIONAL' and s.AlgorithmType != 'AUTOMATIC'
-        order by src, i.PatientID, t.crdc_series_uuid, i.SeriesDescription, i.crdc_series_uuid""").fetchall()
-    rows = [r for r in rows if r[4] in OUTLINES and r[3] in scans and (r[4] != "bamf_aimi_annotations" or r[5] == "SEMIAUTOMATIC")]
-    rows += contours(scans)
-    sizes = sizes_of([(r[0], r[1]) for r in rows])
+    rows = masks(scans)
+    rows += contours(scans, rows)
+    for r in rows:
+        s = known[r[3]]
+        assert (s["doi"].lower(), s["licence"]) == (r[5].lower(), r[6]), r
+        # Patina finds the bucket by the licence.
+        assert r[0] == ("idc-open-data-cr" if r[6].startswith("CC BY-NC") else "idc-open-data"), r
+    # What people made first, then in an order that stays.
+    rows.sort(key=lambda r: (r[2], r[4] == "automatic", r[3], r[7], r[1]))
     with (ROOT / "tables" / "scan-outlines.tsv").open("w") as f:
-        f.write(f"# Published outlines on the catalog's scans, idc-index-data {VERSION}: `series` holds the outlines, `scan` is what they are on\n")
-        f.write("series\tcase\tslide\tsize\tscan\tset\tmade\tdoi\tlicence\n")
+        f.write(f"# Published outlines on the catalog's scans, idc-index-data {VERSION}: `series` holds the outlines, `scan` is what they are on. The sets are in ../lists/outline-sets.toml\n")
+        f.write("scan\tseries\tset\tmade\ttitle\n")
         for r in rows:
-            f.write("\t".join([r[1], r[2], "", str(sizes[r[1]]), r[3], r[4], r[5].lower(), r[6], r[7]]) + "\n")
-    print(f"{len(rows)} files on {len({r[3] for r in rows})} scans")
+            f.write("\t".join([r[2], r[1], r[3], r[4], clean(r[8])]) + "\n")
+    people = [r for r in rows if r[4] != "automatic"]
+    print(f"{len(rows)} files on {len({r[2] for r in rows})} scans; people made or corrected {len(people)} on {len({r[2] for r in people})}")
 
 
 def main():
     if sys.argv[1:] == ["outlines"]:
         return outlines()
+    if sys.argv[1:] == ["slide-outlines"]:
+        return slide_outlines()
     want = sys.argv[1:] or [*SLIDES, *SCANS]
     con = duckdb.connect()
     idx = idc_index_data.IDC_INDEX_PARQUET_FILEPATH
@@ -517,29 +603,6 @@ def nuclei_layer(eid):
             f"half the slides have more than {found[len(found) // 2]:,}. {check} They become detections, which "
             "the slide's measurements, classifiers and Explore plots use like Patina's own. "
             "Data: doi:10.7937/TCIA.2019.4A4DKP9U; DICOM: doi:10.5281/zenodo.11099004.")
-    (ROOT / "mappings" / f"{eid}.toml").write_text(f"""# Written by scripts/make-idc-entries.py: change the script, not this file.
-# The nuclei layer has no classes: every shape is a nucleus, which the DICOM
-# files say with a SNOMED CT code. The format is described in
-# docs/reference/mappings.md.
-schema = 1
-dataset = "{eid}@{RELEASE}"
-
-[evidence.dicom]
-text = "The annotation files' own property code (Imaging Data Commons)"
-url = "https://doi.org/10.5281/zenodo.11099004"
-
-[evidence.paper]
-text = "Hou et al., Scientific Data 2020"
-url = "https://doi.org/10.1038/s41597-020-0528-1"
-
-[[labels]]
-layer = "nuclei"
-source = "*"
-label = "nucleus"
-fit = "exact"
-meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
-evidence = ["dicom", "paper"]
-""")
     return f"""
 # The files are large, so they come only when asked for.
 [[layers]]
@@ -559,6 +622,167 @@ description = {json.dumps(text)}
 method = "Deep-learning nucleus segmentation run by Stony Brook University across TCGA, stored as DICOM bulk annotations by the Imaging Data Commons"
 citation = "Hou et al., Scientific Data 2020, doi:10.1038/s41597-020-0528-1"
 """
+
+
+def outline_layers(eid):
+    """The [[layers]] blocks of what people outlined on the collection's slides
+    and published elsewhere, or ""."""
+    blocks = tumour_layer(eid) + lymphoid_layer(eid)
+    return f"\n# {LISTED}{blocks}" if blocks else ""
+
+
+def lymphoid_layer(eid):
+    path = ROOT / "tables" / f"{eid}-lymphoid-structures.tsv"
+    if not path.exists():
+        return ""
+    with path.open() as f:
+        n = sum(1 for line in f if line[0] != "#") - 1
+    text = (f"Tertiary lymphoid structures, their germinal centres and lymph nodes on {count(n, 'diagnostic slide')}. The "
+            "makers looked for these across the whole of each slide, by eye on H&E, and say they missed some. They also "
+            "outlined some areas of inflammation, tumour and other tissue as examples: those are not all there is on a slide. "
+            "Slides on which they outlined nothing are not listed.")
+    return f"""
+[[layers]]
+id = "lymphoid-structures"
+title = "Tertiary lymphoid structures"
+maker = "van Rijthoven et al. 2024 (Radboud UMC and University of Zurich)"
+role = "annotation"
+table = "{eid}-lymphoid-structures.tsv"
+from = "https://zenodo.org/records/10614928/files/"
+format = "asap-xml"
+licence = "CC-BY-NC-4.0"
+description = {json.dumps(text)}
+method = "Drawn by hand by three trained researchers, by eye on H&E without immunostains"
+citation = "van Rijthoven et al., Communications Medicine 2024, doi:10.1038/s43856-023-00421-7; data doi:10.5281/zenodo.10614928"
+"""
+
+
+def tumour_layer(eid):
+    path = ROOT / "tables" / f"{eid}-tumour-outlines.tsv"
+    if not path.exists():
+        return ""
+    with path.open() as f:
+        n = sum(1 for line in f if line[0] != "#") - 1
+    text = (f"Areas of invasive tumour on {count(n, 'diagnostic slide')}, outlined to choose tissue for training models. "
+            "They leave out most blank glass, artefacts and tissue without tumour, but they are rough: the makers did "
+            "not aim to follow the edge of the tumour, so don't measure it from them. A slide with no outline was not "
+            "necessarily free of tumour.")
+    return f"""
+[[layers]]
+id = "tumour-outlines"
+title = "Tumour areas"
+maker = "Loeffler and Kather 2021"
+role = "annotation"
+table = "{eid}-tumour-outlines.tsv"
+from = "https://zenodo.org/records/5320076/files/"
+format = "outline-csv"
+licence = "CC-BY-4.0"
+description = {json.dumps(text)}
+method = "Drawn roughly by hand by trained observers, to show where the tumour is, not to measure it"
+citation = "Loeffler and Kather 2021, Manual tumor annotations in TCGA, doi:10.5281/zenodo.5320076"
+"""
+
+
+# What those blocks start with, for `slide_outlines` to find.
+LISTED = "Listed by scripts/make-slide-outline-tables.py."
+
+
+def slide_outlines():
+    """Put those layers in the entries that have a table of them, and leave the rest of each entry as it is."""
+    found = [t.stem for n in ("tumour-outlines", "lymphoid-structures") for t in (ROOT / "tables").glob(f"*-{n}.tsv")]
+    for eid in sorted({re.sub("-(tumour-outlines|lymphoid-structures)$", "", t) for t in found}):
+        path = ROOT / f"{eid}.toml"
+        text = path.read_text().split(f"\n# {LISTED}\n")[0]
+        if '"region-annotations"' not in text:
+            text = re.sub(r"^(contents = \[.*)\]$", r'\1, "region-annotations"]', text, count=1, flags=re.M)
+        path.write_text(text + outline_layers(eid))
+        mapping(eid)
+
+
+LYMPHOID = [
+    ("tls", "tertiary-lymphoid-structure", "exact", "A dense group of lymphocytes with a clear edge, seen on H&E; the makers looked for all of them"),
+    ("gc", "germinal-centre", "exact", "A germinal centre inside a lymphoid structure; the makers looked for all of them"),
+    ("lymph node", "lymph-node", "exact", "A lymph node on the slide; the makers looked for all of them"),
+    ("inflammation", "inflammation", "close", "Immune cells spread without a clear edge; examples only"),
+    ("tumor", "tumor", "exact", "Tumour; examples only"),
+    ("other", "other-tissue", "", "Any other tissue; examples only"),
+]
+
+
+def mapping(eid):
+    """Write what the labels of the collection's layers mean."""
+    tables = ROOT / "tables"
+    nuclei = (tables / f"{eid}-nuclei.tsv").exists()
+    tumour = (tables / f"{eid}-tumour-outlines.tsv").exists()
+    lymphoid = (tables / f"{eid}-lymphoid-structures.tsv").exists()
+    if not nuclei and not tumour and not lymphoid:
+        return
+    text = """# Written by scripts/make-idc-entries.py: change the script, not this file.
+"""
+    if nuclei:
+        text += """# The nuclei layer has no classes: every shape is a nucleus, which the DICOM
+# files say with a SNOMED CT code.
+"""
+    if tumour:
+        text += """# The tumour outlines' files have no labels: the record says what they mark.
+"""
+    text += f"""# The format is described in docs/reference/mappings.md.
+schema = 1
+dataset = "{eid}@{RELEASE}"
+"""
+    if nuclei:
+        text += """
+[evidence.dicom]
+text = "The annotation files' own property code (Imaging Data Commons)"
+url = "https://doi.org/10.5281/zenodo.11099004"
+
+[evidence.paper]
+text = "Hou et al., Scientific Data 2020"
+url = "https://doi.org/10.1038/s41597-020-0528-1"
+"""
+    if tumour:
+        text += """
+[evidence.record]
+text = "Loeffler and Kather 2021, the record's description"
+url = "https://doi.org/10.5281/zenodo.5320076"
+"""
+    if lymphoid:
+        text += """
+[evidence.tls-paper]
+text = "van Rijthoven et al., Communications Medicine 2024"
+url = "https://doi.org/10.1038/s43856-023-00421-7"
+"""
+    if nuclei:
+        text += """
+[[labels]]
+layer = "nuclei"
+source = "*"
+label = "nucleus"
+fit = "exact"
+meaning = "One outline per nucleus, drawn by a segmentation model; its cell type is not stated"
+evidence = ["dicom", "paper"]
+"""
+    if tumour:
+        text += """
+[[labels]]
+layer = "tumour-outlines"
+source = "Tumor"
+label = "tumor"
+fit = "close"
+meaning = "An area rich in invasive tumour, outlined roughly by hand: other tissue can be inside it"
+evidence = ["record"]
+"""
+    if lymphoid:
+        for source, label, fit, meaning in LYMPHOID:
+            text += f"""
+[[labels]]
+layer = "lymphoid-structures"
+source = "{source}"
+label = "{label}"
+{f'fit = "{fit}"' + chr(10) if fit else ""}meaning = "{meaning}"
+evidence = ["tls-paper"]
+"""
+    (ROOT / "mappings" / f"{eid}.toml").write_text(text)
 
 
 def bone_marrow_layer(id, title, description, method):
@@ -611,11 +835,14 @@ def write(c, name, slides, scans, sizes):
     rows, stains, anatomy = [], {}, {}
     for r in slides:
         stain = SEEN.get(r[1]) or stain_of(r[4], r[5])
+        if stain.startswith("Multiplex"):
+            stain = MULTIPLEX.get(c, stain)
         stains[stain] = stains.get(stain, 0) + 1
         where = clean(r[6]).lower()
         anatomy[where] = anatomy.get(where, 0) + 1
         slide = clean(r[3]) or r[1]
-        rows.append([r[0], r[1], r[2], slide, sizes[r[1]], "Slide", label_of(c, slide), stain, where,
+        case = "" if ARRAYS.search(r[2]) else r[2]
+        rows.append([r[0], r[1], case, slide, sizes[r[1]], "Slide", label_of(c, slide), stain, where,
                      clean(r[7]), clean(r[8]), clean(r[9]), spacing(r[10]),
                      clean(r[11]), clean(r[12]), ""])
     if len(stains) > 1 and "" in stains:
@@ -629,7 +856,7 @@ def write(c, name, slides, scans, sizes):
     cols = COLUMNS + (["bucket"] if len(buckets) > 1 else [])
     with (ROOT / "tables" / f"{eid}.tsv").open("w") as f:
         f.write(f"# IDC collection {c}, idc-index-data {VERSION}\n" + "\t".join(cols) + "\n")
-        for r in sorted(rows, key=lambda r: (r[2], r[5] != "Slide")):
+        for r in sorted(rows, key=lambda r: (not r[2], r[2], r[5] != "Slide")):
             f.write("\t".join(map(str, r[1:])) + (f"\t{r[0]}" if len(buckets) > 1 else "") + "\n")
     organs = organs or organs_of(anatomy)
     fams = {}
@@ -641,15 +868,18 @@ def write(c, name, slides, scans, sizes):
     for r in scans:
         kinds[SCANS_SQL[r[3]]] = kinds.get(SCANS_SQL[r[3]], 0) + 1
     kinds = sorted(kinds, key=lambda k: -kinds[k])
-    fluor = any(s.startswith("Multiplex") for s in stains)
-    modalities = ((["brightfield"] if any(not s.startswith("Multiplex") for s in stains) else [])
-                  + (["multiplex"] if fluor else []) + kinds)
-    patients = {r[2] for r in slides}
+    many = {s for s in stains if s.startswith("Multiplex") or s in MULTIPLEX.values()}
+    modalities = ((["brightfield"] if stains.keys() - many else [])
+                  + (["multiplex"] if many else []) + kinds)
+    patients = {r[2] for r in slides if not ARRAYS.search(r[2])}
+    arrays = sum(bool(ARRAYS.search(r[2])) for r in slides)
     scanned = {r[2] for r in scans}
     both = len(patients & scanned)
     parts = []
     if slides:
         parts.append(f"{count(len(slides), 'slide')} from {count(len(patients), 'subject' if c in ('catch', 'pdxnet', 'gtex') else 'patient')}.")
+    if arrays:
+        parts.append(f"{count(arrays, 'of them is a tissue microarray', 'of them are tissue microarrays')}, with cores of many patients.")
     if scans:
         # MR is DICOM's code; people read MRI everywhere in Patina.
         said = ["MRI" if k == "MR" else k for k in kinds]
@@ -664,6 +894,8 @@ def write(c, name, slides, scans, sizes):
     q = json.dumps
     nuclei = nuclei_layer(eid)
     own, layers = LAYERS.get(c, ([], ""))
+    outlined = outline_layers(eid)
+    mapping(eid)
     toml = f"""# Written by scripts/make-idc-entries.py from idc-index-data {VERSION}: change
 # the script, not this file.
 schema = 1
@@ -682,7 +914,7 @@ scans = {len(scans)}
 size_bytes = {sum(r[4] for r in rows)}
 description = {q(' '.join(parts), ensure_ascii=False)}
 organs = {q(organs)}
-contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []) + own)}
+contents = {q((['slides'] if slides else []) + (['scans'] if scans else []) + (['cell-outlines'] if nuclei else []) + own + (['region-annotations'] if outlined else []))}
 kb = {q('cptac' if c.startswith('cptac_') else '')}
 state = "verified"
 
@@ -692,7 +924,7 @@ bucket = {q(bucket)}
 region = "us-east-1"
 collection = {q(c)}
 table = {q(eid + '.tsv')}
-{nuclei}{layers}"""
+{nuclei}{layers}{outlined}"""
     (ROOT / f"{eid}.toml").write_text(toml)
     print(f"{eid}: {len(slides)} slides, {len(scans)} scans, {fams}, {len(organs)} organs", flush=True)
 

@@ -1,0 +1,38 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-gbm-cxcl12"
+paper = "Giordano et al. 2026"
+url = "https://doi.org/10.1038/s41467-026-71362-7"
+tissue = "glioblastoma"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Glioblastoma",
+    "Glioblastoma, added genes",
+]
+
+[[sets]]
+name = "Glioma cells, vessels and macrophages"
+genes = ["SOX2", "OLIG1", "PECAM1", "RGS5", "CD163"]
+needs = [["SOX2", "OLIG1"], ["PECAM1", "RGS5"], ["CD163"]]
+about = "Glioma cells (SOX2, OLIG1), endothelial cells (PECAM1), pericytes (RGS5) and macrophages (CD163)"
+
+[[sets]]
+name = "Macrophages and microglia"
+genes = ["CD14", "CD163", "P2RY12", "TMEM119", "CX3CR1"]
+needs = [["CD14", "CD163"], ["P2RY12", "TMEM119", "CX3CR1"]]
+about = "Macrophages (CD14, CD163) and microglia (P2RY12, TMEM119, CX3CR1)"
+
+[[sets]]
+name = "Hypoxia"
+genes = ["CA9", "ANGPTL4", "PGK1", "SLC2A1", "LDHA"]
+about = "Part of the hypoxia signature of the paper"
+
+[[sets]]
+name = "CXCL12 and hypoxia"
+genes = ["CXCL12", "VEGFA", "CA9"]
+needs = [["CXCL12"], ["VEGFA", "CA9"]]
+about = "VEGFA and CA9 rise together near necrosis; CXCL12 lies elsewhere"

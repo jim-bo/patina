@@ -5,10 +5,12 @@
   // workflow asks about the slide comes first. Below,
   // the notes on the slide: the person's own, and what agents said.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, drawn, selectedIds, pick, featureName, featureClass, keys } from "../lib/shell.svelte.js";
+  import { ui, act, drawn, selectedIds, pick, featureName, featureClass, isLocked, keys } from "../lib/shell.svelte.js";
   import Icon from "./Icon.svelte";
   import Notes from "./Notes.svelte";
+  import PhiWhy from "./PhiWhy.svelte";
   import SlideCheck from "./SlideCheck.svelte";
+  import { toDecide } from "../lib/phi.js";
   import { checks, isBlind, waits } from "../lib/checks.svelte.js";
   import { route } from "../lib/router.svelte.js";
 
@@ -16,14 +18,24 @@
   const blind = $derived(isBlind(checks.list));
   // What waits comes first. Another check's results wait until the areas are judged.
   const asked = $derived(checks.list.filter((c) => !blind || c.items.some((i) => i.type === "areas")).sort((a, b) => waits(b) - waits(a)));
+  // The answer a run waits for can be given here, and a phone has room for one
+  // of the two. Patient information is only explained here, so it goes below.
+  const answering = $derived(asked.some((c) => c.may_answer && waits(c)));
   const list = $derived(blind ? drawn() : ui.features);
   const sel = $derived(selectedIds());
   const i = $derived(list.findIndex((f) => sel.has(f.id)));
   const f = $derived(i >= 0 ? list[i] : null);
+  // What was brought up here since the page was opened. A class says what an
+  // annotation is called, not that anyone checked it.
+  $effect(() => {
+    if (f) ui.looked[f.id] = true;
+  });
+  const looked = $derived(list.filter((x) => ui.looked[x.id]).length);
   // To the next or the one before, near enough to judge it. With none
   // selected, that is the first or the last.
   const step = (d) => list.length && pick(list[i < 0 ? (d < 0 ? list.length - 1 : 0) : (i + d + list.length) % list.length], { close: true });
 
+  const slide = $derived(ui.slides.find((s) => String(s.id) === String(route.slide)));
   let status = $state(null);
   const refresh = () => run("review.status").then((s) => (status = s)).catch(() => (status = null));
   $effect(() => {
@@ -38,8 +50,10 @@
   }
 </script>
 <div class="review">
+  {#if toDecide(slide) && !answering}<PhiWhy {slide} />{/if}
   {#if checks.error}<p class="error" role="alert">What workflows ask about this slide could not be read: {checks.error}</p>{/if}
   {#each asked as c (route.slide + c.workflow + c.step)}<SlideCheck project={route.project} slide={route.slide} step={c} />{/each}
+  {#if toDecide(slide) && answering}<PhiWhy {slide} />{/if}
   {#if blind && asked.length < checks.list.length}<p class="facts">Another check of this slide is shown once you have judged its areas.</p>{/if}
   <div class="line">
     <button class="icon" aria-label="Previous annotation" disabled={!list.length} onclick={() => step(-1)}><Icon name="left" /></button>
@@ -47,11 +61,14 @@
     <button class="icon" aria-label="Next annotation" disabled={!list.length} onclick={() => step(1)}><Icon name="right" /></button>
   </div>
   {#if list.length}
-    <div class="steps" aria-hidden="true">{#each list as x (x.id)}<i class={{ now: sel.has(x.id), yes: !!featureClass(x) }}></i>{/each}</div>
+    <div class="steps" aria-hidden="true">{#each list as x (x.id)}<i class={{ now: sel.has(x.id), yes: !!ui.looked[x.id] }}></i>{/each}</div>
+    <p class="facts">{looked.toLocaleString()} of {list.length.toLocaleString()} looked at on this visit</p>
   {/if}
   {#if f}
     <p class="ask">{#if featureName(f) === featureClass(f)}This one{:else}<b>{featureName(f)}</b>{/if} {#if featureClass(f)}is labelled <b>{featureClass(f)}</b>{:else}has no class{/if}.</p>
-    {#if ui.phone}
+    {#if isLocked(f)}
+      <p class="facts">Is it right? It is locked, so it can't be changed. If it is wrong, say so in a note below.</p>
+    {:else if ui.phone}
       <p class="facts">Is it right? If not, change it, then go on.</p>
       <button class="quiet" onclick={() => (ui.sheet = false)}>Change its class</button>
     {:else}

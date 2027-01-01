@@ -73,6 +73,103 @@ pub fn moved(set: &patina_api::Annotations) -> String {
     }
 }
 
+/// What command `id` with `args` is about to do to counted points, where that
+/// can be more or less than was meant. `picked` is the point picked by itself.
+/// None where there is nothing to say.
+pub fn change_to_points(
+    set: &patina_api::Annotations,
+    picked: Option<(String, usize)>,
+    id: &str,
+    args: &Value,
+) -> Option<String> {
+    let points = |id: &str| match &set.get(id)?.shape {
+        patina_core::Shape::Points(p) => Some(p.len()),
+        _ => None,
+    };
+    let one = |did: &str, of: &str| {
+        let n = points(of).filter(|n| *n > 1)?;
+        Some(format!(
+            "{did} 1 of {} points",
+            crate::annotate::thousands(n)
+        ))
+    };
+    match id {
+        "objects.set-class" => class_change(set, args),
+        "objects.move-point" => one("Moved", args["id"].as_str()?),
+        "objects.remove-point" => {
+            let given = args["id"].as_str().map(str::to_owned);
+            one("Removed", &given.or(picked.map(|p| p.0))?)
+        }
+        "edit.delete" => {
+            if let Some((of, _)) = picked.filter(|_| args["ids"].is_null()) {
+                return one("Removed", &of);
+            }
+            let named = |a: &&patina_core::Annotation| match args["ids"].as_array() {
+                Some(ids) => ids.iter().any(|i| i.as_str() == Some(&a.id)),
+                None => set.is_selected(&a.id),
+            };
+            let force = args["force"].as_bool().unwrap_or(false);
+            let gone = set.all().iter().filter(named);
+            let n: usize = gone
+                .filter(|a| force || !a.locked)
+                .filter_map(|a| points(&a.id))
+                .sum();
+            (n > 1).then(|| format!("Deleted {} points", crate::annotate::thousands(n)))
+        }
+        _ => None,
+    }
+}
+
+/// What `objects.set-class` with `args` is about to do to counted points: one
+/// press gives all of them another class. None where that is not so.
+fn class_change(set: &patina_api::Annotations, args: &Value) -> Option<String> {
+    let given = args["ids"].as_array();
+    let to = args["class"].as_str().filter(|c| !c.is_empty());
+    let named = |a: &patina_core::Annotation| match given {
+        Some(ids) => ids.iter().any(|i| i.as_str() == Some(&a.id)),
+        None => set.is_selected(&a.id),
+    };
+    let (mut n, mut from) = (0, std::collections::BTreeSet::new());
+    for a in set.all() {
+        if let patina_core::Shape::Points(p) = &a.shape
+            && !a.locked
+            && a.class.as_deref() != to
+            && named(a)
+        {
+            n += p.len();
+            from.insert(a.class.as_deref().unwrap_or("No class"));
+        }
+    }
+    let to = to.unwrap_or("No class");
+    let was = match from.len() {
+        1 => format!(" from {}", from.first()?),
+        _ => String::new(),
+    };
+    (n > 1).then(|| format!("{n} points changed{was} to {to}"))
+}
+
+/// Which of the annotations `locked` before Undo, or Redo with `again`, came
+/// unlocked by it.
+pub fn unlocked(set: &patina_api::Annotations, locked: &[String], again: bool) -> Option<String> {
+    let open: Vec<_> = locked
+        .iter()
+        .filter_map(|id| set.get(id))
+        .filter(|a| !a.locked)
+        .collect();
+    let back = if again { "Undo" } else { "Redo" };
+    match open[..] {
+        [] => None,
+        [a] => Some(format!(
+            "“{}” is no longer locked. {back} locks it again.",
+            crate::annotate::display_name(a)
+        )),
+        _ => Some(format!(
+            "{} annotations are no longer locked. {back} locks them again.",
+            open.len()
+        )),
+    }
+}
+
 /// The reply of a change that skips locked annotations (N61): an error
 /// when the request named nothing it could change, else the count with
 /// what was left alone and why.
@@ -127,6 +224,60 @@ fn selected_locked(set: &patina_api::Annotations) -> Vec<String> {
         .filter(|a| a.locked)
         .map(|a| a.id.clone())
         .collect()
+}
+
+/// The set of points `args` names, else the one with a point picked by itself,
+/// and which point.
+fn point_arg(args: &Value, v: &dyn Viewer) -> Result<(String, usize), String> {
+    let picked = v.picked_point();
+    let id = args["id"].as_str().map(str::to_owned);
+    let index = args["point"].as_u64().map(|i| i as usize);
+    match (id, index, picked) {
+        (Some(id), Some(i), _) => Ok((id, i)),
+        (None, None, Some(p)) => Ok(p),
+        _ => Err("give the id of a set of points and which point".into()),
+    }
+}
+
+/// Change the points of set `id`. With none left it is deleted.
+fn edit_points(
+    v: &mut dyn Viewer,
+    id: &str,
+    index: usize,
+    label: &str,
+    f: impl FnOnce(&mut Vec<patina_core::annotation::Pt>),
+) -> Result<usize, String> {
+    let set = need_annotations(v)?;
+    let old = set.get(id).ok_or_else(|| format!("no annotation {id}"))?;
+    let patina_core::Shape::Points(p) = &old.shape else {
+        return Err(format!("{id} is not a set of points"));
+    };
+    if index >= p.len() {
+        return Err(format!("it has {} points, counted from 0", p.len()));
+    }
+    if old.locked {
+        return Err(is_locked(old));
+    }
+    let mut p = p.clone();
+    f(&mut p);
+    let left = p.len();
+    if left == 0 {
+        set.remove(&[id.to_owned()], false);
+    } else {
+        set.edit(id, label, |a| a.shape = patina_core::Shape::Points(p));
+    }
+    Ok(left)
+}
+
+fn remove_point(v: &mut dyn Viewer, id: &str, index: usize) -> Result<Value, String> {
+    let picked = v.picked_point().is_some_and(|(of, _)| of == id);
+    let left = edit_points(v, id, index, "Remove point", |p| {
+        p.remove(index);
+    })?;
+    if picked && left > 0 {
+        v.pick_point(Some(left));
+    }
+    Ok(json!({ "id": id, "removed": 1, "points": left }))
 }
 
 fn ids_arg(args: &Value, v: &dyn Viewer) -> Vec<String> {
@@ -235,12 +386,18 @@ fn apply_props(a: &mut Annotation, args: &Value, classes: &[PathClass]) -> Resul
     Ok(())
 }
 
+/// Width and height of a slide in its pixels.
+pub(crate) fn slide_size(i: &patina_core::SlideInfo) -> [f64; 2] {
+    [i.width() as f64, i.height() as f64]
+}
+
 /// The annotations as GeoJSON with measurements, for reads.
 pub fn features_json(v: &dyn Viewer, args: &Value) -> Value {
     let Some(set) = v.annotations() else {
         return json!({ "type": "FeatureCollection", "features": [] });
     };
     let mpp = v.slide_info().and_then(|i| i.microns_per_pixel);
+    let size = v.slide_info().map(slide_size);
     let only: Option<Vec<String>> = args.get("ids").and_then(Value::as_array).map(|a| {
         a.iter()
             .filter_map(|x| x.as_str().map(str::to_owned))
@@ -264,7 +421,7 @@ pub fn features_json(v: &dyn Viewer, args: &Value) -> Value {
         })
         .map(|a| {
             let mut f = geojson::to_feature(a, set.classes());
-            f["properties"]["patina"]["measurements"] = a.measurements(mpp);
+            f["properties"]["patina"]["measurements"] = a.measurements(mpp, size);
             f["properties"]["patina"]["selected"] = set.is_selected(&a.id).into();
             f
         })
@@ -460,6 +617,16 @@ pub fn register(r: &mut Registry) {
             Menu::Edit,
             schema(&[IDS], json!({"force": {"type": "boolean", "description": "Also delete locked annotations."}}), &[]),
             |v, args| {
+                if args["ids"].is_null()
+                    && let Some((id, index)) = v.picked_point()
+                {
+                    return remove_point(v, &id, index);
+                }
+                // Delete pressed twice for one point.
+                if args["ids"].is_null() && v.picked_point_went() {
+                    v.notify("One point was removed. Pick another to remove it too. To delete the whole set, select it again first".into());
+                    return Ok(json!({ "deleted": 0 }));
+                }
                 let ids = ids_arg(args, v);
                 let force = args["force"].as_bool().unwrap_or(false);
                 let set = need_annotations(v)?;
@@ -478,7 +645,7 @@ pub fn register(r: &mut Registry) {
         .shortcut(none, Key::Backspace)
         .needs_slide()
         .requires(Permission::Annotate)
-        .describe("Delete annotations (the selection by default). Locked ones are kept unless force is set."),
+        .describe("Delete annotations (the selection by default). Locked ones are kept unless force is set. With no ids, while one point of a set of points is picked by itself, only that point goes."),
     );
     r.add(
         Command::new(
@@ -489,6 +656,7 @@ pub fn register(r: &mut Registry) {
                 if let Some(s) = v.annotations_mut() {
                     s.select_all();
                 }
+                v.pick_point(None);
             },
         )
         .shortcut(cmd, Key::A)
@@ -522,7 +690,7 @@ pub fn register(r: &mut Registry) {
         )
         .shortcut(none, Key::Escape)
         .hidden()
-        .describe("Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells."),
+        .describe("Step back once: end the shape being drawn, where an outline with corners enough is kept; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells."),
     );
 
     // ---- Tools ----
@@ -555,7 +723,7 @@ pub fn register(r: &mut Registry) {
             Tool::Polygon,
             "Polygon",
             Key::P,
-            "Polygon tool: click vertices, then double-click or click the first vertex to close; or drag freehand.",
+            "Polygon tool: click vertices, then double-click, press Enter or click the first vertex to close; or drag freehand. Stopping closes it too, and Undo takes back the last vertex.",
         ),
         (
             Tool::Polyline,
@@ -980,7 +1148,8 @@ pub fn register(r: &mut Registry) {
             Menu::Annotate,
             json!({"type": "object", "properties": {
                 "ids": {"type": "array", "items": {"type": "string"}, "description": "Ids to select; empty clears the selection."},
-                "toggle": {"type": "boolean", "description": "Add or remove these from the current selection instead of replacing it."}
+                "toggle": {"type": "boolean", "description": "Add or remove these from the current selection instead of replacing it."},
+                "point": {"type": "integer", "minimum": 0, "description": "Of one set of points, also pick this point by itself, counted from 0: edit.delete then removes only it."}
             }, "required": ["ids"]}),
             |v, args| {
                 let ids = ids_arg(args, v);
@@ -992,7 +1161,9 @@ pub fn register(r: &mut Registry) {
                 } else {
                     set.select(&ids);
                 }
-                Ok(json!({ "selected": set.selected_ids() }))
+                let selected = json!({ "selected": set.selected_ids() });
+                v.pick_point(args["point"].as_u64().map(|i| i as usize));
+                Ok(selected)
             },
         )
         .hidden()
@@ -1215,6 +1386,50 @@ pub fn register(r: &mut Registry) {
         .needs_slide()
         .requires(Permission::Annotate)
         .describe("Move annotations (the selection by default) by dx, dy slide pixels. Locked ones stay put."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.move-point",
+            "Move one point",
+            Menu::Annotate,
+            json!({"type": "object", "properties": {
+                "id": {"type": "string", "description": "The set of points."},
+                "point": {"type": "integer", "minimum": 0, "description": "Which of its points, counted from 0."},
+                "to": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[x, y] in level-0 slide pixels."}
+            }, "required": ["id", "point", "to"]}),
+            |v, args| {
+                let (id, index) = point_arg(args, v)?;
+                let at = |i: usize| args["to"][i].as_f64().ok_or("to must be [x, y]");
+                let to = [at(0)?, at(1)?];
+                off_slide(v, &patina_core::Shape::Points(vec![to]))?;
+                let n = edit_points(v, &id, index, "Move point", |p| p[index] = to)?;
+                v.pick_point(Some(index));
+                Ok(json!({ "id": id, "points": n }))
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .requires(Permission::Annotate)
+        .describe("Move one point of a set of points; the others stay."),
+    );
+    r.add(
+        Command::with_args(
+            "objects.remove-point",
+            "Remove one point",
+            Menu::Annotate,
+            json!({"type": "object", "properties": {
+                "id": {"type": "string", "description": "The set of points; by default the one with a point picked by itself."},
+                "point": {"type": "integer", "minimum": 0, "description": "Which of its points, counted from 0."}
+            }}),
+            |v, args| {
+                let (id, index) = point_arg(args, v)?;
+                remove_point(v, &id, index)
+            },
+        )
+        .hidden()
+        .needs_slide()
+        .requires(Permission::Annotate)
+        .describe("Remove one point of a set of points; the others stay. The last one takes the set with it."),
     );
     r.add(
         Command::with_args(
@@ -1517,7 +1732,7 @@ pub fn register(r: &mut Registry) {
     r.add(
         Command::with_args(
             "state.action-log",
-            "Action log",
+            "Read the action log",
             Menu::View,
             json!({"type": "object", "properties": {"limit": {"type": "integer", "description": "Most recent entries to return (default 50)."}}}),
             |v, args| {

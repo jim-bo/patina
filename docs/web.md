@@ -46,7 +46,10 @@ along the bottom. Each place comes back as you left it: Projects at the
 open project, and Viewer at the same slide and view. **Work** lists the
 notes that mention you and the cases handed to you, and opens their slides. A check that a workflow asks for, such
 as [slide QC](workflows.md#slide-qc)'s accept, rescan or exclude, is answered there,
-under **Review**; PHI decision sheets are signed off in the Mac app.
+under **Review**; PHI decision sheets are signed off in the Mac app. On a slide that
+is marked for patient information (PHI), **Look**, **Review** and **Find anything**
+say what kind of thing the check found, never the value, and that it is
+decided there.
 
 People who may change a project organise it on its page, as in the Mac app:
 its name, description and group; datasets and tags, which also choose what
@@ -84,7 +87,10 @@ other) and
 **Review** (what a workflow asks about the slide, stepping through the annotations, and deciding the slide when
 a slide review is running). The task's contents are in one card on the
 left; the selected annotation's name, class, size and the cells inside it
-float on the right. The project's slides run along the bottom, the
+float on the right. Beside that count stands what it leaves out or was warned
+of: that cells were looked for in only part of the outline, and any
+[caution](analysis.md) of the run that found them. **In view** finds cells in
+the part of the slide that no card covers. The project's slides run along the bottom, the
 overview and zoom sit bottom right, and **Find anything** (Ctrl+K or ⌘K)
 at the top right searches slides, annotations and every command that works
 here; what needs the Mac app is grey and says so. **Undo** and **Redo** are
@@ -101,9 +107,16 @@ drawing the slide and nothing else, and every button runs a registry
 command through `window.patina`. `/app/` is the shell wherever the build
 has one (`scripts/build-web.sh` makes both); the classic version, drawn
 wholly in egui, is `/app/classic.html`, linked from the account menu, and
-`/app/shell/` still works. On a view-only site such as patina.bio nobody
+`/app/shell/` still works. In the classic version, menu items and buttons for
+what a browser can't do are grey and say **Needs the desktop app**: opening and
+saving files on your computer, adding slides, the slide library, guided demos
+and registration. On a view-only site such as patina.bio nobody
 signs in, and only Look, Cells and Compare are offered (see [A view-only
 site](view-only.md)).
+
+The bars at the top of Review count the annotations you have looked at since
+you opened the page; that an annotation has a class says nothing about it. A
+published outline is locked, so Review asks for a note if it is wrong.
 
 The Review task also holds the slide's notes. You can write one about the
 selected annotations, or about the part of the slide in view, reply to one,
@@ -115,6 +128,13 @@ moves two slides through a registration the project holds, lays one over
 the other with a see-through slider, and shows it through a lens; making
 a registration, the PHI decision sheet, slide QC and figures are in the
 Patina app only, not in the browser build.
+
+While the viewer is on its way (about 6 MB, on a first visit), a still preview of the
+image is in its place: a slide's small picture, then a few of its own tiles
+at the place and size at which the viewer will draw them (`web-shell/src/parts/Still.svelte`).
+A public example scan has its card's picture, unless the link names a slice. The
+page says **Preview** and how far along the viewer is. The browser build has its own
+profile in `Cargo.toml` (`web`), made for size except where pixels are worked on.
 
 `scripts/build-web.sh` builds both into `crates/patina-app/dist` (the shell
 under `shell/`); it needs Node 22 besides trunk. See
@@ -332,6 +352,15 @@ comes first in the page.
   `patina_page_state`, a JSON snapshot the UI thread keeps current (the
   place and every command's state), which `patina.js` reads four times a
   second.
+- On a view-only site the address also carries the channels someone chose,
+  `channels=0:0000ff,5:12ab9f` (number and colour, or `none`), once they
+  differ from what the slide opened with: nothing is saved there, so the link
+  and a reload are what keeps them. Brightness ranges are not in it.
+- Changes are saved a second after they are made. A page that goes sends what
+  is not saved yet as it leaves (`patina_leave`, a `fetch` with `keepalive`),
+  and one that goes out of sight saves at once (`patina_save_now`). Browsers
+  take only 64 KiB from a page that is leaving: with more, or after a save
+  that failed, the browser asks before it goes (`patina_may_leave`).
 - Multichannel tiles travel as `application/x-patina-channels`
   (`patina_core::wire`) with only the visible channels: tile URLs carry
   `?c=0,3,5`, which the server passes to `TileSource::tile_channels`.
@@ -375,7 +404,9 @@ comes first in the page.
   checks the cookie is HttpOnly and unreadable from script, lists and calls
   tools through `window.patina` and a stand-in `document.modelContext`, opens
   a project slide and a 16-bit multiplex slide (and fails if it stays dark or
-  any tile request fails), checks the address bar, reload and Back, takes
+  any tile request fails), presses every menu item that isn't grey in an empty
+  project and on a slide (and fails if one can't be done there), checks the
+  address bar, reload and Back, takes
   screenshots, draws an annotation and finds it on the server, checks a
   forged write is refused, uses the accessible layer from the keyboard
   (disabled and pressed states included), signs out, opens a spent link,

@@ -23,6 +23,17 @@ pub const KEY_AT: &str = "review.at";
 pub const KEY_ORDER: &str = "review.order";
 /// The tag a queue uses when none is given.
 pub const DEFAULT_TAG: &str = "needs-review";
+
+/// A tag as people read it: [`DEFAULT_TAG`] says what the review is for, or it
+/// passes for the outcome of slide QC. `web-shell/src/lib/phi.js` has the
+/// same for the browser.
+pub fn tag_words(tag: &str) -> String {
+    if tag.eq_ignore_ascii_case(DEFAULT_TAG) {
+        format!("{tag} (patient information)")
+    } else {
+        tag.to_owned()
+    }
+}
 /// Annotations of this class are exported as redaction regions.
 pub const REDACT_CLASS: &str = "Redact";
 /// The class given to imported candidate regions that have none.
@@ -333,6 +344,12 @@ mod tests {
                 .collect(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_review_tag_says_what_it_is_for() {
+        assert_eq!(tag_words(DEFAULT_TAG), "needs-review (patient information)");
+        assert_eq!(tag_words("QC"), "QC");
     }
 
     #[test]

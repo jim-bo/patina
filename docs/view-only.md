@@ -305,7 +305,7 @@ server image as the site's tile server.
 Besides its own examples, the site shows the slides of every dataset in the
 [data catalog](datasets.md) under CC0 or CC BY: 78,976 slides in 74 datasets
 (December 2026). Datasets for non-commercial use only and those that state no
-licence are left out. Scans are not listed; someone signed in can add
+licence [do not open here](#datasets-that-dont-open-on-the-site). Scans are not listed; someone signed in can add
 [those of a slide's patient](#scans-of-the-catalogs-patients) to a project of their own.
 `/app/#/catalog` lists the datasets, and a
 dataset's page its slides, with its licence and citation. Both have filters
@@ -318,7 +318,7 @@ stored for them: when such a slide is opened, the Worker (`src/outlines.js`)
 reads the published file from the dataset's bucket and answers with the same
 features the apps make. Masks and slide labels are only listed.
 
-Nothing about them is in the snapshot. `scripts/catalog.py` writes the lists
+Nothing about the slides is in the snapshot. `scripts/catalog.py` writes the lists
 from `catalog/` into `public/catalog-data/` when the site is deployed (33 MB
 of static files, a second's work), and the Worker (`src/catalog.js`) answers
 the viewer from those: a page of 60 slides is a read-only project with the id
@@ -330,6 +330,29 @@ next deploy. An `s3` dataset needs its lock in `catalog/locks/`.
 A catalog slide's tiles come from its tile pack, else from single tiles kept
 in R2, else from the tile server, within the limits below. A slide that has
 no pack yet still opens, but its first view waits for the tile server.
+
+### Datasets that don't open on the site
+
+The catalog also lists the other slide datasets that the desktop app opens: 114 in
+December 2026. They come after the ones that open here, under **For the desktop
+app**, and a filter tells them apart:
+
+- **Download required**: the slides are inside zip files, are sent only by IBM Aspera,
+  are of a kind that can't be read in parts, or are Xenium or Visium HD runs that were
+  not prepared for the site. ACROBAT is one.
+- **Desktop app only**: the app reads them from the publisher, but this site does not.
+  Their licence is for non-commercial use only or not stated, or the archive that
+  keeps them limits how often it may be read.
+
+Such a dataset's page has its description, licence and citation, says why it doesn't
+open and how large it is, and gives the steps to get it with Patina on a computer. The
+first is a link, `patina://catalog/ID`, that shows the dataset in the desktop app's Data
+catalog. It downloads nothing. It needs version 0.2.5 or later. On
+a phone, **Send this page** passes the link on. Nothing of these datasets is stored
+or shown: `scripts/catalog.py` writes only what the catalog says about them, under
+`elsewhere` in `datasets.json`. An agent's `find_slides` gives them as
+`desktop_app_only`. Datasets that hold only scans are not listed yet
+([#951](https://github.com/jim-bo/patina/issues/951)).
 
 ### Scans of the catalog's patients
 
@@ -358,13 +381,14 @@ pictures in a project too: the browser reads one slice near the middle of each
 scan on screen, about half a megabyte, and draws it small
 (`web-shell/src/lib/scanpicture.js`). The site keeps and serves none.
 
-### Xenium runs
+### Xenium and Visium HD runs
 
-The site shows the [Xenium runs](xenium.md) in `deploy/cloudflare/xenium.tsv`: their image, the
-outlines of their cells, and the cells coloured by any gene of the panel. The dataset's page in the
-catalog says how many of its runs open here. The others open in the Mac app.
+The site shows the [Xenium runs](xenium.md) in `deploy/cloudflare/xenium.tsv` and the Space Ranger 4+
+[Visium HD runs](visium-hd.md) in `deploy/cloudflare/visium-hd.tsv`: their image (multiplex fluorescence
+for Xenium, full-size H&E for Visium HD), the outlines of their cells, and the cells coloured by any gene.
+The dataset's page in the catalog says how many of its runs open here. The others open in the desktop app.
 
-A run is not read when somebody looks at it, because its publisher offers one archive of up to 40 GB.
+A run is not read when somebody looks at it, because its publisher offers archives of up to 40 GB.
 `patina-server pack-tiles` prepares it beforehand and writes two files, which are kept in R2:
 
 - `packs/overview/VERSION/IMAGE.pack`: its tiles, as for any slide, but of every level
@@ -374,21 +398,30 @@ A run is not read when somebody looks at it, because its publisher offers one ar
 
 The Worker (`src/cells.js`) answers each request with one range of that file, passed on as it is stored.
 The tile server is never asked, so a run costs storage and nothing per look. The browser colours the
-cells itself: choosing a gene fetches that gene's counts only, 2 to 4 KB for a typical one.
+cells itself: choosing a gene fetches that gene's counts only (2 to 4 KB for a typical Xenium gene;
+about 5 KB on average and at most 65 KB on the 38,993-cell Visium HD breast cancer run).
 
 To add a run:
 
-1. Put its line in `xenium.tsv`. Its dataset has to be under CC0 or CC BY.
-2. Start the workflow *Prepare Xenium runs* from the Actions tab with **run** ticked, or run
+1. Put its line in `deploy/cloudflare/xenium.tsv` or `deploy/cloudflare/visium-hd.tsv`. Its dataset has to be under CC0 or CC BY.
+2. Start the workflow *Prepare spatial runs (Xenium and Visium HD)* from the Actions tab with **run** ticked, or run
    `node deploy/cloudflare/scripts/prepare-xenium.mjs --bucket NAME --run` with R2's keys
-   ([Preparing the catalog](#preparing-the-catalog)). Without `run` it lists what is missing.
+   ([Preparing the catalog](#preparing-the-catalog)). Pass `--dataset visium-hd-10x` to prepare only Visium HD runs.
+   Without `run` it lists what is missing.
 3. Deploy the site.
 
-The lung run has 150,365 cells. Its tiles take 118 MB of storage and its cells and genes 15 MB, where the publisher's
+The Xenium lung run has 150,365 cells. Its tiles take 118 MB of storage and its cells and genes 15 MB, where the publisher's
 files take 1.1 GB. On a phone-sized screen at 10 Mbit/s, with the viewer already loaded, the image is there
-after 2.5 seconds and the cells after 10 (7.7 MB). A gene takes 0.6 seconds (at most 0.1 MB). These were measured in Chromium
-on a computer with four processor cores, against a local copy of the site (December 2026).
-`e2e/shell/xenium.mjs` measures it and checks the counts of a small made-up run.
+after 2.5 seconds and the cells after 10 (7.7 MB). A gene takes 0.6 seconds (at most 0.1 MB).
+
+The Visium HD fresh-frozen breast cancer run (`Visium_HD_FF_Human_Breast_Cancer`) has 38,993 cells and
+18,132 genes. Its H&E tiles (6 levels, 1,253 tiles) take 160 MB of storage and its cells and all 18,132
+genes 99 MB (3.0 MB outlines, 0.32 MB measurements, 0.25 MB gene list, 85 KB header fitting in one initial
+range read), where the publisher's files take 3.1 GB. On a phone-sized screen at 10 Mbit/s, with the viewer
+already loaded, the H&E image is there after 1.5 seconds (0.19 MB), the cells and gene list after 7.2 seconds
+(6.2 MB), and EPCAM's counts are 10 KB. These were measured in Chromium on a computer with four processor
+cores, against a local copy of the site (December 2026). `e2e/shell/xenium.mjs` and `e2e/shell/visium-hd.mjs`
+measure them and check the counts of small made-up runs (including Visium HD's uncounted outlines).
 
 The daily clean-up leaves these files alone. A run can't be added to a project of one's own yet,
 and single transcripts are not on the site.
@@ -536,7 +569,7 @@ plan's included hours (`tiles/cost.js`), so it should stop early rather than
 late. It covers tile servers only: storage has the limits above, and requests
 have none but the visitor's. Set a budget alert in the Cloudflare dashboard as
 well. The example slides are under the money limit too, but the clean-up never
-deletes their tiles or counts them, nor those of the Xenium runs.
+deletes their tiles or counts them, nor those of the Xenium and Visium HD runs.
 
 ## The tile server
 
@@ -645,7 +678,13 @@ is kept under a hash of the code it is built from
 runs. The tile server is deployed only when its image or the files in
 `tiles/` changed (`scripts/tiles.mjs` compares a fingerprint with the live
 one). It ends by checking the live site (`scripts/check-live.mjs`): the new
-pages are served, and the tile server makes a tile.
+pages are served, people can sign in, and the tile server makes a tile.
+
+Cloudflare can take GitHub's machine for a bot and answer every request in
+place of the site (403 with `cf-mitigated: challenge`). The check can't see the
+site then. It asks Cloudflare whether the Worker deployed just now serves
+everyone and has its `ACCOUNTS_SECRET`, passes if so, and leaves a warning that
+names what nobody has looked at. Open the site in a browser after such a run.
 
 ### Headers
 
@@ -656,6 +695,10 @@ what it answers itself (`HEADERS` in `src/worker.js`); `public/_headers` holds
 the same for the files Cloudflare serves without it. Change the two together:
 a test compares them. To show the viewer in a frame on a site of your own,
 take `X-Frame-Options` out and name that site in `frame-ancestors`.
+
+`public/_headers` also has browsers keep the viewer and the shell's scripts for a
+year, as their names change with their content. The Worker takes that back for a
+file that isn't there: Cloudflare would let browsers remember the absence as long.
 
 ### Setting it up, start to finish
 
@@ -735,8 +778,8 @@ it runs. With `"detection"` in its settings people can
 machine of its own that is there for about a minute. Who may sign in is in a settings file kept outside the repository; to
 change it, edit the file and run the script again.
 
-In the page, a visitor gets a **Sign in** button. Someone signed in has **My
-projects** on Home, where they make one. They tick slides in the data catalog,
+A visitor gets a **Sign in** button, on the front page and in the app, and on an
+open image in its menu. Someone signed in has **My projects** on Home, where they make one. They tick slides in the data catalog,
 which remembers the project they came from, or pick *Add to my project* on an
 open one. They organise their projects as on any server: names, datasets, tags,
 and removing slides, with a trash. Where a slide's patient has scans, the slide
@@ -802,10 +845,12 @@ the workflow.
 ## Usage counts
 
 Two things count visitors, and neither sets a cookie, keeps an IP address
-or gives anyone an id. The site tells visitors what is counted at
-`/privacy/` (`public/privacy/index.html`), and its terms at `/terms/`; the
-front page, the quick look and the web viewer link to them. Change that
-page in the same commit as anything counted here. The words are a draft
+or gives anyone an id. The site tells visitors what is counted, and what is
+kept for people who sign in, at `/privacy/` (`public/privacy/index.html`),
+and its terms at `/terms/`; the front page, the quick look and the web viewer
+link to them. Change those pages in the same commit as anything counted here,
+and as anything [accounts](#accounts) keep, set in the browser or pass to
+another company (`test/privacy.test.js` checks the main ones). The words are a draft
 that no lawyer has read, and whether a notice is enough, without asking
 first, depends on where visitors are: check before relying on it. **If you
 deploy this site yourself, rewrite both pages**: they speak for patina.bio.

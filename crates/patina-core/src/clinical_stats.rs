@@ -2,8 +2,8 @@
 //! many have each value of the shared fields, and how long they lived.
 //!
 //! A finer choice counts under the one it is a part of: stage IIIA under
-//! III. A patient whose samples have different values counts under each. No
-//! value is ever filled in: who has none stated is counted apart.
+//! III. A patient whose samples have different values counts under each, but
+//! only the slides of the samples that fit are among those shown. No value is ever filled in: who has none stated is counted apart.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::clinical::{
     self, Choice, Field, Kind, Level, Origin, Patient, Row, Table, Value, fields, same,
 };
+use crate::clinical_import;
 use crate::measured::{self, Measures};
+use crate::project::SlideId;
 use crate::terms;
 
 /// The fields survival is worked out from.
@@ -195,10 +197,14 @@ fn one_number(p: &Patient, id: &str) -> Option<f64> {
 
 impl Filter {
     fn passes(&self, p: &Patient) -> bool {
+        self.takes(&values(p, &self.field))
+    }
+
+    /// Whether any of these values of the field fits.
+    fn takes(&self, has: &[&str]) -> bool {
         let Some(f) = field(&self.field) else {
             return false;
         };
-        let has = values(p, &self.field);
         if has.is_empty() {
             return self.missing;
         }
@@ -232,6 +238,37 @@ impl Who {
         let text = self.text.trim();
         (text.is_empty() || p.id.to_lowercase().contains(&text.to_lowercase()))
             && self.filters.iter().all(|f| f.field == but || f.passes(p))
+    }
+
+    /// The slides to show of a patient who fits. Where a field is stated for
+    /// the samples and not for the patient, a slide goes by its own sample:
+    /// a biopsy graded normal is not shown for the patient's other biopsy
+    /// with dysplasia.
+    pub fn slides<'a>(&self, p: &'a Patient) -> Vec<&'a SlideId> {
+        let stated = |v: &'a Value, field: &str| {
+            let fits = v.field == field;
+            v.value.as_deref().filter(|_| fits)
+        };
+        let by_sample: Vec<&Filter> = self
+            .filters
+            .iter()
+            .filter(|f| {
+                let has = |all: &'a [Value]| all.iter().any(|v| stated(v, &f.field).is_some());
+                !has(&p.values) && p.samples.iter().any(|s| has(&s.values))
+            })
+            .collect();
+        let fits = |slide: &SlideId| {
+            by_sample.iter().all(|f| {
+                let own: Vec<&str> = p
+                    .samples
+                    .iter()
+                    .filter(|s| s.slides.contains(slide))
+                    .flat_map(|s| s.values.iter().filter_map(|v| stated(v, &f.field)))
+                    .collect();
+                f.takes(&own)
+            })
+        };
+        p.slides.iter().filter(|s| fits(s)).collect()
     }
 
     pub fn everyone(&self) -> bool {
@@ -293,6 +330,7 @@ impl Who {
 /// How many patients: all of the project's, and those who fit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = PatientCount))]
 pub struct Count {
     pub all: usize,
     pub fit: usize,
@@ -389,12 +427,85 @@ pub struct Summary {
     pub patients: Count,
     pub slides: Count,
     pub scans: Count,
+    /// The names that several patients of a project have. Each of them
+    /// counts, though they may be one person.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub namesakes: Vec<Namesakes>,
     /// The fields anyone has a value for.
     pub charts: Vec<Chart>,
     /// `None` where nobody has a follow-up time.
     pub survival: Option<Survival>,
     /// The patients with a number in both of the fields asked for.
     pub points: Vec<Point>,
+}
+
+/// Patients of a project who have the same name, each from another study.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Namesakes {
+    pub id: String,
+    /// Their studies, one for each patient; empty for no study.
+    pub studies: Vec<String>,
+}
+
+/// The names that several of these patients have, each from another study.
+pub fn namesakes<'a>(people: impl IntoIterator<Item = &'a Patient>) -> Vec<Namesakes> {
+    let mut out: BTreeMap<String, Namesakes> = BTreeMap::new();
+    for p in people.into_iter().filter(|p| !p.namesakes.is_empty()) {
+        let all = out.entry(same(&p.id)).or_insert_with(|| Namesakes {
+            id: p.id.clone(),
+            studies: Vec::new(),
+        });
+        if !all.studies.contains(&p.study) {
+            all.studies.push(p.study.clone());
+        }
+    }
+    let mut out: Vec<Namesakes> = out.into_values().filter(|n| n.studies.len() > 1).collect();
+    for n in &mut out {
+        // Images of no study last, as people say it.
+        n.studies
+            .sort_by(|a, b| (a.is_empty(), a).cmp(&(b.is_empty(), b)));
+    }
+    out.sort_by(|a, b| natural(&a.id, &b.id));
+    out
+}
+
+/// What a study is called in a sentence about where a patient comes from.
+pub fn study_said(study: &str) -> &str {
+    if study.is_empty() {
+        "no public study"
+    } else {
+        study
+    }
+}
+
+/// What to say of the patients who share a name, or nothing.
+pub fn namesakes_said(all: &[Namesakes]) -> Option<String> {
+    let one = |s: &String| format!("one from {}", study_said(s));
+    let who = match all {
+        [] => return None,
+        [n] => format!(
+            "{} patients here are named {}: {}. They may be the same person.",
+            n.studies.len(),
+            n.id,
+            n.studies.iter().map(one).collect::<Vec<_>>().join(", ")
+        ),
+        _ => {
+            let names: Vec<&str> = all.iter().take(3).map(|n| n.id.as_str()).collect();
+            let more = match all.len() - names.len() {
+                0 => String::new(),
+                n => format!(" and {n} more"),
+            };
+            format!(
+                "{} names here are each used by more than one patient, from different studies: {}{more}. They may be the same people.",
+                all.len(),
+                names.join(", ")
+            )
+        }
+    };
+    Some(format!(
+        "{who} Patina can't tell, so it counts each as a patient. The images of one name are together where images are listed by patient."
+    ))
 }
 
 /// A patient by two numbers.
@@ -700,6 +811,7 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
         patients: Count::of(people.iter().map(|p| (*p, who.fits(p, "")))),
         slides: Count::default(),
         scans: Count::default(),
+        namesakes: namesakes(people.iter().copied().filter(|p| who.fits(p, ""))),
         charts: study
             .into_iter()
             .chain(asked.filter_map(|id| known(id, &people)))
@@ -711,12 +823,11 @@ pub fn summary(people: &[Patient], who: &Who, ask: &Ask) -> Summary {
     };
     for p in &people {
         let fit = who.fits(p, "");
-        for (c, n) in [
-            (&mut out.slides, p.slides.len()),
-            (&mut out.scans, p.scans.len()),
-        ] {
-            c.all += n;
-            c.fit += if fit { n } else { 0 };
+        out.slides.all += p.slides.len();
+        out.scans.all += p.scans.len();
+        if fit {
+            out.slides.fit += who.slides(p).len();
+            out.scans.fit += p.scans.len();
         }
     }
     out.survival = survival(&people, who, &ask.by, &out.charts);
@@ -775,6 +886,14 @@ pub fn find(people: Vec<Patient>, who: &Who, sort: &str, down: bool) -> Vec<Pati
     out
 }
 
+/// For each of these patients, the ids of the slides that fit ([`Who::slides`]).
+pub fn fitting(shown: &[&Patient], who: &Who) -> serde_json::Value {
+    shown
+        .iter()
+        .map(|p| serde_json::json!(who.slides(p)))
+        .collect()
+}
+
 /// Names in the order people expect: P2 before P10.
 fn natural(a: &str, b: &str) -> Ordering {
     let parts = |s: &str| {
@@ -801,18 +920,103 @@ fn natural(a: &str, b: &str) -> Ordering {
     parts(a).cmp(&parts(b)).then_with(|| a.cmp(b))
 }
 
+/// The shared field for treatment before surgery or sampling.
+pub const PRIOR_TREATMENT: &str = "prior-treatment";
+/// What a "no" there leaves open, to say beside it.
+pub const PRIOR_TREATMENT_NO: &str = "Says nothing about later treatment";
+
+/// Whether these rows say that the patient was treated: a column about
+/// treatment, by its name or its table's, has a value that isn't a kind of
+/// "no" or "not known".
+fn treated(t: &Table, rows: &[&Row]) -> bool {
+    const ABOUT: [&str; 7] = [
+        "treatment",
+        "therap",
+        "chemo",
+        "radiation",
+        "drug",
+        "regimen",
+        "agents",
+    ];
+    const NOTHING: [&str; 17] = [
+        "",
+        "no",
+        "n",
+        "none",
+        "never",
+        "false",
+        "0",
+        "-",
+        "na",
+        "nan",
+        "null",
+        "unknown",
+        "not reported",
+        "not applicable",
+        "not available",
+        "not evaluated",
+        "untreated",
+    ];
+    let about = |s: &str| {
+        let s = s.to_lowercase();
+        ABOUT.iter().any(|w| s.contains(w))
+    };
+    let says = |i: usize| {
+        rows.iter().any(|r| {
+            let v = r.values[i].to_lowercase();
+            let v = v.trim_matches(|c: char| !c.is_alphanumeric());
+            !NOTHING.contains(&v) && !v.starts_with("not ") && v != "n/a"
+        })
+    };
+    let prior = |h: &str| {
+        let mapped = t
+            .columns
+            .iter()
+            .any(|c| c.source == h && c.field == PRIOR_TREATMENT);
+        let h = h.to_lowercase();
+        // Nor what is given for another disease.
+        const OTHER: [&str; 6] = [
+            "prior",
+            "neoadjuvant",
+            "reflux",
+            "diabetes",
+            "risk",
+            "haart",
+        ];
+        mapped || OTHER.iter().any(|w| h.contains(w))
+    };
+    t.headers
+        .iter()
+        .enumerate()
+        .any(|(i, h)| about(h) && !prior(h) && says(i))
+}
+
 /// What a table says about a patient or a sample, as it was published.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Published {
     pub table: String,
     pub origin: Origin,
+    /// What to know before trusting the table, where Patina knows it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     /// Empty in a table of patients.
     pub sample: String,
     /// Measured by Patina on the scan or slide that `values` names, not
     /// published by anyone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub measured: bool,
+    /// Names a treatment the patient had, or says that they had one, apart
+    /// from what the shared field for treatment before surgery or sampling
+    /// already says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub treatments: bool,
+    /// The scan or slide it was measured on, by its key or id, and the
+    /// column of `values` that gives its name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image_column: String,
     /// Column and value, without the empty ones. Of several rows, those that
     /// are the same in all.
     pub values: Vec<(String, String)>,
@@ -825,24 +1029,41 @@ pub struct Published {
 }
 
 impl Published {
-    fn of(t: &Table, sample: &str, rows: &[&Row]) -> Published {
+    fn of(t: &Table, sample: &str, rows: &[&Row], patient: &Patient) -> Published {
         let mut out = Published {
             table: t.name.clone(),
             origin: t.origin.clone(),
+            notes: clinical_import::published()
+                .iter()
+                .find(|p| p.id == t.id && p.name == t.name)
+                .map(|p| p.notes.clone())
+                .unwrap_or_default(),
             sample: sample.to_owned(),
             measured: t.measured.is_some(),
+            treatments: t.measured.is_none() && treated(t, rows),
+            image: String::new(),
+            image_column: String::new(),
             values: Vec::new(),
             columns: Vec::new(),
             rows: Vec::new(),
         };
         let mut differ = Vec::new();
+        let units = t.measured.as_ref().map(|m| &m.units);
         for (i, h) in t.headers.iter().enumerate() {
+            let unit = units.and_then(|u| u.get(h)).filter(|u| !u.is_empty());
+            let h = unit.map_or_else(|| h.clone(), |u| format!("{h} ({u})"));
             let first = &rows[0].values[i];
             if rows.iter().any(|r| r.values[i] != *first) {
                 differ.push(i);
-                out.columns.push(h.clone());
+                out.columns.push(h);
+            } else if t.measured.as_ref().is_some_and(|m| m.scan_column == h) {
+                // The table keeps the id, because a name can change.
+                let name = patient.name_of(first.trim()).to_owned();
+                out.image = first.trim().to_owned();
+                out.image_column.clone_from(&h);
+                out.values.push((h, name));
             } else if !first.trim().is_empty() {
-                out.values.push((h.clone(), first.clone()));
+                out.values.push((h, first.clone()));
             }
         }
         // Rows without any difference are still that many rows.
@@ -888,7 +1109,11 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
                 None => groups.push((sample, vec![r])),
             }
         }
-        out.extend(groups.iter().map(|(s, rows)| Published::of(t, s, rows)));
+        out.extend(
+            groups
+                .iter()
+                .map(|(s, rows)| Published::of(t, s, rows, patient)),
+        );
     }
     out
 }
@@ -896,14 +1121,16 @@ pub fn published(tables: &[Table], patient: &Patient) -> Vec<Published> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clinical::Place;
+    use crate::clinical::{Column, Place, Sample};
 
     fn person(id: &str, values: &[(&str, &str)]) -> Patient {
         Patient {
             id: id.into(),
             study: String::new(),
+            namesakes: Vec::new(),
             slides: vec![id.into()],
             scans: Vec::new(),
+            names: Default::default(),
             values: values
                 .iter()
                 .map(|(f, v)| Value {
@@ -920,8 +1147,43 @@ mod tests {
                 .collect(),
             samples: Vec::new(),
             measured: Vec::new(),
+            unchecked: Default::default(),
             projects: Vec::new(),
         }
+    }
+
+    #[test]
+    fn patients_who_share_a_name_are_said() {
+        let of = |id: &str, study: &str, other: &[&str]| Patient {
+            study: study.into(),
+            namesakes: other.iter().map(|s| (*s).into()).collect(),
+            ..person(id, &[])
+        };
+        let mut all = vec![
+            of("P2", "", &["one"]),
+            of("P1", "", &[]),
+            of("p2", "one", &[""]),
+        ];
+        let count = |all: &[Patient]| summary(all, &Who::default(), &Ask::default()).namesakes;
+        let n = count(&all);
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert_eq!(n[0].studies, ["one", ""]);
+        let said = namesakes_said(&n).unwrap();
+        assert!(
+            said.starts_with(
+                "2 patients here are named P2: one from one, one from no public study. They may be"
+            ),
+            "{said}"
+        );
+        // With one of the studies chosen, nobody is counted twice.
+        let mut who = Who::default();
+        who.toggle(STUDY, "one");
+        assert_eq!(summary(&all, &who, &Ask::default()).namesakes, []);
+        all.extend([of("P10", "", &["one"]), of("P10", "one", &[""])]);
+        let said = namesakes_said(&count(&all)).unwrap();
+        assert!(said.starts_with("2 names here"), "{said}");
+        assert!(said.contains("studies: P2, P10. They"), "{said}");
+        assert_eq!(namesakes_said(&count(&all[1..2])), None);
     }
 
     fn people() -> Vec<Patient> {
@@ -1050,6 +1312,41 @@ mod tests {
     }
 
     #[test]
+    fn a_samples_value_chooses_only_its_own_slides() {
+        let mut p = person("P1", &[("sex", "female")]);
+        p.slides = ["a", "a2", "b", "c", "d"].map(SlideId::from).to_vec();
+        let sample = |id: &str, slides: &[&str], values: &[(&str, &str)]| Sample {
+            id: id.into(),
+            slides: slides.iter().map(|s| (*s).into()).collect(),
+            values: person("", values).values,
+        };
+        p.samples = vec![
+            sample("A", &["a", "a2"], &[("diagnosis", "normal")]),
+            sample("B", &["b"], &[("diagnosis", "moderate dysplasia")]),
+            sample("C", &["c"], &[]),
+        ];
+        let mut who = Who::default();
+        let shown = |who: &Who, p: &Patient| who.slides(p).into_iter().cloned().collect::<Vec<_>>();
+        assert_eq!(shown(&who, &p).len(), 5, "no filter");
+        who.toggle("diagnosis", "Moderate dysplasia");
+        assert_eq!(shown(&who, &p), ["b"]);
+        let sum = summary(std::slice::from_ref(&p), &who, &Ask::default());
+        assert_eq!(
+            (sum.patients.fit, sum.slides.all, sum.slides.fit),
+            (1, 5, 1)
+        );
+        // What is stated for the patient holds for every slide.
+        who.toggle("sex", "female");
+        assert_eq!(shown(&who, &p), ["b"]);
+        who.toggle("diagnosis", "Moderate dysplasia");
+        assert_eq!(shown(&who, &p).len(), 5);
+        // Slides whose sample says nothing.
+        who.toggle("diagnosis", "Normal");
+        who.toggle_missing("diagnosis");
+        assert_eq!(shown(&who, &p), ["a", "a2", "c", "d"]);
+    }
+
+    #[test]
     fn not_stated_is_chosen_only_when_asked_for() {
         let n = |w: &Who| find(people(), w, "", false).len();
         assert_eq!(n(&stage(&["I"], false)), 2);
@@ -1102,6 +1399,43 @@ mod tests {
         assert_eq!(ids("age", true)[0], "P1");
         assert_eq!(ids("stage", false).last().unwrap(), "P4");
         assert_eq!(ids("stage", true).last().unwrap(), "P4");
+    }
+
+    #[test]
+    fn a_table_of_treatments_is_known_from_one_that_names_none() {
+        let says = |headers: &[&str], rows: &[&[&str]]| {
+            let t = Table {
+                id: "t".into(),
+                name: "HTAN: treatments".into(),
+                headers: headers.iter().map(|h| (*h).to_owned()).collect(),
+                rows: rows
+                    .iter()
+                    .map(|r| Row {
+                        patient: "P1".into(),
+                        sample: String::new(),
+                        values: r.iter().map(|v| (*v).to_owned()).collect(),
+                    })
+                    .collect(),
+                columns: vec![Column {
+                    source: "Prior_Treatment".into(),
+                    field: PRIOR_TREATMENT.into(),
+                    ..Column::default()
+                }],
+                ..Table::default()
+            };
+            published(&[t], &person("P1", &[]))[0].treatments
+        };
+        let names = ["Treatment_Type", "Therapeutic_Agents"];
+        assert!(says(&names, &[&["Chemotherapy", "Oxaliplatin"]]));
+        assert!(says(&names, &[&["", ""], &["", "Bevacizumab"]]));
+        // As some studies publish it: a row, and nothing in it.
+        assert!(!says(&names, &[&["Not Reported,", ""]]));
+        assert!(!says(&["radiation_therapy"], &[&["NO"]]));
+        assert!(says(&["radiation_therapy"], &[&["YES"]]));
+        // What the shared field says already, and what is no treatment.
+        assert!(!says(&["Prior_Treatment"], &[&["yes"]]));
+        assert!(!says(&["Diabetes_Treatment_Type"], &[&["Insulin"]]));
+        assert!(!says(&["Stage"], &[&["III"]]));
     }
 
     #[test]
@@ -1167,6 +1501,36 @@ mod tests {
         let twice = vec![row("", &["IHC", "", "3+"]); 2];
         let twice = published(&[table(Level::Patient, twice)], &p);
         assert_eq!((twice.len(), twice[0].rows.len()), (1, 2));
+
+        // A measured number is nothing without its unit.
+        let measured = crate::clinical::Measured {
+            units: [("Result".to_owned(), "mm²".to_owned())].into(),
+            ..Default::default()
+        };
+        let sized = Table {
+            measured: Some(measured),
+            ..table(Level::Patient, vec![row("", &["", "", "3"])])
+        };
+        let sized = Published::of(&sized, "", &[&sized.rows[0]], &p);
+        assert_eq!(sized.values, [("Result (mm²)".into(), "3".into())]);
+
+        // Issue 965: a person knows a slide by its name, not by its id.
+        let on = Table {
+            measured: Some(crate::clinical::Measured {
+                scan_column: "Method".into(),
+                ..Default::default()
+            }),
+            ..table(Level::Patient, vec![row("", &["2", "", "3"])])
+        };
+        let named = Patient {
+            slides: vec!["2".into()],
+            names: [("2".to_owned(), "CRC-02.svs".to_owned())].into(),
+            ..person("P1", &[])
+        };
+        let shown = published(std::slice::from_ref(&on), &named).remove(0);
+        assert_eq!(shown.values[0], ("Method".into(), "CRC-02.svs".into()));
+        assert_eq!((&*shown.image, &*shown.image_column), ("2", "Method"));
+        assert_eq!(on.rows[0].values[0], "2", "the table keeps the id");
 
         // Samples stay apart, and so does each measured scan.
         let rows = vec![row("A", &["IHC", "", ""]), row("B", &["IHC", "", ""])];

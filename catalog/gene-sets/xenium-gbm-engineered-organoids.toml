@@ -1,0 +1,13 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-gbm-engineered-organoids"
+paper = "Ishahak et al. 2025"
+url = "https://doi.org/10.1002/advs.202410110"
+tissue = "brain organoids"
+
+[[sets]]
+name = "Brain development and glioblastoma"
+genes = ["SOX2", "NES", "PAX6", "SOX11", "EGFR"]
+needs = [["SOX2", "NES", "PAX6", "SOX11"], ["EGFR"]]
+about = "Genes of brain development and of glioblastoma growth, which the authors mapped in the organoids"

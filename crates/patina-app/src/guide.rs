@@ -419,6 +419,9 @@ impl egui::Plugin for Controls {
 
 /// "Show me how", which opens the list of demos at those about `area`.
 pub fn show_me(ui: &mut egui::Ui, area: &str, pending: &mut Vec<crate::annotate::Edit>) {
+    if crate::in_page::why_not_here("guide.open").is_some() {
+        return;
+    }
     let link = ui.link("Show me how");
     if link
         .on_hover_text(format!("Guided demos: {area}, step by step"))
@@ -593,7 +596,7 @@ mod tests {
     /// new name.
     /// Slides that only the demos of apps already out there open. They stay on
     /// `main`, where those apps download them.
-    const ONLY_OLDER_APPS: &[&str] = &["demo-slide-1.svs"];
+    const ONLY_OLDER_APPS: &[&str] = &["demo-slide-1.svs", "demo-slide-3.svs"];
 
     #[test]
     fn the_slides_are_what_the_index_says() {

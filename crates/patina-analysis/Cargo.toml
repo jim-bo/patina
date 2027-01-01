@@ -9,6 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+patina-types.workspace = true
 patina-core.workspace = true
 patina-stats.workspace = true
 async-trait.workspace = true

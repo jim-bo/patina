@@ -249,4 +249,14 @@ impl Published {
             Self::Contours(c) => c.place(series),
         }
     }
+
+    /// The same where their publisher or a list says they are of this scan:
+    /// a mask that names a scan nobody published, or none, then goes by its
+    /// frame of reference.
+    pub fn place_listed(self, series: &Series) -> Result<Placed> {
+        match self {
+            Self::Mask(m) => m.put(series, true),
+            Self::Contours(c) => c.place(series),
+        }
+    }
 }

@@ -20,7 +20,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use super::{
     Bytes, Elem, Reader, Short, Tag, Value, bad, find, is_dicom, items, text, unsupported,
 };
-use patina_core::Result;
+use patina_types::Result;
 
 /// A whole bulk annotations file.
 #[derive(Debug, Clone, PartialEq, Default)]

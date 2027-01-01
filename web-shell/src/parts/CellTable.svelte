@@ -2,7 +2,7 @@
   // The measurement table, a page at a time, three columns of your choice.
   // Click a row to select that cell and go to it.
   import { viewer, run } from "../lib/viewer.svelte.js";
-  import { ui, act, classColor, columnName, keys } from "../lib/shell.svelte.js";
+  import { ui, act, cellsWord, classColor, columnName, keys } from "../lib/shell.svelte.js";
   import { untrack } from "svelte";
 
   const s = $derived(viewer.page?.slide);
@@ -32,7 +32,8 @@
   });
   const setColumn = (i, name) => { const c = [...columns]; c[i] = name; columns = c; };
   const selectCell = (row) => act("detections.select", { index: row.index, center: true });
-  const num = (x) => (x == null ? "" : Number.isInteger(x) || Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
+  const isCountCol = (c) => c === "Transcripts" || /^(Gene|Control): /.test(c);
+  const num = (x, c) => (x == null ? (isCountCol(c) ? "no counts" : "") : Number.isInteger(x) || Math.abs(x) >= 100 ? Math.round(x).toLocaleString() : Number(x).toFixed(2));
 </script>
 <details class="fold-sec" bind:open>
   <summary>Table <small>{(s?.detections ?? 0).toLocaleString()} rows</small></summary>
@@ -52,9 +53,9 @@
         <tbody>
           {#each table.rows as row (row.index)}
             <tr class={{ current: s?.cell === row.index }} onclick={() => selectCell(row)}>
-              <td><button class="link" aria-label={`Go to cell ${row.index + 1}`} onclick={(e) => { e.stopPropagation(); selectCell(row); }}>{row.index + 1}</button></td>
+              <td><button class="link" aria-label={`Go to ${cellsWord(1)} ${row.index + 1}`} onclick={(e) => { e.stopPropagation(); selectCell(row); }}>{row.index + 1}</button></td>
               <td><i class="dot" style:background={classColor(row.class)}></i> {row.class ?? "–"}</td>
-              {#each columns as c}<td class="num">{num(row.measurements?.[c])}</td>{/each}
+              {#each columns as c}<td class="num">{num(row.measurements?.[c], c)}</td>{/each}
             </tr>
           {/each}
         </tbody>

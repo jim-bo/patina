@@ -519,6 +519,8 @@
   /// Back returns to it; panning and zooming only update the current one.
   function trackPlace(place) {
     if (restoring || !place) return;
+    // A link just pasted, which `hashchange` below has yet to hear of.
+    if (signInLink()) return;
     const hash = placeHash(place);
     if (hash === (location.hash || "")) {
       lastPlace = place;
@@ -602,8 +604,9 @@
 
   // A sign-in link pasted into an open tab changes only the fragment,
   // which does not reload the page; reload so the new code is used.
+  const signInLink = () => location.hash.startsWith("#sign-in=");
   addEventListener("hashchange", () => {
-    if (location.hash.startsWith("#sign-in=")) location.reload();
+    if (signInLink()) location.reload();
   });
 
   const shellMode = () => document.getElementById("patina")?.dataset.shell === "html";
@@ -632,6 +635,26 @@
     },
     { capture: true },
   );
+
+  // ---- going away ----
+  //
+  // Changes are saved a second after they are made. A page that is closed or
+  // loaded again before that sends them off as it goes; where that can't be
+  // done the browser asks first. Out of sight no frame runs, and a phone may
+  // throw the page away without a word, so there they are saved at once.
+
+  let leaving = false;
+  addEventListener("beforeunload", (e) => {
+    if (bindings?.patina_may_leave && !bindings.patina_may_leave()) e.preventDefault();
+  });
+  addEventListener("pagehide", () => {
+    leaving = true;
+    bindings?.patina_leave?.();
+  });
+  addEventListener("pageshow", () => (leaving = false));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && !leaving) bindings?.patina_save_now?.();
+  });
 
   // ---- the viewer relay ----
   //

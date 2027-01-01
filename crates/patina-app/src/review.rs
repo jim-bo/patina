@@ -486,9 +486,18 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
             "The sign-off of {} ended because an answer changed. Sign it off again",
             s.name
         ));
+        recount(v)?;
     }
     let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
     Ok(sheet_reply(v, &s, &built))
+}
+
+/// Review mode counts the slides again: one is not signed off any more.
+fn recount(v: &mut dyn Viewer) -> Result<(), String> {
+    if v.in_work_mode() {
+        v.work_mode("position", &json!({ "refresh": true }))?;
+    }
+    Ok(())
 }
 
 /// An agent's (or anyone's) suggested answers on the sheet: kept as
@@ -641,6 +650,9 @@ fn sign_off_clean(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let out = block_on(ctx.0.sign_off_clean_phi(&ctx.1, &ids, note)).map_err(e)?;
     v.project_changed();
     let n = out["signed"].as_u64().unwrap_or(0);
+    if n > 0 {
+        signed(v, None);
+    }
     v.notify(format!(
         "Signed off {n} slide{} with nothing found",
         if n == 1 { "" } else { "s" }
@@ -696,6 +708,7 @@ fn sign_off(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     v.save_open_annotations();
     let state = block_on(ctx.0.sign_off_phi(&ctx.1, &s.id, note)).map_err(e)?;
     v.slides_changed(std::slice::from_ref(&s.id));
+    signed(v, Some(&s));
     // Review mode's bar says what happened and where it went next.
     if !v.in_work_mode() {
         v.notify(format!(
@@ -777,6 +790,53 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     };
     let mut out = after_slide_done(v, &s.id, what, args["advance"].as_bool())?;
     out["second_check"] = json!(verdict.id());
+    out["phi"] = json!(status);
+    Ok(out)
+}
+
+/// A slide was signed off (or several, with none named): Undo leaves that
+/// alone and says how it is withdrawn.
+pub fn signed(v: &mut dyn Viewer, slide: Option<&Slide>) {
+    let what = slide.map_or_else(|| "the slides".to_owned(), |s| called(v, s));
+    v.remember_final(
+        format!("Sign off {what} (can't be undone)"),
+        format!(
+            "Undo doesn't take back a sign-off. To withdraw it, open the decision sheet of {}, press Withdraw sign-off and give a reason",
+            if slide.is_some() { &what } else { "each slide" }
+        ),
+    );
+}
+
+/// The slide's name, unless the review hides it.
+fn called(v: &dyn Viewer, s: &Slide) -> String {
+    if v.review().is_some_and(|r| r.blind) {
+        "the slide".to_owned()
+    } else {
+        s.name.clone()
+    }
+}
+
+/// Withdraw a slide's sign-off, with the reason. Stays on the slide: what
+/// comes next is a new decision on it.
+fn withdraw(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
+    person_only(v, "withdrawing a sign-off")?;
+    let reason = args["reason"].as_str().unwrap_or_default();
+    let (ctx, s, built) = sheet_of(v, args)?;
+    // Checked here first for a plain message; the store checks again.
+    sheet::withdraw(&s, &built, &v.actor(), v.now(), reason)?;
+    let status = block_on(ctx.0.withdraw_phi(&ctx.1, &s.id, reason)).map_err(e)?;
+    v.slides_changed(std::slice::from_ref(&s.id));
+    let name = called(v, &s);
+    v.remember_final(
+        format!("Withdraw the sign-off of {name} (can't be undone)"),
+        format!("Undo doesn't bring back a withdrawn sign-off. Sign {name} off again on its decision sheet"),
+    );
+    v.notify(format!(
+        "Sign-off withdrawn: {name} waits for a new decision"
+    ));
+    recount(v)?;
+    let (_, s, built) = sheet_of(v, &json!({"slide": s.id}))?;
+    let mut out = sheet_reply(v, &s, &built);
     out["phi"] = json!(status);
     Ok(out)
 }
@@ -1235,6 +1295,25 @@ impl Extension for ReviewCommands {
             .needs_project()
             .requires(Permission::Annotate)
             .describe("Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer."),
+        );
+        r.add(
+            Command::with_args(
+                "review.withdraw",
+                "Withdraw PHI sign-off",
+                Menu::Review,
+                obj(
+                    json!({
+                        "reason": {"type": "string", "description": "Why; it stays on the slide's record"},
+                        "slide": slide_prop
+                    }),
+                    &["reason"],
+                ),
+                withdraw,
+            )
+            .hidden()
+            .needs_project()
+            .requires(Permission::Annotate)
+            .describe("Withdraw a slide's PHI sign-off, your own or someone else's, with a reason. The answers stay, the slide waits for a new sign-off (PHI status flagged), and its record keeps both steps. Anyone who may sign off may do this; a person's to do."),
         );
         r.add(
             Command::with_args(

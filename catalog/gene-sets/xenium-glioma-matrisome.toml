@@ -1,0 +1,31 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-glioma-matrisome"
+paper = "De et al. 2025"
+url = "https://doi.org/10.1038/s42003-025-09270-7"
+tissue = "glioblastoma"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Glioblastoma",
+    "Glioblastoma, added genes",
+]
+
+[[sets]]
+name = "Regions of the tumour"
+genes = ["BCAN", "CSPG5", "HILPDA", "LGALS3", "MGP"]
+needs = [["BCAN", "CSPG5"], ["HILPDA", "LGALS3"], ["MGP"]]
+about = "Cellular tumour (BCAN, CSPG5), pseudopalisading tumour (HILPDA, LGALS3) and microvascular proliferation (MGP)"
+
+[[sets]]
+name = "Hyperplastic blood vessels"
+genes = ["POSTN", "COL8A1", "OGN"]
+about = "Found together in hyperplastic vessels and not in other vessels nearby"
+
+[[sets]]
+name = "Microvascular proliferation"
+genes = ["MGP", "LUM", "THBS1"]
+about = "The marker genes the authors used for this region"

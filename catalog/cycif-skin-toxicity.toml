@@ -1,0 +1,109 @@
+# Checked 2027-01-01 against the bucket listing and its README.txt, which
+# gives the licence. The pixel size and the markers are in the files. Left
+# out: cell masks and cell tables.
+schema = 1
+id = "cycif-skin-toxicity"
+version = "2024-02-13"
+title = "Skin reactions to checkpoint inhibitors: CyCIF, IHC and H&E"
+homepage = "https://doi.org/10.5281/zenodo.10667954"
+citation = "Maliga et al. 2024, https://doi.org/10.1016/j.jid.2024.01.024"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["multiplex", "brightfield"]
+stains = ["Multiplex IF", "H&E", "IHC: CD3", "IHC: CD4", "IHC: CD8", "IHC: CD19", "IHC: CD20", "IHC: CD69", "IHC: CD103", "IHC: CD163", "IHC: FOXP3", "IHC: MART1", "IHC: PD-1", "IHC: PD-L1"]
+slides = 19
+size_bytes = 83593535025
+description = "Skin from a pilot study of rashes caused by immune checkpoint inhibitors, a side effect of cancer treatment: this is not tumour tissue. Six whole-slide CyCIF images with 22 channels, one H&E slide, and 12 IHC slides with one antibody each. From the Laboratory of Systems Pharmacology, Harvard Medical School."
+organs = ["skin"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "lsp-public-data"
+region = "us-east-1"
+prefix = "maliga-2024-skin-adverse-events/"
+anonymous = true
+
+[[files]]
+match = "CyCIF/Images/{slide}_CyCIF_Image.ome.tif"
+role = "slide"
+slide = "{slide}"
+stain = "Multiplex IF"
+
+[[files]]
+match = "HE/{slide}_HE.ome.tiff"
+role = "slide"
+slide = "{slide}"
+stain = "H&E"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD3.ome.tiff"
+role = "slide"
+slide = "{slide}_CD3"
+stain = "IHC: CD3"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD4.ome.tiff"
+role = "slide"
+slide = "{slide}_CD4"
+stain = "IHC: CD4"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD8.ome.tiff"
+role = "slide"
+slide = "{slide}_CD8"
+stain = "IHC: CD8"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD19.ome.tiff"
+role = "slide"
+slide = "{slide}_CD19"
+stain = "IHC: CD19"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD20.ome.tiff"
+role = "slide"
+slide = "{slide}_CD20"
+stain = "IHC: CD20"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD69.ome.tiff"
+role = "slide"
+slide = "{slide}_CD69"
+stain = "IHC: CD69"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD103.ome.tiff"
+role = "slide"
+slide = "{slide}_CD103"
+stain = "IHC: CD103"
+
+[[files]]
+match = "IHC/{slide}_IHC_CD163.ome.tiff"
+role = "slide"
+slide = "{slide}_CD163"
+stain = "IHC: CD163"
+
+[[files]]
+match = "IHC/{slide}_IHC_FOXP3.ome.tiff"
+role = "slide"
+slide = "{slide}_FOXP3"
+stain = "IHC: FOXP3"
+
+[[files]]
+match = "IHC/{slide}_IHC_MART1.ome.tiff"
+role = "slide"
+slide = "{slide}_MART1"
+stain = "IHC: MART1"
+
+[[files]]
+match = "IHC/{slide}_IHC_PD1.ome.tiff"
+role = "slide"
+slide = "{slide}_PD1"
+stain = "IHC: PD-1"
+
+[[files]]
+match = "IHC/{slide}_IHC_PDL1.ome.tiff"
+role = "slide"
+slide = "{slide}_PDL1"
+stain = "IHC: PD-L1"

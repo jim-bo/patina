@@ -27,26 +27,22 @@ anonymous = true
 [[files]]
 match = "images/{name}.tif"
 role = "slide"
-case = "{name}"
 slide = "{name}"
 stain = "H&E"
 
 [[files]]
 match = "annotations/tumor/polygons/{name}.geojson"
 role = "annotation"
-case = "{name}"
 slide = "{name}"
 
 [[files]]
 match = "annotations/epidermis/polygons/{name}.geojson"
 role = "annotation"
-case = "{name}"
 slide = "{name}"
 
 [[files]]
 match = "annotations/tumor/masks/{name}.tif"
 role = "mask"
-case = "{name}"
 slide = "{name}"
 
 [[files]]

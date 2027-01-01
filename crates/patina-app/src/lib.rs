@@ -4,6 +4,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub mod access;
 mod actions;
+mod ago;
 mod analysis;
 #[cfg(not(target_arch = "wasm32"))]
 mod anatomy;
@@ -53,6 +54,8 @@ mod in_page;
 mod keychain;
 mod layer_info;
 mod lens;
+#[cfg(not(target_arch = "wasm32"))]
+mod links;
 mod loader;
 #[cfg(not(target_arch = "wasm32"))]
 mod local_workflows;
@@ -93,6 +96,7 @@ mod render;
 #[cfg(not(target_arch = "wasm32"))]
 mod review;
 mod review_mode;
+mod searched;
 mod series;
 mod series_left;
 mod series_marks;

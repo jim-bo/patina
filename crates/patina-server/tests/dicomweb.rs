@@ -2004,6 +2004,19 @@ fn a_workflow_measures_only_the_outlines_a_person_accepted() {
     let mine = format!("{}/api/v1/my-work", lab.server.url);
     let mine = send("GET", &mine, Some(&bearer("alice")), None, None).json();
     assert_eq!(mine["tasks"][0]["slide"], *unit, "{mine}");
+    // Work says why the other scan waits, and only that one.
+    let told: Vec<(&str, bool)> = mine["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|i| i["slides"].as_array().unwrap())
+        .map(|s| (s["stage"].as_str().unwrap(), s["problem"].is_string()))
+        .collect();
+    assert!(told.contains(&("check", true)), "{mine}");
+    assert!(
+        told.iter().all(|(stage, p)| (*stage == "check") == *p),
+        "{mine}"
+    );
 
     // Only a person accepts, and nothing is measured before that.
     let by_agent = json!({ "answers": { "verdict": "accept" }, "agent": true });

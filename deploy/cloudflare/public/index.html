@@ -41,7 +41,9 @@
   header nav a { color: var(--night-muted); text-decoration: none; }
   header nav a:hover { color: #fff; }
   .spacer { flex: 1; }
-  .gh { color: var(--night-ink); text-decoration: none; font-size: 14.5px; padding: 7px 14px; border: 1px solid #3a424b; border-radius: 8px; }
+  .gh { color: var(--night-ink); text-decoration: none; font-size: 14.5px; padding: 7px 14px; border: 1px solid #3a424b; border-radius: 8px; white-space: nowrap; }
+  .gh.enter { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .gh[hidden] { display: none; }
 
   .hero { background: radial-gradient(1200px 500px at 78% 0%, #1f3a34 0%, var(--night) 60%); color: var(--night-ink); padding: 64px 0 0; overflow: hidden; }
   .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); column-gap: 48px; align-items: center; }
@@ -174,7 +176,7 @@
   }
   @media (max-width: 720px) {
     .wrap { padding: 0 18px; }
-    header.top .wrap { height: 54px; gap: 12px; }
+    header.top .wrap { height: 54px; gap: 10px; }
     header nav { display: none; }
     .hero { padding: 0; background: var(--night); }
     .hero .wrap { grid-template-columns: minmax(0, 1fr); }
@@ -216,6 +218,7 @@
     </nav>
     <span class="spacer"></span>
     <a class="gh" href="https://github.com/jim-bo/patina">GitHub</a>
+    <a class="gh enter" id="sign-in" hidden>Sign in</a>
   </div>
 </header>
 
@@ -318,7 +321,7 @@
     <div class="feat">
       <div class="f"><h3>Pathology slides</h3><p>Aperio SVS, Hamamatsu NDPI, MIRAX, OME-TIFF and OME-Zarr. Brightfield and multiplex, with colours per channel, streamed tile by tile.</p></div>
       <div class="f"><h3>Radiology scans</h3><p>CT, MRI and PET from DICOM, slice by slice, with window presets and values under the pointer. A Patina server keeps the scans too.</p></div>
-      <div class="f"><h3>Public datasets</h3><p>A catalog of public cancer imaging, with slides, scans and patients who have both. Open one without downloading a whole collection.</p></div>
+      <div class="f"><h3>Public datasets</h3><p>A catalog of public cancer imaging, with slides, scans and patients who have both. Open one without downloading a whole collection. <a href="/app/#/catalog">Browse the catalog</a></p></div>
       <div class="f"><h3>Annotate together</h3><p>Draw on slides with shapes, brush and wand, in classes and layers. Projects shared with your group, with permissions and history.</p></div>
       <div class="f"><h3>Measure cells</h3><p>StarDist and Cellpose detection, measurements, gating and phenotypes, linked plots and UMAP.</p></div>
       <div class="f"><h3>Compare and review</h3><p>Synced panes, H&amp;E registered to multiplex, a lens overlay, and blinded reader studies.</p></div>
@@ -336,9 +339,9 @@
     </div>
     <div class="chat">
       <p class="label">An example conversation; the numbers are illustrative.</p>
-      <div class="msg you">Open the CAMELYON16 tumour slide and show me where the metastasis is.</div>
+      <div class="msg you">Open the CAMELYON16 tumour slide and show me the metastasis.</div>
       <p class="tool">→ catalog_search · catalog_load · annotations</p>
-      <div class="msg ai">Opened <b>tumor_091</b>. The published outline marks one metastasis in the lower part of the section. I've zoomed to it and turned on the tumour layer.</div>
+      <div class="msg ai">Opened <b>tumor_091</b>. The published annotation has six outlines of tumour. I've zoomed to the largest, about 1.2 mm², and turned on the tumour layer.</div>
       <div class="msg you">How many lymphocytes are inside it?</div>
       <p class="tool">→ detect_cells · detections_summary</p>
       <div class="msg ai">About 1,900 nuclei were detected inside the outline; 31% fall in the lymphocyte class.</div>
@@ -378,6 +381,10 @@
   </div>
 </footer>
 
+<script type="module">
+import { offer } from "./sign-in.js";
+offer(document.getElementById("sign-in"));
+</script>
 <script type="module">
 // A browser with WebMCP: its agent can find something to open from here.
 if (document.modelContext) import("/app/find.js").then((f) => f.offer(document.modelContext)).catch(() => {});

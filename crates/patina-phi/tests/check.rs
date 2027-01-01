@@ -649,3 +649,25 @@ fn writing_across_the_channels_of_a_multiplex_slide_is_found() {
         assert!(r.engines.contains_key("multiplex-ink"));
     }
 }
+
+/// Issue 1085: eosin along the splits of a nerve, with the glass showing
+/// through, is not a worn line of red pen. No slide here has pen on it. The
+/// muscle is still taken for pen, and a guided demo shows how to dismiss it.
+#[test]
+fn eosin_beside_glass_is_not_pen() {
+    let rules = Rules::default_rules();
+    let slides = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../guides/slides");
+    let pens = |name: &str| {
+        let r = patina_phi::check_with(
+            &slides.join(name),
+            &patina_phi::Options {
+                rules: &rules,
+                reader: None,
+                overview: true,
+            },
+        );
+        kinds(&r).iter().filter(|k| k.1 == "pen-mark").count()
+    };
+    assert_eq!(pens("demo-slide-3.svs"), 0);
+    assert_eq!(pens("demo-slide-4.svs"), 1);
+}

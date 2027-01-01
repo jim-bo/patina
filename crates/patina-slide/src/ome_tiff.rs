@@ -16,7 +16,7 @@
 //!   named like `label`, `macro` or `thumbnail` are offered as associated
 //!   images instead.
 //! * The first Z section and timepoint.
-//! * 8-bit RGB as [`Channels::Rgb`] and RGBA tiles; everything else as
+//! * 8-bit RGB, in one plane or three, as [`Channels::Rgb`] and RGBA tiles; everything else as
 //!   [`Channels::Multi`] with one plane per channel. 8, 16 and 32-bit unsigned
 //!   and 32-bit float samples keep their type; signed integers and 64-bit
 //!   floats are converted to 32-bit float.
@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use patina_core::{
+use patina_types::{
     ChannelInfo, Channels, LevelInfo, LruCache, PatinaError, PixelType, Result, SlideInfo, Tile,
     TileData, TileKey, TileSource, Weigh,
 };
@@ -47,6 +47,19 @@ use crate::share::{Pool, Share};
 use crate::source::ByteSource;
 use crate::tiff::{Image, NdpiImage, SampleKind, Tiff};
 use crate::wsi::TILE_SIZE;
+
+/// The channels of a colour image that is stored as separate channels.
+const RGB_PLANES: [(&str, [u8; 3]); 3] = [
+    ("Red", [255, 0, 0]),
+    ("Green", [0, 255, 0]),
+    ("Blue", [0, 0, 255]),
+];
+
+/// The pixel of the common microscope cameras, in microns. Some files state
+/// it as the size of a pixel on the slide, which the objective made smaller.
+const CAMERA_PIXEL: f64 = 6.5;
+/// Longer than any tissue on a glass slide of 75 mm, in microns.
+const SLIDE_LENGTH: f64 = 100_000.0;
 
 /// Decoded compressed chunks kept for neighbouring tiles. Strips span the
 /// full image width, so one strip serves a whole row of tiles.
@@ -58,6 +71,15 @@ const VIRTUAL_CACHE_BYTES: usize = 256 << 20;
 static POOL: Pool = Pool::new(512 << 20, 16 << 20);
 /// Most that the averaged levels made by [`OmeTiffSlide::swept`] may hold.
 const SWEPT_BYTES: u64 = 128 << 20;
+/// Minimum uncompressed size of a stored plane before zoomed-out virtual
+/// levels (`scale >= 8`) switch from exact 2×2 box averaging to stratified
+/// sampling (#1162). Smaller files — including typical single-level
+/// fluorescence scans — stay on the exact average.
+const SAMPLED_LEVEL_MIN_BYTES: u64 = 128 << 20;
+/// Stratified rows read per `scale x scale` source cell on large uncompressed
+/// tiled levels, and maximum stratified columns averaged along each read row.
+const SAMPLE_ROWS_PER_CELL: usize = 4;
+const SAMPLE_MAX_COLS_PER_CELL: usize = 16;
 
 fn bad(msg: impl Into<String>) -> PatinaError {
     PatinaError::Backend(format!("OME-TIFF: {}", msg.into()))
@@ -114,6 +136,8 @@ pub struct OmeTiffSlide {
     info: SlideInfo,
     /// 8-bit RGB: one "channel" of three interleaved samples, shown as RGBA.
     rgb: bool,
+    /// 8-bit colour in three planes, red, green and blue, shown as RGBA too.
+    rgb_planes: bool,
     kind: SampleKind,
     out_type: PixelType,
     planes: Vec<PlaneRef>,
@@ -172,6 +196,35 @@ pub fn lacks_huffman_tables(path: &Path) -> bool {
             .filter_map(|&off| t.image(off).ok())
             .any(|img| t.tiles_lack_huffman_tables(&img))
     })
+}
+
+/// A TIFF without OME-XML that keeps each channel as an image of its own, all
+/// of one size: what ImageJ, Fluidigm's viewer and most analysis scripts
+/// write. A pyramid's images get smaller, and a colour image is one image.
+fn has_a_page_per_channel(tiff: &Tiff, ifds: &[u64]) -> Result<bool> {
+    let [first, second, ..] = *ifds else {
+        return Ok(false);
+    };
+    let a = tiff.image(first)?;
+    if a.samples_per_pixel != 1 {
+        return Ok(false);
+    }
+    Ok(tiff.image(second).is_ok_and(|b| {
+        (b.width, b.height, b.samples_per_pixel, b.sample) == (a.width, a.height, 1, a.sample)
+    }))
+}
+
+/// A TIFF of [`has_a_page_per_channel`]; wsi-rs shows its first channel only.
+pub fn is_channel_pages(path: &Path) -> bool {
+    let Ok(t) = Tiff::open(path) else {
+        return false;
+    };
+    let first = t.first_ifd();
+    matches!(t.ndpi(first), Ok(None))
+        && !matches!(t.description(first), Ok(Some(d)) if d.contains("<OME") || is_qpi(&d))
+        && t.ifd_offsets()
+            .and_then(|ifds| has_a_page_per_channel(&t, &ifds))
+            .unwrap_or(false)
 }
 
 /// A TIFF that is one 8-bit image with no smaller copies, as image editors
@@ -244,6 +297,8 @@ impl OmeTiffSlide {
             chain_levels = Some(q.levels);
             qptiff = true;
             (q.image, q.associated, Some(q.chain))
+        } else if !ndpi && has_a_page_per_channel(&tiff, &ifds)? {
+            (channel_pages(&tiff, &ifds, &file_name)?, Vec::new(), None)
         } else {
             let (ome, assoc, chain) = plain_pyramid(&tiff, &ifds, &file_name)?;
             chain_levels = chain
@@ -299,6 +354,12 @@ impl OmeTiffSlide {
         }
         let rgb = spp == 3 && kind == SampleKind::U8 && ome.channels.len() == 1;
 
+        let rgb_planes = spp == 1
+            && kind == SampleKind::U8
+            && ome.channels.len() == RGB_PLANES.len()
+            && (ome.channels.iter().zip(RGB_PLANES))
+                .all(|(c, (name, color))| c.name == name && c.color.is_none_or(|x| x == color));
+
         // Output channels: one per OME channel, or one per sample when a
         // channel stores several samples and is not plain 8-bit RGB.
         let mut planes = Vec::new();
@@ -319,10 +380,8 @@ impl OmeTiffSlide {
                         ifd,
                         sample: s,
                     });
-                    let (name, color) = match (spp, s) {
-                        (3, 0) => ("Red".to_string(), [255, 0, 0]),
-                        (3, 1) => ("Green".to_string(), [0, 255, 0]),
-                        (3, 2) => ("Blue".to_string(), [0, 0, 255]),
+                    let (name, color) = match RGB_PLANES.get(usize::from(s)) {
+                        Some((name, color)) if spp == 3 => ((*name).to_string(), *color),
                         _ => (format!("{} {}", info.name, s + 1), [255, 255, 255]),
                     };
                     let name = if ome.channels.len() > 1 {
@@ -415,7 +474,7 @@ impl OmeTiffSlide {
             SampleKind::U32 => PixelType::U32,
             _ => PixelType::F32,
         };
-        let channels = if rgb {
+        let channels = if rgb || rgb_planes {
             Channels::Rgb
         } else {
             Channels::Multi {
@@ -460,6 +519,7 @@ impl OmeTiffSlide {
             files,
             info,
             rgb,
+            rgb_planes,
             kind,
             out_type,
             planes,
@@ -491,6 +551,22 @@ impl OmeTiffSlide {
     /// writers use, which it opens and then can't decode.
     pub fn is_tiled_rgb(&self) -> bool {
         self.rgb && self.level0_tiled && !self.level0_jp2k
+    }
+
+    /// Whether the file already stores a zoomed-out level small enough for
+    /// wsi-rs to show without synthesized overview levels (or fits in one
+    /// tile). Level-less tiled RGB OME-TIFFs must stay on [`OmeTiffSlide`] so
+    /// zooming out doesn't pull every level-0 tile into memory (#1134).
+    pub fn has_overview_for_wsi(&self, max_side: u64) -> bool {
+        if self.info.levels.len() == 1 {
+            return true;
+        }
+        self.stored_levels > 1
+            && self
+                .info
+                .levels
+                .get(self.stored_levels - 1)
+                .is_some_and(|l| l.width.max(l.height) <= max_side)
     }
 
     /// Whether the channels are spread over several files. The file that
@@ -649,7 +725,10 @@ impl OmeTiffSlide {
                         None => {
                             let d = Bytes(Arc::new(tiff.read_chunk(img, cx, cy, sample)?));
                             let mut held = self.chunks.lock().map_err(|_| bad("lock poisoned"))?;
-                            held.set_budget(self.share.bytes().min(CHUNK_CACHE_BYTES));
+                            // At least the one just read: some files are
+                            // a single strip, needed again for every tile.
+                            let budget = self.share.bytes().min(CHUNK_CACHE_BYTES);
+                            held.set_budget(budget.max(d.0.len()));
                             held.insert(key, d.clone());
                             drop(held);
                             d
@@ -827,41 +906,51 @@ impl OmeTiffSlide {
         {
             return Ok(d.0.clone());
         }
-        // Average the 2x2 block of tiles below.
-        let below = &self.info.levels[level - 1];
-        let size = self.kind.bytes();
-        let ns = self.samples();
-        let px = ns * size;
-        let ts = u64::from(TILE_SIZE);
-        let (bw, bh) = (
-            (2 * u64::from(w)).min(below.width - 2 * x),
-            (2 * u64::from(h)).min(below.height - 2 * y),
-        );
-        let mut src = vec![0u8; bw as usize * bh as usize * px];
-        for dr in 0..2 {
-            for dc in 0..2 {
-                let child = TileKey::new(key.level - 1, 2 * key.col + dc, 2 * key.row + dr);
-                let Some((_, _, cw, chh)) = self.info.tile_bounds(child) else {
-                    continue;
-                };
-                let data = self.plane_tile(child, channel)?;
-                let (ox, oy) = ((dc * ts) as usize, (dr * ts) as usize);
-                for r in 0..chh as usize {
-                    let d = ((oy + r) * bw as usize + ox) * px;
-                    src[d..d + cw as usize * px]
-                        .copy_from_slice(&data[r * cw as usize * px..(r + 1) * cw as usize * px]);
+        let base_level = self.stored_levels - 1;
+        let steps = level - base_level;
+        let out = if (3..30).contains(&steps)
+            && let Some(sampled) =
+                self.sampled_virtual_tile(channel, base_level, (x, y, w, h), 1u64 << steps)?
+        {
+            Arc::new(sampled)
+        } else {
+            // Average the 2x2 block of tiles below.
+            let below = &self.info.levels[level - 1];
+            let size = self.kind.bytes();
+            let ns = self.samples();
+            let px = ns * size;
+            let ts = u64::from(TILE_SIZE);
+            let (bw, bh) = (
+                (2 * u64::from(w)).min(below.width - 2 * x),
+                (2 * u64::from(h)).min(below.height - 2 * y),
+            );
+            let mut src = vec![0u8; bw as usize * bh as usize * px];
+            for dr in 0..2 {
+                for dc in 0..2 {
+                    let child = TileKey::new(key.level - 1, 2 * key.col + dc, 2 * key.row + dr);
+                    let Some((_, _, cw, chh)) = self.info.tile_bounds(child) else {
+                        continue;
+                    };
+                    let data = self.plane_tile(child, channel)?;
+                    let (ox, oy) = ((dc * ts) as usize, (dr * ts) as usize);
+                    for r in 0..chh as usize {
+                        let d = ((oy + r) * bw as usize + ox) * px;
+                        src[d..d + cw as usize * px].copy_from_slice(
+                            &data[r * cw as usize * px..(r + 1) * cw as usize * px],
+                        );
+                    }
                 }
             }
-        }
-        let out = Arc::new(downsample2(
-            &src,
-            bw as usize,
-            bh as usize,
-            w as usize,
-            h as usize,
-            ns,
-            self.kind,
-        ));
+            Arc::new(downsample2(
+                &src,
+                bw as usize,
+                bh as usize,
+                w as usize,
+                h as usize,
+                ns,
+                self.kind,
+            ))
+        };
         let mut held = self
             .virtual_tiles
             .lock()
@@ -869,6 +958,272 @@ impl OmeTiffSlide {
         held.set_budget(self.share.bytes().min(VIRTUAL_CACHE_BYTES));
         held.insert(ck, Bytes(out.clone()));
         drop(held);
+        Ok(out)
+    }
+
+    /// Fast zoomed-out tile for large uncompressed tiled levels (`scale >= 8`):
+    /// averages a stratified grid of pixels across each `scale x scale` source
+    /// cell directly from the uncompressed tile offsets, avoiding reading
+    /// gigabytes of level-0 tiles to draw one overview (#1134, #1162).
+    ///
+    /// Stored planes smaller than [`SAMPLED_LEVEL_MIN_BYTES`] return `Ok(None)`
+    /// so they stay on the exact 2×2 box average.
+    fn sampled_virtual_tile(
+        &self,
+        channel: usize,
+        base_level: usize,
+        bounds: (u64, u64, u32, u32),
+        scale: u64,
+    ) -> Result<Option<Vec<u8>>> {
+        let img = self.image(channel, base_level)?;
+        if !(img.tiled && img.compression == 1 && img.predictor == 1) {
+            return Ok(None);
+        }
+        let plane_bytes = img
+            .width
+            .saturating_mul(img.height)
+            .saturating_mul((self.samples() * img.sample.bytes()) as u64);
+        if plane_bytes < SAMPLED_LEVEL_MIN_BYTES {
+            return Ok(None);
+        }
+        let p = self.planes[channel];
+        if self.rgb && img.planar_config == 2 {
+            let parts = (0..3)
+                .map(|s| self.sampled_plane(p.file, &img, (s, 1), bounds, scale))
+                .collect::<Result<Vec<_>>>()?;
+            let mut out = Vec::with_capacity(parts[0].len() * 3);
+            for i in 0..parts[0].len() {
+                out.extend([parts[0][i], parts[1][i], parts[2][i]]);
+            }
+            return Ok(Some(out));
+        }
+        Ok(Some(self.sampled_plane(
+            p.file,
+            &img,
+            (p.sample, self.samples()),
+            bounds,
+            scale,
+        )?))
+    }
+
+    /// Sample one uncompressed tiled plane at `scale` into `(x, y, w, h)` by
+    /// averaging [`SAMPLE_ROWS_PER_CELL`] stratified rows × up to
+    /// [`SAMPLE_MAX_COLS_PER_CELL`] stratified columns spread across each
+    /// `scale x scale` source cell.
+    fn sampled_plane(
+        &self,
+        file: usize,
+        img: &Image,
+        (sample, ns): (u16, usize),
+        (x, y, w, h): (u64, u64, u32, u32),
+        scale: u64,
+    ) -> Result<Vec<u8>> {
+        let tiff = &self.files[file];
+        let size = img.sample.bytes();
+        let px = ns * size;
+        let out_row = w as usize * px;
+        let spp = img.chunk_samples();
+        let first_sample = if img.planar_config == 2 {
+            0
+        } else {
+            usize::from(sample)
+        };
+        let chunk_row = img.chunk_row_bytes();
+        let cols_per_cell = SAMPLE_MAX_COLS_PER_CELL.min(scale as usize).max(1);
+
+        // Stratified sample coordinates along one axis, grouped by chunk index.
+        // Coordinates increase monotonically, so each chunk forms one group.
+        let axis_groups = |start: u64, count: u32, limit: u64, chunk: u64, per_cell: usize| {
+            let mut groups: Vec<(u64, Vec<(usize, usize)>)> = Vec::new();
+            for o in 0..count as usize {
+                let b0 = (start + o as u64).saturating_mul(scale).min(limit - 1);
+                let b1 = (b0.saturating_add(scale)).min(limit);
+                let span = (b1 - b0).max(1);
+                let n = per_cell.min(span as usize);
+                for k in 0..n {
+                    let p = (b0 + ((2 * k as u64 + 1) * span) / (2 * n as u64)).min(b1 - 1);
+                    let c = p / chunk;
+                    let local = (p - c * chunk) as usize;
+                    if let Some(last) = groups.last_mut().filter(|g| g.0 == c) {
+                        last.1.push((o, local));
+                    } else {
+                        groups.push((c, vec![(o, local)]));
+                    }
+                }
+            }
+            groups
+        };
+
+        let col_groups = axis_groups(x, w, img.width, img.chunk_width, cols_per_cell);
+        let row_groups = axis_groups(y, h, img.height, img.chunk_height, SAMPLE_ROWS_PER_CELL);
+
+        type Band = (usize, Vec<f64>, Vec<u32>);
+        let w_usize = w as usize;
+        let process_chunk_row = |cy: u64, row_samples: &[(usize, usize)]| -> Result<Band> {
+            let oy_min = row_samples[0].0;
+            let oy_max = row_samples[row_samples.len() - 1].0;
+            let oy_len = oy_max - oy_min + 1;
+            let mut sum = vec![0.0f64; oy_len * w_usize * ns];
+            let mut wt = vec![0u32; oy_len * w_usize];
+            let min_ly = row_samples[0].1;
+            let max_ly = row_samples[row_samples.len() - 1].1;
+            let n_rows = row_samples.len();
+            let span_bytes = (max_ly - min_ly + 1) * chunk_row;
+            // On 4–16 KiB disk pages, row reads closer than ~16 KiB apart
+            // fault the same pages anyway; read the contiguous span once.
+            let read_whole_span = n_rows > 1 && span_bytes <= n_rows * 16_384;
+
+            let accumulate_row = |row_bytes: &[u8],
+                                  buf_x0: usize,
+                                  oy: usize,
+                                  col_samples: &[(usize, usize)],
+                                  sum: &mut [f64],
+                                  wt: &mut [u32]| {
+                let row_slot = (oy - oy_min) * w_usize;
+                if img.sample == SampleKind::U8 {
+                    for &(ox, lx) in col_samples {
+                        let src = (lx - buf_x0) * spp + first_sample;
+                        let dst = (row_slot + ox) * ns;
+                        for s in 0..ns {
+                            sum[dst + s] += f64::from(row_bytes[src + s]);
+                        }
+                        wt[row_slot + ox] += 1;
+                    }
+                } else {
+                    for &(ox, lx) in col_samples {
+                        let src = (lx - buf_x0) * spp + first_sample;
+                        let dst = (row_slot + ox) * ns;
+                        for s in 0..ns {
+                            sum[dst + s] += get(row_bytes, src + s, img.sample);
+                        }
+                        wt[row_slot + ox] += 1;
+                    }
+                }
+            };
+
+            for (cx, col_samples) in &col_groups {
+                let idx = img.chunk_index(*cx, cy, sample);
+                let byte_count = img.byte_counts[idx];
+                if byte_count == 0 {
+                    continue;
+                }
+                let base_off = img.offsets[idx];
+                let min_lx = col_samples[0].1;
+                let max_lx = col_samples[col_samples.len() - 1].1;
+                let span_x_start = min_lx * spp * size;
+                let span_x_len = (max_lx - min_lx + 1) * spp * size;
+
+                if read_whole_span {
+                    let rel = (min_ly * chunk_row) as u64;
+                    if rel + span_bytes as u64 > byte_count {
+                        continue;
+                    }
+                    let mut data = tiff.read_at(base_off + rel, span_bytes)?;
+                    if !tiff.little_endian() && size > 1 {
+                        for chunk in data.chunks_exact_mut(size) {
+                            chunk.reverse();
+                        }
+                    }
+                    for &(oy, ly) in row_samples {
+                        let r = (ly - min_ly) * chunk_row;
+                        accumulate_row(
+                            &data[r..r + chunk_row],
+                            0,
+                            oy,
+                            col_samples,
+                            &mut sum,
+                            &mut wt,
+                        );
+                    }
+                } else {
+                    for &(oy, ly) in row_samples {
+                        let rel = (ly * chunk_row + span_x_start) as u64;
+                        if rel + span_x_len as u64 > byte_count {
+                            continue;
+                        }
+                        let mut data = tiff.read_at(base_off + rel, span_x_len)?;
+                        if !tiff.little_endian() && size > 1 {
+                            for chunk in data.chunks_exact_mut(size) {
+                                chunk.reverse();
+                            }
+                        }
+                        accumulate_row(&data, min_lx, oy, col_samples, &mut sum, &mut wt);
+                    }
+                }
+            }
+            Ok((oy_min, sum, wt))
+        };
+
+        let mut total_sum = vec![0.0f64; h as usize * w_usize * ns];
+        let mut total_wt = vec![0u32; h as usize * w_usize];
+        let chunks_touched = row_groups.len() * col_groups.len();
+        let bands: Vec<Band> = if chunks_touched >= 64 && row_groups.len() >= 2 {
+            let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+            let next = AtomicU64::new(0);
+            std::thread::scope(|s| {
+                let handles: Vec<_> = (0..threads)
+                    .map(|_| {
+                        s.spawn(|| -> Result<Vec<Band>> {
+                            let mut local = Vec::new();
+                            loop {
+                                let i = next.fetch_add(1, Ordering::Relaxed) as usize;
+                                let Some((cy, row_samples)) = row_groups.get(i) else {
+                                    return Ok(local);
+                                };
+                                local.push(process_chunk_row(*cy, row_samples)?);
+                            }
+                        })
+                    })
+                    .collect();
+                let mut all = Vec::with_capacity(row_groups.len());
+                for t in handles {
+                    all.extend(t.join().map_err(|_| bad("sampling stopped"))??);
+                }
+                Ok::<_, PatinaError>(all)
+            })?
+        } else {
+            row_groups
+                .iter()
+                .map(|(cy, row_samples)| process_chunk_row(*cy, row_samples))
+                .collect::<Result<Vec<_>>>()?
+        };
+
+        for (oy_min, sum, wt) in bands {
+            let base = oy_min * w_usize;
+            for (k, &w_val) in wt.iter().enumerate() {
+                if w_val == 0 {
+                    continue;
+                }
+                total_wt[base + k] += w_val;
+                let dst = (base + k) * ns;
+                let src = k * ns;
+                for s in 0..ns {
+                    total_sum[dst + s] += sum[src + s];
+                }
+            }
+        }
+
+        let mut out = vec![0u8; h as usize * out_row];
+        for oy in 0..h as usize {
+            let dst_row = oy * out_row;
+            let row_slot = oy * w_usize;
+            for ox in 0..w_usize {
+                let w_val = total_wt[row_slot + ox];
+                if w_val == 0 {
+                    continue;
+                }
+                let inv = 1.0 / f64::from(w_val);
+                let src = (row_slot + ox) * ns;
+                for s in 0..ns {
+                    put(
+                        &mut out[dst_row..],
+                        ox * ns + s,
+                        img.sample,
+                        total_sum[src + s] * inv,
+                    );
+                }
+            }
+        }
         Ok(out)
     }
 
@@ -889,6 +1244,16 @@ impl OmeTiffSlide {
             for p in rgb.as_chunks::<3>().0 {
                 out.extend_from_slice(p);
                 out.push(255);
+            }
+            return Ok(Tile::rgba(w, h, out));
+        }
+        if self.rgb_planes {
+            let mut out = vec![255; w as usize * h as usize * 4];
+            for c in 0..3 {
+                let plane = self.plane_tile(key, c)?;
+                for (to, &from) in out[c..].iter_mut().step_by(4).zip(plane.iter()) {
+                    *to = from;
+                }
             }
             return Ok(Tile::rgba(w, h, out));
         }
@@ -1313,6 +1678,87 @@ fn parse_qptiff(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Qptiff> {
     })
 }
 
+/// The images of a TIFF of [`has_a_page_per_channel`] as channels, up to the
+/// first of another size. ImageJ says how it numbered them: of a focal stack
+/// with several channels the middle plane is shown, as for OME-TIFF, and the
+/// time points, which are the staining rounds of cyclic imaging, are channels.
+fn channel_pages(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<OmeImage> {
+    let base = tiff.image(ifds[0])?;
+    let mut pages = Vec::new();
+    for &off in ifds {
+        match tiff.image(off) {
+            Ok(i)
+                if (i.width, i.height, i.samples_per_pixel, i.sample)
+                    == (base.width, base.height, 1, base.sample) =>
+            {
+                pages.push(off);
+            }
+            _ => break,
+        }
+    }
+    let about = tiff.description(ifds[0])?.unwrap_or_default();
+    let count = |key: &str| -> usize {
+        about
+            .strip_prefix("ImageJ=")
+            .and_then(|_| {
+                let v = about.split_whitespace().find_map(|w| w.strip_prefix(key));
+                v?.parse().ok()
+            })
+            .unwrap_or(1)
+    };
+    let (c, z, t) = (count("channels="), count("slices="), count("frames="));
+    let stack = z > 1 && c * t > 1 && c.saturating_mul(z).saturating_mul(t) == pages.len();
+    let shown: Vec<usize> = if stack {
+        (0..t)
+            .flat_map(|t| (0..c).map(move |ch| (t * z + z / 2) * c + ch))
+            .collect()
+    } else {
+        (0..pages.len()).collect()
+    };
+    let rounds = t > 1 && (stack || c.saturating_mul(t) == pages.len());
+    let mut channels = Vec::with_capacity(shown.len());
+    for (n, &i) in shown.iter().enumerate() {
+        let named = tiff
+            .page_name(pages[i])?
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
+        let name = named.unwrap_or_else(|| {
+            if rounds && c > 1 {
+                format!("Round {}, channel {}", n / c + 1, n % c + 1)
+            } else {
+                format!("Channel {}", n + 1)
+            }
+        });
+        channels.push(ChannelInfo {
+            name,
+            ..Default::default()
+        });
+    }
+    // Bio-Formats writes a colour image as three pages with smaller copies of
+    // each. In some public files a dash stands for the OME-XML that says so.
+    if pages.len() == 3
+        && base.sample == SampleKind::U8
+        && !base.sub_ifds.is_empty()
+        && !about.contains(char::is_alphanumeric)
+        && channels.iter().all(|c| c.name.starts_with("Channel "))
+    {
+        for (channel, (name, color)) in channels.iter_mut().zip(RGB_PLANES) {
+            name.clone_into(&mut channel.name);
+            channel.color = Some(color);
+        }
+    }
+    Ok(OmeImage {
+        name: file_name.to_owned(),
+        width: base.width,
+        height: base.height,
+        channels,
+        samples_per_channel: 1,
+        ifd_index: shown,
+        elsewhere: Vec::new(),
+        mpp: tiff.mpp(ifds[0]).ok().flatten(),
+    })
+}
+
 fn plain_pyramid(tiff: &Tiff, ifds: &[u64], file_name: &str) -> Result<Pyramid> {
     let base = tiff.image(ifds[0])?;
     let spp = base.samples_per_pixel;
@@ -1415,11 +1861,30 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
     if images.is_empty() {
         return Err(bad("OME-XML has no Image"));
     }
+    // The file's own id, which it keeps when someone renames it.
+    let own = doc.root_element().attribute("UUID").unwrap_or_default();
+    // imctools writes the width and height of an imaging mass cytometry image
+    // where the size of a pixel belongs, which is 1 µm on those instruments.
+    let imctools = doc
+        .root_element()
+        .attribute("Creator")
+        .is_some_and(|c| c.starts_with("imctools"));
     let mut parsed = Vec::new();
     // IFDs used by images before this one, for files without TiffData.
     let mut ifd_base = 0usize;
     for img in &images {
-        let p = parse_image(*img, file_name, ifd_base)?;
+        let mut p = parse_image(*img, file_name, own, ifd_base)?;
+        if let Some(i) = p.0.as_mut().filter(|_| imctools)
+            && i.mpp == Some(i.width as f64)
+        {
+            i.mpp = Some(1.0);
+        }
+        if let Some(i) = p.0.as_mut()
+            && i.mpp == Some(CAMERA_PIXEL)
+            && i.width.max(i.height) as f64 * CAMERA_PIXEL > SLIDE_LENGTH
+        {
+            i.mpp = None;
+        }
         ifd_base += p.1;
         parsed.push(p.0);
     }
@@ -1449,6 +1914,7 @@ fn parse_ome(xml: &str, file_name: &str) -> Result<(OmeImage, Vec<(String, usize
 fn parse_image(
     image: roxmltree::Node,
     file_name: &str,
+    own: &str,
     ifd_base: usize,
 ) -> Result<(Option<OmeImage>, usize)> {
     let pixels = image
@@ -1507,10 +1973,9 @@ fn parse_image(
             .and_then(|u| {
                 let f = Path::new(u.attribute("FileName")?).file_name()?;
                 let name = f.to_string_lossy().into_owned();
-                (!name.eq_ignore_ascii_case(file_name)).then(|| SetFile {
-                    name,
-                    uuid: u.text().unwrap_or_default().trim().to_owned(),
-                })
+                let uuid = u.text().unwrap_or_default().trim().to_owned();
+                let here = name.eq_ignore_ascii_case(file_name) || (!own.is_empty() && uuid == own);
+                (!here).then_some(SetFile { name, uuid })
             });
         let ifd: usize = attr(*td, "IFD").unwrap_or(0);
         let first = plane_index(
@@ -1551,8 +2016,32 @@ fn parse_image(
         elsewhere.clear();
     }
 
+    // A colour image whose red, green and blue are kept as three images of
+    // 8 bits, which nothing in the file says.
+    let colour = eff_c == 3
+        && spp == 1
+        && pixels.attribute("Type") == Some("uint8")
+        && chans.iter().all(|c| {
+            [
+                "Name",
+                "Fluor",
+                "Color",
+                "EmissionWavelength",
+                "ExcitationWavelength",
+            ]
+            .iter()
+            .all(|a| c.attribute(*a).is_none_or(str::is_empty))
+        });
     let channels = (0..eff_c)
         .map(|c| {
+            if colour {
+                let (name, color) = RGB_PLANES[c];
+                return ChannelInfo {
+                    name: name.into(),
+                    color: Some(color),
+                    ..Default::default()
+                };
+            }
             let n = chans.get(c);
             let name = n
                 .and_then(|n| n.attribute("Name").or_else(|| n.attribute("Fluor")))
@@ -2109,5 +2598,757 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn ome(root: &str, pixels: &str, inside: &str) -> OmeImage {
+        let xml = format!(
+            r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06" {root}><Image ID="Image:0"><Pixels DimensionOrder="XYCZT" SizeZ="1" SizeT="1" SizeX="636" SizeY="567" {pixels}>{inside}</Pixels></Image></OME>"#
+        );
+        parse_ome(&xml, "renamed.ome.tif").unwrap().0
+    }
+
+    /// Issue 957: such files were refused.
+    #[test]
+    fn a_renamed_file_still_has_its_own_planes() {
+        let planes = r#"<Channel Name="DAPI"/><TiffData IFD="0" PlaneCount="1"><UUID FileName="first.ome.tif">urn:uuid:1</UUID></TiffData>"#;
+        let own = r#"UUID="urn:uuid:1""#;
+        let img = ome(own, r#"SizeC="1" Type="uint16""#, planes);
+        assert!(img.elsewhere.is_empty());
+        let other = format!(
+            r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06" UUID="urn:uuid:2"><Image><Pixels SizeC="1" SizeX="6" SizeY="5">{planes}</Pixels></Image></OME>"#
+        );
+        assert!(parse_ome(&other, "renamed.ome.tif").is_err());
+    }
+
+    /// Issue 960: they were three grey channels.
+    #[test]
+    fn colour_kept_as_three_images_has_its_colours() {
+        let three = "<Channel/><Channel/><Channel/>";
+        let colours = |ty: &str, inside: &str| -> Vec<_> {
+            let img = ome("", &format!(r#"SizeC="3" Type="{ty}""#), inside);
+            img.channels.iter().map(|c| c.color).collect()
+        };
+        let rgb = [Some([255, 0, 0]), Some([0, 255, 0]), Some([0, 0, 255])];
+        assert_eq!(colours("uint8", three), rgb);
+        assert_eq!(colours("uint16", three), [None; 3]);
+        let named = r#"<Channel Name="DAPI"/><Channel/><Channel/>"#;
+        assert_eq!(colours("uint8", named), [None; 3]);
+    }
+
+    /// Issue 959: a pixel was as large as the image.
+    #[test]
+    fn an_image_size_from_imctools_is_not_a_pixel_size() {
+        let size = r#"SizeC="1" Type="uint16" PhysicalSizeX="636.0""#;
+        let img = ome(r#"Creator="imctools 2.1.0""#, size, "<Channel/>");
+        assert_eq!(img.mpp, Some(1.0));
+        assert_eq!(ome("", size, "<Channel/>").mpp, Some(636.0));
+    }
+
+    /// Issue 966: tissue 13 to 27 cm wide.
+    #[test]
+    fn the_cameras_pixel_size_is_not_the_slides() {
+        let mpp = |w: u32| {
+            let xml = format!(
+                r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0"><Pixels DimensionOrder="XYCZT" SizeC="1" SizeZ="1" SizeT="1" SizeX="{w}" SizeY="567" Type="uint16" PhysicalSizeX="6.5"><Channel/></Pixels></Image></OME>"#
+            );
+            parse_ome(&xml, "a.ome.tif").unwrap().0.mpp
+        };
+        assert_eq!(mpp(20_045), None);
+        assert_eq!(mpp(9_000), Some(6.5), "a scan at low power");
+    }
+
+    /// A TIFF of 16-bit images one pixel high, with the first one's
+    /// description and each one's page name.
+    fn pages(about: &str, images: &[(&str, u32, u16)]) -> Vec<u8> {
+        pages_of(about, images, 16)
+    }
+
+    /// The same with samples of `bits` bits. The 8-bit ones have an image
+    /// under them, as Bio-Formats writes smaller copies.
+    fn pages_of(about: &str, images: &[(&str, u32, u16)], bits: u32) -> Vec<u8> {
+        let mut out = b"II*\0\0\0\0\0".to_vec();
+        let mut link = 4;
+        for (n, (name, w, grey)) in images.iter().enumerate() {
+            let at = |out: &mut Vec<u8>, b: &[u8]| {
+                let at = out.len() as u32;
+                out.extend(b);
+                at
+            };
+            let sample = &grey.to_le_bytes()[..bits as usize / 8];
+            let pixels = at(&mut out, &sample.repeat(*w as usize));
+            let about = if n == 0 { about } else { "" };
+            let (about, name) = (format!("{about:8}\0"), format!("{name:8}\0"));
+            let about_at = at(&mut out, about.as_bytes());
+            let name_at = at(&mut out, name.as_bytes());
+            let ifd = out.len() as u32;
+            out[link..link + 4].copy_from_slice(&ifd.to_le_bytes());
+            let mut tags = vec![
+                (256u16, 4u16, 1u32, *w),
+                (257, 4, 1, 1),
+                (258, 3, 1, bits),
+                (259, 3, 1, 1),
+                (262, 3, 1, 1),
+                (270, 2, about.len() as u32, about_at),
+                (273, 4, 1, pixels),
+                (277, 3, 1, 1),
+                (278, 4, 1, 1),
+                (279, 4, 1, w * bits / 8),
+                (285, 2, name.len() as u32, name_at),
+            ];
+            if bits == 8 {
+                tags.push((330, 4, 1, ifd));
+            }
+            out.extend((tags.len() as u16).to_le_bytes());
+            for (tag, kind, count, value) in tags {
+                out.extend(tag.to_le_bytes());
+                out.extend(kind.to_le_bytes());
+                out.extend(count.to_le_bytes());
+                out.extend(value.to_le_bytes());
+            }
+            link = out.len();
+            out.extend([0; 4]);
+        }
+        out
+    }
+
+    /// Issue 958: the same of a colour image whose OME-XML was taken out.
+    #[test]
+    fn colour_kept_as_three_pages_has_its_colours() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.ome.tif");
+        let images = [("", 4, 200), ("", 4, 150), ("", 4, 180)];
+        // Issue 960: names without colours, as Ashlar writes them.
+        let named = r#"<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0"><Pixels DimensionOrder="XYZCT" SizeC="3" SizeZ="1" SizeT="1" SizeX="4" SizeY="1" Type="uint8"><Channel Name="Red"/><Channel Name="Green"/><Channel Name="Blue"/><TiffData IFD="0" PlaneCount="3"/></Pixels></Image></OME>"#;
+        for about in ["-", named] {
+            std::fs::write(&path, pages_of(about, &images, 8)).unwrap();
+            let slide = crate::open(&path).unwrap();
+            assert_eq!(slide.info().channels, Channels::Rgb, "{about}");
+            let tile = pollster::block_on(slide.tile(TileKey::new(0, 0, 0))).unwrap();
+            let TileData::Rgba8(data) = &tile.data else {
+                panic!("a colour tile")
+            };
+            assert_eq!(data[..4], [200, 150, 180, 255]);
+        }
+    }
+
+    /// Issue 958: only the first was shown.
+    #[test]
+    fn a_tiff_with_an_image_per_channel_opens_with_all_of_them() {
+        let dir = tempfile::tempdir().unwrap();
+        // Channel names and the value of each one's first pixel.
+        let open = |about: &str, images: &[(&str, u32, u16)]| -> Vec<(String, u16)> {
+            let path = dir.path().join("a.tif");
+            std::fs::write(&path, pages(about, images)).unwrap();
+            let slide = crate::open(&path).unwrap();
+            let Channels::Multi { channels, .. } = &slide.info().channels else {
+                panic!("a multiplex slide")
+            };
+            let tile = pollster::block_on(slide.tile(TileKey::new(0, 0, 0))).unwrap();
+            let TileData::Channels { planes, .. } = &tile.data else {
+                panic!("a multiplex tile")
+            };
+            let names = channels.iter().map(|c| c.name.clone());
+            names
+                .zip(planes.iter().map(|p| u16::from_le_bytes([p[0], p[1]])))
+                .collect()
+        };
+        let say = |v: &[(&str, u16)]| -> Vec<(String, u16)> {
+            v.iter().map(|(n, g)| ((*n).to_owned(), *g)).collect()
+        };
+        assert_eq!(
+            open("", &[("CD8(Dy162Di)", 4, 7), ("", 4, 8), ("", 2, 9)]),
+            say(&[("CD8(Dy162Di)", 7), ("Channel 2", 8)]),
+            "up to the first of another size"
+        );
+        let grey: Vec<_> = (0..12u16).map(|g| ("", 4, g)).collect();
+        assert_eq!(
+            open("ImageJ=1.5\nimages=12\nchannels=2\nframes=6\n", &grey)[11],
+            ("Round 6, channel 2".to_owned(), 11)
+        );
+        assert_eq!(open("ImageJ=1.5\nimages=12\nslices=12\n", &grey).len(), 12);
+        assert_eq!(
+            open(
+                "ImageJ=1.5\nimages=12\nchannels=2\nslices=3\nframes=2\n",
+                &grey
+            ),
+            say(&[
+                ("Round 1, channel 1", 2),
+                ("Round 1, channel 2", 3),
+                ("Round 2, channel 1", 8),
+                ("Round 2, channel 2", 9),
+            ]),
+            "the middle plane of each stack"
+        );
+    }
+
+    /// Issue 1134: a tiled 8-bit RGB OME-TIFF (.btf) with no pyramid levels
+    /// and a second tiny image (like Visium HD's full-size H&E) must keep
+    /// synthesized overview levels instead of going to wsi-rs with one level,
+    /// and must read high-downsample overviews via the fast uncompressed
+    /// sampler without reading the whole file.
+    #[test]
+    fn tiled_rgb_ome_tiff_without_smaller_copies_opens_with_overview_levels() {
+        assert!(crate::supported_extensions().contains(&"btf"));
+        let (w, h, tw, th) = (4096u32, 2048u32, 512u32, 512u32);
+        let (nx, ny) = (w / tw, h / th);
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="H&amp;E"><Pixels ID="Pixels:0" DimensionOrder="XYZCT" Type="uint8" SizeX="{w}" SizeY="{h}" SizeZ="1" SizeC="3" SizeT="1" Interleaved="true" PhysicalSizeX="0.2738" PhysicalSizeXUnit="µm" PhysicalSizeY="0.2738" PhysicalSizeYUnit="µm"><Channel ID="Channel:0:0" SamplesPerPixel="3"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="0" PlaneCount="1"/></Pixels></Image><Image ID="Image:1" Name="label"><Pixels ID="Pixels:1" DimensionOrder="XYZCT" Type="uint8" SizeX="27" SizeY="34" SizeZ="1" SizeC="3" SizeT="1" Interleaved="true"><Channel ID="Channel:1:0" SamplesPerPixel="3"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="1" PlaneCount="1"/></Pixels></Image></OME>"#
+        );
+        // Four coloured quadrants so level 0, level 1 (recursive) and level 3
+        // (scale = 8, fast uncompressed sampler) can be verified pixel-by-pixel.
+        let mut out = Vec::from(*b"II*\0");
+        out.extend([0u8; 4]); // placeholder for IFD0 offset
+        let tile_bytes = tw * th * 3;
+        let palette: [[u8; 3]; 4] = [[220, 40, 40], [40, 200, 40], [40, 60, 220], [220, 180, 40]];
+        let mut q_off = [0u32; 4];
+        for (i, color) in palette.iter().enumerate() {
+            q_off[i] = out.len() as u32;
+            for _ in 0..(tw * th) {
+                out.extend_from_slice(color);
+            }
+        }
+        let mut tile_offsets = Vec::with_capacity((nx * ny) as usize);
+        let tile_counts = vec![tile_bytes; (nx * ny) as usize];
+        for ty in 0..ny {
+            for tx in 0..nx {
+                let qi = usize::from(tx >= nx / 2) + 2 * usize::from(ty >= ny / 2);
+                tile_offsets.push(q_off[qi]);
+            }
+        }
+        // Second tiny image (27 x 34 RGB strip), as on the Visium HD .btf.
+        let tiny_off = out.len() as u32;
+        let tiny_bytes = 27u32 * 34 * 3;
+        out.extend(std::iter::repeat_n(128u8, tiny_bytes as usize));
+
+        // Auxiliary arrays for IFD0: BitsPerSample, ImageDescription,
+        // XResolution (96 dpi screen default), TileOffsets, TileByteCounts.
+        let bps_off = out.len() as u32;
+        for _ in 0..3 {
+            out.extend_from_slice(&8u16.to_le_bytes());
+        }
+        let desc_off = out.len() as u32;
+        out.extend_from_slice(xml.as_bytes());
+        out.push(0);
+        let desc_len = xml.len() as u32 + 1;
+        let xres_off = out.len() as u32;
+        out.extend_from_slice(&96u32.to_le_bytes());
+        out.extend_from_slice(&1u32.to_le_bytes());
+        let toff_off = out.len() as u32;
+        for &o in &tile_offsets {
+            out.extend_from_slice(&o.to_le_bytes());
+        }
+        let tcnt_off = out.len() as u32;
+        for &c in &tile_counts {
+            out.extend_from_slice(&c.to_le_bytes());
+        }
+
+        let write_entry = |out: &mut Vec<u8>, tag: u16, kind: u16, count: u32, val: u32| {
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
+            out.extend_from_slice(&val.to_le_bytes());
+        };
+
+        // IFD0: 4096 x 2048 tiled 8-bit RGB OME-TIFF (no SubIFDs).
+        let ifd0_off = out.len() as u32;
+        out[4..8].copy_from_slice(&ifd0_off.to_le_bytes());
+        let entries0: [(u16, u16, u32, u32); 14] = [
+            (256, 4, 1, w),                                // ImageWidth
+            (257, 4, 1, h),                                // ImageLength
+            (258, 3, 3, bps_off),                          // BitsPerSample
+            (259, 3, 1, 1),                                // Compression = None
+            (262, 3, 1, 2),                                // Photometric = RGB
+            (270, 2, desc_len, desc_off),                  // ImageDescription (OME-XML)
+            (277, 3, 1, 3),                                // SamplesPerPixel
+            (282, 5, 1, xres_off),                         // XResolution = 96 dpi
+            (284, 3, 1, 1),                                // PlanarConfiguration = Chunky
+            (296, 3, 1, 2),                                // ResolutionUnit = Inch
+            (322, 4, 1, tw),                               // TileWidth
+            (323, 4, 1, th),                               // TileLength
+            (324, 4, tile_offsets.len() as u32, toff_off), // TileOffsets
+            (325, 4, tile_counts.len() as u32, tcnt_off),  // TileByteCounts
+        ];
+        out.extend_from_slice(&(entries0.len() as u16).to_le_bytes());
+        for (tag, kind, count, val) in entries0 {
+            write_entry(&mut out, tag, kind, count, val);
+        }
+        let next_link = out.len();
+        out.extend_from_slice(&0u32.to_le_bytes());
+
+        // IFD1: tiny 27 x 34 RGB strip image.
+        let ifd1_off = out.len() as u32;
+        out[next_link..next_link + 4].copy_from_slice(&ifd1_off.to_le_bytes());
+        let entries1: [(u16, u16, u32, u32); 10] = [
+            (256, 4, 1, 27),
+            (257, 4, 1, 34),
+            (258, 3, 3, bps_off),
+            (259, 3, 1, 1),
+            (262, 3, 1, 2),
+            (273, 4, 1, tiny_off),
+            (277, 3, 1, 3),
+            (278, 4, 1, 34),
+            (279, 4, 1, tiny_bytes),
+            (284, 3, 1, 1),
+        ];
+        out.extend_from_slice(&(entries1.len() as u16).to_le_bytes());
+        for (tag, kind, count, val) in entries1 {
+            write_entry(&mut out, tag, kind, count, val);
+        }
+        out.extend_from_slice(&0u32.to_le_bytes());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("visium_he.btf");
+        std::fs::write(&path, &out).unwrap();
+
+        let slide = crate::open(&path).unwrap();
+        let info = slide.info();
+        assert_eq!(
+            info.levels.len(),
+            4,
+            "should synthesize levels down to 512x256: {:?}",
+            info.levels
+        );
+        assert_eq!(info.levels[3].width, 512);
+        assert_eq!(info.levels[3].height, 256);
+        assert!(
+            (info.microns_per_pixel.unwrap() - 0.2738).abs() < 1e-6,
+            "pixel size should come from OME-XML, not 96 dpi XResolution: {:?}",
+            info.microns_per_pixel
+        );
+
+        // Level 3 (scale = 8) averages this 25 MB file exactly (< SAMPLED_LEVEL_MIN_BYTES).
+        let overview = pollster::block_on(slide.tile(TileKey::new(3, 0, 0))).unwrap();
+        let TileData::Rgba8(px) = &overview.data else {
+            panic!("expected RGBA8 tile");
+        };
+        let at = |x: usize, y: usize| -> [u8; 4] {
+            let i = (y * 512 + x) * 4;
+            [px[i], px[i + 1], px[i + 2], px[i + 3]]
+        };
+        assert_eq!(at(128, 64), [220, 40, 40, 255]);
+        assert_eq!(at(384, 64), [40, 200, 40, 255]);
+        assert_eq!(at(128, 192), [40, 60, 220, 255]);
+        assert_eq!(at(384, 192), [220, 180, 40, 255]);
+    }
+
+    /// Issue 1134 at Visium HD scale: a 75,250 x 48,740 uncompressed tiled
+    /// RGB BigTIFF OME-TIFF (14,112 tiles of 512 x 512, ~11 GB logical pixels,
+    /// plus a second 27 x 34 image) opens with 9 levels and renders its
+    /// level-8 overview (scale = 256) in under a second with bounded memory.
+    #[test]
+    fn huge_single_level_bigtiff_ome_opens_and_renders_overview_fast() {
+        let (w, h, tw, th) = (75_250u64, 48_740u64, 512u64, 512u64);
+        let (nx, ny) = (w.div_ceil(tw), h.div_ceil(th));
+        assert_eq!(nx * ny, 14_112);
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="H&amp;E"><Pixels ID="Pixels:0" DimensionOrder="XYZCT" Type="uint8" SizeX="{w}" SizeY="{h}" SizeZ="1" SizeC="3" SizeT="1" Interleaved="true" PhysicalSizeX="0.2738" PhysicalSizeXUnit="µm"><Channel ID="Channel:0:0" SamplesPerPixel="3"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="0" PlaneCount="1"/></Pixels></Image><Image ID="Image:1" Name="label"><Pixels ID="Pixels:1" DimensionOrder="XYZCT" Type="uint8" SizeX="27" SizeY="34" SizeZ="1" SizeC="3" SizeT="1" Interleaved="true"><Channel ID="Channel:1:0" SamplesPerPixel="3"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="1" PlaneCount="1"/></Pixels></Image></OME>"#
+        );
+        // Little-endian BigTIFF header: "II", 43, offset size 8, 0, IFD0 offset.
+        let mut out = Vec::new();
+        out.extend_from_slice(b"II");
+        out.extend_from_slice(&43u16.to_le_bytes());
+        out.extend_from_slice(&8u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes()); // IFD0 offset placeholder
+
+        let tile_bytes = tw * th * 3;
+        let palette: [[u8; 3]; 4] = [[210, 50, 50], [50, 190, 60], [50, 70, 210], [215, 175, 45]];
+        let mut q_off = [0u64; 4];
+        for (i, color) in palette.iter().enumerate() {
+            q_off[i] = out.len() as u64;
+            for _ in 0..(tw * th) {
+                out.extend_from_slice(color);
+            }
+        }
+        let tiny_off = out.len() as u64;
+        let tiny_bytes = 27u64 * 34 * 3;
+        out.extend(std::iter::repeat_n(128u8, tiny_bytes as usize));
+
+        let desc_off = out.len() as u64;
+        out.extend_from_slice(xml.as_bytes());
+        out.push(0);
+        let desc_len = xml.len() as u64 + 1;
+
+        let toff_off = out.len() as u64;
+        for ty in 0..ny {
+            for tx in 0..nx {
+                let qi = usize::from(tx >= nx / 2) + 2 * usize::from(ty >= ny / 2);
+                out.extend_from_slice(&q_off[qi].to_le_bytes());
+            }
+        }
+        let tcnt_off = out.len() as u64;
+        for _ in 0..(nx * ny) {
+            out.extend_from_slice(&tile_bytes.to_le_bytes());
+        }
+
+        let write_big = |out: &mut Vec<u8>, tag: u16, kind: u16, count: u64, val: [u8; 8]| {
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
+            out.extend_from_slice(&val);
+        };
+        let u64b = |v: u64| v.to_le_bytes();
+        let bps_inline = [8, 0, 8, 0, 8, 0, 0, 0];
+
+        // IFD0: 75,250 x 48,740 tiled RGB BigTIFF OME-TIFF.
+        let ifd0_off = out.len() as u64;
+        out[8..16].copy_from_slice(&ifd0_off.to_le_bytes());
+        let entries0: [(u16, u16, u64, [u8; 8]); 12] = [
+            (256, 4, 1, u64b(w)),
+            (257, 4, 1, u64b(h)),
+            (258, 3, 3, bps_inline),
+            (259, 3, 1, u64b(1)),
+            (262, 3, 1, u64b(2)),
+            (270, 2, desc_len, u64b(desc_off)),
+            (277, 3, 1, u64b(3)),
+            (284, 3, 1, u64b(1)),
+            (322, 4, 1, u64b(tw)),
+            (323, 4, 1, u64b(th)),
+            (324, 16, nx * ny, u64b(toff_off)), // LONG8 TileOffsets
+            (325, 16, nx * ny, u64b(tcnt_off)), // LONG8 TileByteCounts
+        ];
+        out.extend_from_slice(&(entries0.len() as u64).to_le_bytes());
+        for (tag, kind, count, val) in entries0 {
+            write_big(&mut out, tag, kind, count, val);
+        }
+        let next_link = out.len();
+        out.extend_from_slice(&0u64.to_le_bytes());
+
+        // IFD1: tiny 27 x 34 RGB strip image.
+        let ifd1_off = out.len() as u64;
+        out[next_link..next_link + 8].copy_from_slice(&ifd1_off.to_le_bytes());
+        let entries1: [(u16, u16, u64, [u8; 8]); 10] = [
+            (256, 4, 1, u64b(27)),
+            (257, 4, 1, u64b(34)),
+            (258, 3, 3, bps_inline),
+            (259, 3, 1, u64b(1)),
+            (262, 3, 1, u64b(2)),
+            (273, 16, 1, u64b(tiny_off)),
+            (277, 3, 1, u64b(3)),
+            (278, 4, 1, u64b(34)),
+            (279, 16, 1, u64b(tiny_bytes)),
+            (284, 3, 1, u64b(1)),
+        ];
+        out.extend_from_slice(&(entries1.len() as u64).to_le_bytes());
+        for (tag, kind, count, val) in entries1 {
+            write_big(&mut out, tag, kind, count, val);
+        }
+        out.extend_from_slice(&0u64.to_le_bytes());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("Visium_HD_Human_Colon_Cancer_tissue_image.btf");
+        std::fs::write(&path, &out).unwrap();
+
+        let started = std::time::Instant::now();
+        let slide = crate::open(&path).unwrap();
+        let info = slide.info();
+        assert_eq!(info.levels.len(), 9, "{:?}", info.levels);
+        assert_eq!(info.levels[8].width, 294);
+        assert_eq!(info.levels[8].height, 191);
+
+        let overview = pollster::block_on(slide.tile(TileKey::new(8, 0, 0))).unwrap();
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "overview took {elapsed:?}"
+        );
+        let TileData::Rgba8(px) = &overview.data else {
+            panic!("expected RGBA8 tile");
+        };
+        let at = |x: usize, y: usize| -> [u8; 4] {
+            let i = (y * 294 + x) * 4;
+            [px[i], px[i + 1], px[i + 2], px[i + 3]]
+        };
+        assert_eq!(at(50, 40), [210, 50, 50, 255]);
+        assert_eq!(at(240, 40), [50, 190, 60, 255]);
+        assert_eq!(at(50, 150), [50, 70, 210, 255]);
+        assert_eq!(at(240, 150), [215, 175, 45, 255]);
+    }
+
+    /// Issue 1162: small uncompressed tiled files (such as single-level
+    /// fluorescence scans below `SAMPLED_LEVEL_MIN_BYTES`) must stay on the
+    /// exact box average rather than sub-sampling, so small bright features
+    /// off the cell centre are never lost.
+    #[test]
+    fn small_uncompressed_tiled_ome_is_averaged_exactly_not_sampled() {
+        let (w, h, tw, th) = (4096u32, 512u32, 512u32, 512u32);
+        let nx = w / tw;
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="Fluo"><Pixels ID="Pixels:0" DimensionOrder="XYZCT" Type="uint16" SizeX="{w}" SizeY="{h}" SizeZ="1" SizeC="1" SizeT="1"><Channel ID="Channel:0:0" Name="DAPI" SamplesPerPixel="1"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="0" PlaneCount="1"/></Pixels></Image></OME>"#
+        );
+
+        let mut out = Vec::new();
+        out.extend_from_slice(b"II");
+        out.extend_from_slice(&42u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+
+        // One 512x512 u16 tile where every 8x8 cell has a single bright pixel
+        // at its corner (0, 0) = 6400 and 0 elsewhere. Exact 8x8 average is 100;
+        // centre-2x2 sampling missed it completely and produced 0.
+        let tile_off = out.len() as u32;
+        let tile_bytes = tw * th * 2;
+        for y in 0..th {
+            for x in 0..tw {
+                let v: u16 = if x % 8 == 0 && y % 8 == 0 { 6400 } else { 0 };
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        let desc_off = out.len() as u32;
+        out.extend_from_slice(xml.as_bytes());
+        out.push(0);
+        let desc_len = xml.len() as u32 + 1;
+
+        let toff_off = out.len() as u32;
+        for _ in 0..nx {
+            out.extend_from_slice(&tile_off.to_le_bytes());
+        }
+        let tcnt_off = out.len() as u32;
+        for _ in 0..nx {
+            out.extend_from_slice(&tile_bytes.to_le_bytes());
+        }
+
+        let ifd_off = out.len() as u32;
+        out[4..8].copy_from_slice(&ifd_off.to_le_bytes());
+        let entries: [(u16, u16, u32, u32); 12] = [
+            (256, 4, 1, w),
+            (257, 4, 1, h),
+            (258, 3, 1, 16),
+            (259, 3, 1, 1),
+            (262, 3, 1, 1),
+            (270, 2, desc_len, desc_off),
+            (277, 3, 1, 1),
+            (284, 3, 1, 1),
+            (322, 4, 1, tw),
+            (323, 4, 1, th),
+            (324, 4, nx, toff_off),
+            (325, 4, nx, tcnt_off),
+        ];
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        for (tag, kind, count, val) in entries {
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
+            out.extend_from_slice(&val.to_le_bytes());
+        }
+        out.extend_from_slice(&0u32.to_le_bytes());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("small_fluo.ome.tif");
+        std::fs::write(&path, &out).unwrap();
+
+        let slide = crate::open(&path).unwrap();
+        assert_eq!(slide.info().levels.len(), 4);
+        let tile = pollster::block_on(slide.tile(TileKey::new(3, 0, 0))).unwrap();
+        let TileData::Channels { planes, .. } = &tile.data else {
+            panic!("expected Channels tile");
+        };
+        assert_eq!(planes.len(), 1);
+        let px: Vec<u16> = planes[0]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes(*c))
+            .collect();
+        assert_eq!(px.len(), 512 * 64);
+        assert!(
+            px.iter().all(|&v| v == 100),
+            "expected exact box average 100 everywhere, saw min={} max={}",
+            px.iter().copied().min().unwrap_or(0),
+            px.iter().copied().max().unwrap_or(0),
+        );
+    }
+
+    /// Issue 1162: large uncompressed tiled BigTIFFs (> `SAMPLED_LEVEL_MIN_BYTES`)
+    /// use stratified sampling so zoomed-out views at 1:16 and 1:32 stay close
+    /// to a true box average without speckling, while 1:256 stays fast.
+    #[test]
+    fn large_uncompressed_tiled_bigtiff_stratified_sampling_is_smooth_and_fast() {
+        let (w, h, tw, th) = (75_250u64, 48_740u64, 512u64, 512u64);
+        let (nx, ny) = (w.div_ceil(tw), h.div_ceil(th));
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06"><Image ID="Image:0" Name="H&amp;E"><Pixels ID="Pixels:0" DimensionOrder="XYZCT" Type="uint8" SizeX="{w}" SizeY="{h}" SizeZ="1" SizeC="3" SizeT="1" Interleaved="true" PhysicalSizeX="0.2738" PhysicalSizeXUnit="µm"><Channel ID="Channel:0:0" SamplesPerPixel="3"/><TiffData FirstC="0" FirstT="0" FirstZ="0" IFD="0" PlaneCount="1"/></Pixels></Image></OME>"#
+        );
+
+        // Synthetic H&E-like 512x512 tile: pink stroma with ~20px dark purple
+        // nuclei and scanner grain.
+        let mut tile_rgb = vec![0u8; (tw * th * 3) as usize];
+        let mut seed = 0x1234_5678_9abc_def0u64;
+        let mut next_u64 = || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            seed
+        };
+        let mut nuclei = Vec::new();
+        for _ in 0..750 {
+            let cx = (next_u64() % tw) as i32;
+            let cy = (next_u64() % th) as i32;
+            let r = 8 + (next_u64() % 7) as i32;
+            nuclei.push((cx, cy, r * r));
+        }
+        for y in 0..th as i32 {
+            for x in 0..tw as i32 {
+                let in_nucleus = nuclei
+                    .iter()
+                    .any(|&(cx, cy, r2)| (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r2);
+                let base = if in_nucleus {
+                    [85i32, 55, 130]
+                } else {
+                    [235, 180, 205]
+                };
+                let idx = ((y as u64 * tw + x as u64) * 3) as usize;
+                for c in 0..3 {
+                    let jitter = ((next_u64() >> 56) as i32 % 17) - 8;
+                    tile_rgb[idx + c] = (base[c] + jitter).clamp(0, 255) as u8;
+                }
+            }
+        }
+
+        // Write a BigTIFF where every tile points at `tile_rgb`.
+        let mut out = Vec::new();
+        out.extend_from_slice(b"II");
+        out.extend_from_slice(&43u16.to_le_bytes());
+        out.extend_from_slice(&8u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
+
+        let tile_off = out.len() as u64;
+        let tile_bytes = tile_rgb.len() as u64;
+        out.extend_from_slice(&tile_rgb);
+
+        let desc_off = out.len() as u64;
+        out.extend_from_slice(xml.as_bytes());
+        out.push(0);
+        let desc_len = xml.len() as u64 + 1;
+
+        let toff_off = out.len() as u64;
+        for _ in 0..(nx * ny) {
+            out.extend_from_slice(&tile_off.to_le_bytes());
+        }
+        let tcnt_off = out.len() as u64;
+        for _ in 0..(nx * ny) {
+            out.extend_from_slice(&tile_bytes.to_le_bytes());
+        }
+
+        let u64b = |v: u64| v.to_le_bytes();
+        let bps_inline = [8, 0, 8, 0, 8, 0, 0, 0];
+        let ifd_off = out.len() as u64;
+        out[8..16].copy_from_slice(&ifd_off.to_le_bytes());
+        let entries: [(u16, u16, u64, [u8; 8]); 12] = [
+            (256, 4, 1, u64b(w)),
+            (257, 4, 1, u64b(h)),
+            (258, 3, 3, bps_inline),
+            (259, 3, 1, u64b(1)),
+            (262, 3, 1, u64b(2)),
+            (270, 2, desc_len, u64b(desc_off)),
+            (277, 3, 1, u64b(3)),
+            (284, 3, 1, u64b(1)),
+            (322, 4, 1, u64b(tw)),
+            (323, 4, 1, u64b(th)),
+            (324, 16, nx * ny, u64b(toff_off)),
+            (325, 16, nx * ny, u64b(tcnt_off)),
+        ];
+        out.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+        for (tag, kind, count, val) in entries {
+            out.extend_from_slice(&tag.to_le_bytes());
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&count.to_le_bytes());
+            out.extend_from_slice(&val);
+        }
+        out.extend_from_slice(&0u64.to_le_bytes());
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large_textured_he.btf");
+        std::fs::write(&path, &out).unwrap();
+
+        let slide = crate::open(&path).unwrap();
+
+        let neighbor_diff = |img: &[f64], side: usize| -> f64 {
+            let mut sum = 0.0;
+            let mut count = 0usize;
+            for y in 0..side {
+                for x in 0..side {
+                    let i = (y * side + x) * 3;
+                    if x + 1 < side {
+                        let j = (y * side + x + 1) * 3;
+                        for c in 0..3 {
+                            sum += (img[i + c] - img[j + c]).abs();
+                        }
+                        count += 3;
+                    }
+                    if y + 1 < side {
+                        let j = ((y + 1) * side + x) * 3;
+                        for c in 0..3 {
+                            sum += (img[i + c] - img[j + c]).abs();
+                        }
+                        count += 3;
+                    }
+                }
+            }
+            sum / count as f64
+        };
+
+        for (level, scale) in [(4u32, 16usize), (5u32, 32usize)] {
+            let side = tw as usize / scale;
+            let mut true_avg = vec![0.0f64; side * side * 3];
+            for by in 0..side {
+                for bx in 0..side {
+                    let mut acc = [0.0f64; 3];
+                    for dy in 0..scale {
+                        for dx in 0..scale {
+                            let idx = ((by * scale + dy) * tw as usize + bx * scale + dx) * 3;
+                            for c in 0..3 {
+                                acc[c] += f64::from(tile_rgb[idx + c]);
+                            }
+                        }
+                    }
+                    let inv = 1.0 / (scale * scale) as f64;
+                    let dst = (by * side + bx) * 3;
+                    for c in 0..3 {
+                        true_avg[dst + c] = acc[c] * inv;
+                    }
+                }
+            }
+
+            let tile = pollster::block_on(slide.tile(TileKey::new(level, 0, 0))).unwrap();
+            let TileData::Rgba8(px) = &tile.data else {
+                panic!("expected RGBA8 tile");
+            };
+            let mut got = vec![0.0f64; side * side * 3];
+            let mut mae = 0.0;
+            for by in 0..side {
+                for bx in 0..side {
+                    let src = (by * tile.width as usize + bx) * 4;
+                    let dst = (by * side + bx) * 3;
+                    for c in 0..3 {
+                        got[dst + c] = f64::from(px[src + c]);
+                        mae += (got[dst + c] - true_avg[dst + c]).abs();
+                    }
+                }
+            }
+            mae /= (side * side * 3) as f64;
+            let true_nd = neighbor_diff(&true_avg, side);
+            let got_nd = neighbor_diff(&got, side);
+            assert!(
+                mae < 5.0,
+                "scale 1:{scale}: MAE {mae:.2} vs true average is too high"
+            );
+            assert!(
+                got_nd < true_nd * 1.15,
+                "scale 1:{scale}: neighbor diff {got_nd:.2} vs true {true_nd:.2} is too speckled"
+            );
+        }
+
+        // Whole-slide 1:256 overview stays fast.
+        let started = std::time::Instant::now();
+        let overview = pollster::block_on(slide.tile(TileKey::new(8, 0, 0))).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "1:256 overview took {:?}",
+            started.elapsed()
+        );
+        assert_eq!((overview.width, overview.height), (294, 191));
     }
 }

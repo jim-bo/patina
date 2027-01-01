@@ -36,8 +36,10 @@ pub fn start_screen(
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+            let why = crate::in_page::why_not_here("file.open");
             if ui
-                .add(crate::theme::primary_button("Open a slide…"))
+                .add_enabled(why.is_none(), crate::theme::primary_button("Open a slide…"))
+                .on_disabled_hover_text(why.unwrap_or_default())
                 .clicked()
             {
                 pending.push(("file.open", json!({})));
@@ -52,7 +54,10 @@ pub fn start_screen(
             }
             buttons.push(("Try the demo slide", "file.demo"));
             for (label, id) in buttons {
-                let b = ui.button(label);
+                let why = crate::in_page::why_not_here(id);
+                let b = ui
+                    .add_enabled(why.is_none(), egui::Button::new(label))
+                    .on_disabled_hover_text(why.unwrap_or_default());
                 let b = match (id, library) {
                     ("library.open", Some(lib)) => b.on_hover_text(format!(
                         "Every slide opened or added on this computer: {}",
@@ -108,6 +113,28 @@ pub fn start_screen(
                     }
                 });
             }
+            ui.add_space(16.0);
+        }
+        let elsewhere: Vec<_> = places
+            .servers
+            .entries
+            .iter()
+            .filter(|s| !s.projects.is_empty())
+            .collect();
+        if !elsewhere.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(if projects.is_empty() {
+                    "Projects in other places:"
+                } else {
+                    "Also in other places:"
+                });
+                for s in elsewhere {
+                    let label = format!("{} ({})", s.label(), count(s.projects.len(), "project"));
+                    if ui.link(label).clicked() {
+                        choice = Some(Some(s.url.clone()));
+                    }
+                }
+            });
             ui.add_space(16.0);
         }
         if !recent_slides.is_empty() {
@@ -311,7 +338,13 @@ struct Card<'a> {
 impl Card<'_> {
     fn show(&self, ui: &mut Ui, size: egui::Vec2) -> egui::Response {
         let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), self.name));
+        r.widget_info(|| {
+            let mut info =
+                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), self.name);
+            // The line under the name is painted, so a screen reader needs it.
+            info.current_text_value = Some(self.facts.to_owned());
+            info
+        });
         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
         if !ui.is_rect_visible(rect) {
             return r;
@@ -931,26 +964,27 @@ fn project_card(
             egui::pos2(rect.left() + 12.0, rect.bottom() - 34.0),
             egui::pos2(rect.right() - 12.0, rect.bottom() - 6.0),
         );
-        ui.scope_builder(egui::UiBuilder::new().max_rect(row), |ui| {
-            ui.horizontal(|ui| {
-                if ui
-                    .small_button("Set up review…")
-                    .on_hover_text("Hand this project's cases out to reviewers for PHI review")
-                    .clicked()
-                {
-                    *setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
-                }
-                if ui
-                    .small_button("Progress…")
-                    .on_hover_text("How far this project's review has got, case by case")
-                    .clicked()
-                {
-                    pending.push((
-                        "workflow.progress",
-                        json!({ "server": server.url, "project": p.info.id }),
-                    ));
-                }
-            });
+        // Not `scope_builder`, after which the next card would start where the
+        // buttons end (#991).
+        let mut over = ui.new_child(egui::UiBuilder::new().id_salt(&p.info.id).max_rect(row));
+        over.horizontal(|ui| {
+            if ui
+                .small_button("Set up review…")
+                .on_hover_text("Hand this project's cases out to reviewers for PHI review")
+                .clicked()
+            {
+                *setup = Some(crate::work_ui::Setup::new(&p.info.id, &p.info.name));
+            }
+            if ui
+                .small_button("Progress…")
+                .on_hover_text("How far this project's review has got, case by case")
+                .clicked()
+            {
+                pending.push((
+                    "workflow.progress",
+                    json!({ "server": server.url, "project": p.info.id }),
+                ));
+            }
         });
     }
     if response.clicked() {

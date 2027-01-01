@@ -1,0 +1,180 @@
+# Checked 2027-01-01 against the archives' own tables of contents: nine zip
+# files of SVS slides, no login. Patina takes one slide out at a time. TMA
+# slides hold cores of many patients, so they have no case; which core is whose
+# is in the publisher's TMA_Maps.zip. Left out: the 12,236 cores cut out as
+# PNG, the tumour outlines, the clinical tables and the pathology reports.
+schema = 1
+id = "hancock"
+version = "2025-07"
+title = "HANCOCK: head and neck cancer, H&E and IHC"
+homepage = "https://hancock.research.fau.eu/"
+citation = "Dörrich et al. 2025, https://doi.org/10.1038/s41467-025-62386-6"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["H&E", "IHC: CD3", "IHC: CD8", "IHC: CD56", "IHC: CD68", "IHC: CD163", "IHC: MHC-1", "IHC: PD-L1"]
+slides = 1446
+size_bytes = 4657012125819
+description = "Resection specimens from 763 patients with cancer of the oral cavity, oropharynx, hypopharynx or larynx, from one hospital. 368 tissue microarray slides of 1.5 mm cores, from the tumour centre and the invasion front, each block stained with H&E and for CD3, CD8, CD56, CD68, CD163, PD-L1 and MHC-1. Also 709 H&E slides of primary tumours and 369 of lymph nodes. A microarray slide holds cores of many patients, and the publisher's maps say which is whose. The slides have to be downloaded to open, one at a time if you like."
+organs = ["head and neck", "lymph node"]
+contents = ["slides"]
+
+[source]
+adapter = "zip"
+archives = [
+    "https://data.fau.de/public/24/87/322108724/TMA_TumorCenter.zip",
+    "https://data.fau.de/public/24/87/322108724/TMA_InvasionFront.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_PrimaryTumor_CUP.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_PrimaryTumor_Hypopharynx.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_PrimaryTumor_Larynx.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_PrimaryTumor_OralCavity.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_PrimaryTumor_Oropharynx_Part1.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_PrimaryTumor_Oropharynx_Part2.zip",
+    "https://data.fau.de/public/24/87/322108724/WSI_LymphNode.zip",
+]
+
+[[files]]
+match = "TMA_TumorCenter/HE/TumorCenter_HE_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_HE"
+dataset = "Tumor center"
+stain = "H&E"
+
+[[files]]
+match = "TMA_InvasionFront/HE/InvasionFront_HE_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_HE"
+dataset = "Invasion front"
+stain = "H&E"
+
+[[files]]
+match = "TMA_TumorCenter/CD3/TumorCenter_CD3_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_CD3"
+dataset = "Tumor center"
+stain = "IHC: CD3"
+
+[[files]]
+match = "TMA_TumorCenter/CD8/TumorCenter_CD8_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_CD8"
+dataset = "Tumor center"
+stain = "IHC: CD8"
+
+[[files]]
+match = "TMA_TumorCenter/CD56/TumorCenter_CD56_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_CD56"
+dataset = "Tumor center"
+stain = "IHC: CD56"
+
+[[files]]
+match = "TMA_TumorCenter/CD68/TumorCenter_CD68_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_CD68"
+dataset = "Tumor center"
+stain = "IHC: CD68"
+
+[[files]]
+match = "TMA_TumorCenter/CD163/TumorCenter_CD163_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_CD163"
+dataset = "Tumor center"
+stain = "IHC: CD163"
+
+[[files]]
+match = "TMA_TumorCenter/MHC1/TumorCenter_MHC1_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_MHC1"
+dataset = "Tumor center"
+stain = "IHC: MHC-1"
+
+[[files]]
+match = "TMA_TumorCenter/PDL1/TumorCenter_PDL1_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "TumorCenter_{block}_PDL1"
+dataset = "Tumor center"
+stain = "IHC: PD-L1"
+
+[[files]]
+match = "TMA_InvasionFront/CD3/InvasionFront_CD3_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_CD3"
+dataset = "Invasion front"
+stain = "IHC: CD3"
+
+[[files]]
+match = "TMA_InvasionFront/CD8/InvasionFront_CD8_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_CD8"
+dataset = "Invasion front"
+stain = "IHC: CD8"
+
+[[files]]
+match = "TMA_InvasionFront/CD56/InvasionFront_CD56_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_CD56"
+dataset = "Invasion front"
+stain = "IHC: CD56"
+
+[[files]]
+match = "TMA_InvasionFront/CD68/InvasionFront_CD68_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_CD68"
+dataset = "Invasion front"
+stain = "IHC: CD68"
+
+[[files]]
+match = "TMA_InvasionFront/CD163/InvasionFront_CD163_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_CD163"
+dataset = "Invasion front"
+stain = "IHC: CD163"
+
+[[files]]
+match = "TMA_InvasionFront/MHC1/InvasionFront_MHC1_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_MHC1"
+dataset = "Invasion front"
+stain = "IHC: MHC-1"
+
+[[files]]
+match = "TMA_InvasionFront/PDL1/InvasionFront_PDL1_{block:block\\d+}.svs"
+role = "slide"
+action = "download"
+slide = "InvasionFront_{block}_PDL1"
+dataset = "Invasion front"
+stain = "IHC: PD-L1"
+
+[[files]]
+match = "{folder}/PrimaryTumor_HE_{n:\\d+}{more:.*}.svs"
+role = "slide"
+action = "download"
+case = "{n}"
+slide = "PrimaryTumor_HE_{n}{more}"
+dataset = "Primary tumor"
+stain = "H&E"
+
+[[files]]
+match = "WSI_LymphNode/LymphNode_HE_{n:\\d+}{more:.*}.svs"
+role = "slide"
+action = "download"
+case = "{n}"
+slide = "LymphNode_HE_{n}{more}"
+dataset = "Lymph node"
+stain = "H&E"

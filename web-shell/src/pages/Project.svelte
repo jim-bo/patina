@@ -17,7 +17,7 @@
   import { isMultiplex } from "../lib/multiplexqc.svelte.js";
   import * as o from "../lib/organise.svelte.js";
   import { hf, loadAccount, closed } from "../lib/huggingface.svelte.js";
-  import { pts, filtering as choosing, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
+  import { pts, filtering as choosing, clearFilters, loadTables, loadSummary, loadList, question, order } from "../lib/patients.svelte.js";
   import { sharing, sharingOn, loadSharing, faces } from "../lib/sharing.svelte.js";
   import { newFrom, newWords } from "../lib/news.svelte.js";
   import { finishedBy, independent, loadReading } from "../lib/reading.svelte.js";
@@ -31,6 +31,8 @@
   import PatientFilter from "../parts/PatientFilter.svelte";
   import PatientSummary from "../parts/PatientSummary.svelte";
   import PatientTable from "../parts/PatientTable.svelte";
+  import { PHI, tagWords } from "../lib/phi.js";
+  import PhiChip from "../parts/PhiChip.svelte";
   import Picture from "../parts/Picture.svelte";
   import MultiplexQc from "../parts/MultiplexQc.svelte";
   import ScanRuns from "../parts/ScanRuns.svelte";
@@ -107,12 +109,25 @@
     if (ready && org.project === id && ((scope.kind === "dataset" && !dataset) || (scope.kind === "tag" && !tag))) scope = ALL;
   });
   const go2 = (to) => ([scope, ticked, listed] = [to, [], false]);
-  const scopeName = $derived(dataset?.name ?? tag?.name ?? (scope.kind === "unsorted" ? "Unsorted" : "All slides"));
+  const scopeName = $derived(dataset?.name ?? (tag && tagWords(tag.name)) ?? ({ unsorted: "Unsorted", nopatient: "Without a patient" }[scope.kind] ?? "All slides"));
   const unsorted = $derived(ui.slides.filter((s) => o.inScope(s, { kind: "unsorted" })).length);
+  // What no patient's count or row has: images that name none.
+  const NOBODY = { kind: "nopatient" };
+  const alone = $derived({ slides: ui.slides.filter((s) => !s.case).length, scans: images.scans.filter((s) => !s.patient).length });
+  function showAlone() {
+    clearFilters();
+    filter = "";
+    go2(NOBODY);
+    go(href.tab(id, "images"));
+  }
   const chosen = $derived(ui.slides.filter((s) => ticked.includes(s.id)));
   // On a public site, the scans that came with the slides can go again.
   const goes = (i) => i.kind === "slide" || (mine && !!i.of);
   const chosenScans = $derived(images.scans.filter((s) => ticked.includes(s.key)));
+  // Why a button for the ticked images can't be pressed.
+  const nothing = $derived(chosen.length || chosenScans.length ? undefined : "Tick a slide first");
+  const noSlides = $derived(nothing ?? (chosenScans.length ? "This is for slides only: untick the scans" : undefined));
+  const notOne = $derived(noSlides ?? (chosen.length > 1 ? "Tick one slide to rename it" : undefined));
   const idOf = (i) => (i.kind === "scan" ? i.key : i.id);
   const tick = (i) => (ticked = ticked.includes(idOf(i)) ? ticked.filter((t) => t !== idOf(i)) : [...ticked, idOf(i)]);
   const done = () => (ticked = []);
@@ -156,11 +171,11 @@
   }
 
   const ready = $derived(images.project === id);
-  const has = (s, q) => `${s.name} ${s.label}`.toLowerCase().includes(q);
+  const has = (s, q) => `${s.name} ${s.label} ${PHI[s.phi]?.chip ?? ""}`.toLowerCase().includes(q);
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     return images.patients
-      .map((p) => (scope.kind === "all" ? p : { ...p, scans: [], slides: p.slides.filter((s) => o.inScope(s, scope)) }))
+      .map((p) => (scope.kind === "all" ? p : { ...p, scans: scope.kind === "nopatient" ? p.scans.filter((s) => !s.patient) : [], slides: p.slides.filter((s) => o.inScope(s, scope)) }))
       .map((p) => (fits ? { ...p, scans: p.scans.filter((s) => fits.has(s.key)), slides: p.slides.filter((s) => fits.has(s.key)) } : p))
       .map((p) => (!q || p.name?.toLowerCase().includes(q) ? p : { ...p, scans: p.scans.filter((s) => has(s, q)), slides: p.slides.filter((s) => has(s, q)) }))
       .filter((p) => p.scans.length + p.slides.length);
@@ -177,9 +192,17 @@
   });
   const count = $derived(shown.reduce((n, p) => n + p.scans.length + p.slides.length, 0));
   const total = $derived(images.scans.length + ui.slides.length);
+  // A slide without a chip is not a slide without patient information.
+  const unchecked = $derived(shown.flatMap((p) => p.slides).filter((s) => s.phi === "not_checked").length);
   const filtering = $derived(!!filter.trim() || scope.kind !== "all" || !!fits);
   // Many patients come a page at a time.
   const MOST = 60;
+  // The last of them can be the images without a patient.
+  const moreOf = (all, most) => {
+    const next = all.slice(most, most + MOST), named = next.filter((p) => p.name).length;
+    const patients = named && `${named} more of ${all.filter((p) => p.name).length} patients`;
+    return "Show " + [patients, named < next.length && "the images without a patient"].filter(Boolean).join(", and ");
+  };
   let most = $state(MOST);
   $effect(() => {
     void [id, filter, scope, fits];
@@ -200,7 +223,7 @@
     <a class={["tile", i.kind]} href={linkTo(id, i)}>
       <Picture image={i} />
       {#if scans}<span class="kind">{i.label}</span>{/if}
-      <span class="name">{nameOf(i)}{#if i.detail}<small>{i.detail}</small>{/if}{#if i.tags?.length}<small>{i.tags.join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
+      <span class="name">{nameOf(i)}{#if i.phi}<small><PhiChip standing={i.phi} /></small>{/if}{#if i.detail}<small>{i.detail}</small>{/if}{#if !scans && i.case}<small>Case: {i.case}</small>{/if}{#if i.tags?.length}<small>{i.tags.map(tagWords).join(", ")}</small>{/if}{#if i.kind === "slide" && newFrom(id, i.id).length}<small class="new">{newWords(newFrom(id, i.id))}</small>{/if}{#if i.kind === "slide" && independent(id) && finishedBy(i.id)}<small>Finished: {finishedBy(i.id)}</small>{/if}</span>
     </a>
     {#if canOrganise && goes(i)}<label class="tick"><input type="checkbox" aria-label="Tick {i.name}" checked={ticked.includes(idOf(i))} onchange={() => tick(i)} /></label>{/if}
   </li>
@@ -266,9 +289,10 @@
     {:else if !pts.tables || !ready}
       {#if images.error}<p class="error" role="alert">{images.error}</p>{:else}<p class="muted" role="status">Loading patients…</p>{/if}
     {:else if !known}
-      <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} />
+      <NoPatientData may={canOrganise} onadd={(at) => (dataAt = at)} onimages={() => go(href.tab(id, "images"))} />
     {:else}
       <PatientFilter />
+      {#if alone.slides + alone.scans}<p class="offered">{[alone.slides && how(alone.slides, "slide"), alone.scans && how(alone.scans, "scan")].filter(Boolean).join(" and ")} {alone.slides + alone.scans === 1 ? "has no patient and is" : "have no patient and are"} not counted here. <button onclick={showAlone}>{alone.slides + alone.scans === 1 ? "Show it" : "Show them"}</button></p>{/if}
       <Measured />
       {#if offered && canOrganise}<p class="offered">Data was also published for other patients of this project. <button onclick={() => (dataAt = "published")}>Add published data…</button></p>{/if}
       {#if tab === "patients"}<PatientTable project={id} />{:else if pts.sum}<PatientSummary project={id} />{/if}
@@ -280,7 +304,7 @@
     <nav class={["side", { listed }]} aria-label="Datasets and tags">
       <button class="show" aria-expanded={listed} onclick={() => (listed = !listed)}><span class="grow">Show: {scopeName}</span><Icon name={listed ? "up" : "down"} /></button>
       <div class="lists">
-        <ul>{@render place(ALL, "All slides", ui.slides.length)}</ul>
+        <ul>{@render place(ALL, "All slides", ui.slides.length)}{#if scope.kind === "nopatient" || (known && alone.slides + alone.scans)}{@render place(NOBODY, "Without a patient", alone.slides + alone.scans)}{/if}</ul>
         <h2>Datasets</h2>
         <ul>
           {#each org.datasets as d (d.id)}{@render place({ kind: "dataset", id: d.id }, d.name, d.slide_count)}{/each}
@@ -288,7 +312,7 @@
         </ul>
         <button class="ghost" onclick={() => naming("New dataset", "", "Make dataset", "Name", (name) => o.makeDataset(name))}>New dataset</button>
         <h2>Tags</h2>
-        <ul>{#each org.tags as t (t.id)}{@render place({ kind: "tag", name: t.name }, t.name, t.slide_count)}{/each}</ul>
+        <ul>{#each org.tags as t (t.id)}{@render place({ kind: "tag", name: t.name }, tagWords(t.name), t.slide_count)}{/each}</ul>
         {#if !org.tags.length}<p class="muted small">Tick slides to tag them.</p>{/if}
       </div>
     </nav>
@@ -299,10 +323,14 @@
   {#if dataset || tag}
     {@const [kind, thing] = dataset ? ["dataset", dataset] : ["tag", tag]}
     <div class="bar here">
-      <strong class="grow">{thing.name}</strong>
+      <strong class="grow">{dataset ? thing.name : tagWords(thing.name)}</strong>
       <button class="ghost" onclick={() => renameThing(kind, thing)}>Rename {kind}</button>
       <button class="ghost" title="Its slides stay in the project" disabled={org.busy} onclick={() => o.deleteThing(kind, thing)}>Delete {kind}</button>
     </div>
+  {/if}
+
+  {#if scope.kind === "nopatient"}
+    <div class="bar here"><strong class="grow">Without a patient</strong><button class="ghost" onclick={() => go2(ALL)}>Show all images</button></div>
   {/if}
 
   <div class="bar" hidden={mine && ready && !total}>
@@ -311,6 +339,7 @@
       <input type="search" placeholder={scans ? "Filter images" : "Filter slides"} bind:value={filter} />
     </label>
     {#if ready}<span class="muted" role="status">{scans ? (filtering ? `${count} of ${how(total, "image")}` : `${scanCount}, ${how(ui.slides.length, "slide")}`) : `${count} of ${ui.slides.length} slides`}</span>{/if}
+    {#if ready && unchecked}<span class="muted unchecked">{unchecked === 1 ? "1 slide has" : `${unchecked} slides have`} not been checked for patient information (PHI)</span>{/if}
   </div>
 
   {#if onTheirWay.length}
@@ -325,17 +354,18 @@
     </ul>
   {/if}
 
-  {#if chosen.length || chosenScans.length}
+  {#if canOrganise && total}
+    <!-- There before anything is ticked, with every button, so that ticking
+         a slide moves none of the others (#937). -->
     <div class="bar ticked">
-      <span class="grow" role="status">{[chosen.length && how(chosen.length, "slide"), chosenScans.length && how(chosenScans.length, "scan")].filter(Boolean).join(" and ")} ticked</span>
-      {#if chosen.length && !chosenScans.length}
-      <button onclick={() => (ask = { what: "dataset", slides: chosen })}>Add to dataset</button>
-      {#if dataset}<button disabled={org.busy} onclick={() => clear(o.link(dataset, chosen, true))}>Take out of {dataset.name}</button>{/if}
-      <button onclick={() => (ask = { what: "tags", slides: chosen })}>Tags</button>
-      {#if chosen.length === 1}<button onclick={() => naming("Rename slide", chosen[0].name, "Rename", "Name", (name) => o.renameSlide(chosen[0], name))}>Rename slide</button>{/if}
-      {/if}
-      <button disabled={org.busy} onclick={() => clear(o.removeImages(chosen, chosenScans))}>Remove from project</button>
-      <button class="ghost" onclick={done}>Untick all</button>
+      <span class="grow" role="status">{[chosen.length && how(chosen.length, "slide"), chosenScans.length && how(chosenScans.length, "scan")].filter(Boolean).join(" and ") || "Nothing"} ticked</span>
+      <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "dataset", slides: chosen })}>Add to dataset</button>
+      {#if dataset}<button disabled={!!noSlides || org.busy} title={noSlides} onclick={() => clear(o.link(dataset, chosen, true))}>Take out of {dataset.name}</button>{/if}
+      <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "tags", slides: chosen })}>Tags</button>
+      <button disabled={!!noSlides} title={noSlides} onclick={() => (ask = { what: "case", slides: chosen })}>Set case</button>
+      <button disabled={!!notOne} title={notOne} onclick={() => naming("Rename slide", chosen[0].name, "Rename", "Name", (name) => o.renameSlide(chosen[0], name))}>Rename slide</button>
+      <button disabled={!!nothing || org.busy} title={nothing} onclick={() => clear(o.removeImages(chosen, chosenScans))}>Remove from project</button>
+      <button class="ghost" disabled={!!nothing} title={nothing} onclick={done}>Untick all</button>
     </div>
   {/if}
 
@@ -348,7 +378,7 @@
   {:else if canOrganise && !total}
     <p class="muted">No slides yet. Add them in the Mac app, which can open files on your computer and on this server.</p>
   {:else if filtering && !count}
-    <p class="muted">{fits ? "No images of these patients here." : "No slides here."} {fits ? "Drop a filter above to see more." : filter.trim() ? "Change the filter, or show all slides." : "Tick slides under All slides to put them here."}</p>
+    <p class="muted">{fits ? "No images of these patients here." : "No slides here."} {fits ? "Drop a filter above to see more." : filter.trim() ? "Change the filter, or show all slides." : scope.kind === "nopatient" ? "Every slide and scan has a patient." : "Tick slides under All slides to put them here."}</p>
   {:else if !scans}
     <ul class="grid">
       {#each shown.flatMap((p) => p.slides) as s (s.key)}{@render tile(s)}{/each}
@@ -365,10 +395,10 @@
         </ul>
       </section>
     {/each}
-    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>Show {Math.min(MOST, shown.length - most)} more of {shown.length} patients</button></p>{/if}
+    {#if shown.length > most}<p><button onclick={() => (most += MOST)}>{moreOf(shown, most)}</button></p>{/if}
   {/if}
 
-  {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's case, values or pixel size, use the Mac app.</p>{/if}
+  {#if canOrganise && total}<p class="muted small more">{mine ? "" : "To add slides, "}{mine ? "To" : "or"} change a slide's values or pixel size, use the Mac app.</p>{/if}
   </div>
   </div>
   {/if}
@@ -412,7 +442,7 @@
   .show { display: none; }
   .here .grow { font-size: 17px; overflow-wrap: anywhere; }
   .ticked { position: sticky; top: var(--top); z-index: 4; background: var(--bg); padding: 8px 0; gap: 8px; }
-  .ticked .grow { flex: 1 0 auto; }
+  .ticked .grow { flex: 1 0 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ticked button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .more { margin: 20px 0 0; }
   .said { position: fixed; z-index: 31; left: calc(50% + var(--rail) / 2); transform: translateX(-50%); bottom: calc(var(--tabs) + 16px); width: max-content; max-width: min(520px, calc(100vw - var(--rail) - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px #000a; }
@@ -424,7 +454,9 @@
     .side:not(.listed) .lists { display: none; }
     .side li button, .side .ghost { min-height: 44px; align-items: center; }
   }
-  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } :is(.ticked, .here) .grow { flex: 1 0 100%; } }
+  @media (max-width: 720px), (max-width: 960px) and (max-height: 500px) { .bar button, .bar .button, .said button { min-height: 44px; } .past button { min-width: 44px; place-items: center; } .here .grow { flex: 1 0 100%; }
+    /* One line that scrolls sideways, as it stays on top of the slides. */
+    .ticked { flex-wrap: nowrap; overflow-x: auto; gap: 6px; } .ticked > * { flex: none; } .ticked .grow { flex: none; min-width: 7em; } }
   .patient { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
   .patient header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
   .patient h2 { flex: 1; margin: 0; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }

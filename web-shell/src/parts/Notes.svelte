@@ -119,8 +119,16 @@
   const writing = $derived(draft("note"));
   const where = () => {
     const ids = [...selectedIds()];
-    return ids.length ? { annotations: ids } : { region: viewer.page?.slide?.in_view };
+    return ids.length ? { annotations: ids } : { region: inView() };
   };
+  /// The part of the slide in view. On a phone the tray these notes are in
+  /// covers half of what was looked at: until the slide is moved, that is what
+  /// a note is about.
+  function inView() {
+    const { place, slide } = viewer.page ?? {}, was = ui.before;
+    const still = ui.phone && was && was.slide === place?.slide && place?.view && was.view.every((v, i) => Math.abs(v - place.view[i]) <= (i < 2 ? 1 / place.view[2] : v / 1000));
+    return still ? was.region : slide?.in_view;
+  }
   $effect(() => {
     const begun = !!writing.text.trim() && !!viewer.page?.slide;
     const d = writing;
@@ -140,7 +148,7 @@
     if (!picked) return `About the part of the slide in view${elsewhere ? " when you began" : ""}`;
     return elsewhere ? `About the ${s}annotation${many} selected when you began` : `About the ${s}selected annotation${many}`;
   });
-  const post = (text, mentions) => act("notes.post", { text, mentions, anchor: elsewhere ? $state.snapshot(writing.about) : picked ? "selection" : "view" });
+  const post = (text, mentions) => act("notes.post", { text, mentions, anchor: !elsewhere && picked ? "selection" : ($state.snapshot(writing.about) ?? "view") });
   const control = (s, state) => act("notes.control", { session: s.id, state });
   const STATUS = { accepted: "Accepted", amended: "Amended", rejected: "Rejected", promoted: "Made an annotation" };
 </script>
@@ -167,7 +175,7 @@
   {:else}
     <div class="line">
       <p class="facts grow">
-        {data.proposed_findings ? `${data.proposed_findings} finding${data.proposed_findings === 1 ? "" : "s"} to check` : "Nothing to check"}{data.open_questions ? ` · ${data.open_questions} question${data.open_questions === 1 ? "" : "s"} for you` : ""}{news ? ` · ${news} new since ${clock(visit.before)}` : ""}
+        {data.proposed_findings ? `${data.proposed_findings} finding${data.proposed_findings === 1 ? "" : "s"} to check` : "No agent's findings to check"}{data.open_questions ? ` · ${data.open_questions} question${data.open_questions === 1 ? "" : "s"} for you` : ""}{news ? ` · ${news} new since ${clock(visit.before)}` : ""}
       </p>
     </div>
     {#each sessions as s (s.id)}
@@ -228,7 +236,7 @@
                       <div class="line">
                         <button onclick={() => review(n, "accept")}>Accept</button>
                         <button onclick={() => review(n, "reject")}>Reject</button>
-                        <button class="quiet" title="Accept it in your own words; the agent's stay on record" onclick={() => (mine.amending = [n.id, n.text])}>Edit</button>
+                        <button class="quiet" title="Accept it in your own words; the agent's stay on record" onclick={() => (mine.amending = [n.id, n.text, n.text])}>Edit</button>
                         {#if n.anchor}<button class="quiet" title="Accept it and draw it as an annotation, with its class" onclick={() => review(n, "promote")}>Make annotation</button>{/if}
                       </div>
                     {:else}

@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -25,7 +26,7 @@ const files = process.argv.slice(4);
 const out = join(process.env.OUT || "test-data/overnight", "shots");
 mkdirSync(out, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), "patina-start-view-"));
-const port = 7800 + Math.floor(Math.random() * 400);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const SIZES = [
   [1280, 800],

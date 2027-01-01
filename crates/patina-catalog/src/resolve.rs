@@ -241,7 +241,16 @@ pub fn parse_checksums(text: &str) -> HashMap<String, String> {
 /// Ask the entry's source for its files and build the lock.
 pub fn resolve(entry: &Entry) -> Result<Lock, String> {
     let s = &entry.source;
-    if ["idc", "aspera", "xenium", "synapse"].contains(&s.adapter.as_str()) {
+    if [
+        "idc",
+        "aspera",
+        "xenium",
+        "visium-hd",
+        "synapse",
+        "general-commons",
+    ]
+    .contains(&s.adapter.as_str())
+    {
         return crate::table::resolve_table(entry);
     }
     if s.adapter == "zenodo" {
@@ -388,8 +397,11 @@ fn parse_study_list(json: &str) -> Result<Vec<Object>, String> {
         size: u64,
     }
     let files: Vec<File> = serde_json::from_str(json).map_err(|e| format!("file list: {e}"))?;
+    // Some lists name a file twice.
+    let mut seen = std::collections::HashSet::new();
     Ok(files
         .into_iter()
+        .filter(|f| seen.insert(f.path.clone()))
         .map(|f| Object {
             key: f.path,
             size: f.size,
@@ -510,6 +522,7 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
                 _ => format!("s3://{}/{}", entry.source.bucket, o.key),
             },
             size: o.size,
+            kept: 0,
             checksum,
             case: fill(&rule.case, &vars),
             slide: fill(&rule.slide, &vars),
@@ -740,5 +753,17 @@ mod tests {
         assert_eq!(lock.rows[0].case, r.case, "one sample, two scanners");
         assert_eq!(r.action, "stream");
         assert!(parse_zenodo(r#"{"id": 1}"#).is_err());
+    }
+
+    /// S-BIAD1352's own list names each of its 39 files twice.
+    #[test]
+    fn a_study_list_that_repeats_a_file_gives_it_once() {
+        let objects = parse_study_list(
+            r#"[{"path": "b.ome.tif", "size": 7}, {"path": "a.ome.tif", "size": 5},
+                {"path": "b.ome.tif", "size": 7}]"#,
+        )
+        .unwrap();
+        let keys: Vec<_> = objects.iter().map(|o| o.key.as_str()).collect();
+        assert_eq!(keys, ["b.ome.tif", "a.ome.tif"]);
     }
 }

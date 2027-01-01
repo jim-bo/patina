@@ -43,6 +43,18 @@ the brightest 0.1% of pixels, and **Min/Max** and **Full range** use the
 smallest and largest values or the whole pixel range. Each applies to every channel. Ranges
 are set to Auto when a slide opens.
 
+Where tissue covers less than half of the slide, as with core biopsies, Auto
+saturates fewer pixels, the less tissue the fewer: 0.1% of a slide that is mostly glass can
+be most of the cells a marker stains, which would show as solid blocks. The
+nuclear stain (DAPI, Hoechst or DNA, by the channel's name) says where the
+tissue is. It makes no channel more than
+twice as dim as before, so that a speck of bright debris can't hide the cells.
+Without a nuclear stain, Auto goes by the whole slide.
+
+A slide opens with its first channels shown, but not those whose name says that they hold
+no marker (blank, background, autofluorescence, a control), nor the nuclear stain of
+later cycles, which repeats the first one's. They are in the list, to show with a click.
+
 Default colours follow QuPath and OMERO: the colour stored in the file first,
 then the name (nuclear stains such as DAPI or Hoechst in blue, a fluorophore
 such as `Opal 570` or `AF647` by its emission), then the emission wavelength

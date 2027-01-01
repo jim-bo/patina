@@ -14,3 +14,11 @@ cd "$ROOT"
 (cd web-shell && npm ci --no-audit --no-fund && npm run build)
 rm -rf crates/patina-app/dist/shell
 cp -r web-shell/dist crates/patina-app/dist/shell
+# How big the viewer is, for the shell to say how far along its download is:
+# a compressed answer doesn't.
+page=crates/patina-app/dist/index.html
+if ! grep -q patina:viewer-bytes "$page"; then
+  bytes=$(wc -c < "$(ls crates/patina-app/dist/patina-*_bg.wasm)" | tr -d ' ')
+  sed -i.bak "s#</head>#<meta name=\"patina:viewer-bytes\" content=\"$bytes\"></head>#" "$page"
+  rm "$page.bak"
+fi

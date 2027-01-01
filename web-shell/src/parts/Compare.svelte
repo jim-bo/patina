@@ -7,6 +7,8 @@
   import { viewer, run } from "../lib/viewer.svelte.js";
   import { route, go, href } from "../lib/router.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
+  import { nameOf } from "../lib/images.svelte.js";
+  import { scanTitle } from "../lib/cases.js";
   import { tours, loadTours, prepared } from "../lib/tour.svelte.js";
   import { ui, act, keys } from "../lib/shell.svelte.js";
   let state = $state(null);
@@ -71,7 +73,7 @@
   <label>Compare with
     <select value={route.scan ?? others.find((s) => s.id === other || s.name === other)?.id ?? ""} onchange={(e) => open(e.currentTarget.value)}>
       <option value="">{scans.length ? "Pick a scan or slide…" : "Pick a slide…"}</option>
-      {#if scans.length}<optgroup label="This patient's scans">{#each scans as s (s.key)}<option value={s.key}>{s.name}</option>{/each}</optgroup>{/if}
+      {#if scans.length}<optgroup label="This patient's scans">{#each scans as s (s.key)}<option value={s.key}>{scanTitle(s, null, nameOf(s))}</option>{/each}</optgroup>{/if}
       {#each others as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
     </select>
   </label>
@@ -86,6 +88,8 @@
       {#if aligned.length}<button aria-pressed={link === "registered"} onclick={() => linkTo("registered")}>Registered</button>{/if}
     </div>
     <p class="facts">{link === "off" ? "The two slides pan and zoom independently." : link === "registered" ? "The two slides pan and zoom together through the registration, rotated to the same orientation." : "The two slides pan and zoom together, by position on the glass."}</p>
+    <!-- The viewer draws them on the main slide alone. -->
+    <p class="facts">Annotations and cells show on the {stacked ? "upper" : "left"} slide only. To see the other slide's, open it by itself.</p>
     {#if aligned.length}
       <h3>Registration</h3>
       <p class="facts">{best.method === "landmarks" ? "From landmarks" : `Automatic, ${best.method.replace("_", "-")}`}{best.trust ? `: ${best.trust}` : ""}.</p>
@@ -96,7 +100,7 @@
     {:else if ready}
       <button class="solid" onclick={register}>Register</button>
     {:else}
-      <p class="facts">Not registered yet. Register the two slides in the Patina app (Compare menu); the registration then shows here, and the two can be viewed in register.</p>
+      <p class="facts">These two slides are not registered in Patina.{link === "off" ? " Linked moves them together by position on the glass." : ""} The Patina app can register slides of a project kept on your computer; projects on a server don't hold registrations yet.</p>
     {/if}
     {#if others.length > 1 && !ui.phone}<p class="facts">To replace a slide, drag another from the strip onto it.</p>{/if}
     <h3>Lens</h3>
@@ -105,7 +109,7 @@
       <button aria-pressed={lens === "registered"} onclick={() => lensTo("registered")}>Lens</button>
       <button aria-pressed={lens === "split"} onclick={() => lensTo("split")}>Split lens</button>
     </div>
-    {#if lens !== "off"}<p class="facts">Point at either slide to see the other one there.{aligned.length ? "" : " They are not registered, so it shows the same position on the glass."}</p>{/if}
+    {#if lens !== "off"}<p class="facts">{ui.phone ? "Hold a finger on" : "Point at"} either slide to see the other one there.{aligned.length ? "" : " They are not registered, so it shows the same position on the glass."}</p>{/if}
     <button class="quiet" onclick={() => open("")}>Stop comparing</button>
   {:else if route.scan}
     <p class="facts">The scan and the slide move on their own: Patina does not know where on the scan the slide was cut.</p>

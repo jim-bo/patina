@@ -43,6 +43,8 @@ fn count(ui: &mut Ui, n: usize, label: &str, colour: Color32) {
 pub(crate) fn stage_label(item: &WorkItem, stage: Stage) -> &'static str {
     match stage {
         _ if item.template.is_empty() => stage.label(),
+        // Nothing is running: it waits for a person.
+        Stage::Check if item.case.failed().next().is_some() => "Automatic step failed",
         Stage::Check => "Waiting for automatic steps",
         Stage::Review => "To check",
         Stage::SignedOff => "Done",
@@ -251,6 +253,7 @@ pub(crate) fn clean_slides(work: &MyWork) -> Vec<(String, String, Vec<String>)> 
                 s.stage == Stage::Review
                     && s.findings == 0
                     && !s.stale
+                    && !s.withdrawn
                     && s.tier
                         .is_none_or(|t| t == patina_core::review_triage::Tier::None)
             })
@@ -443,7 +446,14 @@ fn row(ui: &mut Ui, item: &WorkItem, server: Option<&str>, pending: &mut Vec<Edi
     {
         stage = format!("{stage} · due {d}");
     }
-    let r = ui.colored_label(stage_colour(case.stage), stage);
+    let failed: Vec<String> = case
+        .failed()
+        .map(|s| format!("{}: {}", s.name, s.problem.as_deref().unwrap_or_default()))
+        .collect();
+    let mut r = ui.colored_label(stage_colour(case.stage), stage);
+    if !failed.is_empty() {
+        r = r.on_hover_text(failed.join("\n"));
+    }
     if let Some(n) = case.next.as_ref().and_then(|s| s.note.as_deref())
         && case.stage == Stage::SentBack
     {

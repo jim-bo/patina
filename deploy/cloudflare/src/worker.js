@@ -35,7 +35,7 @@
 import { accounts, accountsOn, theme } from "./accounts.js";
 import { LEASE_SLACK_MS } from "./books.js";
 import { cellsAnswer, cellsPart, forgetCells } from "./cells.js";
-import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists, isRun } from "./catalog.js";
+import { JSON_NULL, catalogAnswer, catalogImage, catalogOutlines, catalogProject, catalogScans, catalogSource, forgetLists, isRun, scanOutlines } from "./catalog.js";
 import { cleanup } from "./cleanup.js";
 import { GUIDE, assetBucket, guidePack, guideProject, isGuideImage, isGuideProject } from "./guides.js";
 import { forgetPacks, openPack, packKey, packThumbnail, packTile } from "./packs.js";
@@ -113,6 +113,8 @@ async function blob(env, entry, request) {
     (entry.bytes ?? 0) > 1024 &&
     /\bgzip\b/.test(request.headers.get("accept-encoding") ?? "");
   if (zip) headers["content-encoding"] = "gzip";
+  // Its size once unpacked, for the viewer to show how far along it is.
+  if (zip) headers["x-patina-bytes"] = String(entry.bytes);
   headers.vary = "accept-encoding";
   const body = request.method === "HEAD" ? null : zip ? obj.body.pipeThrough(new CompressionStream("gzip")) : obj.body;
   return new Response(body, {
@@ -414,6 +416,8 @@ async function api(request, env, ctx) {
     return res;
   }
   if (path === "/api/v1/catalog") return catalogSearch(env, m, url.searchParams.get("q") ?? "", request);
+  const drawn = path.match(/^\/api\/v1\/catalog\/outlines\/([0-9a-f-]{36})$/);
+  if (drawn) return json(200, await scanOutlines(env, drawn[1]), { "cache-control": API_CACHE });
   const routes = m.manifest.routes;
   // A path published with its query wins; otherwise the query is ignored
   // (a snapshot holds one answer per path).
@@ -501,5 +505,16 @@ async function answer(request, env, ctx) {
   }
   if (accountsOn(env) && pathname.startsWith("/theme/")) return theme(request, env);
   if (pathname === "/mcp") return error(404, "not_found", "this site has no MCP endpoint yet");
-  return env.ASSETS.fetch(request);
+  return file(await env.ASSETS.fetch(request));
+}
+
+/** A file, or that it isn't there. Cloudflare gives the rules of
+ * public/_headers to a missing file too: a browser that asked for the new
+ * viewer in the seconds before a deploy reached it would remember for a year
+ * that there is none. */
+function file(res) {
+  if (res.ok || res.status === 304 || !res.headers.has("cache-control")) return res;
+  const headers = new Headers(res.headers);
+  headers.set("cache-control", "no-store");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }

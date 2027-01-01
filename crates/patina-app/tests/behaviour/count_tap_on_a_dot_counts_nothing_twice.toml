@@ -1,0 +1,24 @@
+rule = "WORD-3"
+title = "A click on a point already placed counts nothing twice, and says so"
+issue = 930
+start = "multiplex"
+
+[[steps]]
+run = { command = "tools.points" }
+
+[[steps]]
+click_slide = [0.4, 0.4]
+expect = { annotations = 1, "undo" = "Add points" }
+
+[[steps]]
+run = { command = "objects.select", args = { ids = [] } }
+
+[[steps]]
+click_slide = [0.4, 0.4]
+meanwhile = true
+see = ["This cell is already counted. To count one right beside it, zoom in first."]
+expect = { annotations = 1, "undo" = "Add points" }
+
+[[steps]]
+click_slide = [0.5, 0.4]
+expect = { annotations = 2 }

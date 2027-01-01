@@ -11,12 +11,12 @@ use std::collections::HashSet;
 use egui::{Align, Align2, Color32, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 use patina_api::json;
 use patina_core::Action;
-use patina_core::clinical::{Patient, Place, Table, Value};
+use patina_core::clinical::{Patient, Place, Table, Value, case_of};
 use patina_core::clinical_stats::{
     self, Ask, Chart, Count, Curve, GROUP, Point, STUDY, Summary, Survival, Who,
 };
-use patina_core::measured::{self, Numbers};
-use patina_core::project::SlideId;
+use patina_core::measured::{self, Measurement, Numbers};
+use patina_core::project::{Scope, SlideFilter, SlideId};
 use patina_core::scans::ScanSet;
 
 use crate::annotate::Edit;
@@ -113,7 +113,7 @@ fn read(p: &Session) -> Result<Data, String> {
             for at in places {
                 let id = at.id.as_str().into();
                 scans.extend(p.store.list_scans(&id).await?);
-                let its = p.store.list_clinical(&id).await?;
+                let its = p.store.tables_by_patient(&id).await?;
                 tables.extend(its.into_iter().map(|t| (Some(at.clone()), t)));
             }
             return Ok(Data {
@@ -123,7 +123,7 @@ fn read(p: &Session) -> Result<Data, String> {
                 scans,
             });
         }
-        let tables = p.store.list_clinical(&p.id).await?;
+        let tables = p.store.tables_by_patient(&p.id).await?;
         Ok(Data {
             patients: p.store.list_patients(&p.id).await?,
             numbers: measured::numbers(&tables),
@@ -165,7 +165,11 @@ pub fn ready(p: &mut Session, shown: bool) {
     plotted(&sum, &mut u.ask);
     u.sum = Some(sum);
     u.list = clinical_stats::find(patients, &u.who, &u.sort, u.down);
-    u.fit = u.list.iter().flat_map(|p| p.slides.clone()).collect();
+    u.fit = u
+        .list
+        .iter()
+        .flat_map(|p| u.who.slides(p).into_iter().cloned())
+        .collect();
     u.asked = Some(now);
     p.apply_query();
 }
@@ -237,11 +241,11 @@ fn tick(n: f64) -> String {
 }
 
 /// What people call the lack of a value.
-fn none(field: &str) -> &'static str {
-    if measured::is_measured(field) {
-        "Not measured"
-    } else {
-        "Not stated"
+fn none(field: &str, checked: bool) -> &'static str {
+    match (measured::is_measured(field), checked) {
+        (false, _) => "Not stated",
+        (true, false) => "Not measured",
+        (true, true) => "Not measured, or not checked",
     }
 }
 
@@ -261,7 +265,7 @@ fn images(slides: usize, scans: usize) -> String {
 }
 
 /// A filter in words: "Stage group: Stage I, Stage II".
-fn in_words(f: &clinical_stats::Filter, sum: &Summary) -> String {
+fn in_words(f: &clinical_stats::Filter, sum: &Summary, checked: bool) -> String {
     let chart = sum.charts.iter().find(|c| c.field == f.field);
     let label = |v: &String| {
         let bar = chart.and_then(|c| c.bars.iter().find(|b| b.value == *v));
@@ -272,7 +276,7 @@ fn in_words(f: &clinical_stats::Filter, sum: &Summary) -> String {
         parts.push(range(a, b, chart.map_or("", |c| &c.unit)));
     }
     if f.missing {
-        parts.push(none(&f.field).to_lowercase());
+        parts.push(none(&f.field, checked).to_lowercase());
     }
     let name = chart.map_or(f.field.as_str(), |c| &c.label);
     format!("{name}: {}", parts.join(", "))
@@ -298,7 +302,7 @@ pub fn filter_line(ui: &mut Ui, u: &mut PatientsUi) {
         };
         ui.label(RichText::new(text).size(15.0).strong());
         for f in &u.who.filters {
-            let words = in_words(f, sum);
+            let words = in_words(f, sum, u.ask.measures.checked);
             if ui
                 .add(egui::Button::selectable(true, format!("{words}  ×")))
                 .on_hover_text("Drop this filter")
@@ -320,6 +324,76 @@ pub fn filter_line(ui: &mut Ui, u: &mut PatientsUi) {
     }
     if clear {
         u.who = Who::default();
+    }
+}
+
+/// The images that say no patient, which nothing here counts, and a way to
+/// them. Several projects each have their own.
+fn left_out(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
+    if p.library_view {
+        return;
+    }
+    let slides = p.slides.iter().filter(|s| case_of(s).is_none()).count();
+    let Some(Ok(d)) = &p.ui.patients.data else {
+        return;
+    };
+    let all = d.scans.iter().flat_map(|s| &s.scans);
+    let scans: Vec<_> = all.filter(|s| s.case.trim().is_empty()).collect();
+    if slides + scans.len() == 0 {
+        return;
+    }
+    let mut show = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(if slides + scans.len() == 1 {
+            format!(
+                "{} has no patient and is not counted here.",
+                images(slides, scans.len())
+            )
+        } else {
+            format!(
+                "{} have no patient and are not counted here.",
+                images(slides, scans.len())
+            )
+        });
+        if slides > 0 {
+            show = ui
+                .button(if slides == 1 {
+                    "Show the slide"
+                } else {
+                    "Show the slides"
+                })
+                .on_hover_text("A slide's patient is its Case, among its values in the Slides tab")
+                .clicked();
+        }
+        if !scans.is_empty() {
+            ui.menu_button("Open a scan", |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for s in scans {
+                            let name = if s.name.is_empty() { &s.key } else { &s.name };
+                            let text = format!("{} {name}", s.modality);
+                            if ui.button(text.trim()).clicked() {
+                                pending.push((
+                                    "series.open",
+                                    json!({ "source": s.key, "project": p.id.to_string() }),
+                                ));
+                                ui.close();
+                            }
+                        }
+                    });
+            });
+        }
+    });
+    if show {
+        // Neither filter may hide them.
+        p.ui.patients.who = Who::default();
+        p.query.filter = SlideFilter {
+            scope: Scope::NoPatient,
+            ..SlideFilter::default()
+        };
+        p.apply_query();
+        pending.push(("go.projects", json!({ "tab": "slides" })));
     }
 }
 
@@ -426,6 +500,8 @@ fn add_buttons(ui: &mut Ui, p: &Session, pending: &mut Vec<Edit>) {
             button(ui, "Add published patient data…", "clinical.add-published");
         }
         button(ui, "Count cells on slides…", "clinical.count-cells");
+    } else {
+        ui.weak("Patient data is added in the desktop app.");
     }
 }
 
@@ -519,6 +595,14 @@ fn across(ui: &mut Ui, p: &Session) {
     ui.add_space(4.0);
 }
 
+/// Patients with the same name, who count apart.
+fn namesakes(ui: &mut Ui, u: &PatientsUi) {
+    let said = u.sum.as_ref().map(|s| s.namesakes.as_slice());
+    if let Some(said) = said.and_then(clinical_stats::namesakes_said) {
+        ui.colored_label(crate::theme::tokens::WARNING, said);
+    }
+}
+
 // ---- Summary ----
 
 pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
@@ -527,7 +611,9 @@ pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
     across(ui, p);
     filter_line(ui, &mut p.ui.patients);
+    left_out(ui, p, pending);
     measured_line(ui, &mut p.ui.patients);
+    namesakes(ui, &p.ui.patients);
     ui.add_space(8.0);
     let u = &mut p.ui.patients;
     let Some(sum) = &u.sum else {
@@ -535,7 +621,7 @@ pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     };
     let (who, ask, open) = (&mut u.who, &mut u.ask, &mut u.open);
     cards(ui, sum, |ui, card| match card {
-        Card::Field(c) => field(ui, c, who),
+        Card::Field(c) => field(ui, c, who, ask.measures.checked),
         Card::Survival(s) => survival(ui, s, sum, who, ask),
         Card::Plot => {
             if let Some(one) = scatter(ui, sum, who, ask) {
@@ -637,7 +723,7 @@ fn counted(c: Count, everyone: bool) -> String {
 }
 
 /// How many patients have each value of one field.
-fn field(ui: &mut Ui, c: &Chart, who: &mut Who) {
+fn field(ui: &mut Ui, c: &Chart, who: &mut Who, checked: bool) {
     title(ui, &c.label).on_hover_text(&c.about);
     let on = who.on(&c.field).cloned();
     let everyone = who.everyone();
@@ -679,7 +765,11 @@ fn field(ui: &mut Ui, c: &Chart, who: &mut Who) {
             && ui
                 .add(egui::Button::selectable(
                     without,
-                    format!("{}: {}", none(&c.field), counted(c.missing, everyone)),
+                    format!(
+                        "{}: {}",
+                        none(&c.field, checked),
+                        counted(c.missing, everyone)
+                    ),
                 ))
                 .clicked()
         {
@@ -1245,7 +1335,9 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     across(ui, p);
     let library = p.library_view;
     filter_line(ui, &mut p.ui.patients);
+    left_out(ui, p, pending);
     measured_line(ui, &mut p.ui.patients);
+    namesakes(ui, &p.ui.patients);
     let u = &mut p.ui.patients;
     ui.horizontal(|ui| {
         ui.add(
@@ -1363,6 +1455,9 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                                     }
                                     continue;
                                 }
+                                "study" if !one.namesakes.is_empty() && one.study.is_empty() => {
+                                    RichText::new("No public study")
+                                }
                                 "study" => RichText::new(&one.study),
                                 "projects" => RichText::new(places(one)),
                                 "images" => {
@@ -1379,9 +1474,15 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                     }
                 });
             ui.add_space(4.0);
-            ui.weak(
-                "A dash is not stated or not measured. Each scan or slide has its own number. Italics are as published, not comparable.",
-            );
+            let measures = &u.ask.measures;
+            ui.weak(format!(
+                "A dash is not stated or not measured. {}Each scan or slide has its own number. Italics are as published, not comparable.",
+                if measures.checked && !measures.measured.is_empty() {
+                    "“Not checked” was measured, but no person checked it, so its number is left out. "
+                } else {
+                    ""
+                },
+            ));
         });
     if open.is_some() {
         u.open = open;
@@ -1415,10 +1516,18 @@ fn put(ui: &mut Ui, cell: Rect, right: bool, label: egui::Label) -> egui::Respon
 fn cell_text(p: &Patient, id: &str) -> Option<(String, bool)> {
     if measured::is_measured(id) {
         let its = p.measured.iter().filter(|m| m.field == id);
-        let said: Vec<&str> = its
-            .map(|m| m.shown.strip_suffix(&m.unit).unwrap_or(&m.shown).trim_end())
-            .collect();
-        return (!said.is_empty()).then(|| (said.join(", "), true));
+        let plain = |m: &Measurement| {
+            let shown = m.shown.strip_suffix(&m.unit).unwrap_or(&m.shown);
+            shown.trim_end().to_owned()
+        };
+        let mut said: Vec<String> = its.map(plain).collect();
+        // Those that nobody checked were measured all the same.
+        match p.unchecked.get(id) {
+            Some(n) if !said.is_empty() => said.push(format!("{n} not checked")),
+            Some(_) => said.push("not checked".into()),
+            None => {}
+        }
+        return (!said.is_empty()).then(|| (said.join("; "), true));
     }
     let of =
         |all: &[Value]| -> Vec<Value> { all.iter().filter(|v| v.field == id).cloned().collect() };
@@ -1446,18 +1555,42 @@ fn cell_text(p: &Patient, id: &str) -> Option<(String, bool)> {
     if good.is_empty() {
         return all.first().map(|v| (v.published.clone(), false));
     }
-    Some((good.join(", "), true))
+    Some((good.join(if number { "; " } else { ", " }), true))
 }
 
 // ---- one patient ----
 
-fn facts(ui: &mut Ui, id: &str, values: &[Value]) {
+/// What the tables say of a patient or sample. `treated`: where the tables
+/// that say they were treated stand among those below, and what they are
+/// called; the one clicked is given back. The one shared field about treatment
+/// is only about what came before surgery or sampling, so without these its
+/// "No" would read as untreated.
+fn facts(ui: &mut Ui, id: &str, values: &[Value], treated: &[(usize, String)]) -> Option<usize> {
+    let mut show = None;
+    let mut treatments = |ui: &mut Ui| {
+        for (i, (at, table)) in treated.iter().enumerate() {
+            ui.weak(if i == 0 { "Treatments" } else { "" });
+            let link = ui.link(format!("Listed in {table}"));
+            if link.on_hover_text("Open the table below").clicked() {
+                show = Some(*at);
+            }
+            ui.end_row();
+        }
+    };
+    let prior = |v: &Value| v.field == clinical_stats::PRIOR_TREATMENT;
+    let after = values
+        .iter()
+        .position(prior)
+        .or(values.len().checked_sub(1));
     egui::Grid::new(("facts", id))
         .num_columns(3)
         .spacing([24.0, 5.0])
         .striped(true)
         .show(ui, |ui| {
-            for v in values {
+            if values.is_empty() {
+                treatments(ui);
+            }
+            for (i, v) in values.iter().enumerate() {
                 ui.weak(&v.label);
                 let mut notes: Vec<String> = Vec::new();
                 match (&v.value, &v.shown) {
@@ -1478,6 +1611,9 @@ fn facts(ui: &mut Ui, id: &str, values: &[Value]) {
                         }
                     }
                 }
+                if prior(v) && v.value.as_deref() == Some("no") {
+                    notes.push(clinical_stats::PRIOR_TREATMENT_NO.into());
+                }
                 ui.horizontal(|ui| {
                     ui.weak(notes.join("; "));
                     if !v.differs.is_empty() {
@@ -1488,8 +1624,12 @@ fn facts(ui: &mut Ui, id: &str, values: &[Value]) {
                     }
                 });
                 ui.end_row();
+                if Some(i) == after {
+                    treatments(ui);
+                }
             }
         });
+    show
 }
 
 fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) {
@@ -1578,24 +1718,45 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
     if !one.projects.is_empty() {
         ui.weak(format!("In {}", places(&one)));
     }
+    if !one.namesakes.is_empty() {
+        let its = |s: &String| clinical_stats::study_said(s).to_owned();
+        let others: Vec<String> = one.namesakes.iter().map(its).collect();
+        ui.colored_label(
+            crate::theme::tokens::WARNING,
+            format!(
+                "This patient is from {}. The project has another patient with this name, from {}. They may be the same person. Patina can't tell, so it counts each as a patient.",
+                clinical_stats::study_said(study),
+                others.join(" and one from ")
+            ),
+        );
+    }
     ui.add_space(4.0);
-    if one.values.is_empty() {
+    let mut published = published.unwrap_or_default();
+    published.sort_by_key(|t| !t.measured);
+    let name = |t: &clinical_stats::Published| match t.sample.as_str() {
+        "" => t.table.clone(),
+        sample => format!("{}, sample {sample}", t.table),
+    };
+    let its = published.iter().enumerate().filter(|(_, t)| t.treatments);
+    let treated: Vec<(usize, String)> = its.map(|(i, t)| (i, name(t))).collect();
+    if one.values.is_empty() && treated.is_empty() {
         ui.weak("No table says anything about this patient that can be compared with others.");
     }
-    facts(ui, id, &one.values);
+    let show = facts(ui, id, &one.values, &treated);
     ui.add_space(12.0);
     title(ui, &images(one.slides.len(), one.scans.len()));
-    for (key, name) in scans {
-        if ui.button(&name).on_hover_text("Open this scan").clicked() {
-            pending.push((
-                "series.open",
-                match key.strip_prefix("study:") {
-                    Some(uid) => {
-                        json!({ "project": p.id.to_string(), "study": uid, "server": p.server_url })
-                    }
-                    None => json!({ "source": key, "project": p.id.to_string() }),
-                },
-            ));
+    let project = p.id.to_string();
+    let server = p.server_url.clone();
+    let open_scan = |key: &str| {
+        let args = match key.strip_prefix("study:") {
+            Some(uid) => json!({ "project": project, "study": uid, "server": server }),
+            None => json!({ "source": key, "project": project }),
+        };
+        ("series.open", args)
+    };
+    for (key, name) in &scans {
+        if ui.button(name).on_hover_text("Open this scan").clicked() {
+            pending.push(open_scan(key));
         }
     }
     let slides: Vec<_> = one
@@ -1626,10 +1787,8 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
     for s in one.samples.iter().filter(|s| !s.values.is_empty()) {
         ui.add_space(10.0);
         title(ui, &format!("Sample {}", s.id));
-        facts(ui, &s.id, &s.values);
+        facts(ui, &s.id, &s.values, &[]);
     }
-    let mut published = published.unwrap_or_default();
-    published.sort_by_key(|t| !t.measured);
     for (i, t) in published.iter().enumerate() {
         if i == 0 || published[i - 1].measured != t.measured {
             ui.add_space(12.0);
@@ -1642,20 +1801,16 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
                 },
             );
         }
-        let of = if t.sample.is_empty() {
-            String::new()
-        } else {
-            format!(", sample {}", t.sample)
-        };
-        egui::CollapsingHeader::new(format!(
-            "{}{of} ({})",
-            t.table,
+        let header = egui::CollapsingHeader::new(format!(
+            "{} ({})",
+            name(t),
             match t.rows.len() {
                 0 => many(t.values.len(), "value"),
                 n => many(n, "row"),
             }
         ))
         .id_salt((id, i))
+        .open((show == Some(i)).then_some(true))
         .show(ui, |ui| {
             egui::Grid::new((id, i, "published"))
                 .num_columns(2)
@@ -1663,7 +1818,17 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
                 .show(ui, |ui| {
                     for (column, value) in &t.values {
                         ui.weak(column);
-                        ui.add(egui::Label::new(value).wrap());
+                        let on = (*column == t.image_column).then_some(t.image.as_str());
+                        let slide = on.filter(|i| slides.iter().any(|s| s.id == **i));
+                        let scan = on.filter(|i| scans.iter().any(|(key, _)| key == i));
+                        if (slide.or(scan)).is_none() {
+                            ui.add(egui::Label::new(value).wrap());
+                        } else if ui.link(value).on_hover_text("Open it").clicked() {
+                            pending.push(match slide {
+                                Some(s) => ("project.open-slide", json!({ "slide": s })),
+                                None => open_scan(&t.image),
+                            });
+                        }
                         ui.end_row();
                     }
                 });
@@ -1675,9 +1840,15 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
             if t.measured {
                 ui.weak(format!("{}. For research, not for care.", t.origin.from));
             } else {
+                for n in &t.notes {
+                    ui.weak(n);
+                }
                 ui.horizontal_wrapped(|ui| origin(ui, &t.origin));
             }
         });
+        if show == Some(i) {
+            header.header_response.scroll_to_me(Some(Align::TOP));
+        }
     }
 }
 
@@ -1715,6 +1886,28 @@ mod tests {
         assert_eq!(range(40.0, 50.0, "years"), "40 to under 50 years");
         assert_eq!(range(0.25, 0.5, ""), "0.25 to under 0.5");
         assert_eq!(images(2, 1), "1 scan and 2 slides");
+    }
+
+    #[test]
+    fn several_numbers_are_apart_and_the_unchecked_are_said() {
+        let number = |shown: &str| -> Measurement {
+            serde_json::from_value(json!({
+                "field": "measured:t/n", "label": "N", "unit": "mm³", "value": "1", "shown": shown,
+                "image": "i", "about": "", "outlined_by": "", "outlined": "", "checked": "yes",
+                "checks": "", "by": "",
+            }))
+            .unwrap()
+        };
+        let mut p: Patient =
+            serde_json::from_value(json!({ "id": "P1", "slides": [], "values": [] })).unwrap();
+        let said = |p: &Patient| cell_text(p, "measured:t/n").map(|c| c.0);
+        assert_eq!(said(&p), None);
+        p.unchecked.insert("measured:t/n".into(), 2);
+        assert_eq!(said(&p).unwrap(), "not checked");
+        p.measured = vec![number("1144 mm³"), number("1355 mm³")];
+        assert_eq!(said(&p).unwrap(), "1144; 1355; 2 not checked");
+        p.unchecked.clear();
+        assert_eq!(said(&p).unwrap(), "1144; 1355");
     }
 
     #[test]

@@ -23,6 +23,11 @@ pub trait Network: Send + Sync {
     ) -> Result<Vec<Output>, String> {
         self.run(input)
     }
+    /// For a network that takes tiles of any size, what their sides have to be
+    /// a multiple of. `None` for one that takes only the model's size.
+    fn size_step(&self) -> Option<usize> {
+        None
+    }
     /// Output names.
     fn outputs(&self) -> &[String];
 }

@@ -3,7 +3,7 @@
 //! the agent path: registry commands with arguments, region capture and
 //! GeoJSON files. See `ui.rs` for how the harness works.
 
-mod common;
+use crate::common;
 
 use egui::{Key, Modifiers, Pos2, pos2};
 use egui_kittest::Harness;
@@ -410,6 +410,59 @@ fn fingers_move_the_slide_not_the_outline_under_them() {
     one_finger(&mut h, line);
     assert!(shape(&h)[0] < before[0], "its line does not move it");
     assert_eq!(h.state().viewport().unwrap(), view);
+}
+
+/// #953: with one finger held still, a pinch stopped after 0.8 seconds.
+#[test]
+fn a_pinch_goes_on_while_one_finger_stays_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    let x = |v: f32| egui::vec2(v, 0.0);
+    let zoom = |h: &Harness<'_, ViewerApp>| h.state().viewport().unwrap().zoom;
+    let before = zoom(&h);
+    touch(&mut h, 0, Start, c);
+    touch(&mut h, 1, Start, c + x(40.0));
+    // Longer than a long press takes, with nothing moving at first.
+    h.run_steps(60);
+    for k in 1..=10 {
+        touch(&mut h, 1, Move, c + x(40.0 + 8.0 * k as f32));
+    }
+    let wide = zoom(&h);
+    assert!((wide / before - 3.0).abs() < 0.1, "{before}, then {wide}");
+    // The finger that was still takes the slide along when it moves.
+    let view = h.state().viewport().unwrap().center;
+    touch(&mut h, 0, Move, c + x(4.0));
+    touch(&mut h, 1, Move, c + x(124.0));
+    assert!(h.state().viewport().unwrap().center.x < view.x);
+    touch(&mut h, 1, End, c + x(124.0));
+    touch(&mut h, 0, End, c + x(4.0));
+}
+
+/// #955: after a finger was held still for a second, the slide stayed where it
+/// was.
+#[test]
+fn the_slide_follows_a_finger_that_was_held_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let mut h = harness();
+    let c = center(&h);
+    let zoom = h.state().viewport().unwrap().zoom * 3.0;
+    h.state_mut()
+        .automate(Cmd::Run("view.set".into(), json!({ "zoom": zoom })));
+    settle(&mut h);
+    let mut moved = |hold: usize| {
+        let before = h.state().viewport().unwrap().center.x;
+        touch(&mut h, 0, Start, c);
+        h.run_steps(hold);
+        for k in 1..=10 {
+            touch(&mut h, 0, Move, c - egui::vec2(8.0 * k as f32, 0.0));
+        }
+        touch(&mut h, 0, End, c - egui::vec2(80.0, 0.0));
+        (h.state().viewport().unwrap().center.x - before) * zoom
+    };
+    let (at_once, held) = (moved(0), moved(60));
+    assert!(at_once > 40.0, "{at_once}");
+    assert!((held - 80.0).abs() < 1.0, "{held}");
 }
 
 /// #886: zoomed in inside a selected outline, a mouse moves the slide as a
@@ -1099,4 +1152,59 @@ fn counted_points_are_counted_one_by_one() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     panic!("{list}");
+}
+
+/// Issues 674 and 848: a model's tiles are not cells, and a box of the PHI
+/// check says where to look, not how much ink there is.
+#[test]
+fn tiles_and_places_to_check_are_named_for_what_they_are() {
+    let mut h = harness();
+    let square = |x: f64, side: f64, props: serde_json::Value| {
+        json!({
+            "type": "Feature",
+            "geometry": {"type": "Polygon", "coordinates": [[[x, 20000.0], [x + side, 20000.0], [x + side, 20000.0 + side], [x, 20000.0 + side], [x, 20000.0]]]},
+            "properties": props
+        })
+    };
+    let file = std::env::temp_dir().join(format!("patina-tiles-{}.geojson", std::process::id()));
+    let tile = |x| {
+        square(
+            x,
+            512.0,
+            json!({ "objectType": "tile", "measurements": { "Score": 0.5 } }),
+        )
+    };
+    let tiles = json!({ "type": "FeatureCollection", "features": [tile(20000.0), tile(20512.0)] });
+    std::fs::write(&file, tiles.to_string()).unwrap();
+    let mut run = |command: &str, args| {
+        h.state_mut().automate(Cmd::Run(command.into(), args));
+        settle(&mut h);
+        (
+            h.query_by_label_contains("tiles").is_some(),
+            h.query_by_label("Place to check").is_some(),
+            h.query_by_label_contains("mm²").is_some(),
+        )
+    };
+    let shown = run("detections.import-geojson", json!({ "path": file }));
+    std::fs::remove_file(&file).unwrap();
+    assert!(
+        shown.0,
+        "the card of a model's tiles doesn't call them tiles"
+    );
+    let boxes = |phi: bool| {
+        let mut p =
+            json!({ "objectType": "annotation", "classification": { "name": "Candidate" } });
+        if phi {
+            p["phi"] = json!("pen-mark");
+        }
+        json!({ "geojson": { "type": "FeatureCollection", "features": [square(30000.0, 8000.0, p)] } })
+    };
+    // A person's own shape of that class has its area.
+    run("objects.import", boxes(false));
+    let shown = run("edit.select-all", json!({}));
+    assert_eq!((shown.1, shown.2), (false, true), "a drawn shape's size");
+    run("edit.delete", json!({}));
+    run("objects.import", boxes(true));
+    let shown = run("edit.select-all", json!({}));
+    assert_eq!((shown.1, shown.2), (true, false), "a box of the PHI check");
 }

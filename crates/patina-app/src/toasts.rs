@@ -1,12 +1,13 @@
 //! Short messages in the bottom-right corner of the window: what a command
 //! did, or why it could not. They replace the red text that used to sit in
 //! the menu bar. News fades on its own, pauses while the pointer is on it and
-//! closes on a click. An error stays until its close button is pressed.
+//! closes on a click. An error, and a result to check, stay until their close
+//! button is pressed.
 
 use egui::{Align2, Stroke};
 
-/// Most news, and most errors, on screen at once. Older news goes; older
-/// errors wait until the ones over them are closed.
+/// Most news, and most messages that stay, on screen at once. Older news
+/// goes; older errors wait until the ones over them are closed.
 const MAX: usize = 4;
 const INFO_SECS: f64 = 5.0;
 /// What the person may not have meant or expected stays longer: what an agent
@@ -21,8 +22,19 @@ pub enum Kind {
     News,
     /// A step under way: over once any later message comes.
     Progress,
+    /// It worked, but the person has to check it: stays until closed, since
+    /// what it ends may have run while they looked away.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Check,
     /// Something failed.
     Error,
+}
+
+impl Kind {
+    /// Stays until the person closes it.
+    fn stays(self) -> bool {
+        matches!(self, Kind::Check | Kind::Error)
+    }
 }
 
 /// A message on its way to the corner.
@@ -65,6 +77,8 @@ struct Toast {
     by: Option<By>,
     /// The step in the undo history that it is about, if it can be undone.
     step: Option<u64>,
+    /// The step that Undo took back next when it was said.
+    at: Option<u64>,
 }
 
 /// The agent whose doing a message is about.
@@ -80,7 +94,15 @@ impl Toast {
         } else {
             INFO_SECS
         };
-        self.kind != Kind::Error && now - self.since >= secs
+        !self.kind.stays() && now - self.since >= secs
+    }
+
+    /// Something was changed or taken back since it was said of a change, as
+    /// `undo`, the step Undo takes back next, shows: without its button it is
+    /// only in the way, and a tap meant for that lands on the slide (#1110).
+    /// What an agent did is said all the same.
+    fn passed(&self, undo: Option<u64>) -> bool {
+        self.by.is_none() && self.step.is_some() && self.at != undo
     }
 }
 
@@ -106,19 +128,28 @@ impl Toasts {
             id: self.next_id,
             by: None,
             step: None,
+            at: None,
         });
         self.trim();
         self.last = Some(text);
     }
 
-    /// Say what a drag did that may not have been meant, with Undo for it.
-    /// Only the last is up.
-    pub fn did(&mut self, did: String, step: Option<u64>, now: f64) {
+    /// Say what `step` did that may not have been meant, with Undo for it
+    /// while `at`, the step Undo takes back next, is that one. Only the last
+    /// is up.
+    pub fn did(&mut self, did: String, step: Option<u64>, at: Option<u64>, now: f64) {
         self.items.retain(|t| t.by.is_some() || t.step.is_none());
         self.push(Notice::news(did), now);
         if let Some(t) = self.items.last_mut() {
             t.step = step;
+            t.at = at;
         }
+    }
+
+    /// The last change was taken back or made again, so what was said of one
+    /// is over.
+    pub fn undid(&mut self) {
+        self.items.retain(|t| t.by.is_some() || t.step.is_none());
     }
 
     /// Take a message off that no longer holds.
@@ -138,6 +169,7 @@ impl Toasts {
             id: self.next_id,
             by: Some(By { agent }),
             step,
+            at: step,
         });
         self.trim();
     }
@@ -145,7 +177,7 @@ impl Toasts {
     fn trim(&mut self) {
         self.next_id += 1;
         if self.passing() > MAX
-            && let Some(i) = self.items.iter().position(|t| t.kind != Kind::Error)
+            && let Some(i) = self.items.iter().position(|t| !t.kind.stays())
         {
             self.items.remove(i);
         }
@@ -158,14 +190,15 @@ impl Toasts {
 
     /// How many go by themselves.
     fn passing(&self) -> usize {
-        self.items.iter().filter(|t| t.kind != Kind::Error).count()
+        self.items.iter().filter(|t| !t.kind.stays()).count()
     }
 
-    /// Let go of the news whose time is up, where a page shows the messages
-    /// ([`Self::page_json`]). True when some went.
-    pub fn pass(&mut self, ctx: &egui::Context, now: f64) -> bool {
+    /// Let go of the news whose time is up, and of what was said of a change
+    /// that is no longer the last ([`Toast::passed`]), where a page shows the
+    /// messages ([`Self::page_json`]). True when some went.
+    pub fn pass(&mut self, ctx: &egui::Context, now: f64, undo: Option<u64>) -> bool {
         let before = self.items.len();
-        self.items.retain(|t| !t.over(now));
+        self.items.retain(|t| !t.over(now) && !t.passed(undo));
         if self.passing() > 0 {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
@@ -180,12 +213,14 @@ impl Toasts {
             serde_json::json!({
                 "id": t.id,
                 "text": t.text,
-                "error": t.kind == Kind::Error,
+                "error": t.kind.stays(),
                 "agent": by.map(|b| &b.agent),
                 "undo": t.step.is_some() && t.step == undo,
             })
         };
-        self.items.iter().map(one).collect()
+        (self.items.iter().filter(|t| !t.passed(undo)))
+            .map(one)
+            .collect()
     }
 
     /// Show the messages in the bottom-right corner, `right` points in
@@ -199,7 +234,7 @@ impl Toasts {
         [right, below]: [f32; 2],
         undo: Option<u64>,
     ) -> bool {
-        self.items.retain(|t| !t.over(now));
+        self.items.retain(|t| !t.over(now) && !t.passed(undo));
         if self.items.is_empty() {
             return false;
         }
@@ -217,7 +252,7 @@ impl Toasts {
                 ui.set_max_width(380.0);
                 let mut errors = 0;
                 for t in self.items.iter().rev() {
-                    if t.kind == Kind::Error {
+                    if t.kind.stays() {
                         errors += 1;
                         if errors > MAX {
                             continue;
@@ -226,6 +261,7 @@ impl Toasts {
                     let accent = match t.kind {
                         _ if t.by.is_some() => crate::notes::AI,
                         Kind::News | Kind::Progress => crate::theme::accent(),
+                        Kind::Check => crate::theme::tokens::WARNING,
                         Kind::Error => crate::theme::tokens::ERROR,
                     };
                     let undoes = |ui: &mut egui::Ui| {
@@ -238,7 +274,7 @@ impl Toasts {
                         .inner_margin(egui::Margin::symmetric(12, 8));
                     let r = frame
                         .show(ui, |ui| {
-                            if t.kind == Kind::Error {
+                            if t.kind.stays() {
                                 ui.set_width(350.0);
                             }
                             if let Some(by) = &t.by {
@@ -255,10 +291,10 @@ impl Toasts {
                             ui.horizontal(|ui| {
                                 let icon = match t.kind {
                                     Kind::News | Kind::Progress => crate::icons::INFO,
-                                    Kind::Error => crate::icons::WARNING,
+                                    Kind::Check | Kind::Error => crate::icons::WARNING,
                                 };
                                 ui.label(crate::icons::icon(icon).color(accent));
-                                if t.kind != Kind::Error {
+                                if !t.kind.stays() {
                                     ui.add(egui::Label::new(&t.text).wrap());
                                     if undoes(ui) {
                                         undone = Some(t.id);
@@ -279,7 +315,7 @@ impl Toasts {
                         })
                         .response;
                     ui.add_space(6.0);
-                    if t.kind == Kind::Error {
+                    if t.kind.stays() {
                         continue;
                     }
                     // A click anywhere would take the one meant for Undo.
@@ -325,6 +361,20 @@ impl Toasts {
 mod tests {
     use super::*;
 
+    /// #982: what the person has to check waits for them, news does not.
+    #[test]
+    fn a_result_to_check_stays_until_closed() {
+        let mut t = Toasts::default();
+        let kind = Kind::Check;
+        let text = "Not verified".into();
+        t.push(Notice { text, kind }, 0.0);
+        t.push(Notice::news("Copied"), 0.0);
+        let ctx = egui::Context::default();
+        assert!(t.pass(&ctx, 600.0, None));
+        let up: Vec<_> = t.items.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(up, ["Not verified"]);
+    }
+
     /// N15: "starting" and "Measuring…" stayed up after the work was done.
     #[test]
     fn progress_messages_give_way_to_what_follows() {
@@ -365,15 +415,35 @@ mod tests {
     #[test]
     fn a_drag_offers_undo_while_it_is_the_last_change() {
         let mut t = Toasts::default();
-        t.did("Moved one".into(), Some(3), 0.0);
-        t.did("Moved two".into(), Some(4), 0.0);
+        t.did("Moved one".into(), Some(3), Some(3), 0.0);
+        t.did("Moved two".into(), Some(4), Some(4), 0.0);
         t.push(Notice::news("Copied"), 0.0);
         let page = t.page_json(Some(4));
         let said = |k: usize| (page[k]["text"].as_str().unwrap(), page[k]["undo"] == true);
         assert_eq!(page.as_array().unwrap().len(), 2);
         assert_eq!([said(0), said(1)], [("Moved two", true), ("Copied", false)]);
-        assert_eq!(t.page_json(Some(5))[0]["undo"], false);
-        assert_eq!(t.page_json(None)[1]["undo"], false);
+    }
+
+    /// #1110: it stayed for its ten seconds, without its Undo.
+    #[test]
+    fn what_was_said_of_a_change_goes_with_the_next_one() {
+        let ctx = egui::Context::default();
+        let mut t = Toasts::default();
+        t.did("Moved two".into(), Some(4), Some(4), 0.0);
+        t.push(Notice::news("Copied"), 0.0);
+        assert!(!t.pass(&ctx, 1.0, Some(4)));
+        for next in [Some(5), None] {
+            let mut t = t.clone();
+            assert_eq!(t.page_json(next).as_array().unwrap().len(), 1);
+            assert_eq!(t.page_json(next)[0]["text"], "Copied");
+            assert!(t.pass(&ctx, 1.0, next));
+            assert_eq!(t.items.len(), 1);
+        }
+        // What an undo did is said until the next change too.
+        t.did("No longer locked".into(), Some(4), Some(3), 0.0);
+        assert!(!t.pass(&ctx, 1.0, Some(3)));
+        assert_eq!(t.page_json(Some(3))[1]["undo"], false);
+        assert!(t.pass(&ctx, 1.0, Some(5)));
     }
 
     #[test]
@@ -402,10 +472,10 @@ mod tests {
         assert_eq!(page[2]["agent"], "Claude");
         assert_eq!(page[2]["undo"], true);
         assert_eq!(t.page_json(Some(8))[2]["undo"], false);
-        assert!(!t.pass(&ctx, 1.0));
-        assert!(t.pass(&ctx, INFO_SECS));
+        assert!(!t.pass(&ctx, 1.0, None));
+        assert!(t.pass(&ctx, INFO_SECS, None));
         assert_eq!(t.page_json(None).as_array().unwrap().len(), 2);
-        assert!(t.pass(&ctx, AGENT_SECS));
+        assert!(t.pass(&ctx, AGENT_SECS, None));
         assert_eq!(t.page_json(None)[0]["text"], "The disk is full");
     }
 

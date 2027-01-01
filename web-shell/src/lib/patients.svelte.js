@@ -5,6 +5,7 @@
 // see: the server finds and counts them, and there are no tables to change.
 import { api } from "./api.js";
 import { change } from "./organise.svelte.js";
+import { num } from "./numbers.js";
 import { ALL } from "./router.svelte.js";
 
 const fresh = () => ({
@@ -99,9 +100,12 @@ export const loadSummary = () =>
       ask(project, "/summary", { ...who(), ...measured(), by: pts.by, x: pts.x, y: pts.y }),
       filtering() && project !== ALL ? ask(project, "/find", { ...who(), limit: 1_000_000 }) : null,
     ]);
-    const fits = found && { images: new Set(found.shown.flatMap((p) => [...p.slides, ...(p.scans ?? [])])) };
+    const fits = found && { images: new Set(found.shown.flatMap((p, i) => [...(found.fitting?.[i] ?? p.slides), ...(p.scans ?? [])])) };
     return { sum, fits, ...(project === ALL && { numbers: sum.projects.measured }) };
   });
+
+/// Who shares a name, before there is any table to count with.
+export const loadNamesakes = (project) => ask(project, "/summary", {}).then((sum) => sum.namesakes ?? []);
 
 export const loadList = (more = false) =>
   latest("list", async (project) => {
@@ -166,7 +170,7 @@ export function chosen(field, { value, from, to }) {
 
 const isMeasured = (field) => field.startsWith("measured:");
 /// What people call the lack of a value.
-export const none = (field) => (isMeasured(field) ? "Not measured" : "Not stated");
+export const none = (field) => (!isMeasured(field) ? "Not stated" : pts.checked ? "Not measured, or not checked" : "Not measured");
 export function nameOf(field) {
   const t = pts.numbers?.find((t) => t.numbers.some((n) => n.field === field));
   return t ? `${t.numbers.find((n) => n.field === field).label}, ${t.name}` : field;
@@ -196,7 +200,7 @@ export function inWords(f) {
 
 // ---- words and numbers ----
 
-export const num = (n) => (n && Math.abs(n) < 0.1 ? String(Number(n.toPrecision(3))) : Number(n.toFixed(Math.abs(n) < 10 ? 2 : 1)).toLocaleString("en"));
+export { num };
 /// Beside an axis, where there is little room: 1.5M.
 export const tick = (n) => (Math.abs(n) >= 1e5 ? n.toLocaleString("en", { notation: "compact", maximumFractionDigits: 2 }) : num(n));
 export const rangeText = ({ from, to }, unit = "") => `${num(from)} to under ${num(to)}${unit ? ` ${unit}` : ""}`;
@@ -210,21 +214,31 @@ export function valuesOf(p, field) {
   const theirs = (p.samples ?? []).flatMap((s) => s.values.filter((v) => v.field === field));
   return theirs.length ? theirs : own;
 }
+/// Where a patient comes from, in a sentence.
+export const studySaid = (study) => study || "no public study";
 /// The project whose page a patient (or a dot of the plot) opens.
 export const homeOf = (p, project) => (project === ALL ? (p.projects?.[0].id ?? p.project) : project);
 /// Tells one patient of a list from another.
 export const keyOf = (p) => [p.study, p.id, p.study ? "" : homeOf(p, ALL) ?? ""].join("|");
+const isNumber = (field) => (chartOf(field)?.bins.length ?? 0) > 0;
 /// What a table's cell says: `odd` for words that don't fit the field. A
-/// number measured on several scans is there for each.
+/// number measured on several scans is there for each; `weak` where there is
+/// none to show, because nobody checked it.
 export function cell(p, field) {
   if (isMeasured(field)) {
     const got = (p.measured ?? []).filter((m) => m.field === field);
     const plain = (m) => Number(m.unit ? m.shown.slice(0, -m.unit.length - 1) : m.shown).toLocaleString("en", { maximumFractionDigits: 12 });
-    return got.length ? { text: got.map(plain).join(", ") } : null;
+    // Those that nobody checked were measured all the same.
+    const left = p.unchecked?.[field];
+    const said = got.map(plain);
+    if (left) said.push(said.length ? `${left} not checked` : "not checked");
+    return said.length ? { text: said.join("; "), weak: !got.length } : null;
   }
   const all = valuesOf(p, field);
-  const good = [...new Set(all.filter((v) => v.value != null).map((v) => v.shown ?? v.value))];
-  return good.length ? { text: good.join(", ") } : all.length ? { text: all[0].published, odd: true } : null;
+  const unit = isNumber(field) && chartOf(field).unit;
+  const plain = (v) => (unit ? v.replace(` ${unit}`, "") : v);
+  const good = [...new Set(all.filter((v) => v.value != null).map((v) => plain(v.shown ?? v.value)))];
+  return good.length ? { text: good.join(isNumber(field) ? "; " : ", ") } : all.length ? { text: all[0].published, odd: true } : null;
 }
 
 // ---- adding and removing tables: each can be undone ----

@@ -31,12 +31,16 @@ the slide canvas (a custom wgpu paint callback) is drawn exactly as in the app.
   little between Mesa versions. A failure writes `name.new.png` and
   `name.diff.png` beside the snapshot; CI uploads them as `snapshot-diffs-*`.
 - Accept intended changes with `UPDATE_SNAPSHOTS=1 cargo test -p patina-app
-  --test ui`, then look at the new PNGs before committing them.
+  --test app -- ui::`, then look at the new PNGs before committing them.
 - Build harnesses with `.wgpu_setup(common::shared_gpu())`
   (`tests/common/mod.rs`), never `.wgpu()`. Every harness in a test binary
   then renders on one wgpu device made once per process. `.wgpu()` makes a
   device per harness, and with tests on parallel threads that crashed Mesa
   lavapipe (SIGSEGV) and Windows (access violation) at random in CI.
+- If the app's tests crash in CI with no Rust panic, the step "Where it
+  crashed, if it did" prints what every thread was doing
+  (`scripts/crash-report.sh`). Add it to the issue
+  ([#1003](https://github.com/jim-bo/patina/issues/1003)).
 
 Snapshots are compared on Linux only, where they were made (Mesa lavapipe).
 macOS and Windows run the same interactions and render, but skip the image
@@ -71,6 +75,7 @@ only = ["compare.active"]
   - `hover` a control, greyed out or not, long enough for its tooltip.
   - `drag` a control `by` some points or onto a `pane`.
   - `click_pane`, `click_slide` or `drag_slide` on the slide itself.
+  - `type` text into the field that has the keyboard, as a person would after a click.
   - `key`, such as `Escape`, `Cmd+Z`, `Cmd+Shift+Z` or `Alt+3`; `drop` a file; `wait` some seconds.
   - `run` a command where a pointer can't reach, with `agent = true` to do it
     as an AI agent would, and `refused` where it must be.
@@ -154,6 +159,7 @@ Each socket command gets one line of JSON back: `{"ok":true,"result":...}` or
 | `pixel X Y` | Raw values at level-0 pixel X Y, one per channel, as JSON |
 | `layer overview\|scale-bar\|slide-panel\|adjust-panel on\|off` | Show or hide a part of the UI |
 | `run COMMAND-ID [JSON]` | Run a registered command, such as `view.zoom-in`, with optional JSON arguments: `run objects.add {"rectangle": [0, 0, 500, 300], "class": "Tumor"}`. The reply carries the command's result |
+| `capture window` | The whole window as base64 PNG in the JSON reply, as it is now: also while something runs, when `screenshot` would wait for its end |
 | `capture [X0 Y0 X1 Y1]` | The canvas as base64 PNG in the JSON reply; with a region, fit it first and restore the view after |
 | `key NAME [ctrl\|shift\|alt\|cmd]...` | Press a key, such as `key Plus` or `key O cmd` |
 | `click X Y`, `drag X0 Y0 X1 Y1`, `scroll X Y DY` | Pointer input in window points |
@@ -384,15 +390,17 @@ fail until that file has a rule that runs the crate's tests. They find
 files named by a relative path in the Rust code (`include_str!`,
 `CARGO_MANIFEST_DIR`), not paths put together some other way.
 
-A pull request that changes `crates/patina-app`, `crates/patina-core` or
-`crates/patina-api` also gets the **app tests** job: all of patina-app's
+A pull request that changes `crates/patina-app`, `crates/patina-core`,
+`crates/patina-types` or `crates/patina-api` also gets the **app tests** job: all of patina-app's
 tests on Linux, with Mesa's software Vulkan. Other pull requests skip it.
-Four machines share the test programs (`tests/*.rs`), by the seconds each
-took before, in `.github/app-test-times.json`. A new program needs nothing
-added: it runs, and counts as the longest until it has a time. When one
-machine takes much longer than the others, download the logs of the app
-tests and run
-`node scripts/test-plan.mjs --learn LOG...`, then commit the file.
+Most test files compile into one program (`tests/app.rs`, alongside a few
+process-isolated binaries in `Cargo.toml`), and four machines share the
+modules and standalone binaries by the seconds each took before, in
+`.github/app-test-times.json`. A new file listed in `tests/app.rs` needs nothing else added: it runs, and
+counts as an average file until its time is entered in
+`.github/app-test-times.json` by hand (measured with
+`cargo test --profile ci -p patina-app --test app -- <file>::`).
+Run one file's tests locally with `cargo test -p patina-app --test app analysis::`.
 It is part of `checks passed`, so a failing app test blocks the merge.
 
 A picture in these tests must not depend on how fast the machine is. The

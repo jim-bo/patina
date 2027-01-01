@@ -921,6 +921,7 @@ fn remote_mcp_sets_up_a_study() {
     ));
     assert!(e.contains("only tighten"), "{e}");
     assert_eq!(phi_states(&t, at, &p)[&s3]["phi"], "contains_phi");
+    assert_eq!(phi_states(&t, at, &p)[&s3]["standing"], "contains_phi");
     let url = format!("{}/api/v1/projects/{p}/phi", t.url);
     for (who, want) in [(bt, 403), (at, 200)] {
         let auth = format!("Bearer {who}");
@@ -1697,6 +1698,23 @@ dataset = "{label}"
         (&json!("66.67 %"), &json!("no")),
         "{r}"
     );
+    // #1126: they go with the slide to another patient, and back.
+    let case = |to: &str| {
+        let args = json!({"project": p, "slides": [slides[0]], "pairs": {"Case": to}});
+        assert!(call(&t, at, "set_metadata", args)["isError"].is_null());
+    };
+    case("P9");
+    for whole in [
+        json!({"measured": [field]}),
+        json!({"project": p, "measured": [field]}),
+    ] {
+        let r = call(&t, at, "find_patients", whole);
+        let shown = r["structuredContent"]["shown"].as_array().unwrap();
+        let with = shown.iter().filter(|x| !x["measured"].is_null());
+        let with: Vec<&Value> = with.map(|x| &x["id"]).collect();
+        assert_eq!(with, [&json!("P9")], "{r}");
+    }
+    case("P1");
     let near = json!({"from": "Lymphocyte", "to": "Tumor"});
     let r = count(json!({"project": p, "distances": near}));
     assert_eq!(r["state"], "failed", "no microns per pixel: {r}");

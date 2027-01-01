@@ -9,7 +9,7 @@
 //! With `PATINA_SAVE_RENDERS=DIR` the renders are written to DIR as PNGs,
 //! for pull requests and docs.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;

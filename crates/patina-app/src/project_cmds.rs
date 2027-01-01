@@ -15,7 +15,7 @@ use patina_core::project::{
 };
 
 use crate::loader::block_on;
-use crate::project::{expand_slide_paths, slide_json};
+use crate::project::{SlideFiles, expand_slide_paths, scans_left_out, slide_json};
 
 pub struct ProjectCommands;
 
@@ -140,6 +140,7 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         v.request_project_dialog("add-slides");
         return Ok(Value::Null);
     }
+    let paths_said = paths.join(", ");
     if v.project().is_none() {
         // Nothing open: slides go into the library.
         v.open_library()?;
@@ -148,13 +149,18 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     let (store, p) = &ctx;
     // A server project's paths are on the server, which
     // checks them; local ones are expanded here.
-    let files = if v.project_access().is_some() {
-        paths
+    let found = if v.project_access().is_some() {
+        SlideFiles {
+            slides: paths,
+            ..Default::default()
+        }
     } else {
         expand_slide_paths(&paths)
     };
+    found.check()?;
+    let files = &found.slides;
     if files.is_empty() {
-        return Err("no slide files found there".into());
+        return Err(found.why_none(&paths_said));
     }
     // Slides already in the project before this call, so only slides
     // joining it are said to bring annotations.
@@ -162,7 +168,7 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .map(|l| l.into_iter().map(|s| s.id).collect())
         .unwrap_or_default();
     let mut ids = Vec::new();
-    for f in &files {
+    for f in files {
         let name = std::path::Path::new(f)
             .file_name()
             .map_or_else(|| f.clone(), |n| n.to_string_lossy().into_owned());
@@ -200,12 +206,21 @@ fn add_slides(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         .cloned()
         .collect();
     let came_with = came_with(&ctx, &joined);
-    if let Some(n) = came_with_notice(&came_with) {
-        v.notify(n);
+    let notes = [
+        came_with_notice(&came_with),
+        scans_left_out(found.scan_files),
+    ];
+    let notes: Vec<String> = notes.into_iter().flatten().collect();
+    if !notes.is_empty() {
+        v.notify(notes.join(" "));
     }
-    let mut out = json!({ "added": ids.len(), "ids": ids });
+    let mut out =
+        json!({ "added": joined.len(), "existing": ids.len() - joined.len(), "ids": ids });
     if !came_with.is_empty() {
         out["came_with"] = json!(came_with);
+    }
+    if found.scan_files > 0 {
+        out["scan_files_left_out"] = json!(found.scan_files);
     }
     changed(v, out)
 }
@@ -485,8 +500,12 @@ fn restore(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
             "The annotations {} had before are back. The others are in the trash now.",
             back.name
         ),
+        "prediction" => format!("The prediction layer {} is back.", back.name),
         kind => format!("The {kind} {} is back.", back.name),
     };
+    if back.kind == "prediction" {
+        v.reload_predictions();
+    }
     for left in &back.left_out {
         said.push(' ');
         said.push_str(left);
@@ -754,7 +773,7 @@ impl Extension for ProjectCommands {
                 },
             )
             .requires(Permission::Organise)
-            .describe("Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Without a path, a person picks the folder."),
+            .describe("Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Files of scans (CT, MRI, PET) stay out, and the reply counts them. Without a path, a person picks the folder."),
         );
         r.add(
             Command::with_args(
@@ -913,7 +932,7 @@ impl Extension for ProjectCommands {
             .read_only()
             .hidden()
             .needs_project()
-            .describe("What was removed from the project (slides with their annotations, datasets, tags). project.restore puts one back by its id."),
+            .describe("What was removed from the project (slides with their annotations, datasets, tags, prediction layers). project.restore puts one back by its id."),
         );
         r.add(
             Command::new("project.open-trash", "Trash…", Menu::File, |v| {
@@ -937,7 +956,7 @@ impl Extension for ProjectCommands {
             .hidden()
             .needs_project()
             .requires(Permission::Organise)
-            .describe("Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards."),
+            .describe("Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; a prediction layer on its slide; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards."),
         );
         r.add(
             Command::with_args(

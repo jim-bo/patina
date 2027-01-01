@@ -1,0 +1,49 @@
+{
+  "patina_commit": "3a6914c",
+  "os": "Linux 6.18.65 (x86_64)",
+  "cpu_model": "Intel(R) Xeon(R) CPU @ 2.30GHz",
+  "cpu_count": 4,
+  "ram_gib": 15.6,
+  "swap_gib": 8.0,
+  "python": "3.12.16",
+  "packages": {
+    "valis-wsi": "1.2.0",
+    "pyvips": "3.2.0",
+    "numpy": "1.26.4",
+    "scipy": "1.17.1",
+    "tifffile": "2026.3.3",
+    "opencv-python-headless": "4.11.0.86"
+  },
+  "rust_vs_python_crosscheck": [
+    {
+      "id": "A03",
+      "method": "non_rigid",
+      "rust_median_um": 1.3108,
+      "python_median_um": 1.3065,
+      "median_diff_um": 0.0043,
+      "rust_p90_um": 3.1198,
+      "python_p90_um": 3.124,
+      "p90_diff_um": 0.0042
+    },
+    {
+      "id": "A05",
+      "method": "non_rigid",
+      "rust_median_um": 0.3325,
+      "python_median_um": 0.3308,
+      "median_diff_um": 0.0017,
+      "rust_p90_um": 73.7573,
+      "python_p90_um": 74.5017,
+      "p90_diff_um": 0.7444
+    },
+    {
+      "id": "A07",
+      "method": "non_rigid",
+      "rust_median_um": 1.428,
+      "python_median_um": 1.4272,
+      "median_diff_um": 0.0008,
+      "rust_p90_um": 4.0991,
+      "python_p90_um": 4.1048,
+      "p90_diff_um": 0.0056
+    }
+  ]
+}

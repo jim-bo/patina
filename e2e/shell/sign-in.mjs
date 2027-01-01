@@ -15,6 +15,7 @@ import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -49,7 +50,7 @@ await new Promise((resolve, reject) => {
   });
   p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error(`user add exited ${c}`))));
 });
-const port = 7800 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--name", "E2E Lab"], {
   stdio: ["ignore", "pipe", "inherit"],
@@ -307,6 +308,29 @@ try {
     await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "Sign in to E2E Lab" }).waitFor({ timeout: 30000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
+  }
+
+  // ---- a sign-in link pasted into the open tab, wherever it is ----
+  {
+    const { page } = await freshPage();
+    await page.goto(`${origin}/app/shell/`);
+    await page.getByRole("heading", { name: "Sign in to E2E Lab" }).waitFor({ timeout: 60000 });
+    const link = await api("POST", "/auth/sign-in-link");
+    await page.evaluate((h) => (location.hash = h), link.path.slice(link.path.indexOf("#")));
+    await page.getByRole("link", { name: /^Lab cases/ }).waitFor({ timeout: 30000 });
+    check(!page.url().includes("sign-in="), "a pasted code stays in the address bar");
+
+    // ---- this server has no data catalog, and says where there is one ----
+    for (const [at, to] of [["", ""], ["/gtex", "/gtex"]]) {
+      await page.goto(`${origin}/app/shell/#/catalog${at}`);
+      await page.getByText("This server has no data catalog.").waitFor({ timeout: 10000 });
+      check((await page.getByRole("link", { name: "patina.bio" }).getAttribute("href")) === `https://patina.bio/app/#/catalog${to}`, `the catalog's address with "${at}" leads elsewhere`);
+      check((await page.getByText("Loading the catalog").count()) === 0, "it still says that it is loading");
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    check(await noSideways(page), "the page about the catalog scrolls sideways");
+    await shot(page, "no-catalog-phone");
+    await page.close();
   }
 
   // ---- a guest: the terms first, then an empty Home ----

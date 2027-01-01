@@ -1,0 +1,19 @@
+rule = "MENU-1"
+title = "Action log in Find anything opens the log, on a project's page too"
+issue = 700
+start = "multiplex"
+
+[[steps]]
+click = "Projects"
+expect = { "place" = "projects" }
+
+[[steps]]
+click = "Find anything"
+
+[[steps]]
+type = "action log"
+
+[[steps]]
+key = "Enter"
+see = ["Newest first"]
+expect = { "place" = "projects" }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Makes docs/evidence.md from the records in evidence/methods.
+"""Makes docs/evidence.md, and what the Benchmarks page of the browser version
+shows, from the records in evidence/methods and the scores of the benchmarks.
 
-    python3 evidence/build.py            write the page
-    python3 evidence/build.py --check    fail if the page is out of date
+    python3 evidence/build.py            write both
+    python3 evidence/build.py --check    fail if one is out of date
 
 A record that names a missing file or section, or a number its source doesn't
 have, stops it. Python 3.11 or later, no packages. evidence/README.md says
@@ -14,6 +15,9 @@ import sys
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import benchmarks
+
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = "docs/evidence.md"
 REPO = "https://github.com/jim-bo/patina/blob/main/"
@@ -23,6 +27,12 @@ GROUPS = {
     "slides-he": ("Tissue, quality and other results on H&E slides", "slides"),
     "fluorescence": ("Fluorescence and multiplex slides", "slides"),
     "ct": ("CT", "scans"),
+}
+# What to know before reading a grid.
+NOTES = {
+    "cells-he": "The score is F1, and \"original\" is the authors' own program on the same images. "
+    f"[The benchmark in one page]({REPO}e2e/nuclei-benchmark/results/README.md) says what these numbers can and can't tell you. "
+    "Compare two methods only on a row where both say \"Tested, fresh\".",
 }
 WIDEST = 4  # methods side by side in a grid
 ORIGINS = {
@@ -222,10 +232,12 @@ def grid(group, records, settings):
                  "<br>".join(f"{n}. {c}" for n, c in zip(names, row[1:]) if c != "Not tested"),
                  ", ".join(n for n, c in zip(names, row[1:]) if c == "Not tested")] for row in rows]
     out = [f"### {title}", ""]
+    if group in NOTES:
+        out += [NOTES[group], ""]
     if rows:
         out += [table(head, rows), ""]
     if empty:
-        out += [f"**None of these methods was tested on:** {', '.join(empty)}.", ""]
+        out += [f"**None of these methods has a test of its own on:** {', '.join(empty)}.", ""]
     return out
 
 
@@ -284,9 +296,15 @@ def page(records, settings):
         "",
         table(["Word", "Meaning"], [[f"**{w}**", m] for w, m in WORDS.items()]),
         "",
+        "\"Arithmetic only\" means that a method only works out numbers from what it is given, so there is nothing else to test.",
+        "",
+        "**F1** joins two shares in one number: how much of what is there was found, and how much of what was found is right. "
+        "1 is perfect. **Dice** does the same for areas.",
+        "",
         "## All methods",
         "",
-        "\"Same as the original\" and \"right\" are two questions. A faithful copy of a method can still do badly on your slides.",
+        "\"Same as the original\" and \"right\" are two questions. A faithful copy of a method can still do badly on your slides. "
+        "And a faithful copy can score differently from the original, because Patina may start with other settings.",
         "",
         overview(records, settings),
         "",
@@ -313,20 +331,22 @@ def main(args):
         sys.exit(__doc__)
     settings = tomllib.loads((ROOT / "evidence/settings.toml").read_text(encoding="utf-8"))
     catalogue = json.loads((ROOT / "crates/patina-analysis/src/catalogue.json").read_text(encoding="utf-8"))
+    order = {g: i for i, g in enumerate(GROUPS)}
     try:
         records = load(ROOT / "evidence/methods", catalogue, settings)
+        records.sort(key=lambda r: min((order[g] for g in r["groups"]), default=len(order)))
+        made = {PAGE: page(records, settings), benchmarks.OUT: benchmarks.make(ROOT, records, sys.modules[__name__])}
     except Bad as e:
         sys.exit(str(e))
-    order = {g: i for i, g in enumerate(GROUPS)}
-    records.sort(key=lambda r: min((order[g] for g in r["groups"]), default=len(order)))
-    want, file = page(records, settings), ROOT / PAGE
-    if args:
-        if not file.is_file() or file.read_text(encoding="utf-8") != want:
-            sys.exit(f"{PAGE} is out of date. Run: python3 evidence/build.py")
-        print(f"{PAGE} matches the {len(records)} records")
-    else:
-        file.write_text(want, encoding="utf-8")
-        print(f"wrote {PAGE} from {len(records)} records")
+    for name, want in made.items():
+        file = ROOT / name
+        if not args:
+            file.write_text(want, encoding="utf-8")
+            print(f"wrote {name}")
+        elif not file.is_file() or file.read_text(encoding="utf-8") != want:
+            sys.exit(f"{name} is out of date. Run: python3 evidence/build.py")
+        else:
+            print(f"{name} matches the {len(records)} records")
 
 
 if __name__ == "__main__":

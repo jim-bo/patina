@@ -21,15 +21,17 @@
 
   // The ring follows the control: cards scroll, fold and slide in.
   let ring = $state(null);
+  /// What to press is out of sight in the card that holds it: { x, y, up }.
+  let way = $state(null);
   let brought = null;
   $effect(() => {
-    if (!tour.guide || tour.folded) return void (ring = null);
+    if (!tour.guide || tour.folded) return void (ring = way = null);
     let frame;
     const follow = () => {
       frame = requestAnimationFrame(follow);
       const root = document.querySelector(".vw")?.getBoundingClientRect();
       const e = target();
-      let box = null;
+      let box = null, off = null;
       if (e && root) {
         // A row's own label is easier to see than the tick in it.
         const r = (e.type === "checkbox" ? e.closest("label") : e).getBoundingClientRect();
@@ -40,11 +42,25 @@
           // The phone's tabs lie over the foot of its sheet.
           e.scrollIntoView({ block: ui.phone ? "center" : "nearest" });
         }
+        // Only round what can be seen of it.
+        const card = e.closest(".scroll")?.getBoundingClientRect();
+        if (card) {
+          const mid = r.y + r.height / 2;
+          if (mid < card.top || mid > card.bottom) {
+            const up = mid < card.top;
+            off = { x: card.x + card.width / 2 - root.x, y: up ? card.top - root.y + 6 : card.bottom - root.y - 42, up };
+            box = null;
+          } else {
+            const [top, bottom] = [Math.max(box.y, card.top - root.y), Math.min(box.y + box.h, card.bottom - root.y)];
+            box = { ...box, y: top, h: bottom - top };
+          }
+        }
       } else if (tour.spot && root) {
         const c = document.getElementById("patina").getBoundingClientRect();
         box = { x: c.x - root.x + tour.spot[0] - 34, y: c.y - root.y + tour.spot[1] - 34, w: 68, h: 68, round: 34 };
       }
       if (JSON.stringify(box) !== JSON.stringify(ring)) ring = box;
+      if (JSON.stringify(off) !== JSON.stringify(way)) way = off;
     };
     follow();
     return () => cancelAnimationFrame(frame);
@@ -55,6 +71,7 @@
 
 {#if tour.guide && s}
   {#if ring}<div class="tour-ring" aria-hidden="true" style:left="{ring.x}px" style:top="{ring.y}px" style:width="{ring.w}px" style:height="{ring.h}px" style:border-radius="{ring.round}px"></div>{/if}
+  {#if way}<button class="tour-way" style:left="{way.x}px" style:top="{way.y}px" onclick={() => target()?.scrollIntoView({ block: "center", behavior: "smooth" })}><Icon name={way.up ? "up" : "down"} size={16} />Scroll {way.up ? "up" : "down"} to {s.click?.at(-1)}</button>{/if}
   {#if tour.folded}
     <button class="float tour shut" onclick={() => (tour.folded = false)}><Icon name={ui.phone ? "down" : "up"} size={16} />Show the tour <small>step {tour.step + 1} of {tour.guide.steps.length}</small></button>
   {:else}

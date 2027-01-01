@@ -1,17 +1,27 @@
 <script>
   // What to do on the Summary and Patients tabs of a project without tables.
-  import { pts, many } from "../lib/patients.svelte.js";
-  let { may, onadd } = $props();
+  import { onMount } from "svelte";
+  import { pts, many, loadNamesakes } from "../lib/patients.svelte.js";
+  import Namesakes from "./Namesakes.svelte";
+  let { may, onadd, onimages = null } = $props();
   const known = $derived(pts.missing.filter((m) => m.published?.length));
   const patients = $derived(pts.missing.reduce((n, m) => n + m.patients, 0));
+  let shared = $state([]);
+  onMount(() => loadNamesakes(pts.project).then((all) => (shared = all), () => {}));
 </script>
 
 <div class="empty">
   <h2>No patient data yet</h2>
   {#if !patients}
-    <p>No slide or scan here says which patient it is of, so there is no one to add data about. Set each slide's case first{may ? ", in the Mac app" : ""}.</p>
+    <p>No slide or scan here says which patient it is of, so there is no one to add data about.{#if may}{" "}On the Images tab, tick slides and choose <strong>Set case</strong> to group them by patient.{/if}</p>
+    {#if may && onimages}
+      <p class="add"><button class="primary" onclick={onimages}>Go to Images</button></p>
+    {:else if !may}
+      <p class="muted">Someone who may organise this project can set each slide's case on the Images tab.</p>
+    {/if}
   {:else}
     <p>This project knows which images belong to which of its {many(patients, "patient")}, but nothing else about them. With a table of them you can filter by stage, compare survival, and go from any number to the images behind it.</p>
+    <Namesakes all={shared} />
     {#if may}
       <p class="add">
         {#if known.length}<button class="primary" onclick={() => onadd("published")}>Add published data…</button>{/if}

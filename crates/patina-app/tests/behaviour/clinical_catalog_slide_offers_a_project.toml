@@ -1,0 +1,28 @@
+rule = "MSG-4"
+title = "Published patient data for a slide open by itself says it needs a project, and makes one with the slide"
+issue = 990
+start = "nothing"
+
+[[steps]]
+run = { command = "catalog.open", args = { url = "loc://demo/pancreas-he.ome.tif" } }
+expect = { "project.library" = true }
+
+[[steps]]
+run = { command = "clinical.add-published", agent = true, refused = "patient data is kept in a project" }
+
+[[steps]]
+run = { command = "clinical.add-published" }
+see = ["Patient data is kept in a project, and pancreas-he.ome.tif is in none that is open. Make a project with it to go on.", "Patina knows no published patient data for pancreas-he.ome.tif. In a project you can import a table of your own."]
+
+[[steps]]
+click = "Cancel"
+not_see = ["Make the project"]
+expect = { "open" = "pancreas-he.ome.tif", "project.library" = true }
+
+[[steps]]
+run = { command = "clinical.add-published" }
+
+[[steps]]
+click = "Make the project"
+not_see = ["Patient data is kept in a project"]
+expect = { "project.name" = "pancreas-he.ome.tif", "open" = "pancreas-he.ome.tif", "slides" = ["pancreas-he.ome.tif"] }

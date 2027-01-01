@@ -1126,6 +1126,65 @@ async fn a_removed_slide_goes_to_the_trash_with_its_annotations(all: Contents) {
     assert!(trash[0].payload.to_string().contains("Tumor"));
 }
 
+async fn a_removed_prediction_layer_goes_to_the_trash(all: Contents) {
+    use patina_core::PredictionLayer;
+    use patina_core::project::TrashedPrediction;
+    let (p, alice, bob) = shared(&all).await;
+    let a = alice.add_slide(&p, slide("a")).await.unwrap();
+    let layer = |name: &str, by: &str| {
+        let mut l = PredictionLayer::from_json(
+            &json!({ "id": "score", "name": name, "tiles": [[0, 0, 9, 9]], "values": [0.5] }),
+            None,
+        )
+        .unwrap();
+        l.provenance.created_by = by.into();
+        l
+    };
+    let score = layer("Score", "alice");
+    let save = |l: Option<&PredictionLayer>| {
+        let bytes = l.map(PredictionLayer::encode);
+        let (bob, p, a) = (bob.clone(), p.clone(), a.clone());
+        async move { bob.save_prediction(&p, &a, "score", bytes).await.unwrap() }
+    };
+    let load = async || alice.load_prediction(&p, &a, "score").await.unwrap();
+    // The name that Undo finds it under.
+    let entry = TrashedPrediction::of(&a, &score.summary()).entry_id();
+    assert!(is_not_found(alice.restore(&p, &entry).await));
+    save(Some(&score)).await;
+    save(None).await;
+    assert_eq!(load().await, None);
+    let trash = alice.list_trash(&p).await.unwrap();
+    assert_eq!(
+        (&*trash[0].kind, &*trash[0].name, &*trash[0].deleted_by),
+        ("prediction", "Score on a", "bob")
+    );
+    let back = alice.restore(&p, &entry).await.unwrap();
+    assert_eq!((&*back.kind, &back.id), ("prediction", &a));
+    assert_eq!(load().await, Some(score.encode()));
+    assert!(alice.list_trash(&p).await.unwrap().is_empty());
+
+    // Another in its place is not overwritten, and neither gets lost.
+    save(None).await;
+    let other = layer("Other", "bob");
+    save(Some(&other)).await;
+    let e = alice.restore(&p, &entry).await.unwrap_err();
+    assert!(e.to_string().contains("\"Other\""), "{e}");
+    assert_eq!(load().await, Some(other.encode()));
+    save(None).await;
+    put_back(&alice, &p, "Score on a").await;
+    assert_eq!(load().await, Some(score.encode()));
+
+    // A layer without its slide waits for the slide.
+    save(None).await;
+    let gone = alice.remove_slides(&p, std::slice::from_ref(&a)).await;
+    assert_eq!(gone.unwrap(), 1);
+    let e = alice.restore(&p, &entry).await.unwrap_err();
+    assert!(e.to_string().contains("put the slide back first"), "{e}");
+    put_back(&alice, &p, "a").await;
+    alice.restore(&p, &entry).await.unwrap();
+    assert_eq!(load().await, Some(score.encode()));
+}
+
 /// The one entry of the trash, put back.
 async fn put_back(s: &Arc<dyn ProjectStore>, p: &String, name: &str) -> Restored {
     let trash = s.list_trash(p).await.unwrap();
@@ -2034,6 +2093,8 @@ async fn several_servers_share_one_dicom_archive(servers: [patina_server::docs::
                 series_uid: format!("1.2.826.0.1.3680043.10.1234.{n}"),
                 description: format!("Series {n}"),
                 series_number: n,
+                // Issue 919: one series doesn't say whose it is.
+                nameless: n == 2,
                 ..Phantom::default()
             };
             let made = write_phantom(&dir.path().join(n.to_string()), &p).unwrap();
@@ -2056,6 +2117,7 @@ async fn several_servers_share_one_dicom_archive(servers: [patina_server::docs::
         });
         assert_eq!(y.store(&fa[0]).unwrap().outcome, Outcome::Unchanged);
         let study = &folder.studies().unwrap()[0].study_instance_uid;
+        assert_eq!(x.study(study).unwrap().patient_id, "PHANTOM-001");
         let same = || {
             assert_eq!(x.studies().unwrap(), folder.studies().unwrap());
             assert_eq!(y.study(study).unwrap(), folder.study(study).unwrap());
@@ -2306,6 +2368,7 @@ macro_rules! every_projects_contents_must {
             stale_annotations_are_refused,
             a_large_set_of_detections_is_kept_whole,
             a_removed_slide_goes_to_the_trash_with_its_annotations,
+            a_removed_prediction_layer_goes_to_the_trash,
             a_removed_slide_comes_back_whole,
             a_deleted_dataset_or_tag_comes_back,
             patient_tables_are_kept_whole,

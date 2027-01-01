@@ -18,8 +18,36 @@ pub struct Palette {
     focused: bool,
 }
 
-/// A command a person can run from the palette: no required arguments.
-fn runnable(c: &Command) -> bool {
+/// Hidden commands that only read, yet put something on the screen.
+const SHOWS: &[&str] = &["notes.trail"];
+
+/// These take what to do as arguments. None is required, but without any
+/// they do nothing, or far more than a person meant: every model on offer is
+/// gigabytes, and "Download models…" asks which.
+const NOTHING_ALONE: &[&str] = &[
+    "analysis.download-models",
+    "compare.link",
+    "compare.view",
+    "detections.select",
+    "edit.escape",
+    "figure.set",
+    "genes.transcripts",
+    "image.adjust",
+    "lens.set",
+    "notes.focus",
+    "qc.status",
+    "series.gestures",
+    "tools.class",
+    "view.insets",
+    "view.set",
+];
+
+/// A command a person can run from the palette: no required arguments, and
+/// not one that only answers an agent and shows nothing (#700, #1005).
+pub fn runnable(c: &Command) -> bool {
+    if NOTHING_ALONE.contains(&c.id) || (c.hidden && c.read_only && !SHOWS.contains(&c.id)) {
+        return false;
+    }
     c.params
         .as_ref()
         .and_then(|p| p.get("required"))
@@ -179,7 +207,16 @@ mod tests {
         assert_eq!(zoom[0].id, "view.zoom-in");
         assert!(matches(&r, "zoom qqqq").is_empty());
         // A command with no menu item is still found by what it does.
-        assert!(matches(&r, "where").iter().any(|c| c.id == "go.where"));
+        assert!(matches(&r, "trail").iter().any(|c| c.id == "notes.trail"));
+        // Unless it only answers an agent.
+        assert!(!matches(&r, "where").iter().any(|c| c.id == "go.where"));
+        for id in SHOWS.iter().chain(NOTHING_ALONE) {
+            assert!(r.get(id).is_some(), "there is no command {id}");
+        }
+        // The log a person sees, not the one an agent reads.
+        let log: Vec<_> = matches(&r, "action log").iter().map(|c| c.id).collect();
+        assert_eq!(log[0], "view.action-log");
+        assert!(!log.contains(&"state.action-log"), "{log:?}");
         // Commands that need arguments are left out.
         assert!(
             !matches(&r, "compare open")

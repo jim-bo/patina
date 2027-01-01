@@ -416,8 +416,24 @@ pub trait Viewer {
         let _ = tool;
     }
 
-    /// Drop the shape being drawn or dragged; false when there is none.
+    /// End the shape being drawn or dragged; false when there is none. An
+    /// outline that was clicked and has corners enough is kept.
     fn cancel_drawing(&mut self) -> bool {
+        false
+    }
+
+    /// Pick one point of the selected set of points by itself, or none. One
+    /// past the last says that the point picked was removed.
+    fn pick_point(&mut self, _point: Option<usize>) {}
+
+    /// The point picked by itself: its set and which one it is.
+    fn picked_point(&self) -> Option<(String, usize)> {
+        None
+    }
+
+    /// Whether the last thing done to the selected set of points was to
+    /// remove the one picked. A second press of Delete must not take the rest.
+    fn picked_point_went(&self) -> bool {
         false
     }
 
@@ -551,6 +567,9 @@ pub trait Viewer {
     /// A command changed the open project: `back` takes the change back, in
     /// this order. `label` names the change in Undo ("Add tag Rescan").
     fn remember(&mut self, _label: String, _back: Vec<undo::ProjectEdit>) {}
+    /// The person did something to the open project that Undo can't take
+    /// back. Undo then says `why`, once, instead of undoing what came before.
+    fn remember_final(&mut self, _label: String, _why: String) {}
     /// What Undo would take back and Redo would do again.
     fn undo_label(&self) -> Option<String> {
         None
@@ -636,6 +655,10 @@ pub trait Viewer {
     /// Re-read the open slide's display settings from the project, after
     /// they were changed there.
     fn reload_display(&mut self) {}
+
+    /// Read the open slide's prediction layers from its project again, after
+    /// a command changed them there.
+    fn reload_predictions(&mut self) {}
 
     /// Ask the app to show a project dialog: `new`, `open`, `add-slides`,
     /// `add-folder`, `export`, `import-csv`, `import-clinical`,
@@ -912,12 +935,25 @@ pub trait Viewer {
         Err("Xenium runs are not available here".into())
     }
 
+    /// Open the folder of a Space Ranger 4+ Visium HD run: its full-size H&E
+    /// image, with Space Ranger's cells and gene counts (see `file.open-visium-hd`).
+    fn open_visium_hd(&mut self, args: &Value) -> Result<Value, String> {
+        let _ = args;
+        Err("Visium HD runs are not available here".into())
+    }
+
     /// The counts of gene `f` of the open slide's cells, when only the list
     /// of genes came with them
     /// ([`patina_core::genes::Genes::listed_only`]).
     fn gene_counts(&mut self, f: usize) -> Result<Vec<u8>, String> {
         let _ = f;
         Err("the counts of this gene are not available here".into())
+    }
+
+    /// The dataset in the catalog that the open spatial run is from, and its
+    /// name there, when it came from the catalog.
+    fn catalog_run(&mut self) -> Option<(String, String)> {
+        None
     }
 
     /// Show single transcripts of the open Xenium run as points (see

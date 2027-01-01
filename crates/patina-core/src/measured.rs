@@ -146,6 +146,9 @@ pub struct Measurement {
     pub shown: String,
     /// The scan or slide, as in the patient's `scans` or `slides`.
     pub image: String,
+    /// What it is called.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image_name: String,
     /// Which series of the scan.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub series: String,
@@ -271,14 +274,15 @@ pub fn attach<'a>(
                     "no" => Checked::No,
                     _ => Checked::NotStated,
                 };
-                if measures.checked && checked != Checked::Yes {
-                    continue;
-                }
                 for (i, field) in &columns {
                     let value = r.values[*i].trim();
                     let Some(n) = value.parse::<f64>().ok().filter(|n| n.is_finite()) else {
                         continue;
                     };
+                    if measures.checked && checked != Checked::Yes {
+                        *p.unchecked.entry(field.clone()).or_default() += 1;
+                        continue;
+                    }
                     let unit = m.units[&t.headers[*i]].clone();
                     let new = Measurement {
                         field: field.clone(),
@@ -287,6 +291,7 @@ pub fn attach<'a>(
                         shown: format!("{} {unit}", short(n)).trim_end().to_owned(),
                         unit,
                         image: on.to_owned(),
+                        image_name: p.name_of(on).to_owned(),
                         series: text(series).to_owned(),
                         about: subject(t).to_owned(),
                         outlined_by: text(outlined).to_owned(),
@@ -476,9 +481,16 @@ pub fn csv(people: &[Patient], measures: &Measures) -> String {
         all.find(|m| m.field == *id)
     };
     let asked: Vec<&Measurement> = measures.measured.iter().filter_map(sample).collect();
-    column("Scan or slide measured".into(), &|_, on| {
-        on.map_or("", |on| on.0).to_owned()
+    column("Scan or slide measured".into(), &|p, on| {
+        let mut all = p.measured.iter();
+        let its = all.find(|m| Some(m.on()) == on);
+        its.map(|m| m.image_name.clone()).unwrap_or_default()
     });
+    // Names repeat and change: this one tells two images apart.
+    column(
+        "Scan or slide measured: id in the project".into(),
+        &|_, on| on.map_or("", |on| on.0).to_owned(),
+    );
     column("Series measured".into(), &|_, on| {
         on.map_or("", |on| on.1).to_owned()
     });
@@ -516,6 +528,11 @@ pub fn csv(people: &[Patient], measures: &Measures) -> String {
                 Checked::NotStated => "not stated",
             });
             said.unwrap_or_default().to_owned()
+        });
+        // What was left out for that was measured all the same.
+        column(format!("{about}: measured but not checked"), &|p, _| {
+            let left = ids.iter().filter_map(|id| p.unchecked.get(*id)).max();
+            left.map(usize::to_string).unwrap_or_default()
         });
         column(format!("{about}: measured by"), &|p, on| {
             any(p, on).map(|m| m.by).unwrap_or_default()
@@ -588,13 +605,20 @@ mod tests {
             differs: Vec::new(),
         });
         Patient {
+            namesakes: Vec::new(),
             id: id.into(),
             study: String::new(),
             slides: Vec::new(),
             scans: scans.iter().map(|s| (*s).into()).collect(),
+            names: scans
+                .iter()
+                .filter(|s| **s != "study:3")
+                .map(|s| ((*s).into(), s.replace("study:", "Abdomen CT ")))
+                .collect(),
             values: value.into_iter().collect(),
             samples: Vec::new(),
             measured: Vec::new(),
+            unchecked: BTreeMap::new(),
             projects: Vec::<Place>::new(),
         }
     }
@@ -718,6 +742,10 @@ mod tests {
         let all = people(&both(true));
         assert!(all[0].measured.is_empty());
         assert_eq!(all[1].measured.len(), 2);
+        // What was left out is known: it was measured.
+        assert_eq!(all[0].unchecked[VOLUME], 2);
+        assert!(all[1].unchecked.is_empty() && all[2].unchecked.is_empty());
+        assert!(people(&both(false))[0].unchecked.is_empty());
     }
 
     #[test]
@@ -729,14 +757,20 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "Patient,Slides,Scans,Age (years),Age: how stated,Scan or slide measured,Series measured,\"Volume, Liver on CT (mm³)\",\"Mean attenuation, Liver on CT (HU)\",Liver on CT: outlined by,Liver on CT: outline checked by a person,Liver on CT: measured by",
-                "P1,0,2,61,at diagnosis,study:1,1.2,1500000.5,-101.25,A model,no,Patina 1.0",
-                "P1,0,2,61,at diagnosis,study:2,1.2,1200000,55,A model,no,Patina 1.0",
-                "'=P2,0,1,48,at diagnosis,study:3,1.2,900000,60,A model,yes,Patina 1.0",
-                "P3,0,1,70,at diagnosis,,,,,,,",
+                "Patient,Slides,Scans,Age (years),Age: how stated,Scan or slide measured,Scan or slide measured: id in the project,Series measured,\"Volume, Liver on CT (mm³)\",\"Mean attenuation, Liver on CT (HU)\",Liver on CT: outlined by,Liver on CT: outline checked by a person,Liver on CT: measured by",
+                "P1,0,2,61,at diagnosis,Abdomen CT 1,study:1,1.2,1500000.5,-101.25,A model,no,Patina 1.0",
+                "P1,0,2,61,at diagnosis,Abdomen CT 2,study:2,1.2,1200000,55,A model,no,Patina 1.0",
+                "'=P2,0,1,48,at diagnosis,study:3,study:3,1.2,900000,60,A model,yes,Patina 1.0",
+                "P3,0,1,70,at diagnosis,,,,,,,,",
             ]
         );
         assert_eq!(csv(&all, &Measures::default()).lines().count(), 4);
+        // With only what a person checked, the table says what that left out.
+        let text = csv(&people(&both(true)), &both(true));
+        let rows: Vec<Vec<&str>> = text.lines().map(|l| l.split(',').collect()).collect();
+        let at = |r: &Vec<&str>| r[r.len() - 2].to_owned();
+        assert_eq!(at(&rows[0]), "Liver on CT: measured but not checked");
+        assert_eq!([at(&rows[1]), at(&rows[2]), at(&rows[3])], ["2", "", ""]);
     }
 
     #[test]

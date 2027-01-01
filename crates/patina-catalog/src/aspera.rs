@@ -3,7 +3,7 @@
 //! IBM's Aspera sends a file over a protocol of its own, so the archive's
 //! web server can't hand these over. Patina doesn't speak it, and ships no
 //! IBM software: it runs IBM's open-source `ascli` where that is installed,
-//! and says how to get it where it is not.
+//! and `aspera_setup` installs it where the person asks for that.
 //!
 //! Such a file's address is the dataset's page at the archive, with the
 //! package it is in and its path there:
@@ -21,8 +21,8 @@ use crate::fetch::{FetchError, Watch};
 
 /// What to do where `ascli` is not found.
 const GET_ASCLI: &str = "the archive sends this dataset only by IBM Aspera, so Patina needs IBM's free ascli program. \
-Install it with \"gem install aspera-cli\" and then \"ascli config transferd install\", or see \
-https://github.com/IBM/aspera-cli. If Patina still doesn't find it, set PATINA_ASCLI to where it is";
+Choose \"Set up Aspera\" on the dataset's page in the Data catalog, or run \"patina catalog set-up-aspera\". \
+If you have ascli already, set PATINA_ASCLI to where it is";
 
 /// `aspera://host/page/#749/dir/a.svs` as the page's address, the package's
 /// number and the path in it.
@@ -78,53 +78,6 @@ pub(crate) fn link(page: &str, package: &str) -> Result<String, FetchError> {
     })
 }
 
-/// Where `ascli` may be. A Mac app is started without the shell's `PATH`,
-/// so the places Ruby puts it are looked in too.
-fn find_ascli() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("PATINA_ASCLI").filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(p)).filter(|p| p.is_file());
-    }
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    for base in ["/opt/homebrew", "/usr/local"] {
-        dirs.push(Path::new(base).join("bin"));
-        dirs.extend(under(&Path::new(base).join("lib/ruby/gems"), "bin"));
-    }
-    if let Some(h) = home {
-        dirs.push(h.join(".local/bin"));
-        dirs.extend(under(&h.join(".gem/ruby"), "bin"));
-        dirs.extend(under(&h.join(".local/share/gem/ruby"), "bin"));
-        dirs.push(h.join(".rbenv/shims"));
-    }
-    ascli_in(&dirs)
-}
-
-/// `<dir>/<each version>/<name>`, newest version first.
-fn under(dir: &Path, name: &str) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path().join(name))
-        .collect();
-    v.sort();
-    v.reverse();
-    v
-}
-
-fn ascli_in(dirs: &[PathBuf]) -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) {
-        &["ascli.exe", "ascli.cmd", "ascli.bat"]
-    } else {
-        &["ascli"]
-    };
-    dirs.iter()
-        .flat_map(|d| names.iter().map(move |n| d.join(n)))
-        .find(|p| p.is_file())
-}
-
 /// Fetch `path` of `package` into the folder `hold`, which keeps what came
 /// if it is cut short, so the next try goes on from there. Returns the file.
 pub(crate) fn fetch(
@@ -134,7 +87,8 @@ pub(crate) fn fetch(
     hold: &Path,
     w: Watch<'_>,
 ) -> Result<PathBuf, FetchError> {
-    let ascli = find_ascli().ok_or_else(|| FetchError::Disk(GET_ASCLI.into()))?;
+    let ascli =
+        crate::aspera_setup::find_ascli().ok_or_else(|| FetchError::Disk(GET_ASCLI.into()))?;
     let link = link(page, package)?;
     receive(&ascli, &link, package, path, hold, w)
 }
@@ -216,13 +170,13 @@ fn receive(
         )));
     }
     Err(FetchError::Network(format!(
-        "Aspera could not fetch {name}: {}. It needs outgoing connections on port 33001, TCP and UDP, which some networks block",
+        "Aspera could not fetch {name}: {}. It needs outgoing connections on port 33001, TCP and UDP, which some networks block. Try another network, or ask whoever runs this one to allow it",
         reason(&text)
     )))
 }
 
-/// End `ascli` and the transfer it started.
-fn stop(child: &mut Child) {
+/// End a program and what it started, such as `ascli` and its transfer.
+pub(crate) fn stop(child: &mut Child) {
     #[cfg(unix)]
     if let Some(pid) = i32::try_from(child.id())
         .ok()
@@ -249,7 +203,10 @@ fn reason(said: &str) -> String {
             .map(str::trim)
             .filter(|l| !l.is_empty() && !l.contains("context="))
     };
-    let error = lines().find_map(|l| l.strip_prefix("ERRR").or(l.strip_prefix("ERROR")));
+    // The transfer program's own words come first: ascli's are its number.
+    let error = lines()
+        .find_map(|l| l.strip_prefix("ascp: "))
+        .or_else(|| lines().find_map(|l| l.strip_prefix("ERRR").or(l.strip_prefix("ERROR"))));
     error
         .or_else(|| lines().next_back())
         .map_or("it gave no reason", |l| {
@@ -340,6 +297,12 @@ mod tests {
             reason("WARN old\nERRR Transfer: failed to authenticate.\nUse option -h\n"),
             "Transfer: failed to authenticate"
         );
+        assert_eq!(
+            reason(
+                "ascp: Failed to open TCP connection for SSH, exiting.\nERRR ascp failed (pid 1 exit 1)\n"
+            ),
+            "Failed to open TCP connection for SSH, exiting"
+        );
         assert_eq!(reason("GET https://f/?context=abc\n"), "it gave no reason");
         assert_eq!(reason("cannot load such file\n"), "cannot load such file");
     }
@@ -422,15 +385,5 @@ mod tests {
         assert!(kept > 2);
         std::thread::sleep(Duration::from_millis(400));
         assert_eq!(held(&hold), kept, "nothing goes on writing");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn ascli_is_looked_for_in_order() {
-        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let dirs = [a.path().to_path_buf(), b.path().to_path_buf()];
-        assert_eq!(ascli_in(&dirs), None);
-        let p = ascli(b.path(), "");
-        assert_eq!(ascli_in(&dirs), Some(p));
     }
 }

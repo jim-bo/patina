@@ -36,6 +36,7 @@ pub fn run_headless(options: StartOptions, size: [f32; 2]) -> Result<(), String>
         if h.state().quit_requested() {
             return Ok(());
         }
+        h.state().flush_gpu();
         // Tiles load on worker threads; idle gently between frames.
         let idle = h.state().is_settled() && !h.state().automation_busy();
         std::thread::sleep(std::time::Duration::from_millis(if idle { 20 } else { 4 }));

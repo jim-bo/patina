@@ -19,6 +19,16 @@ the command line and agents each needed the same way to find data and load it.
   as the AWS Open Data registry does. Fields such as organ and stain come from
   controlled lists.
 - **Never re-host the original files.** Patina reads each from its publisher.
+- **The public site lists what it cannot open too** (2026-12-29), marked "Download
+  required" or "Desktop app only", with the steps to get it. Hosting our own copy
+  of the openly licensed ones was weighed and turned down for its cost.
+- **A link from the site opens the dataset in the app** (2026-12-30),
+  `patina://catalog/ID`. Any page can hold such a link, so it only shows a place:
+  it never downloads, adds or changes anything.
+- **The app sets up Aspera when asked** (2026-12-30), for the Cancer Imaging
+  Archive's sets that come no other way. It runs the usual install commands for
+  the person's own account, after saying what they install. Patina still ships
+  nothing of IBM's.
 - **Versions are new lock files, never edits.** A retired entry keeps its date
   and its reason.
 - **Outlines, cells and maps are entries of their own**, laid over a dataset.

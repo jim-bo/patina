@@ -305,7 +305,7 @@ impl Extension for Builtins {
             )
             .needs_slide()
             .on_pane()
-            .describe("Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated."),
+            .describe("Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated, or fewer where tissue is a small part of the slide."),
         );
         r.add(
             Command::new(

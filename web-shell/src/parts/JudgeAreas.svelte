@@ -41,7 +41,7 @@
   // One channel by itself, as a fault of one marker drowns in the rest, and
   // dimmer or brighter, as one is not seen in a stain that fills the range.
   // What was on, and its ranges, come back with "Together" and at the end.
-  const channels = $derived((viewer.page?.slide?.display?.channels ?? []).map((c, k) => ({ name: c.name, on: c.visible, min: c.min, max: c.max, top: c.stats?.max, k })));
+  const channels = $derived((viewer.page?.slide?.display?.channels ?? []).map((c, k) => ({ name: c.name, on: c.visible, min: c.min, max: c.max, k })));
   // The markers to judge first, the nuclear stain on hand to lay under them.
   const nuclear = $derived(channels.find((c) => /dapi|hoechst|\bdna/i.test(c.name))?.k);
   const markers = $derived(channels.toSorted((a, b) => (item.markers ?? []).includes(b.name) - (item.markers ?? []).includes(a.name)));
@@ -81,24 +81,19 @@
     begin();
     for (const c of channels) if (alone == null ? c.on : c.k === alone) set(c.k, { max: c.min + (c.max - c.min) * by });
   }
-  // Where the tissue is a small part of the slide, the usual range turns its
-  // stained cells into solid blocks. They start dimmer here, from the look
-  // that a page closed halfway left behind.
+  // A page closed halfway left one channel on, or a range changed: start from
+  // the look the slide had before.
   let started = false;
   $effect(() => {
-    if (started || locked || !ready || !channels.length || channels.some((c) => c.top == null)) return;
+    if (started || locked || !ready || !channels.length) return;
     started = true;
     untrack(() => {
       try {
         const left = JSON.parse(localStorage.getItem(AT));
-        if (left?.length === channels.length) before = left;
+        if (left?.length !== channels.length) return;
+        before = left;
+        back();
       } catch {}
-      begin();
-      for (const c of channels) {
-        const was = before[c.k];
-        const by = Math.min(4, Math.max(1, c.top / Math.max(was.max, 1e-6) / 2));
-        set(c.k, { visible: was.on, min: was.min, max: was.min + (was.max - was.min) * by });
-      }
     });
   });
   /// Put the slide's look back.

@@ -455,6 +455,7 @@ pub(crate) fn names<'a>(all: impl Iterator<Item = &'a str>) -> ApiResult<Vec<Str
 /// Which structures to measure, where, and how.
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = MeasureAsk)]
 pub(crate) struct Ask {
     /// Study Instance UID. Without it, every study of the project.
     study: Option<String>,

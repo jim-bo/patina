@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use async_trait::async_trait;
-use patina_core::{LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
+use patina_types::{LevelInfo, PatinaError, Result, SlideInfo, Tile, TileKey, TileSource};
 use wsi_rs::{CacheConfig, Slide, SlideOpenOptions, TileViewRequest, WsiError};
 
 use crate::share::{Pool, Share};
@@ -102,7 +102,7 @@ impl WsiSlide {
             associated,
             // wsi-rs hands back display RGB. Reading OME-TIFF channels as
             // separate planes is part of the multiplex phase.
-            channels: patina_core::Channels::Rgb,
+            channels: patina_types::Channels::Rgb,
         };
         let mut this = Self {
             slide,
@@ -121,7 +121,7 @@ impl WsiSlide {
         let Ok(tile) = self.read_tile(TileKey::new(level, 0, 0)) else {
             return false;
         };
-        let patina_core::TileData::Rgba8(px) = &tile.data else {
+        let patina_types::TileData::Rgba8(px) = &tile.data else {
             return false;
         };
         let (mut light, mut all) = (0usize, 0usize);

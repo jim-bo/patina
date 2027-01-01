@@ -493,6 +493,12 @@ impl LocalStore {
                 fingerprint TEXT NOT NULL,
                 data BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS gene_part (
+                slide_id INTEGER NOT NULL REFERENCES gene_set(slide_id) ON DELETE CASCADE,
+                part INTEGER NOT NULL,
+                data BLOB NOT NULL,
+                PRIMARY KEY (slide_id, part)
+            );
             CREATE TABLE IF NOT EXISTS registration (
                 id INTEGER PRIMARY KEY,
                 fixed_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
@@ -1620,13 +1626,7 @@ impl ProjectStore for LocalStore {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
         match data {
-            None => self.with(|c| {
-                c.execute(
-                    "DELETE FROM prediction_layer WHERE slide_id = ?1 AND layer_id = ?2",
-                    params![id, layer_id],
-                )
-                .map(|_| ())
-            }),
+            None => self.drop_prediction(w, id, layer_id),
             Some(d) => {
                 let summary = patina_core::PredictionLayer::decode_summary(&d)
                     .and_then(|s| serde_json::to_string(&s).map_err(|e| e.to_string()))
@@ -1639,8 +1639,8 @@ impl ProjectStore for LocalStore {
                          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
                          ON CONFLICT (slide_id, layer_id) DO UPDATE SET summary = excluded.summary, data = excluded.data, updated_at = excluded.updated_at",
                         params![id, layer_id, summary, d, by, ts],
-                    )
-                    .map(|_| ())
+                    )?;
+                    Self::prediction_is_back(c, id, &summary)
                 })
             }
         }
@@ -1654,8 +1654,11 @@ impl ProjectStore for LocalStore {
     ) -> Result<()> {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
-        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))?;
-        self.put_genes(id, detections)
+        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))
+            .map_err(|e| PatinaError::Backend(format!("cell outlines: {e}")))?;
+        self.put_genes(id, detections).map_err(|e| {
+            PatinaError::Backend(format!("gene counts (cell outlines were saved): {e}"))
+        })
     }
 
     async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {
@@ -1711,6 +1714,8 @@ impl ProjectStore for LocalStore {
                     .and_then(|id| flags.remove(&id));
                 match f {
                     Some((phi, by, at)) => PhiStatus {
+                        standing: None,
+                        found: Vec::new(),
                         slide: s.id,
                         name: s.name,
                         phi,
@@ -1718,6 +1723,8 @@ impl ProjectStore for LocalStore {
                         set_at: Some(at),
                     },
                     None => PhiStatus {
+                        standing: None,
+                        found: Vec::new(),
                         slide: s.id,
                         name: s.name,
                         phi: "unknown".into(),
@@ -1823,12 +1830,34 @@ impl ProjectStore for LocalStore {
         answer: Option<patina_core::review_sheet::Answer>,
     ) -> Result<bool> {
         let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let by = self.actor();
         let status =
-            patina_core::review_sheet::write_answer(self, project, slide, key, answer).await?;
+            patina_core::review_sheet::write_answer(self, project, slide, key, answer, &by).await?;
         if let Some(s) = status {
-            self.write_phi(&[id], s, "an answer changed after sign-off", &self.actor())?;
+            self.write_phi(&[id], s, "an answer changed after sign-off", &by)?;
         }
         Ok(true)
+    }
+
+    async fn withdraw_phi(
+        &self,
+        project: &ProjectId,
+        slide: &SlideId,
+        reason: &str,
+    ) -> Result<Option<String>> {
+        let id = self.slide_ids(self.within(project)?, std::slice::from_ref(slide))?[0];
+        let by = self.actor();
+        let status =
+            patina_core::review_sheet::write_withdrawal(self, project, slide, &by, reason).await?;
+        if let Some(s) = status {
+            self.write_phi(
+                &[id],
+                s,
+                &format!("sign-off withdrawn: {}", reason.trim()),
+                &by,
+            )?;
+        }
+        Ok(status.map(str::to_owned))
     }
 
     async fn second_check_phi(

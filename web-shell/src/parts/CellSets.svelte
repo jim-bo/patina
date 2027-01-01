@@ -2,7 +2,7 @@
   // Sets of cells kept beside the slide's current ones, such as another model's: show, switch to,
   // compare, rename and remove them. Every change to what is stored can be undone.
   import { viewer } from "../lib/viewer.svelte.js";
-  import { act } from "../lib/shell.svelte.js";
+  import { act, cellsWord } from "../lib/shell.svelte.js";
   import { viewOnly } from "../lib/session.svelte.js";
   import Eye from "./Eye.svelte";
 
@@ -13,7 +13,7 @@
   let naming = $state(null);
   let name = $state("");
 
-  const cells = (n) => `${n.toLocaleString()} ${n === 1 ? "cell" : "cells"}`;
+  const cells = (n) => `${n.toLocaleString()} ${cellsWord(n)}`;
   const about = (s) => [s.model !== s.name && s.model, s.kept_at?.split("T")[0]].filter(Boolean).join(" · ");
 
   function startNaming(id, was) {

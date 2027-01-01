@@ -4,7 +4,7 @@
 //! sees why, fixes it and signs off again, and bob confirms. See
 //! `docs/workflows.md`.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 
@@ -265,6 +265,43 @@ fn a_second_reviewer_sends_back_then_confirms() {
     let item = my_item(&mut alice);
     assert_eq!(item["stage"], "signed_off", "{item}");
     assert_eq!(item["done"], 1, "{item}");
+
+    // #1113: anyone who may sign off may withdraw one: bob takes alice's
+    // back, confirmed as it is, and the case waits for alice again.
+    bob.get_by_label("Withdraw sign-off…").click();
+    settle(&mut bob);
+    bob.get_by_label("Reason").click();
+    bob.run_steps(2);
+    bob.get_by_label("Reason")
+        .type_text("Meant for another slide");
+    bob.run_steps(2);
+    bob.get_by_label("Withdraw sign-off").click();
+    settle(&mut bob);
+    assert!(bob.query_by_label("Sign-off withdrawn").is_some());
+    let phi = owner.phi_states(&project).unwrap();
+    assert!(phi.to_string().contains("flagged"), "{phi}");
+    let item = my_item(&mut alice);
+    assert_eq!(item["stage"], "review", "{item}");
+    person(
+        &mut alice,
+        "work.open",
+        json!({ "server": url, "project": project, "slide": slide }),
+    );
+    settle(&mut alice);
+    let told = "confirmed by bob";
+    assert!(alice.query_by_label_contains(told).is_some());
+    person(&mut alice, "review.sign-off", json!({}));
+    settle(&mut alice);
+    run(&mut bob, "project.close", json!({}));
+    my_item(&mut bob);
+    bob.get_by_label("Check").click();
+    settle(&mut bob);
+    person(
+        &mut bob,
+        "review.second-check",
+        json!({"verdict": "confirm"}),
+    );
+    settle(&mut bob);
 
     // alice's copy with something blacked out is bob's to check, in the
     // original's case; alice is told so and gets no buttons.

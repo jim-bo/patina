@@ -11,7 +11,7 @@ detector and a command, and this guide walks through it.
 
 ```sh
 cargo run -p patina-app --features ext-example -- --demo-multiplex
-cargo test -p patina-app --features ext-example --test analysis
+cargo test -p patina-app --features ext-example --test app -- analysis::
 ```
 
 ## What an extension can add

@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "./port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -25,7 +26,7 @@ cpSync(built, dist, { recursive: true, filter: (src) => resolve(src) !== join(bu
 const out = "e2e-out";
 mkdirSync(out, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), "patina-web-"));
-const port = 7300 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 
 let step = "start";
@@ -254,6 +255,52 @@ try {
   await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
   await page.evaluate(() => window.patina.call("wait"));
 
+  // #993: a menu item or button works, or is grey with the reason. Each is
+  // pressed in a project with no slides, and with a slide open.
+  const bare = await api("POST", "/projects", { name: "Nothing in it" });
+  for (const [where, project, open] of [["an empty project", bare.id ?? bare.info?.id, null], ["a slide", pid, slide]]) {
+    step = `every menu item works on ${where}, or says why not`;
+    const wrong = await page.evaluate(async ([o, project, open]) => {
+      const go = async () => {
+        await window.patina.act("server.open-project", { server: o, project });
+        await window.patina.call("wait");
+        if (open) await window.patina.act("project.open-slide", { slide: open });
+        await window.patina.call("wait");
+      };
+      const place = () => JSON.stringify([window.patina.page()?.place.project, window.patina.page()?.place.slide]);
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await go();
+      const [at, wrong, seen] = [place(), [], { pressed: 0, grey: 0 }];
+      for (const b of document.querySelectorAll("#patina-commands button[data-command]")) {
+        const id = b.dataset.command;
+        if (/^(server\.sign-out|project\.close|go\.)/.test(id)) continue;
+        const c = window.patina.page().commands.find((c) => c.id === id);
+        if (!c) continue; // Not in a menu.
+        if (c.reason) {
+          seen.grey++;
+          continue;
+        }
+        seen.pressed++;
+        const shown = () => (window.patina.page().messages ?? []).map((m) => JSON.stringify(m));
+        const old = shown();
+        const why = await window.patina.act(id, {}).then(() => "", (e) => String(e?.message ?? e));
+        await frames();
+        const said = `${why} ${shown().filter((m) => !old.includes(m))}`;
+        if (/not available|no command|desktop app/i.test(said)) wrong.push(`${b.textContent}: ${said}`);
+        if (place() !== at) await go();
+      }
+      if (seen.pressed < 20 || seen.grey < 10) wrong.push(`only ${JSON.stringify(seen)}`);
+      return wrong;
+    }, [origin, project, open]);
+    check(!wrong.length, wrong.join("\n"));
+    await page.screenshot({ path: join(out, `web-${open ? "slide" : "empty"}-pressed.png`) });
+  }
+  // "Select two shapes first", say, is an answer, and in the console too.
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.startsWith("automation: Run(")));
+  await page.evaluate(([o, p]) => window.patina.act("server.open-project", { server: o, project: p }), [origin, pid]);
+  await page.evaluate((s) => window.patina.act("project.open-slide", { slide: s }), slide);
+  await page.evaluate(() => window.patina.call("wait"));
+
   step = "annotate, and it reaches the server";
   const added = await page.evaluate(() => window.patina.run("objects.add", { rectangle: [100, 100, 600, 400], class: "Tumor" }));
   check(added, "objects.add returned nothing");
@@ -337,7 +384,14 @@ try {
   });
 
   step = "a link pasted into the open tab signs in";
-  await page.evaluate((h) => (location.hash = h), new URL(again).hash);
+  // The page looks at its own place before it hears of the paste (#873):
+  // here the address changes first and the event comes later.
+  await page.evaluate(async (h) => {
+    history.replaceState(null, "", h);
+    await new Promise((r) => setTimeout(r, 700));
+  }, new URL(again).hash);
+  check(page.url().includes("#sign-in="), "the page took a pasted link out of the address before using it");
+  await page.evaluate(() => dispatchEvent(new HashChangeEvent("hashchange")));
   await page.waitForFunction(() => window.patina, null, { timeout: 120000 });
   await waitFor(page, async () => {
     try {
@@ -378,7 +432,7 @@ try {
       });
       p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error(`user add exited ${c}`))));
     });
-    const sharedPort = port + 1;
+    const sharedPort = await freePort();
     const sharedOrigin = `http://127.0.0.1:${sharedPort}`;
     // A deployer's settings: the pages and the viewer should both show them.
     writeFileSync(join(shared, "server.toml"), '[site]\naccent = "#8a4b2a"\nnotice = "Research use only."\n');

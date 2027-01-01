@@ -42,6 +42,11 @@ pub struct Phantom {
     pub pet_slope: Option<f64>,
     /// The code of what the values are in (Units); none leaves it out.
     pub units: Option<String>,
+    /// Frame of Reference UID, of the scan and of a mask on it.
+    pub frame_of_reference: String,
+    /// Leave the patient out, and what is said of the study but its UID, as
+    /// some tools do in a file they add to a study.
+    pub nameless: bool,
 }
 
 impl Default for Phantom {
@@ -63,6 +68,8 @@ impl Default for Phantom {
             modality: "CT".into(),
             pet_slope: None,
             units: None,
+            frame_of_reference: "1.2.826.0.1.3680043.10.1234.5".into(),
+            nameless: false,
         }
     }
 }
@@ -115,21 +122,31 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
     put(tags::SOP_CLASS_UID, VR::UI, s(uids::CT_IMAGE_STORAGE));
     put(tags::SOP_INSTANCE_UID, VR::UI, s(&sop));
     put(tags::STUDY_INSTANCE_UID, VR::UI, s(&p.study_uid));
+    put(
+        tags::FRAME_OF_REFERENCE_UID,
+        VR::UI,
+        s(&p.frame_of_reference),
+    );
     put(tags::SERIES_INSTANCE_UID, VR::UI, s(&p.series_uid));
     put(tags::MODALITY, VR::CS, s(&p.modality));
     put(tags::SERIES_DESCRIPTION, VR::LO, s(&p.description));
     put(tags::BODY_PART_EXAMINED, VR::CS, s("CHEST"));
     put(tags::SERIES_NUMBER, VR::IS, s(&p.series_number.to_string()));
     // A made-up patient, so archive tests have study fields to compare.
-    put(tags::PATIENT_NAME, VR::PN, s("Phantom^Test"));
-    put(tags::PATIENT_ID, VR::LO, s("PHANTOM-001"));
-    put(tags::PATIENT_BIRTH_DATE, VR::DA, s("19700101"));
-    put(tags::PATIENT_SEX, VR::CS, s("O"));
-    put(tags::STUDY_DATE, VR::DA, s("20261221"));
-    put(tags::STUDY_TIME, VR::TM, s("101500"));
-    put(tags::ACCESSION_NUMBER, VR::SH, s("ACC-0001"));
-    put(tags::STUDY_ID, VR::SH, s("1"));
-    put(tags::STUDY_DESCRIPTION, VR::LO, s("Phantom study"));
+    if p.nameless {
+        // One is empty and the others are missing: both happen.
+        put(tags::PATIENT_ID, VR::LO, s(""));
+    } else {
+        put(tags::PATIENT_NAME, VR::PN, s("Phantom^Test"));
+        put(tags::PATIENT_ID, VR::LO, s("PHANTOM-001"));
+        put(tags::PATIENT_BIRTH_DATE, VR::DA, s("19700101"));
+        put(tags::PATIENT_SEX, VR::CS, s("O"));
+        put(tags::STUDY_DATE, VR::DA, s("20261221"));
+        put(tags::STUDY_TIME, VR::TM, s("101500"));
+        put(tags::ACCESSION_NUMBER, VR::SH, s("ACC-0001"));
+        put(tags::STUDY_ID, VR::SH, s("1"));
+        put(tags::STUDY_DESCRIPTION, VR::LO, s("Phantom study"));
+    }
     put(tags::REFERRING_PHYSICIAN_NAME, VR::PN, s(""));
     // Instance numbers run backwards, so sorting by them would be wrong.
     put(
@@ -384,6 +401,11 @@ pub fn write_named_mask(
             s(&format!("{}.900", p.series_uid)),
         ),
         (tags::STUDY_INSTANCE_UID, VR::UI, s(&p.study_uid)),
+        (
+            tags::FRAME_OF_REFERENCE_UID,
+            VR::UI,
+            s(&p.frame_of_reference),
+        ),
         (
             tags::SERIES_INSTANCE_UID,
             VR::UI,

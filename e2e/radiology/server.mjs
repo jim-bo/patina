@@ -16,6 +16,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { freePort } from "../port.mjs";
 
 export const DEFAULT_STUDY = "1.3.6.1.4.1.14519.5.2.1.99.1071.83650989815800322384988554552731";
 
@@ -43,7 +44,7 @@ export async function radiologyServer({ bin = process.env.RAD_SERVER_BIN || "tar
       p.on("exit", (c) => (c === 0 ? resolve() : reject(new Error(`user add exited ${c}`))));
     });
   }
-  const port = 7900 + Math.floor(Math.random() * 400);
+  const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--no-docs"], {
     stdio: ["ignore", "pipe", "inherit"],

@@ -37,6 +37,7 @@ shared with, so nothing here depends on it.
 | [patina.bio without sign-in](view-only-site.md) | 2026-12-17 | | [design](https://claude.ai/artifact/Kr6EPHZC6zHbguZwYJXrbU), [front page](https://claude.ai/artifact/EbSPnjsMpcZmWTB3AxGFdE) |
 | [One MCP server that also drives the open window](viewer-relay.md) | 2026-12-18 | | [design](https://claude.ai/artifact/WVLRNLSKZy5djAJYjNkoiP) |
 | Several genes at once on the cells of a Xenium run: [how it works](../../docs/xenium.md#several-genes-at-once). Chosen on 2026-12-28 over two genes side by side, and over only hiding Compare: one picture shows how genes relate, and works on a phone | 2026-12-28 | The same gene in two runs on one scale | |
+| [Gene sets from papers](gene-sets.md) | 2027-01-01 | A specialist's check, sets of one's own | |
 | [Agent notes](agent-notes.md) | 2026-12-18 | The built-in assistant | [design](https://claude.ai/artifact/4ahtVPCwWGNBAHMABd6qUn) |
 | [The layers and classes panel](layers-panel.md) | 2026-12-18 | | [design](https://claude.ai/artifact/W1iAKz7b4HrY64fmNLzS1Q), [mock-ups](https://claude.ai/artifact/XgyrtaGUzkgtHtirA9dYvY) |
 | [The web app: HTML around a Rust viewer](web-shell.md) | 2026-12-21 | | [trial](https://claude.ai/artifact/2MbvCPUepz1bhgNt2i7Sxp) |
@@ -52,19 +53,23 @@ Some of each is built. The page says what is left.
 | [Radiology and the DICOM archive](radiology.md) | 2026-12-19 | PACS, other planes, PET over CT, structured reports | [design](https://claude.ai/artifact/ViXTtZeeB9Vyu3kijcjiiL) |
 | [Institutional storage and compute](storage-and-studies.md) | 2026-12-19 | Studies with approvals, more storage kinds, outside pipelines | [design](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj) |
 | [One compute layer](compute.md) | 2026-12-22 | Launchers for more clouds and batch systems, more training recipes | [interface](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE), [layer](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV) |
-| [Outside methods](outside-methods.md) | 2026-12-28 | Many slides at once, cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
+| [Outside methods](outside-methods.md) | 2026-12-28 | Cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
 | [Several sets of cells on one slide](cell-sets.md) | 2026-12-28 | Cells from an outside method | |
+| [More IHC and multiplex sets](ihc-multiplex-datasets.md) | 2027-01-01 | Licences of three sets, marker names, the sets not added yet | [report](https://claude.ai/artifact/XGoZJYBvZmpiXV7CRz7wXJ) |
 | [Registration you can trust](registration.md) | 2026-12-22 | An error map, runs on the server, harder pairs | [plan](https://claude.ai/artifact/AnK8jDvhZ96gntXEhvxp5J) |
+| [Registration benchmark v2](registration-benchmark-v2.md) | 2026-12-31 | One-page plan by setting, organ, and cancer (15-patient rule; ACROBAT first, then HyReCo) | |
 | [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Letting others than the owner in | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
 | [Outlines, volumes and radiomics on scans](scan-outlines.md) | 2026-12-24 | Drawing across slices | [plan](https://claude.ai/artifact/QVQqGbhjsSaqBTwk314jAo) |
 | [All of HTAN's images and clinical data](htan-images.md) | 2026-12-27 | The General Commons, two formats | [plan](https://claude.ai/artifact/WuzdLBetbNBwe8S7iBqNbS) |
 | [A simulated clinician review](clinician-review.md) | 2026-12-28 | 22 bugs, the seven worst fixed, and 16 missing features in the backlog | [report](https://claude.ai/artifact/Q7nuL85nRq9Q61MPYzDgHq) |
 | [Slide-level prediction](slide-level-prediction.md) | 2026-12-29 | A cut-off that holds on new patients, the app | [plan](https://claude.ai/artifact/943Uz1x2aSiyrp8hvP4CgC) |
-| [A record of how well each method works](method-evidence.md) | 2026-12-29 | The pilot on nuclei in H&E: scorer, original programs, runs, results | [assessment](https://claude.ai/artifact/Dou27Gn53Pvg9xRoE1RysN), [plan](https://claude.ai/artifact/8VEmF4bPEi3bzfVRDt7jtH) |
+| [A record of how well each method works](method-evidence.md) | 2026-12-29 | Cancers without a score yet, slide alignment, cells on fluorescence | [assessment](https://claude.ai/artifact/Dou27Gn53Pvg9xRoE1RysN), [plan](https://claude.ai/artifact/8VEmF4bPEi3bzfVRDt7jtH) |
+| [The Benchmarks page](benchmarks-page.md) | 2026-12-31 | Results beside the method, trying it on your own images, the Mac app | [mock-up](https://claude.ai/artifact/4HwgZpmcm7UxgUE5bdZEQP), [plan](https://claude.ai/artifact/9SSBz6BqS3NBzZVRMLj1TS) |
 | [Spatial statistics](spatial-statistics.md) | 2026-12-29 | Naming groups, reviewing gates across a project | |
 | [Quality checks for whole multiplex slides](mxif-slide-qc.md) | 2026-12-29 | A detector for folds and single markers (not agreed) | [plan](https://claude.ai/artifact/RJsjnHpuFd8F6yKFELcQSd) |
 | [Cell types on H&E](cell-types-on-he.md) | 2026-12-28 | Correcting a cell's type, more of the authors' models, evening out stains, a pathologist's check, demos | |
 | [Adoption gaps review](adoption-gaps.md) | 2026-12-28 | Review notes (not an agreed plan): major missing features for pathologists, scientists and method developers | |
+| [Visium HD: cells and genes on the H&E](visium-hd.md) | 2026-12-30 | Proposal, not agreed; nothing built. Why Visium HD before MERSCOPE, CosMx and Visium spots | |
 
 ## Kept elsewhere in this repository
 

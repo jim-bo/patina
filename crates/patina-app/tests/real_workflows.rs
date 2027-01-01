@@ -12,14 +12,14 @@
 //!   36 channels, with each round's DNA channel named `DNA`, `DNA (2)` ...
 //!
 //! ```sh
-//! PATINA_REAL_SLIDES=/tmp/real cargo test -p patina-app --test real_workflows \
+//! PATINA_REAL_SLIDES=/tmp/real cargo test -p patina-app --test app real_workflows:: \
 //!     -- --ignored --nocapture --test-threads 1
 //! ```
 //!
 //! It answers the person's steps itself, so it shows that a workflow runs
 //! and what it measures, not that a pathologist would agree.
 
-mod common;
+use crate::common;
 
 use std::path::PathBuf;
 

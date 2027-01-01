@@ -5,7 +5,7 @@
 //! short, are wrapped in JP2 boxes `j2k` does not accept, or have more than
 //! its 32 quality layers. OpenJPEG shows all three; so does this.
 
-use patina_core::{PatinaError, Result};
+use patina_types::{PatinaError, Result};
 
 fn bad(e: impl std::fmt::Display) -> PatinaError {
     PatinaError::Backend(format!("JPEG 2000: {e}"))
@@ -31,6 +31,18 @@ pub(crate) fn decode(raw: &[u8], format: j2k_core::PixelFormat) -> Result<(Vec<u
         Err(e) => e,
     };
     tolerant(raw, format).ok_or_else(|| bad(first))
+}
+
+/// Make a colour tile with nothing in it white, as glass is. Where an Aperio
+/// scanner took no picture its files hold tiles of nothing but zeros, which
+/// drew as black squares along the slide's edge. `px` is as the codestream
+/// has it, before YCbCr is turned into RGB. Says whether it was one.
+pub(crate) fn glass_where_empty(px: &mut [u8]) -> bool {
+    let empty = px.iter().all(|&v| v == 0);
+    if empty {
+        px.fill(255);
+    }
+    empty
 }
 
 fn strict(
@@ -87,6 +99,27 @@ mod tests {
                 .sum::<u64>()
                 / n
         })
+    }
+
+    /// Issue 889: both are places the scanner took no picture of.
+    #[test]
+    fn a_tile_without_a_picture_is_glass() {
+        for raw in [
+            &include_bytes!("../testdata/no-data.j2k")[..],
+            &include_bytes!("../testdata/wrapped.jp2")[..],
+        ] {
+            let (mut px, ..) = decode(raw, j2k_core::PixelFormat::Rgb8).unwrap();
+            assert!(glass_where_empty(&mut px));
+            assert_eq!(mean(&px), [255; 3]);
+        }
+        // Real pixels, however dark, stay.
+        let raw = include_bytes!("../testdata/cut-short.j2k");
+        let (mut px, ..) = decode(raw, j2k_core::PixelFormat::Rgb8).unwrap();
+        assert!(!glass_where_empty(&mut px));
+        let mut dark = vec![0u8; 300];
+        dark[150] = 1;
+        assert!(!glass_where_empty(&mut dark));
+        assert_eq!(dark[0], 0);
     }
 
     #[test]

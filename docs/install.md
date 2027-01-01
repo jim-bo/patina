@@ -19,6 +19,22 @@ one with a Windows `.zip` is
 `SHA256SUMS.txt` lists each file's checksum. On macOS, open the disk image
 and drag Patina to Applications ([Patina on the Mac](mac.md)).
 
+### Open it the first time
+
+Patina is not signed by Apple yet, so macOS stops it the first time and says that it
+can't check the app. To open it anyway:
+
+- **macOS 15 (Sequoia) and newer:** try to open Patina once. Then go to **System
+  Settings > Privacy & Security**, scroll down to the message about Patina, choose
+  **Open Anyway** and confirm with your password.
+- **macOS 14 (Sonoma) and older:** in Applications, Control-click Patina, choose
+  **Open**, then **Open** again.
+
+Once for each version is enough. A computer managed by a hospital or a university
+may not allow it: ask its IT department.
+
+On Linux, make the AppImage executable, then run it.
+
 The download holds the desktop app (`patina`), which also runs a server on
 this computer (`patina serve`), and the shared server (`patina-server`).
 

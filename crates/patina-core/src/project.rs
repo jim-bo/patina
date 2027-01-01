@@ -5,7 +5,11 @@
 //! server, Phase 5) drive the same project browser and tools, so connecting
 //! to a server changes where data lives, not how the app feels.
 
+pub use patina_types::natural_cmp;
+pub use patina_types::transform::RegistrationStatus;
+
 use std::cmp::Ordering;
+
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -105,29 +109,6 @@ impl CheckResult {
     pub const ENOUGH: usize = 5;
     /// A failed alignment this close at the points was right after all.
     const RESCUED_UM: f64 = 30.0;
-}
-
-/// Whether a registration was checked, and held up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum RegistrationStatus {
-    /// Checked on tissue the fit did not choose: its error is known.
-    Verified,
-    /// Nothing independent supports a distance.
-    #[default]
-    NotVerified,
-    /// The slides could not be matched: a rough guess at best.
-    Failed,
-}
-
-impl RegistrationStatus {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Verified => "verified",
-            Self::NotVerified => "not_verified",
-            Self::Failed => "failed",
-        }
-    }
 }
 
 impl RegistrationRecord {
@@ -289,7 +270,9 @@ impl RegistrationRecord {
                 if self.details["error_before_warp"].is_number() {
                     "deformable registration, not verified".into()
                 } else if self.method == "landmarks" {
-                    format!("from {} landmarks, not verified", self.landmarks.len())
+                    let n = self.landmarks.len();
+                    let s = if n == 1 { "" } else { "s" };
+                    format!("from {n} landmark{s}, not verified")
                 } else {
                     "registration not verified".into()
                 }
@@ -700,6 +683,9 @@ pub enum Scope {
     Dataset(DatasetId),
     /// Slides in no dataset.
     Unsorted,
+    /// Slides that name no case, so they are of none of the project's
+    /// patients.
+    NoPatient,
     /// Slides with this tag.
     Tag(String),
 }
@@ -733,6 +719,7 @@ impl SlideFilter {
             Scope::All => true,
             Scope::Dataset(d) => s.datasets.contains(d),
             Scope::Unsorted => s.datasets.is_empty(),
+            Scope::NoPatient => crate::clinical::case_of(s).is_none(),
             Scope::Tag(t) => s.tags.iter().any(|x| x.eq_ignore_ascii_case(t)),
         };
         in_scope
@@ -812,43 +799,6 @@ impl SlideQuery {
     }
 }
 
-/// Compare names so `slide-2` sorts before `slide-10`.
-pub fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let (mut a, mut b) = (a.chars().peekable(), b.chars().peekable());
-    loop {
-        match (a.peek().copied(), b.peek().copied()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
-                let mut na = String::new();
-                while let Some(c) = a.peek().copied().filter(char::is_ascii_digit) {
-                    na.push(c);
-                    a.next();
-                }
-                let mut nb = String::new();
-                while let Some(c) = b.peek().copied().filter(char::is_ascii_digit) {
-                    nb.push(c);
-                    b.next();
-                }
-                let (ta, tb) = (na.trim_start_matches('0'), nb.trim_start_matches('0'));
-                let o = ta.len().cmp(&tb.len()).then_with(|| ta.cmp(tb));
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }
-            (Some(x), Some(y)) => {
-                let o = x.to_lowercase().cmp(y.to_lowercase());
-                if o != Ordering::Equal {
-                    return o;
-                }
-                a.next();
-                b.next();
-            }
-        }
-    }
-}
-
 /// A slide's display settings: the overall adjustment and, for
 /// multichannel slides, each channel's colour, range and visibility.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -869,13 +819,61 @@ pub struct DisplaySettings {
 pub struct TrashEntry {
     pub id: String,
     /// `slide`, `dataset` or `tag`; in the library also `project`. Or
-    /// `annotations`: a second set for a slide that has another now.
+    /// `annotations`: a second set for a slide that has another now. Or
+    /// `prediction`: a layer ([`TrashedPrediction`]).
     pub kind: String,
     pub name: String,
     /// What was removed, including a slide's annotations as GeoJSON.
     pub payload: serde_json::Value,
     pub deleted_by: String,
     pub deleted_at: String,
+}
+
+/// What a store's trash keeps of a removed prediction layer, beside the layer
+/// itself ([`TrashEntry::payload`]).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrashedPrediction {
+    pub slide: SlideId,
+    /// The layer's id.
+    pub layer: String,
+    /// [`crate::PredictionLayer::content_fingerprint`] of it.
+    pub content: String,
+    /// Who saved it, and when.
+    pub created_by: String,
+    pub created_at: String,
+    #[serde(default, skip_serializing_if = "SlideFiles::is_empty")]
+    pub files: SlideFiles,
+}
+
+impl TrashedPrediction {
+    /// The kind of its entry in the trash.
+    pub const KIND: &'static str = "prediction";
+
+    pub fn of(slide: &str, summary: &crate::PredictionSummary) -> Self {
+        TrashedPrediction {
+            slide: slide.to_owned(),
+            layer: summary.id.clone(),
+            content: summary.content.clone(),
+            created_by: summary.provenance.created_by.clone(),
+            created_at: summary.provenance.created_at.clone(),
+            files: SlideFiles::new(),
+        }
+    }
+
+    /// An id for its entry that only this layer has, by the same person and
+    /// from the same time: Undo saves a removed layer again, and a store that
+    /// finds it under this id puts back the one it has.
+    pub fn entry_id(&self) -> String {
+        let all = [
+            &self.slide,
+            &self.layer,
+            &self.content,
+            &self.created_by,
+            &self.created_at,
+        ];
+        let all = serde_json::to_vec(&all).expect("text is always JSON");
+        format!("prediction-{}", crate::prediction::fingerprint(&all))
+    }
 }
 
 /// What a store's trash keeps of a removed slide ([`TrashEntry::payload`]).
@@ -1592,6 +1590,17 @@ pub trait ProjectStore: MaybeSendSync {
         Ok(Vec::new())
     }
 
+    /// The same tables to read from: what was measured on a slide is of the
+    /// patient the slide is of now ([`crate::slide_cells::follow_cases`]).
+    async fn tables_by_patient(&self, project: &ProjectId) -> Result<Vec<Table>> {
+        let mut tables = self.list_clinical(project).await?;
+        if tables.iter().any(|t| t.measured.is_some()) {
+            let slides = self.query_slides(project, &SlideQuery::default()).await?;
+            crate::slide_cells::follow_cases(&mut tables, &slides);
+        }
+        Ok(tables)
+    }
+
     /// Its patients: of its slides and of every scan it has, with what the
     /// tables say about them.
     async fn list_patients(&self, project: &ProjectId) -> Result<Vec<Patient>> {
@@ -1785,6 +1794,19 @@ pub trait ProjectStore: MaybeSendSync {
         _note: Option<String>,
     ) -> Result<Option<String>> {
         unsupported("second checks of a PHI review")
+    }
+
+    /// Withdraw a slide's sign-off, giving the reason
+    /// ([`crate::review_sheet::withdraw`]): the slide waits for a decision
+    /// again, and the record keeps both steps. Returns the new PHI status.
+    /// Anyone who may sign off may do this; only a person does.
+    async fn withdraw_phi(
+        &self,
+        _project: &ProjectId,
+        _slide: &SlideId,
+        _reason: &str,
+    ) -> Result<Option<String>> {
+        unsupported("withdrawing a PHI sign-off")
     }
 
     /// Make a de-identified copy of a signed-off slide from its reviewer's

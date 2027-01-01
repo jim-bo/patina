@@ -2,8 +2,8 @@
 //! that a registration stops wherever it is.
 
 use async_trait::async_trait;
-use patina_core::analysis::{CANCELLED, Progress};
-use patina_core::{ChannelStats, PatinaError, SlideInfo, Tile, TileKey, TileSource};
+use patina_types::progress::{CANCELLED, Progress};
+use patina_types::{ChannelStats, PatinaError, SlideInfo, Tile, TileKey, TileSource};
 
 pub(crate) struct Watched<'a> {
     pub source: &'a dyn TileSource,

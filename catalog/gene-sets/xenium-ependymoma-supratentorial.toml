@@ -1,0 +1,18 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-ependymoma-supratentorial"
+paper = "Jeong et al. 2026"
+url = "https://doi.org/10.1038/s41586-026-10214-2"
+tissue = "ependymoma"
+
+[[sets]]
+name = "Tumour cell states"
+genes = ["CENPF", "NRXN3", "DNAH9"]
+about = "Cycling (CENPF), neuronal-like (NRXN3) and ependymal-like (DNAH9) tumour cells"
+
+[[sets]]
+name = "Myeloid cells and oligodendrocytes"
+genes = ["CD14", "CD163", "MOG", "MAG"]
+needs = [["CD14", "CD163"], ["MOG", "MAG"]]
+about = "Cells that are not tumour: myeloid cells (CD14, CD163) and oligodendrocytes (MOG, MAG)"

@@ -12,8 +12,11 @@
 //          [?check]                   with what a workflow asks about it
 //          [?gene=NAME]               with its cells coloured by this gene,
 //                                       on a view-only site
+//          [?channels=N:RRGGBB,...]   with these channels showing (N from 0)
+//                                       in these colours, on a view-only site
 //          [?with=SCAN]               with a scan beside it: study:ST or
-//                                       idc:UUID, as below
+//                                       idc:UUID, as below, or compared with
+//                                       another slide: slide:ID
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
 //                                       project's DICOM archive
 //   #/projects/P/scans/UUID[?slice=N][&window=W,L] the slice viewer on a
@@ -27,6 +30,9 @@
 //   #/tours/ID                          a guided demo to click through, on a
 //                                       view-only site; goes to its slide
 //   #/work                              the cases handed to you
+//   #/benchmarks[?type=T][&by=organ]    how the methods did on images with a
+//                                       known answer; T is a kind of image
+//   #/benchmarks/TASK[?organ=O]         one task's results, on one organ
 //   #/people[/ID]                       your groups, and who is in one
 //   #radiology=idc:UUID[&slice=N][&window=W,L] the same series, without
 //                                       saying which project it is in
@@ -41,9 +47,13 @@ export const route = $state({
   check: false,
   /// The gene to colour the cells by, or several with commas between.
   gene: null,
+  /// The channels to show, each with its colour: "0:0000ff,3:ff0000".
+  channels: null,
   /// The scan shown, alone or beside the slide: study:<UID> in the
   /// project's archive, or idc:<CRDC series UUID> (or idc-nc:, idc-2:).
   scan: null,
+  /// The slide that a link compares this one with, until it is there.
+  compare: null,
   series: null,
   /// The project page's tab, and the patient whose page it is.
   tab: "images",
@@ -55,10 +65,16 @@ export const route = $state({
   /// The guided demo asked for.
   tour: null,
   page: 1,
+  /// On Benchmarks: the task, the kind of image, the table and the organ.
+  bench: {},
   /// The group whose people are shown, by its number.
   group: null,
   /// The catalog's query, as written.
   query: "",
+  /// The address of the catalog's list that the slide on screen was opened
+  /// from, with its filters. Kept in the history entry, so it is still there
+  /// after a reload and after Back.
+  list: null,
 });
 
 /// In place of a project: all that the person may see.
@@ -88,6 +104,9 @@ function sliceOf(q) {
   route.window = w.length === 2 && w.every(Number.isFinite) && w[0] > 0 ? w : null;
 }
 
+/// The slide that an address compares its own with (`with=slide:ID`).
+const besideSlide = (q) => q.get("with")?.match(/^slide:(.+)$/)?.[1] ?? null;
+
 function parse() {
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
   // shared from patina.bio, open the same slide here.
@@ -105,7 +124,7 @@ function parse() {
     const q = new URLSearchParams(location.hash.slice(1));
     route.scan = q.get("radiology");
     sliceOf(q);
-    route.project = route.slide = route.series = route.view = route.note = null;
+    route.project = route.slide = route.series = route.view = route.note = route.compare = null;
     route.name = "viewer";
     return;
   }
@@ -120,10 +139,11 @@ function parse() {
     route.page = asked?.page ?? Math.max(1, Math.trunc(Number(q.get("page"))) || 1);
     route.query = query ?? "";
     if (!route.dataset) datasetFilters = route.query;
-    route.project = route.slide = route.scan = route.series = route.view = route.note = null;
+    route.project = route.slide = route.scan = route.series = route.view = route.note = route.compare = null;
     route.name = "catalog";
     return;
   }
+  route.list = history.state?.list ?? null;
   const view = (q.get("view") || "").split(",").map(Number);
   route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
@@ -131,7 +151,8 @@ function parse() {
   route.scan =
     parts[2] === "studies" && parts[3] ? `study:${parts[3]}`
     : parts[2] === "scans" && parts[3] ? (parts[3].includes(":") ? parts[3] : `idc:${parts[3]}`)
-    : route.slide ? q.get("with") : null;
+    : route.slide && !besideSlide(q) ? q.get("with") : null;
+  route.compare = route.slide ? besideSlide(q) : null;
   route.tab = parts[0] === "patients" ? (parts[1] === "list" ? "patients" : "summary") : ["summary", "patients"].includes(parts[2]) ? parts[2] : "images";
   route.patient = parts[2] === "patients" ? parts[3] ?? null : null;
   route.study = route.patient ? q.get("study") ?? "" : "";
@@ -140,11 +161,13 @@ function parse() {
   route.note = route.slide ? q.get("note") : null;
   route.check = !!route.slide && q.has("check");
   route.gene = route.slide ? q.get("gene") : null;
+  route.channels = route.slide ? q.get("channels") : null;
   route.series = route.slide ? null : q.get("series");
   sliceOf(q);
+  route.bench = parts[0] === "benchmarks" ? { task: parts[1] ?? null, type: q.get("type"), by: q.get("by"), organ: q.get("organ") } : {};
   const group = parts[0] === "people" ? Number(parts[1]) : NaN;
   route.group = Number.isInteger(group) ? group : null;
-  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "patients", "work", "people"].includes(parts[0]) ? parts[0] : "home";
+  route.name = route.slide || route.scan ? "viewer" : route.tour ? "tour" : route.project ? "project" : ["projects", "patients", "work", "people", "benchmarks"].includes(parts[0]) ? parts[0] : "home";
 }
 
 /// The dataset and page (from 1) behind a catalog project's id, else null.
@@ -157,13 +180,20 @@ export const href = {
   home: () => "#/",
   projects: () => "#/projects",
   work: () => "#/work",
+  /// `at`: type, by or organ, as in the address.
+  bench: (task = null, at = {}) => {
+    const q = new URLSearchParams(Object.entries(at).filter(([, v]) => v));
+    return `#/benchmarks${task ? `/${task}` : ""}${q.size ? `?${q}` : ""}`;
+  },
   group: (id) => (id == null ? "#/people" : `#/people/${id}`),
   tour: (id) => `#/tours/${encodeURIComponent(id)}`,
-  catalog: (dataset, page = 1) =>
-    dataset ? `#/catalog/${encodeURIComponent(dataset)}${page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
+  /// `query`: filters to start the dataset with, which lists all its pages.
+  catalog: (dataset, page = 1, query = "") =>
+    dataset ? `#/catalog/${encodeURIComponent(dataset)}${query ? `?${query}` : page > 1 ? `?page=${page}` : ""}` : `#/catalog${datasetFilters ? `?${datasetFilters}` : ""}`,
   catalogSlide: (dataset, page, image) => `#/projects/catalog.${dataset}.${page - 1}/slides/${image}`,
   project: (p) => {
     const c = catalogPage(p);
+    if (c && p === route.project && route.list) return route.list;
     return c ? href.catalog(c.dataset, c.page) : `#/projects/${encodeURIComponent(p)}`;
   },
   tab: (p, tab) => (p === ALL ? `#/patients${tab === "patients" ? "/list" : ""}` : tab === "images" ? href.project(p) : `#/projects/${encodeURIComponent(p)}/${tab}`),
@@ -201,8 +231,9 @@ export function replaceView(view) {
   const [base, query] = location.hash.split("?");
   const beside = new URLSearchParams(query || "").get("with");
   const gene = new URLSearchParams(query || "").get("gene");
+  const channels = new URLSearchParams(query || "").get("channels");
   const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
-  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}${gene ? `&gene=${genes(gene)}` : ""}`);
+  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}${gene ? `&gene=${genes(gene)}` : ""}${channels ? `&channels=${channels}` : ""}`);
   seen();
 }
 
@@ -210,12 +241,18 @@ export function replaceView(view) {
 const genes = (names) => names.split(",").map(encodeURIComponent).join(",");
 
 /// Keep the genes that the cells are coloured by in the address, or none.
-export function replaceGene(gene) {
+export const replaceGene = (gene) => replaceShown("gene", gene && genes(gene));
+/// Keep the channels that show in the address, or none.
+export const replaceChannels = (channels) => replaceShown("channels", channels);
+/// Keep the slide that this one is compared with in the address, or none.
+export const replaceCompare = (slide) => replaceShown("with", slide && encodeURIComponent(`slide:${slide}`));
+
+function replaceShown(key, value) {
   if (image() !== shown?.image) return;
   const [base, query] = location.hash.split("?");
   // The view's commas stay as they are: people read and shorten these.
-  const rest = (query ?? "").split("&").filter((p) => p && !p.startsWith("gene="));
-  if (gene) rest.push(`gene=${genes(gene)}`);
+  const rest = (query ?? "").split("&").filter((p) => p && !p.startsWith(`${key}=`));
+  if (value) rest.push(`${key}=${value}`);
   history.replaceState(history.state, "", `${location.pathname}${base}${rest.length ? `?${rest.join("&")}` : ""}`);
   seen();
 }
@@ -225,7 +262,7 @@ export const go = (to) => (location.hash = to.replace(/^#/, ""));
 
 /// The same place under another address, without a history entry.
 export function readdress(to) {
-  history.replaceState(null, "", location.pathname + location.search + to);
+  history.replaceState(route.list ? { list: route.list } : null, "", location.pathname + location.search + to);
   parse();
   seen();
 }
@@ -244,17 +281,29 @@ export function replaceQuery(query) {
 let restore = () => {};
 export const onTask = (f) => (restore = f);
 
-/// A person went from one task to another.
-export function pushTask(from, to) {
-  history.replaceState({ ...history.state, task: from }, "");
-  history.pushState({ task: to }, "");
+/// A person went from one task to another, or opened a task's tray on a phone.
+export function pushTask(from, to, fromSheet, toSheet) {
+  history.replaceState(
+    { ...history.state, task: from, ...(fromSheet !== undefined && { sheet: fromSheet }) },
+    "",
+  );
+  history.pushState(
+    {
+      task: to,
+      ...(toSheet !== undefined && { sheet: toSheet }),
+      ...(route.list && { list: route.list }),
+    },
+    "",
+  );
 }
 
-/// The address without the view: which image is on screen.
+/// The address without the view, or the slide compared with, which comes and
+/// goes with the task: which image is on screen.
 function image() {
   const [base, query] = location.hash.split("?");
   const q = new URLSearchParams(query || "");
   q.delete("view");
+  if (besideSlide(q)) q.delete("with");
   return `${base}?${q}`;
 }
 let shown = null;
@@ -262,14 +311,24 @@ let shown = null;
 addEventListener("popstate", (e) => {
   const task = e.state?.task;
   if (!task) return;
-  // Only the task changes: the slide stays where it is now, not where it
-  // was when the task was left.
-  if (image() === shown?.image) history.replaceState(e.state, "", shown.address);
-  restore(task);
+  // Only the task (or phone tray) changes: the slide stays where it is now,
+  // not where it was when the task was left.
+  const here = image() === shown?.image;
+  if (here) history.replaceState(e.state, "", shown.address);
+  // A tray that was put away by hand leaves nothing to undo: go on back.
+  if (restore(task, e.state?.sheet) === false && here) history.back();
 });
 addEventListener("hashchange", () => {
+  // A sign-in link pasted into the open tab: only a fresh page uses its code.
+  if (location.hash.startsWith("#sign-in=")) return location.reload();
   if (shown && location.pathname + location.search + location.hash === shown.address) return;
+  const before = { dataset: route.dataset ?? catalogPage(route.project)?.dataset, list: route.name === "catalog" ? shown.address.slice(shown.address.indexOf("#")) : route.list };
   parse();
+  // A slide opened from the catalog's list, or from one that was.
+  if (!route.list && before.list && route.slide && catalogPage(route.project)?.dataset === before.dataset) {
+    route.list = before.list;
+    history.replaceState({ ...history.state, list: route.list }, "");
+  }
   seen();
 });
 /// Remember what the address says now.

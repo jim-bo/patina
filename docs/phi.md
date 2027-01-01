@@ -99,8 +99,9 @@ marker shares its hue with eosin and blood, so pinkish red (hue
 325-351°, bright and saturated, unlike scarlet blood) counts only as a
 thin line at least 6 mm long (a ring or an arc round tissue) or as a line of
 writing, below. Such a line also has to be fairly solid, or partly a deeper
-red than eosin, or partly on clear glass: the muscle in an artery's wall is
-flecks of the same red that join into a ring. Scarlet counts as a line at
+red than eosin, or partly on clear glass with some ink left on it: the muscle
+in an artery's wall is flecks of the same red that join into a ring, and glass
+shows through the splits of a nerve. Scarlet counts as a line at
 least 2.5 mm long, no more than 1.2 mm wide, with clear glass round it, where
 blood seldom is
 ([how the limits were chosen](https://github.com/jim-bo/patina/blob/main/crates/patina-phi/eval/ink-red.md)).

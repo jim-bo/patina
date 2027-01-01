@@ -1,0 +1,18 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-tnbc-stroma"
+paper = "Chen et al. 2026"
+url = "https://doi.org/10.1158/2767-9764.crc-25-0709"
+tissue = "breast cancer"
+
+[[sets]]
+name = "Cells around vessels"
+genes = ["RGS5", "MCAM", "NOTCH3", "PDGFRB"]
+about = "Genes of cells in the vessel wall"
+
+[[sets]]
+name = "Close to and away from vessels"
+genes = ["COL4A1", "POSTN", "VEGFA", "LDHA"]
+needs = [["COL4A1", "POSTN"], ["VEGFA", "LDHA"]]
+about = "COL4A1 and POSTN were higher in perivascular-like cells that adjoin a vessel, VEGFA and LDHA in those apart from it"

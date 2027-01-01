@@ -552,12 +552,20 @@ pub struct Patient {
     /// The catalog dataset, or empty for slides that come from none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub study: String,
+    /// The studies of the project's other patients with this name, empty for
+    /// no study. Nothing says whether they are the same person, so each
+    /// counts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub namesakes: Vec<String>,
     /// Every slide, also those of `samples`.
     #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>))]
     pub slides: Vec<SlideId>,
     /// The keys of the patient's scans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scans: Vec<String>,
+    /// What the slides and scans are called, by their ids and keys.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
     pub values: Vec<Value>,
     /// The samples that have slides.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -566,6 +574,10 @@ pub struct Patient {
     /// for ([`crate::measured::attach`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub measured: Vec<Measurement>,
+    /// How many measurements were left out of `measured`, by field, because
+    /// only those that a person checked were asked for.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unchecked: BTreeMap<String, usize>,
     /// In a search across projects ([`across`]): those the patient is in,
     /// first the one that `slides` and `scans` are of.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -583,6 +595,12 @@ pub struct Place {
 /// A patient's or sample's name, as compared.
 pub fn same(id: &str) -> String {
     id.trim().to_lowercase()
+}
+
+/// The patient a slide or scan is of, where it says so.
+pub fn case_of(image: &Slide) -> Option<&str> {
+    let case = image.value(CASE_KEY).map(str::trim);
+    case.filter(|c| !c.is_empty())
 }
 
 /// Studies that share their patients: the same TCGA patient can be in a
@@ -681,8 +699,16 @@ fn join(mut one: Patient, other: Patient, shared: bool) -> Patient {
             }
         }
     };
+    for s in other.namesakes {
+        if !one.namesakes.contains(&s) {
+            one.namesakes.push(s);
+        }
+    }
     add(&mut one.slides, other.slides);
     add(&mut one.scans, other.scans);
+    if shared {
+        one.names.extend(other.names);
+    }
     merge(&mut one.values, other.values);
     for s in other.samples {
         let i = match one.samples.iter().position(|x| same(&x.id) == same(&s.id)) {
@@ -715,18 +741,21 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
     let mut members: Vec<Vec<&Slide>> = Vec::new();
     let mut at: HashMap<(&str, String), usize> = HashMap::new();
     for s in slides {
-        let Some(case) = s.value(CASE_KEY).map(str::trim).filter(|c| !c.is_empty()) else {
+        let Some(case) = case_of(s) else {
             continue;
         };
         let i = *at.entry((study_of(s), same(case))).or_insert_with(|| {
             out.push(Patient {
                 id: case.to_owned(),
                 study: study_of(s).to_owned(),
+                namesakes: Vec::new(),
                 slides: Vec::new(),
                 scans: Vec::new(),
+                names: BTreeMap::new(),
                 values: Vec::new(),
                 samples: Vec::new(),
                 measured: Vec::new(),
+                unchecked: BTreeMap::new(),
                 projects: Vec::new(),
             });
             members.push(Vec::new());
@@ -737,7 +766,20 @@ pub fn patients(tables: &[Table], slides: &[Slide]) -> Vec<Patient> {
         } else {
             out[i].slides.push(s.id.clone());
         }
+        if !s.name.trim().is_empty() {
+            out[i].names.insert(s.id.clone(), s.name.clone());
+        }
         members[i].push(s);
+    }
+    let mut named: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, p) in out.iter().enumerate() {
+        named.entry(same(&p.id)).or_default().push(i);
+    }
+    for all in named.values().filter(|all| all.len() > 1) {
+        for &i in all {
+            let others = all.iter().filter(|&&j| j != i);
+            out[i].namesakes = others.map(|&j| out[j].study.clone()).collect();
+        }
     }
     for t in tables {
         let mut rows: HashMap<String, Vec<&Row>> = HashMap::new();
@@ -827,6 +869,12 @@ fn passes(v: &Value, c: &KvCondition) -> bool {
 }
 
 impl Patient {
+    /// What one of the slides or scans is called: its id or key where it has
+    /// no name.
+    pub fn name_of<'a>(&'a self, image: &'a str) -> &'a str {
+        self.names.get(image).map_or(image, String::as_str)
+    }
+
     /// Whether the patient, or one of the samples, passes every condition.
     /// A field nobody stated passes none, `!=` included: not stated is not
     /// "no".
@@ -1025,6 +1073,30 @@ mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].values[0].value.as_deref(), Some("female"));
         assert!(all[1].values.is_empty(), "{all:?}");
+    }
+
+    /// #1071: they are kept apart, and each says that the other is there.
+    #[test]
+    fn patients_who_share_a_name_know_of_each_other() {
+        let slides = [
+            slide("1", "a", "one", "P1"),
+            slide("2", "b", "", " p1"),
+            slide("3", "c", "", "P2"),
+        ];
+        let all = patients(&[], &slides);
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].namesakes, [""]);
+        assert_eq!(all[1].namesakes, ["one"]);
+        assert!(all[2].namesakes.is_empty());
+        // Only within a project: two projects can use a name for two people.
+        let at = |id: &str| Place {
+            id: id.into(),
+            name: id.into(),
+        };
+        let two = |i: usize| patients(&[], &slides[i..=i]);
+        let across = across(vec![(at("a"), two(0)), (at("b"), two(1))], false);
+        assert_eq!(across.len(), 2);
+        assert!(across.iter().all(|p| p.namesakes.is_empty()), "{across:?}");
     }
 
     #[test]

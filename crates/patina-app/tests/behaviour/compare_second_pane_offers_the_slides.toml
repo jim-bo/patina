@@ -1,0 +1,28 @@
+rule = "PANE-2"
+title = "With the side panel closed, a second pane comes with the slides to put in it"
+issue = 832
+start = "multiplex"
+
+[[steps]]
+click = "Fold the card"
+not_see = ["Click to open in the next empty pane"]
+
+[[steps]]
+click = "Compare"
+
+[[steps]]
+click = "Two panes side by side"
+see = ["Click to open in the next empty pane"]
+
+# Folded away again, the empty pane still leads to them.
+[[steps]]
+click = "Fold the card"
+not_see = ["Click to open in the next empty pane"]
+
+[[steps]]
+click = "Choose a slide…"
+see = ["Click to open in the next empty pane"]
+
+[[steps]]
+click = "Demo slide"
+expect = { "open" = "Demo multiplex", "compare.panes.1.name" = "Demo slide" }

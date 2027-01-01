@@ -1,0 +1,29 @@
+# Checked 2026-12-30: 49 of the paper's 50 patients have slides here. Its patient
+# numbers are HTAN's: patient 1 is HTA3_0001. Copied by
+# scripts/make-htan-portal-tables.py, as the numbers have to be written HTAN's way.
+schema = 1
+id = "htan-bronchial-patients"
+name = "HTAN Boston: patients with bronchial biopsies, from Beane et al. 2019"
+datasets = ["htan-bu-he", "htan-bu-multiplex"]
+format = "csv"
+copy = "htan-bronchial-patients.tsv"
+url = "https://pmc-oa-opendata.s3.amazonaws.com/PMC6478943.1/41467_2019_9834_MOESM33_ESM.xlsx"
+page = "https://pmc.ncbi.nlm.nih.gov/articles/PMC6478943/"
+licence = "CC-BY-4.0"
+licence_seen = "PubMed Central lists the article as CC BY; the spreadsheet is its Source Data, 2026-12-30"
+citation = "Beane et al. 2019, https://doi.org/10.1038/s41467-019-09834-2"
+patient = "HTANParticipantID"
+notes = [
+    "Patina's own copy of 2026-12-30.",
+    "Age and smoking are as at the patient's first visit of the study, not at a diagnosis.",
+    "For one patient the paper gives another sex than HTAN's portal.",
+]
+
+[[columns]]
+source = "Age at Baseline"
+field = "age"
+detail = "at the first visit of the study"
+
+[[columns]]
+source = "Sex"
+field = "sex"

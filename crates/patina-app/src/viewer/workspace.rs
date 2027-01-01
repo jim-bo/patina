@@ -155,6 +155,11 @@ impl State {
         !self.hidden.contains(&Layer::AnnotationPanel)
     }
 
+    /// The Compare card is open, with the project's slides to put in a pane.
+    pub(super) fn slides_listed(&self) -> bool {
+        self.card_open() && self.current_mode() == Mode::Compare
+    }
+
     fn notes_open(&self) -> bool {
         !self.hidden.contains(&Layer::NotesPanel)
     }
@@ -809,7 +814,7 @@ impl ViewerApp {
                 let why = self
                     .registry
                     .get(id)
-                    .and_then(|c| c.disabled_reason(&self.state));
+                    .and_then(|c| self.state.command_disabled_reason(c));
                 let why = why.or_else(|| {
                     (running.is_some() && id.starts_with("registration."))
                         .then(|| "A registration is already running".into())
@@ -834,6 +839,8 @@ impl ViewerApp {
                 ui.label(doing);
             });
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.registered_as(ui);
         ui.add_space(6.0);
         self.slides_list(ui);
         self.display_section(ui);
@@ -853,7 +860,10 @@ impl ViewerApp {
         annotate::selected(
             ui,
             &s.annotations,
-            s.info().microns_per_pixel,
+            (
+                s.info().microns_per_pixel,
+                Some(crate::objects::slide_size(s.info())),
+            ),
             &mut self.pending,
         );
     }
@@ -874,7 +884,9 @@ impl ViewerApp {
                     .id_salt("details-card")
                     .max_height((at.height() - 260.0).max(160.0))
                     .show(ui, |ui| {
-                        annotate::selected(ui, &s.annotations, s.info().microns_per_pixel, pending);
+                        let size = crate::objects::slide_size(s.info());
+                        let scale = (s.info().microns_per_pixel, Some(size));
+                        annotate::selected(ui, &s.annotations, scale, pending);
                     });
             },
         );
@@ -1198,8 +1210,7 @@ impl ViewerApp {
             .as_ref()
             .and_then(|v| v["state"].as_str().map(str::to_owned));
         let saved = st.saved_at.filter(|t| now - t < 4.0);
-        let busy = s.loader.busy();
-        let row = busy
+        let row = st.still_loading().is_some()
             || saved.is_some()
             || matches!(
                 kind.as_deref(),
@@ -1313,8 +1324,9 @@ impl ViewerApp {
                 if let Some(r) = &st.readout {
                     readout_line(ui, r, s);
                 }
-                if busy {
-                    ui.spinner().on_hover_text("Loading image tiles");
+                if let Some(text) = st.still_loading() {
+                    ui.spinner();
+                    ui.weak(text);
                 }
             });
         });

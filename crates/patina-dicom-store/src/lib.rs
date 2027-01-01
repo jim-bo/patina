@@ -247,6 +247,48 @@ pub struct Parsed {
     pub study: StudyRow,
 }
 
+/// `new`, or what was known before where the new file says nothing. A file
+/// that takes the place of one that did say it (a copy with the patient taken
+/// out, say) does clear it.
+fn said(new: &mut String, had: &str, replaced: Option<&str>) {
+    if new.is_empty() && replaced.is_none_or(str::is_empty) {
+        had.clone_into(new);
+    }
+}
+
+impl StudyRow {
+    /// This study as a file just stored gives it, with what the archive
+    /// already knew (`had`) where the file leaves a field empty: a mask or a
+    /// report often comes without its patient. `replaced` is what the older
+    /// copy of the same file said, if there was one.
+    #[must_use]
+    pub fn joined(mut self, had: &Self, replaced: Option<&Self>) -> Self {
+        let replaced = replaced.filter(|r| r.study_instance_uid == self.study_instance_uid);
+        macro_rules! join {
+            ($($f:ident)*) => { $(said(&mut self.$f, &had.$f, replaced.map(|r| r.$f.as_str()));)* };
+        }
+        join!(patient_id patient_name patient_birth_date patient_sex study_date study_time
+            accession_number study_id study_description referring_physician_name);
+        self
+    }
+}
+
+impl SeriesRow {
+    /// As [`StudyRow::joined`]. The count of instances stays this one's.
+    #[must_use]
+    pub fn joined(mut self, had: &Self, replaced: Option<&Self>) -> Self {
+        let replaced = replaced.filter(|r| r.series_instance_uid == self.series_instance_uid);
+        macro_rules! join {
+            ($($f:ident)*) => { $(said(&mut self.$f, &had.$f, replaced.map(|r| r.$f.as_str()));)* };
+        }
+        join!(modality series_description body_part_examined);
+        if replaced.is_none_or(|r| r.series_number.is_none()) {
+            self.series_number = self.series_number.or(had.series_number);
+        }
+        self
+    }
+}
+
 /// Read a Part 10 file for an archive's index. Refuses one that is cut
 /// short or damaged.
 pub fn read(bytes: &[u8]) -> Result<Parsed> {
@@ -441,6 +483,62 @@ impl NativeStore {
         Ok(row)
     }
 
+    /// A study without its counts and modalities, which take longer to find.
+    fn known_study(db: &Connection, uid: &str) -> Result<Option<StudyRow>> {
+        let row = db
+            .query_row(
+                "SELECT study_uid, patient_id, patient_name, patient_birth_date, patient_sex,
+                        study_date, study_time, accession_number, study_id, study_description,
+                        referring_physician_name
+                 FROM studies WHERE study_uid = ?1",
+                [uid],
+                |r| {
+                    Ok(StudyRow {
+                        study_instance_uid: r.get(0)?,
+                        patient_id: r.get(1)?,
+                        patient_name: r.get(2)?,
+                        patient_birth_date: r.get(3)?,
+                        patient_sex: r.get(4)?,
+                        study_date: r.get(5)?,
+                        study_time: r.get(6)?,
+                        accession_number: r.get(7)?,
+                        study_id: r.get(8)?,
+                        study_description: r.get(9)?,
+                        referring_physician_name: r.get(10)?,
+                        modalities: Vec::new(),
+                        series: 0,
+                        instances: 0,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    /// A series without its count.
+    fn known_series(db: &Connection, uid: &str) -> Result<Option<SeriesRow>> {
+        let row = db
+            .query_row(
+                "SELECT series_uid, study_uid, modality, series_number, series_description,
+                        body_part_examined
+                 FROM series WHERE series_uid = ?1",
+                [uid],
+                |r| {
+                    Ok(SeriesRow {
+                        series_instance_uid: r.get(0)?,
+                        study_instance_uid: r.get(1)?,
+                        modality: r.get(2)?,
+                        series_number: r.get(3)?,
+                        series_description: r.get(4)?,
+                        body_part_examined: r.get(5)?,
+                        instances: 0,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
     fn instance_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Instance> {
         Ok(Instance {
             sop_instance_uid: r.get(0)?,
@@ -537,6 +635,10 @@ impl DicomStore for NativeStore {
             }
             Some(_) => Outcome::Replaced,
         };
+        let replaced = before.as_ref().and_then(|(_, study, series)| {
+            let old = std::fs::read(self.path(study, series, &i.sop_instance_uid));
+            read(&old.ok()?).ok()
+        });
         // The file first, written beside its final name and renamed, so a
         // crash never leaves an index row without its file.
         let path = self.path(
@@ -552,7 +654,10 @@ impl DicomStore for NativeStore {
         std::fs::rename(&tmp, &path)?;
 
         let tx = db.transaction()?;
-        let st = &p.study;
+        let mut st = p.study.clone();
+        if let Some(had) = Self::known_study(&tx, &st.study_instance_uid)? {
+            st = st.joined(&had, replaced.as_ref().map(|r| &r.study));
+        }
         tx.execute(
             "INSERT INTO studies VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(study_uid) DO UPDATE SET
@@ -576,7 +681,10 @@ impl DicomStore for NativeStore {
                 st.referring_physician_name
             ],
         )?;
-        let se = &p.series;
+        let mut se = p.series.clone();
+        if let Some(had) = Self::known_series(&tx, &se.series_instance_uid)? {
+            se = se.joined(&had, replaced.as_ref().map(|r| &r.series));
+        }
         tx.execute(
             "INSERT INTO series VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(series_uid) DO UPDATE SET

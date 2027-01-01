@@ -277,7 +277,7 @@ pub fn what(
             "{} beside your slide",
             named("show", slide_name().as_deref())
         ),
-        "file.open-path" | "file.open-xenium" => {
+        "file.open-path" | "file.open-xenium" | "file.open-visium-hd" => {
             let file = text("target")
                 .or(text("path"))
                 .map(|t| t.trim_end_matches(['/', '\\']));
@@ -387,6 +387,7 @@ mod tests {
             "features.remove",
             "multiplex.remove-gate",
             "multiplex.remove-phenotype",
+            "objects.remove-point",
             "population.delete",
             "population.save",
             "predictions.remove",

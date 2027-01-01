@@ -61,6 +61,16 @@ export const ui = $state({
   map: true,
   /// The phone's sheet is open.
   sheet: false,
+  /// How tall its bar was dragged, in points (null: as it comes): now, and
+  /// as it was let go, which is what the slide makes room for.
+  tray: { tall: null, kept: null },
+  /// The annotation that stays selected with its details put away, on a phone.
+  away: null,
+  /// A phone goes through a prediction layer's top tiles: { slide, layer }.
+  stepping: null,
+  /// What a phone showed before its tray opened over it: { slide, view,
+  /// region }.
+  before: null,
   /// The note whose pin was pressed, until Review shows it.
   note: null,
   palette: false,
@@ -88,11 +98,14 @@ export const ui = $state({
   /// Verdicts given in Review this session, by annotation id, until saved
   /// on the annotation.
   verdicts: {},
+  /// The annotations that Review brought up on this visit, by id.
+  looked: {},
 });
 phoneQuery.addEventListener("change", (e) => {
   ui.phone = e.matches;
   ui.film = !e.matches;
   ui.sheet = false;
+  ui.tray = { tall: null, kept: null };
 });
 
 // Keys for effects to depend on. page() is a new object on every change
@@ -148,7 +161,7 @@ export const act = (id, args) => {
   });
 };
 // What a lock keeps from happening.
-const KEPT = new Set(["edit.delete", "edit.cut", "objects.set-class", "objects.update", "objects.translate", "objects.fill-holes", "objects.simplify"]);
+const KEPT = new Set(["edit.delete", "edit.cut", "objects.set-class", "objects.update", "objects.translate", "objects.move-point", "objects.remove-point", "objects.fill-holes", "objects.simplify"]);
 /// The annotations command `id` is about, when all of them are locked.
 function lockedOnly(id, args) {
   if (!KEPT.has(id)) return null;
@@ -182,7 +195,13 @@ export const selectedFeature = () => {
   const ids = viewer.page?.slide?.selected ?? [];
   return ids.length === 1 ? ui.features.find((f) => f.id === ids[0]) : null;
 };
+/// The prediction layer whose top tiles a phone goes through, if it still shows.
+export const stepped = () => (ui.phone && ui.stepping && ui.stepping.slide === viewer.page?.place?.slide && viewer.page.slide?.predictions?.find((p) => p.id === ui.stepping.layer && p.visible !== false)) || null;
 export const hasCells = () => (viewer.page?.slide?.detections ?? 0) > 0;
+/// What the detections on the slide are: a model's tiles are not cells.
+export const areTiles = () => hasCells() && !!viewer.page?.slide?.tiles;
+/// What to call `n` of them.
+export const cellsWord = (n = 2) => (areTiles() ? "tile" : "cell") + (n === 1 ? "" : "s");
 export const multichannel = () => (viewer.page?.slide?.display?.channels?.length ?? 0) > 0;
 
 let noAnnotateMode = false;
@@ -194,7 +213,10 @@ export async function setTask(id) {
   }
   // Compare is on for as long as there is a second slide.
   const from = viewer.page?.mode === "compare" ? "compare" : ui.task;
-  if (from !== id) pushTask(from, id);
+  const openingSheet = ui.phone && !ui.sheet;
+  if (from !== id || openingSheet) {
+    pushTask(from, id, ui.phone ? ui.sheet : undefined, ui.phone ? true : undefined);
+  }
   ui.card = true;
   if (ui.phone) ui.sheet = true;
   await enter(id);
@@ -209,7 +231,11 @@ export function openNote({ id, n }) {
   if (ui.task !== "review" || viewer.page?.mode === "compare" || (ui.phone && !ui.sheet)) setTask("review");
   else ui.card = true;
 }
-onTask((id) => tasks().some(([t]) => t === id) && enter(id));
+onTask((id, sheet) => {
+  if (ui.phone && sheet === false && !ui.sheet && id === ui.task) return false;
+  if (ui.phone && typeof sheet === "boolean") ui.sheet = sheet;
+  if (tasks().some(([t]) => t === id)) enter(id);
+});
 
 async function enter(id) {
   ui.task = id;
@@ -241,6 +267,11 @@ export function classColor(name) {
   return c ?? "#a8aab2";
 }
 
+/// The colour of an annotation of class `name`, as the slide draws it. The
+/// cells without a class have a colour of their own.
+export const NO_CLASS = "rgb(128,132,142)";
+export const annotationColor = (name) => (name ? classColor(name) : NO_CLASS);
+
 export function featureName(f) {
   const c = f.properties?.classification?.name;
   return f.properties?.name || (fromQc(f) && QC_WORDS[c]) || c || shapeName(f);
@@ -268,9 +299,13 @@ export const areaText = (um) => (!um ? "" : um >= 1e6 ? `${(um / 1e6).toFixed(2)
 export function columnName(c) {
   return formatColumnName(c, ui.summary?.measurements);
 }
+/// A box of the PHI check that nobody has judged: it says where to look, and
+/// its area is not the ink's.
+const isPlaceToCheck = (f) => !!f.properties?.phi && featureClass(f) === "Candidate";
 /// A shape's size, as the Mac app gives it: the area of an outline, the
 /// length of a line, or how many points.
 export function size(f) {
+  if (isPlaceToCheck(f)) return "place to check";
   const um = areaUm2(f), m = sizes(f);
   if (m.num_points) return `${m.num_points.toLocaleString()} point${m.num_points === 1 ? "" : "s"}`;
   if (m.length_um) return m.length_um >= 1000 ? `${(m.length_um / 1000).toFixed(2)} mm` : `${m.length_um.toFixed(1)} µm`;
@@ -278,7 +313,11 @@ export function size(f) {
   if (um) return areaText(um);
   return m.area_px ? `${Math.round(m.area_px).toLocaleString()} px²` : "";
 }
+/// Whether an outline runs past the slide's edge. Its area is then that of
+/// the part on the slide.
+export const pastEdge = (f) => !!sizes(f).past_edge && !isPlaceToCheck(f);
 
+export const pointsIn = (f) => sizes(f).num_points ?? 0;
 /// How many points were placed for each class, in the order they were begun,
 /// and for `placing`, the class in hand, even before its first.
 export function pointCounts(placing) {
@@ -321,31 +360,46 @@ function closeUp(f) {
   return Math.min(1, 0.5 * Math.min(w / Math.max(1, b[2] - b[0]), h / Math.max(1, b[3] - b[1])));
 }
 
-/// Select an annotation and bring it into view.
 /// Bring slide position `center` to the middle of the part of the canvas that
 /// no card or sheet covers, at `zoom` (points per slide pixel; as it is, when
 /// not given).
 export function bring(center, zoom = viewer.page?.place?.view?.[2]) {
   // With a scan beside the slide the cards lie over the scan too.
-  const p = viewer.page?.parts?.series || !zoom ? {} : here.pad;
+  const p = viewer.page?.parts?.series || !zoom ? {} : here.cover;
   const [x, y] = center, { left = 0, right = 0, top = 0, bottom = 0 } = p;
   return act("view.set", { center: [x + (right - left) / 2 / (zoom || 1), y + (bottom - top) / 2 / (zoom || 1)], ...(zoom && { zoom }) });
 }
 /// How wide and high that part is, in points.
 export function clearSize() {
-  const [x0, y0, x1, y1] = viewer.page?.parts?.slide ?? [0, 0, 390, 400], { left, right, top, bottom } = here.pad;
+  const [x0, y0, x1, y1] = viewer.page?.parts?.slide ?? [0, 0, 390, 400], { left, right, top, bottom } = here.cover;
   return [Math.max(100, x1 - x0 - left - right), Math.max(100, y1 - y0 - top - bottom)];
 }
+/// A mark that takes up less of the view than this is too small to judge.
+const SMALL = 0.2;
+/// Whether all of a feature is on screen, clear of the cards.
+function inSight(f, zoom) {
+  const b = bounds(f), [w, h] = clearSize(), view = viewer.page?.place?.view;
+  if (!view) return false;
+  const { left = 0, right = 0, top = 0, bottom = 0 } = here.cover;
+  return [[view[0] - (right - left) / 2 / zoom, w / zoom, b[0], b[2]], [view[1] - (bottom - top) / 2 / zoom, h / zoom, b[1], b[3]]].every(([mid, size, from, to]) => from >= mid - size / 2 && to <= mid + size / 2);
+}
+/// Select an annotation and show it: closer when it is too small to judge,
+/// from further away when it doesn't fit, or always as near as that with `close`. One that can be seen well is left where it is.
 export async function pick(f, { add = false, go = true, close = false } = {}) {
+  ui.away = null;
   await act("objects.select", { ids: [f.id], toggle: add });
   const c = centre(f);
   if (!c || !go || add) return;
-  if (close) {
-    // Its card opens once the page hears of it, and covers more of the slide.
-    for (let k = 0; k < 40 && !selectedIds().has(f.id); k++) await new Promise((r) => setTimeout(r, 25));
-    await tick();
+  // Its card opens once the page hears of it, and covers more of the slide.
+  for (let k = 0; k < 40 && !selectedIds().has(f.id); k++) await new Promise((r) => setTimeout(r, 25));
+  await tick();
+  const zoom = viewer.page?.place?.view?.[2], near = closeUp(f);
+  if (!close && zoom) {
+    const b = bounds(f), [w, h] = clearSize();
+    const share = Math.max((b[2] - b[0]) / w, (b[3] - b[1]) / h) * zoom;
+    if (!(share < SMALL && near > zoom) && share <= 1) return inSight(f, zoom) ? undefined : void (await bring(c));
   }
-  await bring(c, close ? closeUp(f) : undefined);
+  await bring(c, near);
 }
 
 // For tests and the console: the shell's state, read-only by convention.

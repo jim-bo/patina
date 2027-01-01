@@ -295,6 +295,20 @@ impl Detections {
         self.items.is_empty()
     }
 
+    /// Whether these are tiles, such as a model's scores, and not cells.
+    pub fn are_tiles(&self) -> bool {
+        self.explore.tiles && !self.is_empty()
+    }
+
+    /// Add what another set holds. Only tiles added to tiles, or to an empty
+    /// slide, stay tiles.
+    pub fn append_set(&mut self, set: &Detections) {
+        let tiles = set.are_tiles() && (self.is_empty() || self.are_tiles());
+        let rows = (0..set.len()).map(|i| (set.items[i].clone(), set.row(i).to_vec()));
+        self.append(set.columns(), rows.collect());
+        self.explore.tiles |= tiles;
+    }
+
     pub fn items(&self) -> &[Detection] {
         &self.items
     }
@@ -423,6 +437,7 @@ impl Detections {
         let before = self.seen_classes.len();
         let rows = rows.into_iter();
         self.reserve(rows.size_hint().0);
+        self.explore.tiles = false;
         for (mut d, vals) in rows {
             d.id = self.next_id;
             self.next_id += 1;
@@ -821,6 +836,61 @@ impl Detections {
         m
     }
 
+    /// How many cells would lose a class by [`Self::classify_threshold`] with
+    /// the same arguments: one that a person, a model or a dataset gave them,
+    /// or another measurement. A second threshold on the same measurement
+    /// only moves the cut-off, so those are not counted.
+    pub fn classes_replaced(
+        &self,
+        column: &str,
+        threshold: f32,
+        above: Option<&str>,
+        below: Option<&str>,
+    ) -> usize {
+        let Some(c) = self.column_index(column) else {
+            return 0;
+        };
+        let rules = &self.explore.classified;
+        let columns = self.columns_of(rules);
+        let lost = |&(i, d): &(usize, &Detection)| {
+            let (v, had) = (self.value(i, c), d.class.as_deref().unwrap_or_default());
+            let new = if v >= threshold { above } else { below };
+            if v.is_nan() || had.is_empty() || Some(had) == new {
+                return false;
+            }
+            let by = columns.as_ref().and_then(|k| self.rule_of(i, rules, k));
+            by.is_none_or(|(k, _)| rules[k].measurement != column)
+        };
+        self.items.iter().enumerate().filter(lost).count()
+    }
+
+    /// The columns that `rules` go by, if there are any and all are here.
+    fn columns_of(&self, rules: &[ThresholdRule]) -> Option<Vec<usize>> {
+        let all: Option<Vec<usize>> = rules
+            .iter()
+            .map(|r| self.column_index(&r.measurement))
+            .collect();
+        all.filter(|c| !c.is_empty())
+    }
+
+    /// Which of `rules` still decides the class of cell `i`, and whether it is
+    /// at or above that threshold.
+    fn rule_of(
+        &self,
+        i: usize,
+        rules: &[ThresholdRule],
+        columns: &[usize],
+    ) -> Option<(usize, bool)> {
+        let d = &self.items[i];
+        let k = rules
+            .iter()
+            .zip(columns)
+            .rposition(|(r, &c)| d.id <= r.up_to && !self.value(i, c).is_nan())?;
+        let r = &rules[k];
+        let high = self.value(i, columns[k]) >= r.threshold;
+        (d.class == *(if high { &r.above } else { &r.below })).then_some((k, high))
+    }
+
     /// Classify every detection by one measurement, as QuPath's single
     /// measurement classifier: `above` when the value is at least
     /// `threshold`, otherwise `below`. Detections with no value keep their
@@ -889,11 +959,7 @@ impl Detections {
     /// counted when it was saved.
     pub fn classified(&self) -> Vec<ThresholdRule> {
         let mut rules = self.explore.classified.clone();
-        let columns: Option<Vec<usize>> = rules
-            .iter()
-            .map(|r| self.column_index(&r.measurement))
-            .collect();
-        let Some(columns) = columns.filter(|c| !c.is_empty()) else {
+        let Some(columns) = self.columns_of(&rules) else {
             return rules;
         };
         for r in &mut rules {
@@ -905,16 +971,10 @@ impl Detections {
             .filter_map(|r| r["catalogLayer"].as_str())
             .collect();
         for (i, d) in self.items.iter().enumerate() {
-            let last = rules
-                .iter()
-                .zip(&columns)
-                .rposition(|(r, &c)| d.id <= r.up_to && !self.value(i, c).is_nan());
-            let Some(k) = last else { continue };
-            let r = &mut rules[k];
-            let high = self.value(i, columns[k]) >= r.threshold;
-            if d.class != *(if high { &r.above } else { &r.below }) {
+            let Some((k, high)) = self.rule_of(i, &rules, &columns) else {
                 continue;
-            }
+            };
+            let r = &mut rules[k];
             let layer = d.parent.as_deref().filter(|p| layers.contains(p));
             let layer = layer.unwrap_or_default();
             if !r.cells.contains_key(layer) {
@@ -983,7 +1043,12 @@ impl Detections {
     fn feature(&self, i: usize, classes: &[PathClass]) -> Value {
         let d = &self.items[i];
         let mut props = Map::new();
-        props.insert("objectType".into(), d.object_type().into());
+        let kind = if self.are_tiles() {
+            "tile"
+        } else {
+            d.object_type()
+        };
+        props.insert("objectType".into(), kind.into());
         if let Some(c) = &d.class {
             let color = classes
                 .iter()
@@ -1029,6 +1094,7 @@ impl Detections {
         let mut columns: Vec<String> = Vec::new();
         let mut rows = Vec::new();
         let mut classes: Vec<PathClass> = Vec::new();
+        let mut tiles = true;
         for f in features {
             let props = &f["properties"];
             let kind = props["objectType"].as_str().unwrap_or("");
@@ -1038,6 +1104,7 @@ impl Detections {
             let Some(outer) = ring_from_geometry(&f["geometry"]) else {
                 continue;
             };
+            tiles &= kind == "tile";
             let mut d = Detection::default();
             match ring_from_geometry(&f["nucleusGeometry"]) {
                 Some(n) => {
@@ -1098,6 +1165,7 @@ impl Detections {
         }
         let mut out = Detections::new();
         out.append(&columns, rows);
+        out.explore.tiles = tiles && !out.is_empty();
         (out, classes)
     }
 
@@ -2019,6 +2087,38 @@ mod tests {
         assert_eq!(back.value(0, c), 100.0);
     }
 
+    /// Issue 674: a model's tiles were called cells everywhere.
+    #[test]
+    fn tiles_stay_tiles() {
+        let square = |kind: &str| {
+            json!({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0,0],[4,0],[4,4],[0,4],[0,0]]]},
+                   "properties": {"objectType": kind, "measurements": {"Score": 0.5}}})
+        };
+        let read = |kinds: &[&str]| {
+            let features: Vec<Value> = kinds.iter().map(|k| square(k)).collect();
+            Detections::from_geojson(&json!({"type": "FeatureCollection", "features": features})).0
+        };
+        let mut d = read(&["tile", "tile"]);
+        assert!(d.are_tiles());
+        // Through either form it is kept or sent in, and out as GeoJSON.
+        assert!(Detections::decode(&d.encode()).unwrap().are_tiles());
+        assert!(Detections::decode(&d.encode_compact()).unwrap().are_tiles());
+        let out = d.to_geojson(&[]);
+        assert_eq!(out["features"][0]["properties"]["objectType"], "tile");
+        // With cells among them they are not tiles.
+        assert!(!read(&["tile", "cell"]).are_tiles());
+        assert!(!read(&["detection"]).are_tiles());
+        assert!(!read(&[]).are_tiles());
+        let mut on = Detections::new();
+        on.append_set(&d);
+        on.append_set(&d);
+        assert!(on.are_tiles() && on.len() == 4);
+        on.append_set(&read(&["cell"]));
+        assert!(!on.are_tiles() && on.len() == 5);
+        d.append(&[], vec![(Detection::default(), vec![])]);
+        assert!(!d.are_tiles());
+    }
+
     #[test]
     fn qupath_measurement_lists_are_read() {
         let v = json!({"type": "FeatureCollection", "features": [
@@ -2159,6 +2259,10 @@ mod tests {
         );
         let (pos, neg) = (Some("Positive"), Some("Negative"));
         d.classify_threshold("Area µm^2", 40.0, pos, neg).unwrap();
+        // #1120: another cut-off moves cells; another measurement takes
+        // the classes away.
+        assert_eq!(d.classes_replaced("Area µm^2", 1e9, pos, neg), 0);
+        assert!(d.classes_replaced("DAB", 1e9, Some("DAB+"), Some("DAB-")) > 0);
         let before = d.marks();
         d.classify_threshold("DAB", 0.2, pos, neg).unwrap();
         d.sign_classification("ann".into(), None);

@@ -5,10 +5,10 @@
 //! and applies it; each half comes back as an annotation of its class with
 //! its area. See `docs/pixel-classifier.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use patina_app::{Source, StartOptions, ViewerApp};
 use patina_phi::synth::{Page, Tag, aperio_description, write_tiff};
 use serde_json::{Value, json};
@@ -136,7 +136,10 @@ fn a_person_trains_a_pixel_classifier_and_applies_it() {
     assert!(
         h.query_by_label_contains("% on held-back pixels of the same slides")
             .is_some(),
-        "no training result"
+        "no training result; the window reads: {:?}",
+        h.query_all_by(|_| true)
+            .filter_map(|n| n.accesskit_node().label().or(n.accesskit_node().value()))
+            .collect::<Vec<_>>()
     );
     let list = run(&mut h, "classify.list", json!({}));
     let c = &list["classifiers"][0];

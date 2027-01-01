@@ -47,8 +47,8 @@ export async function catalogProject(env, id) {
   return slides && dataset ? { id, dataset, page: Number(m[2]), slides } : null;
 }
 
-/** Whether this is the address of a Xenium run: an archive and the files to
- * take from it (crates/patina-catalog/src/runs.rs). */
+/** Whether this is the address of a Xenium or Visium HD run: archives and
+ * files to take from them (crates/patina-catalog/src/runs.rs). */
 export const isRun = (uri) => /^https:.*\}$/.test(uri ?? "");
 
 /** What a project of someone's own keeps of a catalog slide: `{ dataset, uri,
@@ -96,7 +96,7 @@ function facts(p, s) {
 }
 
 function record(p, s) {
-  const metadata = { Case: s.case, ...facts(p, s) };
+  const metadata = { ...(s.case && { Case: s.case }), ...facts(p, s) };
   return {
     id: s.image,
     name: s.name,
@@ -169,6 +169,24 @@ export async function catalogOutlines(env, p, rest) {
 async function published(env, p, slide) {
   const layer = slide?.outlines && (await list(env, `${p.dataset.id}/outlines.json`));
   return layer ? outlines(layer, slide) : undefined;
+}
+
+const MADE = { manual: "drawn by hand", semiautomatic: "drawn with software help", automatic: "made by software", unstated: "" };
+
+/** The outlines published for a scan of the Imaging Data Commons, as the
+ * server's `/api/v1/catalog/outlines/{scan}` gives them (`of_scan` in
+ * crates/patina-catalog/src/outlines.rs; test/catalog.test.js holds both to
+ * one answer). */
+export async function scanOutlines(env, scan) {
+  const rows = (await list(env, `outlines/${scan.slice(0, 2)}.json`))?.[scan] ?? [];
+  const sets = rows.length ? await list(env, "outlines/sets.json") : {};
+  const outlines = rows.map(([series, set, made, title]) => {
+    const { name, note, software_note, doi, licence } = sets[set];
+    const software = made === "automatic";
+    const says = (software && software_note) || note;
+    return { source: `idc:${series}`, set: name, made: MADE[made] ?? "drawn partly by hand, partly by software", software, ...(title && { title }), ...(says && { note: says }), doi, licence };
+  });
+  return { outlines };
 }
 
 /** `null` as the answer itself, not as "not here". */

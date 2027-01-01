@@ -2,7 +2,7 @@
 // person has when shapes are coloured by person, and whose are hidden. The
 // viewer decides all of it; this reads it and finds people's names.
 import { run, viewer } from "./viewer.svelte.js";
-import { classColor, featureClass } from "./shell.svelte.js";
+import { annotationColor, featureClass } from "./shell.svelte.js";
 import { faces, loadSharing, me, nameOf, sharing, sharingOn } from "./sharing.svelte.js";
 import { route } from "./router.svelte.js";
 
@@ -48,5 +48,5 @@ const whose = (f) => f.properties?.patina?.owner || f.properties?.patina?.author
 /// The colour a shape has on the slide.
 export function shapeColor(f) {
   const p = byPerson() && !f.properties?.catalogLayer && drew.people.find((p) => p.login === whose(f));
-  return p ? personColor(p) : classColor(featureClass(f));
+  return p ? personColor(p) : annotationColor(featureClass(f));
 }

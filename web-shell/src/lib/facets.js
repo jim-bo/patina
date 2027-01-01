@@ -2,9 +2,10 @@
 // and all groups must hold, as in the desktop's Data catalog
 // (crates/patina-catalog/src/search.rs).
 
-/// Every word of `words` is somewhere in `text`.
+/// Every word of `words` is somewhere in `text`, with or without its hyphens
+/// (Ki67 finds Ki-67).
 export function matches(text, words) {
-  const t = text.toLowerCase();
+  const t = `${text} ${text.replaceAll("-", "")}`.toLowerCase();
   return words.toLowerCase().split(/\s+/).every((w) => t.includes(w));
 }
 
@@ -16,15 +17,32 @@ const holds = (item, picked, except) =>
 /// terms name it.
 export const filtered = (items, words, picked) => items.filter((i) => holds(i, picked) && matches(i.text, words));
 
-/// For each group key, `[value, count]`, most first: how many items would
-/// show with that value picked. A picked value stays in the list at 0.
+/// For each group key, `[value, count, all]`: how many items would show with
+/// that value picked, and with nothing picked. Most of `all` first, so that a
+/// pick changes counts and never what is under the next tap; a value that no
+/// longer fits stays, at 0.
 export function counted(items, words, picked, keys) {
   const found = items.filter((i) => matches(i.text, words));
   return Object.fromEntries(keys.map((key) => {
-    const n = new Map((picked[key] ?? []).map((v) => [v, 0]));
-    for (const i of found) if (holds(i, picked, key)) for (const v of new Set(i.has[key])) n.set(v, (n.get(v) ?? 0) + 1);
-    return [key, [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))];
+    const n = new Map((picked[key] ?? []).map((v) => [v, [0, 0]]));
+    for (const i of found) {
+      const fits = holds(i, picked, key);
+      for (const v of new Set(i.has[key])) {
+        const c = n.get(v) ?? [0, 0];
+        n.set(v, [c[0] + (fits ? 1 : 0), c[1] + 1]);
+      }
+    }
+    // By code point, as scripts/catalog.py sorts the lists of a dataset.
+    return [key, [...n].map(([v, c]) => [v, ...c]).sort((a, b) => b[2] - a[2] || (a[0] < b[0] ? -1 : 1))];
   }));
+}
+
+/// Of the values picked among the datasets, those that slides of `dataset`
+/// carry, as its page's query. The rest would leave that page empty.
+export function carried(dataset, picked) {
+  const has = { organ: dataset.organs, stain: dataset.methods };
+  return writePicked("", Object.fromEntries(Object.entries(has).map(([k, values]) =>
+    [k, (picked[k] ?? []).filter((v) => values.includes(v) && !dataset.not_on_slides?.includes(v))])));
 }
 
 /// The picked values in an address's query, and back.

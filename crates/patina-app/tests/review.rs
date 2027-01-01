@@ -3,7 +3,7 @@
 //! Redact regions, import candidate regions, and blind the slide names.
 //! See `docs/review.md`.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -328,6 +328,47 @@ fn phi_report() -> Value {
         ],
         "regions": [{"image": "slide", "kind": "ink", "bbox": [2000.0, 2000.0, 2600.0, 2500.0], "excerpt": ""}]
     })
+}
+
+/// A slide with nothing found that a second checker sent back keeps its
+/// sheet, which has the note, outside review mode too.
+#[test]
+fn a_clean_slide_sent_back_keeps_its_sheet() {
+    let dir = temp_dir("sent-back");
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1280.0, 820.0))
+        .with_pixels_per_point(1.0)
+        .wgpu_setup(common::shared_gpu())
+        .build_eframe(move |cc| ViewerApp::new(cc, StartOptions::default()));
+    settle(&mut h);
+    project(&mut h, &dir);
+    run(
+        &mut h,
+        "project.tag",
+        json!({"slides": ["Demo slide"], "remove": ["needs-review"]}),
+    );
+    let report = json!({"schema": 1, "status": "no_findings", "findings": [], "regions": []});
+    for (source, pairs) in [
+        (
+            "phi",
+            json!({"PHI check": "no_findings", "PHI report": report.to_string()}),
+        ),
+        (
+            "review",
+            json!({"review.second_check": "sent_back", "review.second_note": "Look at the edge"}),
+        ),
+    ] {
+        run(
+            &mut h,
+            "project.set-metadata",
+            json!({"slides": ["Demo slide"], "source": source, "pairs": pairs}),
+        );
+    }
+    run(&mut h, "project.open-slide", json!({"slide": "Demo slide"}));
+    settle(&mut h);
+    assert!(h.query_by_label("Sent back for changes").is_some());
+    assert!(h.query_by_label("Note: Look at the edge").is_some());
+    assert!(h.query_by_label("Sign off").is_some());
 }
 
 #[test]

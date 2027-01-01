@@ -6,7 +6,7 @@
 //! bucket and streams one slide into the viewer; `PATINA_SCREENSHOT_DIR`
 //! saves what the window and the slide look like.
 
-mod common;
+use crate::common;
 
 use egui_kittest::Harness;
 use patina_app::{Source, StartOptions, ViewerApp};
@@ -446,7 +446,8 @@ fn catalog_slides_join_a_project_with_their_catalog_info() {
         "catalog.add-to-project",
         json!({ "id": "camelyon16", "filter": "tumor" }),
     );
-    assert_eq!(again["added"], 1, "{again}");
+    assert_eq!(again["added"], 0, "{again}");
+    assert_eq!(again["existing"], 1, "{again}");
     let slides = run(&mut h, "project.list-slides", json!({}));
     assert_eq!(slides["slides"].as_array().unwrap().len(), 3, "{slides}");
 
@@ -587,7 +588,7 @@ fn stream_an_idc_slide_live() {
 
 /// A CAMELYON16-style ASAP file: one tumour contour, one exclusion inside
 /// it, as the real files are written.
-const ASAP: &str = r##"<?xml version="1.0"?>
+pub(crate) const ASAP: &str = r##"<?xml version="1.0"?>
 <ASAP_Annotations>
 	<Annotations>
 		<Annotation Name="_0" Type="Polygon" PartOfGroup="Tumor" Color="#F4FA58">
@@ -771,11 +772,23 @@ fn public_datasets_window_adds_a_study() {
     // The add itself is synchronous; no settling, which would wait for
     // the library to stream 110 thumbnails.
     h.run_steps(4);
-    let st = h.state().state_json();
-    assert_eq!(st["project"]["library"], true, "{st}");
-    assert_eq!(st["project"]["slides"], 110, "{st}");
     let msg = h.state().catalog_message().expect("an outcome in the bar");
     assert!(msg.contains("Added 110 slides"), "{msg}");
+    assert!(msg.contains("(in your slide library)"), "{msg}");
+    let recent = run(&mut h, "project.recent", json!({}));
+    let study = recent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| {
+            p["name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("TCGA-CHOL"))
+        })
+        .unwrap_or_else(|| panic!("expected TCGA-CHOL project in library: {recent}"));
+    assert_eq!(study["slides"], 110, "{study}");
+    let open_label = format!("Open {}", study["name"].as_str().unwrap());
+    assert!(h.query_by_label(&open_label).is_some(), "{msg}");
     if let Some(out) = &shots {
         h.render()
             .unwrap()
@@ -1122,8 +1135,12 @@ fn plan_then_add_without_a_phi_check() {
         run(h, "catalog.plan", a)
     };
     let p = plan(&mut h, Value::Null);
-    assert_eq!((&p["layers"], &p["fetch_bytes"]), (&json!([]), &json!(0)));
+    // Unasked, only the outlines come, which are small.
+    assert_eq!(p["layers"].as_array().map(Vec::len), Some(1), "{p}");
+    assert_eq!(p["layers"][0]["id"], "tumour-outlines", "{p}");
+    assert!(p["fetch_bytes"].as_u64().unwrap() < 1_000_000, "{p}");
     let p = plan(&mut h, json!(["nuclei"]));
+    assert_eq!(p["layers"][0]["id"], "nuclei", "{p}");
     assert_eq!(p["layers"][0]["slides"], 1, "{p}");
     assert!(p["fetch_bytes"].as_u64().unwrap() > 1_000_000, "{p}");
     // Leave the layer out: nothing to fetch.
@@ -1370,7 +1387,9 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
     let st = h.state().state_json();
     assert_eq!(st["width"], 512, "{st}");
     let added = run(&mut h, "catalog.add-to-project", json!({"id": "ours"}));
-    assert_eq!(added["added"], 2, "{added}");
+    // One of the two was there.
+    assert_eq!(added["added"], 1, "{added}");
+    assert_eq!(added["existing"], 1, "{added}");
     assert_eq!(added["ids"][0], id, "still the same slide");
     run(&mut h, "catalog.open", json!({"id": "ours", "slide": "b"}));
 
@@ -1506,8 +1525,14 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
     h.get_by_label("Add 1 slide").click();
     h.run_steps(4);
     assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
-    let st = h.state().state_json();
-    assert_eq!(st["project"]["slides"], 1, "{st}");
+    let recent = run(&mut h, "project.recent", json!({}));
+    let study = recent
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "Our study")
+        .unwrap_or_else(|| panic!("expected Our study in library: {recent}"));
+    assert_eq!(study["slides"], 1, "{study}");
     let part = config.join("catalog-files/ours/a.csv.part");
     let end = Instant::now() + Duration::from_secs(20);
     let job = loop {
@@ -1549,7 +1574,7 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
     h.get_by_label("Stop").click();
     let msg = wait(&mut h);
     assert!(
-        msg.contains("Added 1 slides to") && msg.contains("Stopped. Nothing was added."),
+        msg.contains("Added 1 slide to") && msg.contains("Stopped. Nothing was added."),
         "{msg}"
     );
     let have = std::fs::metadata(&part).expect("kept to carry on").len() as usize;
@@ -1571,10 +1596,7 @@ fn a_cell_table_downloads_while_the_window_goes_on() {
 fn a_catalog_slide_goes_by_the_catalogs_name() {
     use egui_kittest::kittest::Queryable;
     const NAME: &str = "CASE-0042-DX1";
-    let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
-    let slides = std::fs::canonicalize(slides).unwrap();
-    let text = format!("[[storage]]\nname = \"codes\"\nkind = \"posix\"\nroot = {slides:?}\n");
-    patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
+    crate::behaviour::guide_slides_as_stores();
     let url = "loc://codes/pancreas-he.ome.tif";
     let config = temp_dir("names");
     std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
@@ -1624,6 +1646,14 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     settle(&mut h);
     let list = run(&mut h, "project.list-slides", json!({}));
     assert_eq!(list["slides"][0]["name"], NAME, "{list}");
+    // Issue 1011: and has the case the catalog gives it.
+    let case = |h: &mut Harness<'_, ViewerApp>| {
+        let slide = run(h, "project.slide", json!({ "slide": NAME }));
+        let all = slide["metadata"].as_array().unwrap().clone();
+        let case = all.into_iter().find(|kv| kv["key"] == "Case");
+        case.unwrap_or_else(|| panic!("{slide}"))["value"].clone()
+    };
+    assert_eq!(case(&mut h), NAME);
     drop(h);
     // And among the slides opened last, the next time.
     let mut h = start();
@@ -1631,4 +1661,229 @@ fn a_catalog_slide_goes_by_the_catalogs_name() {
     settle(&mut h);
     assert!(h.query_all_by_label_contains(NAME).next().is_some());
     assert!(!code(&h), "nor on Home");
+    // Issue 990: patient data needs a project, and one made for it has the
+    // case too. This dataset published no table, so nothing is fetched.
+    run(&mut h, "catalog.slides", json!({ "id": "camelyon16" }));
+    run(&mut h, "catalog.open", json!({ "url": url }));
+    settle(&mut h);
+    let state = h.state_mut();
+    let asked = state.invoke("clinical.add-published", &json!({}), Source::User);
+    asked.unwrap();
+    settle(&mut h);
+    h.get_by_label_contains(&format!("Patient data is kept in a project, and {NAME} is"));
+    h.get_by_label("Make the project").click();
+    settle(&mut h);
+    let info = run(&mut h, "project.info", json!({}));
+    let title = "CAMELYON16: lymph node metastases in breast cancer";
+    assert_eq!(info["name"], title, "{info}");
+    assert_eq!(case(&mut h), NAME);
+}
+
+/// A link from a web page shows a dataset's page and does nothing else. One
+/// whose slides can't stream doesn't say that they do (issue 972).
+#[test]
+fn a_link_shows_a_dataset() {
+    use egui_kittest::kittest::Queryable;
+    let open = |link: &str| {
+        let mut h = harness(StartOptions {
+            config_dir: Some(temp_dir("link")),
+            target: Some(link.into()),
+            ..Default::default()
+        });
+        settle(&mut h);
+        h
+    };
+    let h = open("patina://catalog/acrobat");
+    assert!(
+        h.query_by_label_contains("ACROBAT: breast cancer")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("Each slide opens once its file is here")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("These slides don't stream")
+            .is_some()
+    );
+    assert!(h.query_by_label_contains("slides stream until").is_none());
+    assert_eq!(h.state().state_json()["notice"], Value::Null);
+    assert!(
+        h.query_by_label_contains("Keep a copy of all 4,212 slides")
+            .is_some()
+    );
+    // The table's tick boxes have names (issue 975).
+    assert!(h.query_by_label("All slides shown").is_some());
+
+    // One that comes only by Aspera says so before anything is downloaded.
+    let mut h = open("patina://catalog/sln-breast");
+    for _ in 0..400 {
+        if h.query_by_label_contains("Looking for the program")
+            .is_none()
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        h.step();
+    }
+    // Issue 1034: nor does it say that its slides stream, and a greyed Open
+    // says why.
+    assert!(h.query_by_label_contains("Slides stream from").is_none());
+    assert!(h.query_by_label_contains("slides stream until").is_none());
+    let open_row = h.query_all_by_label("Open").next().unwrap().rect().center();
+    h.event(egui::Event::PointerMoved(open_row));
+    h.run_steps(8);
+    assert!(
+        h.query_by_label_contains("This file does not stream")
+            .is_some()
+    );
+    let ready =
+        patina_catalog::aspera_setup::has() == patina_catalog::aspera_setup::Has::Everything;
+    assert_eq!(
+        h.query_by_label("This dataset needs IBM Aspera").is_none(),
+        ready
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        let image = h.render().unwrap();
+        image
+            .save(std::path::Path::new(&out).join("aspera.png"))
+            .unwrap();
+    }
+
+    for (link, says) in [
+        ("patina://catalog/not-here", "doesn't list the dataset"),
+        ("patina://open?path=/etc/hosts", "doesn't know that link"),
+    ] {
+        let h = open(link);
+        assert!(h.query_by_label_contains(says).is_some(), "{link}");
+    }
+}
+
+/// Issues 1074 & 1075: adding a catalog slide to the slide library puts it in a
+/// project named after the dataset (not after the slide's label), offers an
+/// Open button to go straight there, and keeps "Slide library on this computer"
+/// selected even after another project is opened.
+#[test]
+fn catalog_library_add_names_project_and_keeps_choice() {
+    use egui_kittest::kittest::Queryable;
+    let config = temp_dir("lib-target-1074-1075");
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/tumor_005.tif\ts3://camelyon-dataset/CAMELYON16/images/tumor_005.tif\t1255854916\tmd5:00\ttumor_005\ttumor_005\tslide\ttumor\tH&E\tCC0-1.0\tstream\nimages/normal_001.tif\ts3://camelyon-dataset/CAMELYON16/images/normal_001.tif\t1255854916\tmd5:01\tnormal_001\tnormal_001\tslide\tnormal\tH&E\tCC0-1.0\tstream\n",
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+
+    let add_to = |h: &Harness<'_, ViewerApp>| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+            .value()
+            .unwrap_or_default()
+    };
+
+    // Open CAMELYON16 in the Data catalog with no project open.
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(
+        add_to(&h),
+        "Slide library on this computer",
+        "Add to should start on the slide library"
+    );
+
+    // Add the slides to the slide library; outcome names the dataset project
+    // and offers an Open button.
+    h.get_by_label("Add 2 slides").click();
+    h.run_steps(8);
+    let title = "CAMELYON16: lymph node metastases in breast cancer";
+    assert!(
+        h.query_by_label_contains(&format!(
+            "Added 2 slides to {title} (in your slide library)"
+        ))
+        .is_some(),
+        "outcome should name the dataset project in the slide library"
+    );
+    let open_label = format!("Open {title}");
+    assert!(
+        h.query_by_label(&open_label).is_some(),
+        "outcome should offer an Open button for the library project"
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        h.render()
+            .unwrap()
+            .save(std::path::Path::new(&out).join("catalog-library-outcome.png"))
+            .unwrap();
+    }
+
+    // Clicking Open leads straight to the CAMELYON16 project with Tumor/Normal datasets.
+    h.get_by_label(&open_label).click();
+    settle(&mut h);
+    let info = run(&mut h, "project.info", json!({}));
+    assert_eq!(info["name"], title, "{info}");
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(slides["slides"].as_array().unwrap().len(), 2, "{slides}");
+    let datasets: Vec<&str> = info["datasets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d["name"].as_str())
+        .collect();
+    assert!(datasets.contains(&"Tumor"), "{info}");
+    assert!(datasets.contains(&"Normal"), "{info}");
+
+    // Home lists the dataset project and never a stray project called "Tumor".
+    let projects = run(&mut h, "project.recent", json!({}));
+    let names: Vec<&str> = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["name"].as_str())
+        .collect();
+    assert!(names.contains(&title), "library projects: {names:?}");
+    assert!(!names.contains(&"Tumor"), "stray Tumor project: {names:?}");
+
+    // Issue 1074: open another project and return to the Data catalog;
+    // "Slide library on this computer" stays selected, and both targets are
+    // available in the Add to dropdown.
+    run(&mut h, "project.new", json!({"name": "Separate study"}));
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(
+        add_to(&h),
+        "Slide library on this computer",
+        "opening another project must not switch Add to away from the slide library"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("Open project: Separate study (This computer)")
+            .is_some(),
+        "the open project should be its own choice beside the slide library"
+    );
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        h.render()
+            .unwrap()
+            .save(std::path::Path::new(&out).join("catalog-add-to-choices.png"))
+            .unwrap();
+    }
+    // Pick the slide library choice to close the popup, then click Add:
+    // slides stay out of "Separate study".
+    h.query_all_by_label("Slide library on this computer")
+        .last()
+        .expect("Slide library choice in popup")
+        .click();
+    h.run_steps(3);
+    h.get_by_label("Add 2 slides").click();
+    h.run_steps(8);
+    let separate = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(
+        separate["slides"].as_array().unwrap().len(),
+        0,
+        "adding to the slide library must not touch the open project: {separate}"
+    );
 }

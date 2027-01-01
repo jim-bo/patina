@@ -227,6 +227,7 @@ impl Job {
             user: self.spec.user.clone(),
             project: self.spec.project.clone(),
             slide: self.spec.slide.clone(),
+            slide_name: None,
             label: self.spec.label.clone(),
             detector: self.spec.detector.clone(),
             region: self.spec.region.clone(),
@@ -255,6 +256,7 @@ impl Job {
                 .and_then(|t| t["placement"].as_str())
                 .map(str::to_owned),
             run: self.run().map(str::to_owned),
+            ahead: None,
         }
     }
 
@@ -874,6 +876,20 @@ impl Jobs {
                 })
                 .count(),
         )
+    }
+
+    /// How many jobs must end before the queued job `id` can start: 0 for one
+    /// that is only starting.
+    pub fn ahead(&self, id: &str) -> Option<usize> {
+        let queued = self.position(id)?;
+        let all = self.all.locked();
+        let job = all.iter().find(|j| j.id == id)?;
+        if job.remote {
+            return Some(queued);
+        }
+        let running = |j: &&Arc<Job>| j.here && j.state() == "running";
+        let busy = all.iter().filter(running).count();
+        Some((queued + busy + 1).saturating_sub(self.workers))
     }
 
     /// Cancel a job, and return it as it is then. A queued job is cancelled
@@ -1583,6 +1599,35 @@ mod tests {
             .claim("w1", &["archive".into()], &[], &[], None, None)
             .unwrap();
         assert_eq!(got.id, remote);
+    }
+
+    #[test]
+    fn says_whether_another_job_is_in_the_way() {
+        let jobs = Arc::new(Jobs::new(1));
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let mut spec = remote_spec("archive");
+        spec.location = None;
+        let first = jobs.submit(
+            spec.clone(),
+            Box::new(move |_| {
+                wait.recv().ok();
+                Ok(Value::Null)
+            }),
+        );
+        while first.status().state != "running" {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(jobs.ahead(&first.id), None, "it runs");
+        let second = jobs.submit(spec.clone(), Box::new(|_| Ok(Value::Null)));
+        let third = jobs.submit(spec, Box::new(|_| Ok(Value::Null)));
+        assert_eq!(jobs.position(&second.id), Some(0));
+        assert_eq!(jobs.ahead(&second.id), Some(1));
+        assert_eq!(jobs.ahead(&third.id), Some(2));
+        go.send(()).unwrap();
+        // For a worker: only those queued before it.
+        let a = jobs.submit_remote(remote_spec("archive"));
+        let b = jobs.submit_remote(remote_spec("archive"));
+        assert_eq!((jobs.ahead(&a.id), jobs.ahead(&b.id)), (Some(0), Some(1)));
     }
 
     #[test]

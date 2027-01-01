@@ -8,8 +8,8 @@
 //! With a landmarks CSV (`moving_x,moving_y,fixed_x,fixed_y`, level-0
 //! pixels) it also reports the target registration error against them.
 
-use patina_core::Vec2;
 use patina_register::{Method, Options, register};
+use patina_types::Vec2;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();

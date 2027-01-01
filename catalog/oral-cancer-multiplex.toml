@@ -1,0 +1,30 @@
+# Checked 2027-01-01 against the study's file list and a file's header: the
+# channels are named by dye (Opal 480 and so on), not by marker. The study
+# lists every file twice. It doesn't say whether two samples share a patient.
+schema = 1
+id = "oral-cancer-multiplex"
+version = "2024-09-09"
+title = "Oral cancer: 7-colour multiplex immunofluorescence"
+homepage = "https://www.ebi.ac.uk/biostudies/bioimages/studies/S-BIAD1352"
+citation = "BioImage Archive S-BIAD1352"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 39
+size_bytes = 311824719023
+description = "39 samples of oral cancer, 12 of them with few copy number alterations (\"CNA-quiet\"), stained with seven Opal dyes: the publisher calls it multiplex immunohistochemistry. The files name the channels by dye and not by marker."
+organs = ["head and neck"]
+contents = ["slides"]
+
+[source]
+adapter = "biostudies"
+record = "S-BIAD1352"
+list = "CNA-quiet_mIHC.json"
+
+[[files]]
+match = "{sample:Sample\\d+}_{group:CNAquiet|CNAother}.ome.tif"
+role = "slide"
+slide = "{sample}"
+dataset = "{group}"
+stain = "Multiplex IF"

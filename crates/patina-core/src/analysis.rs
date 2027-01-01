@@ -9,8 +9,6 @@
 //! `analysis.detect` choice for menus, scripts and agents.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -125,72 +123,7 @@ impl Region {
     }
 }
 
-/// Progress of a running analysis, shared between the worker and the UI.
-#[derive(Debug, Default)]
-pub struct Progress {
-    done: AtomicUsize,
-    total: AtomicUsize,
-    cancel: AtomicBool,
-    message: Mutex<String>,
-}
-
-impl Progress {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn set_total(&self, total: usize) {
-        self.total.store(total, Ordering::Relaxed);
-    }
-
-    /// Set the units done, for work that reports its count from elsewhere
-    /// (a worker on another computer).
-    pub fn set_done(&self, done: usize) {
-        self.done.store(done, Ordering::Relaxed);
-    }
-
-    pub fn step(&self) {
-        self.done.fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// `(done, total)` work units, such as tiles.
-    pub fn counts(&self) -> (usize, usize) {
-        (
-            self.done.load(Ordering::Relaxed),
-            self.total.load(Ordering::Relaxed),
-        )
-    }
-
-    /// Done as a fraction from 0 to 1.
-    pub fn fraction(&self) -> f32 {
-        let (d, t) = self.counts();
-        if t == 0 {
-            0.0
-        } else {
-            (d as f32 / t as f32).min(1.0)
-        }
-    }
-
-    /// Ask the work to stop. It returns [`CANCELLED`] soon after.
-    pub fn cancel(&self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
-
-    pub fn cancelled(&self) -> bool {
-        self.cancel.load(Ordering::Relaxed)
-    }
-
-    pub fn set_message(&self, m: impl Into<String>) {
-        *self.message.lock().expect("progress lock") = m.into();
-    }
-
-    pub fn message(&self) -> String {
-        self.message.lock().expect("progress lock").clone()
-    }
-}
-
-/// The error a detector returns when it was cancelled.
-pub const CANCELLED: &str = "cancelled";
+pub use patina_types::progress::{CANCELLED, Progress};
 
 /// What a detector found.
 #[derive(Debug, Clone, Default)]
@@ -272,6 +205,21 @@ pub fn runs_behind(
     runs.zip(counts).filter(|(_, n)| *n > 0).collect()
 }
 
+/// Why the runs behind these cells may have done badly, each reason once.
+/// `mine` says which cells to look at.
+pub fn cautions_behind(dets: &Detections, mine: impl Fn(&Detection) -> bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (run, _) in runs_behind(dets, mine) {
+        let said = run.and_then(|r| r["cautions"].as_array());
+        for c in said.into_iter().flatten().filter_map(Value::as_str) {
+            if !out.iter().any(|o| o == c) {
+                out.push(c.to_owned());
+            }
+        }
+    }
+    out
+}
+
 /// What a detection run is called: its model, or the method that needs none.
 pub fn run_name(run: &Value) -> Option<&str> {
     ["model", "name"]
@@ -331,6 +279,9 @@ pub struct JobStatus {
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slide: Option<String>,
+    /// The name of `slide`, where the list says it (the home page).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide_name: Option<String>,
     /// What runs, for people: "Cell detection: StarDist H&E nuclei".
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,6 +325,10 @@ pub struct JobStatus {
     /// many slides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+    /// How many others must end before it can start, while it is queued. Not
+    /// given in lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead: Option<usize>,
 }
 
 impl JobStatus {

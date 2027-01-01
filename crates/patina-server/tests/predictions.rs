@@ -344,3 +344,136 @@ fn a_layer_is_not_reviewed_or_replaced_or_lost_by_accident() {
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].name, "Score");
 }
+
+fn send(lab: &Lab, who: &str, method: &str, path: &str, body: &Value) -> (u16, Value) {
+    let url = format!("{}/api/v1/projects/{}{path}", lab.server.url, lab.project);
+    let request = ureq::http::Request::builder()
+        .method(method)
+        .uri(url)
+        .header("authorization", format!("Bearer {}", token(who)))
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .unwrap();
+    let mut r = http().run(request).unwrap();
+    let text = r.body_mut().read_to_string().unwrap();
+    let body = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    (r.status().as_u16(), body)
+}
+
+/// A map in the wrong coordinates says so, and one that can't be shown at all
+/// is refused with the reason.
+#[test]
+fn a_layer_that_cannot_be_seen_says_why() {
+    let lab = lab();
+    let layers = format!("/slides/{}/predictions", lab.slide);
+    let put = |name: &str, body: Value| {
+        let mut b = json!({ "name": name, "values": [0.5, 0.6] });
+        for (k, v) in body.as_object().unwrap() {
+            b[k] = v.clone();
+        }
+        send(&lab, "alice", "PUT", &format!("{layers}/{name}"), &b)
+    };
+    let good = json!([[0, 0, 256, 256], [256, 0, 256, 256]]);
+    for (bad, why) in [
+        (
+            json!({ "tiles": [[0, 0, 256, 256], [256, 0, -256, -256]] }),
+            "more than 0",
+        ),
+        (
+            json!({ "tiles": good, "display": { "opacity": 55 } }),
+            "0 to 1",
+        ),
+        (
+            json!({ "tiles": good, "display": { "range": [1, 0] } }),
+            "more than its max",
+        ),
+    ] {
+        let (status, said) = put("bad", bad);
+        assert_eq!(status, 400, "{said}");
+        assert!(said.to_string().contains(why), "{said}");
+    }
+
+    let far = 10_000_000;
+    let (status, said) = put("in", json!({ "tiles": good }));
+    assert_eq!((status, &said["outside"]), (200, &Value::Null), "{said}");
+    let (_, said) = put(
+        "half",
+        json!({ "tiles": [[0, 0, 256, 256], [far, 0, 256, 256]] }),
+    );
+    assert_eq!(said["outside"], "partly", "{said}");
+    let (_, said) = put(
+        "out",
+        json!({ "tiles": [[far, 0, 256, 256], [far, 256, 256, 256]] }),
+    );
+    assert_eq!(said["outside"], "wholly", "{said}");
+    let (_, list) = send(&lab, "carol", "GET", &layers, &Value::Null);
+    let told: Vec<&Value> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["outside"])
+        .collect();
+    assert_eq!(told, [&json!("partly"), &Value::Null, &json!("wholly")]);
+}
+
+/// A colleague's layer that someone removes comes back still theirs, by Undo
+/// and from the trash.
+#[test]
+fn a_removed_layer_comes_back_as_it_was() {
+    let lab = lab();
+    let shares = json!({ "user": "carol", "level": "read-annotate" });
+    let (status, said) = send(&lab, "alice", "PUT", "/shares", &shares);
+    assert_eq!(status, 200, "{said}");
+    let layers = format!("/slides/{}/predictions", lab.slide);
+    let score = format!("{layers}/score");
+    let body = json!({ "name": "Score", "tiles": [[0, 0, 256, 256]], "values": [0.5] });
+    let (status, first) = send(&lab, "carol", "PUT", &score, &body);
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first["provenance"]["created_by"], "carol");
+    let (_, whole) = send(
+        &lab,
+        "alice",
+        "GET",
+        &format!("{score}?format=json"),
+        &Value::Null,
+    );
+    let now = || send(&lab, "alice", "GET", &layers, &Value::Null).1;
+    let trash = || send(&lab, "alice", "GET", "/trash", &Value::Null).1;
+
+    // Undo sends the layer again, as Alice's window had read it.
+    assert_eq!(send(&lab, "alice", "DELETE", &score, &Value::Null).0, 204);
+    assert_eq!(now(), json!([]));
+    assert_eq!(trash()[0]["kind"], "prediction");
+    let (status, undone) = send(&lab, "alice", "PUT", &score, &whole);
+    assert_eq!(status, 200, "{undone}");
+    assert_eq!(undone, first);
+    assert_eq!(now(), json!([first]));
+    assert_eq!(trash(), json!([]));
+
+    // After a reload there is no Undo, but there is the trash. Removing it
+    // twice leaves one of it there.
+    for _ in 0..2 {
+        send(&lab, "alice", "DELETE", &score, &Value::Null);
+    }
+    let entries = trash();
+    assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
+    let entry = entries[0]["id"].as_str().unwrap();
+    let restore = format!("/trash/{entry}/restore");
+    let (status, back) = send(&lab, "alice", "POST", &restore, &Value::Null);
+    assert_eq!(status, 200, "{back}");
+    assert_eq!(back["id"], *lab.slide);
+    assert_eq!(now(), json!([first]));
+
+    // Nobody passes a layer off as someone else's: the trash has none like it.
+    send(&lab, "alice", "DELETE", &score, &Value::Null);
+    let mut other = whole.clone();
+    other["values"] = json!([0.9]);
+    let (_, made) = send(&lab, "alice", "PUT", &score, &other);
+    assert_eq!(made["provenance"]["created_by"], "alice", "{made}");
+    // And the one in the trash doesn't take its place.
+    let (status, said) = send(&lab, "alice", "POST", &restore, &Value::Null);
+    assert!(
+        status >= 400 && said.to_string().contains("remove that one first"),
+        "{said}"
+    );
+}

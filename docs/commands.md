@@ -45,7 +45,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `catalog.access` | Check access to a public dataset | yes | yes |  | Whether the person can read a dataset whose publisher asks each reader to accept terms first (access:needs-access in catalog.search), and what is missing. The person accepts the terms and connects their account themselves, in the Data catalog window; an agent cannot do it for them and must not ask for their token. |
 | `catalog.resolve` | Resolve a public dataset | yes |  |  | List the dataset's source and save a lock file (URL, size, checksum, case, slide, role, licence and action per file). Read-only at the source; reports drift since the last lock. |
 | `catalog.slides` | Slides of a public dataset | yes | yes |  | The slides of a resolved dataset with their fields (from the lock and, for IDC datasets, the slide table), filtered by words and field terms, with the fields worth choosing by and their counts. |
-| `catalog.open` | Open a public slide | yes |  |  | Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan, or a Xenium run, is fetched whole into the config folder in the background (follow with catalog.job); then the scan opens in the slice viewer, and the run as a slide with its cells and genes. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan or a run by its key), or url. |
+| `catalog.open` | Open a public slide | yes |  |  | Open a slide or a scan from a public dataset. A slide streams from its source with range requests and a local block cache (nothing is downloaded whole). A CT, MRI or PET scan, or a Xenium or Visium HD run, is fetched whole into the config folder in the background (follow with catalog.job); then the scan opens in the slice viewer, and the run as a slide with its cells and genes. A slide opens by itself, in the slide library: an open project stays open behind it (go.projects goes back to it), and catalog.add-open adds the slide to it. Give id and slide (a scan or a run by its key), or url. |
 | `catalog.section` | Go to a section of the stack | yes |  |  | Open another section of the same stack, when the open slide is one of a series of sections through the same tissue (the catalog's htan-em-stacks; state's stack then says which section it is, of how many). The view and the display settings stay. Each section is a slide of its own in the slide library, with its own annotations, and is fetched when it is opened (12 to 92 MB). The sections are as the publisher aligned them. |
 | `catalog.add-open` | Add the open slide to the project | yes |  |  | Add the slide that was opened by itself (catalog.open, or a slide file from disk) to the project that was open before it, and show it there. Refused when no project is open behind it. |
 | `catalog.previous-section` | Previous section of the stack | yes |  |  | Open the section before this one in the stack it belongs to, with the view kept. |
@@ -101,7 +101,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `clinical.import` | Import patient data… | yes |  | desktop only | Import a table of patients or samples from a file, joined to slides by their Case value. Every column is kept as published, except those that look as if they identify a person (names, dates, record numbers), which are left out. Call it with dry_run first: suggested lists columns that could give a shared field, how many values fit and which do not. Show the person what you would map, then pass the agreed ones as columns; none are mapped otherwise. The same file again replaces the table and keeps its mapping. |
 | `clinical.add-published` | Add published patient data… | yes |  | desktop only | Add the patient and sample tables that the studies of this project's catalog slides published, read from the publisher now (it takes a few seconds). Their columns are already mapped to the shared fields. Each comes with its licence, citation and notes on what cannot be compared; tell the person about them. Adding one again reads it anew. Patina knows such tables for TCGA and a few other studies. |
 | `clinical.tables` | Patient data tables | yes | yes |  | The project's tables of patients and samples: where each comes from, its licence, how many rows, every column, and which columns give a shared field. |
-| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. |
+| `clinical.patients` | Find patients | yes | yes |  | The project's patients with their slides, scans, samples and shared values, for all studies in it. Each value has the published words beside the comparable one, and detail says what to know before comparing (pathologic or clinical, the grading system). A value of null was published but does not fit the field. With filters, fitting has for each patient shown the ids of the slides that fit: a patient's samples can differ, so use those and not all of their slides. |
 | `clinical.count-cells` | Count cells on slides… | yes |  |  | Put the cells already detected on the project's slides into its patient data, a row for each slide, to compare between patients: how many, the share of each class and of each positive marker, and cells per mm² where the area searched is known. Counts all cells of a slide or, with within, only those inside the outlines of one annotation class: give it to compare densities, because a whole slide has bare glass on it. The answer names the table, the slides left out and those without a density, and why: tell the person about both. Then clinical.tables lists the numbers under measured. Nobody has checked the cells of a model: say so. Counting again replaces the slides' earlier numbers. You can undo it. |
 | `clinical.export` | Save patients as a table… | yes |  |  | Save the patients who fit as a table (CSV): a column for each shared field that anyone has a value for, with how it was stated, and for each number in measured. A row for each patient or, with measured numbers, for each scan or slide they were measured on. It holds the patients' names as the project has them, so tell the person where it is. |
 | `clinical.summary` | Summarise patients | yes | yes |  | Count the project's patients by each shared field, and estimate how long they lived. Every count comes twice: of all patients, and of those who fit the filters; a field's own chart leaves out the filter on that field. Survival is the Kaplan-Meier estimate in days with a log-rank test, not adjusted for anything: say so when you report it. The person sees the same under the project's Summary tab (go.projects with tab summary). |
@@ -169,7 +169,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `detections.summary` | Detection summary | yes | yes |  | Count, classes, the measurements and cut-offs the cells were classified by (with how many cells each decided), and per-measurement mean, std, min and max of the detections. |
 | `detections.table` | Detection table | yes | yes |  | Rows of the measurement table: id, class, parent, centroid and measurements. |
 | `detections.select` | Select detection | yes |  |  | Select a detection by table row, optionally centring the view on it. |
-| `detections.classify` | Classify by measurement | yes |  |  | Classify detections by one measurement against a threshold, as QuPath's single measurement classifier. |
+| `detections.classify` | Classify by measurement | yes |  |  | Classify detections by one measurement against a threshold, as QuPath's single measurement classifier. Cells with a value lose the class they had: the answer says how many had another one, and Undo brings those back until the slide closes. |
 | `detections.export-csv` | Export measurements… | yes |  | desktop only | Write the measurement table as CSV with QuPath's columns. |
 | `detections.export-geojson` | Export detections as GeoJSON… | yes |  | desktop only | Write the detections as QuPath-compatible GeoJSON cells with measurements. |
 | `detections.import-geojson` | Import detections… | yes |  | desktop only | Add cells or detections from GeoJSON written by QuPath or Patina. |
@@ -186,9 +186,9 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `edit.cut` | Cut | yes |  |  | Cut the selected annotations: copy them to the clipboard as GeoJSON and delete them (locked ones are copied but kept). |
 | `edit.copy` | Copy |  |  | not an MCP tool | Copy the selected annotations to the clipboard as GeoJSON. |
 | `edit.paste` | Paste | yes |  |  | Paste annotations (GeoJSON) from the clipboard onto the open slide. Ids already present get new ids. |
-| `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. |
+| `edit.delete` | Delete selected | yes |  |  | Delete annotations (the selection by default). Locked ones are kept unless force is set. With no ids, while one point of a set of points is picked by itself, only that point goes. |
 | `edit.select-all` | Select all annotations |  |  |  | Select every annotation. |
-| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: drop the shape being drawn; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells. |
+| `edit.escape` | Cancel |  |  | not an MCP tool | Step back once: end the shape being drawn, where an outline with corners enough is kept; with none, put the drawing tool down; with the Move tool in hand, clear the selection, of annotations and of cells. |
 
 ## `embedding`
 
@@ -250,6 +250,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `file.import-annotations` | Import annotations… | yes |  | desktop only | Import annotations from a QuPath-compatible GeoJSON file. |
 | `file.export-annotations` | Export annotations… | yes |  | desktop only | Export annotations as QuPath-compatible GeoJSON. |
 | `file.open-xenium` | Open Xenium run… | yes |  |  | Open the output folder of a Xenium run (10x Genomics): its image with a channel for each stain, and on it the cells that the Xenium software outlined, each with its counts of transcripts of every gene. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene. |
+| `file.open-visium-hd` | Open Visium HD run… | yes |  |  | Open a Space Ranger 4+ Visium HD run (10x Genomics): its full-size H&E image, and on it the cells that Space Ranger outlined, each with its counts of transcripts of every gene. Outlines without a matrix row stay as no counts, never zero. The cells are read in the background (analysis.status); Undo takes them off. Then detections.color-by colours them by a gene. |
 | `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
 | `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
 
@@ -259,6 +260,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | --- | --- | --- | --- | --- | --- |
 | `genes.transcripts` | Show transcripts | yes |  |  | Show each transcript of up to 8 genes as a point where it was found, on the image of a Xenium run that has its cells on it, in a colour and shape for each gene. They are read in the background: call it again without arguments for the state, the colours, how many transcripts there are and how many of them are in a cell. Transcripts below quality 20 are left out, as they are from the counts of the cells. The points are not kept with the project. |
 | `genes.list` | List genes | yes | yes |  | The genes counted in the slide's cells, most found first: symbol, accession, how many cells have at least one transcript and how many transcripts there are. |
+| `genes.sets` | List gene sets | yes | yes |  | Sets of 2 to 5 genes to see together on this spatial run, each from a published paper: those of the run's own paper first (from: paper), then of other studies of the same cancer (same-cancer), then ones that fit any tissue (anywhere). Each says what its genes stand for, where that comes from, and which genes this panel lacks. Give a set's show to detections.color-by to colour the cells by it. shown is the set that the cells have now. The genes are markers that authors used; a cell with one is not proof of its type. |
 
 ## `go`
 
@@ -270,7 +272,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `go.viewer` | Viewer | yes |  |  | Show the open slide. Fails when no slide is open. |
 | `go.catalog` | Catalog | yes |  |  | Show the Data catalog of public datasets. |
 | `go.work` | Work | yes |  |  | Show My work: every case handed to you, on this computer and on each signed-in server. |
-| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one. Undoes no change to your data. |
+| `go.back` | Back | yes |  |  | Go back to the place, or the Viewer's task, shown before this one, with the slide or project that was open there. Undoes no change to your data. |
 | `go.forward` | Forward | yes |  |  | Go forward again after going back. |
 | `go.where` | Where am I | yes | yes |  | The place shown (home, projects, viewer, catalog or work), the places that can be gone to now, and whether back and forward lead anywhere. |
 
@@ -300,7 +302,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `image.adjust-panel` | Brightness and contrast |  |  |  | Show or hide the brightness, contrast and gamma panel. |
 | `image.reset` | Reset display | yes |  |  | Reset brightness, contrast and gamma to unchanged. |
 | `image.adjust` | Set brightness and contrast | yes |  |  | Set the display's brightness, contrast and gamma (only the ones given). Changes the picture only; measurements use the raw pixels. |
-| `image.auto-range` | Auto range | yes |  |  | Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated. |
+| `image.auto-range` | Auto range | yes |  |  | Set every channel's display range: black at its background level, the brightest 0.1% of pixels saturated, or fewer where tissue is a small part of the slide. |
 | `image.min-max-range` | Min/Max range | yes |  |  | Set every channel's display range to its smallest and largest value. |
 | `image.full-range` | Full range | yes |  |  | Set every channel's display range to the whole pixel type, such as 0 to 65535. |
 | `image.reset-channels` | Reset channels | yes |  |  | Put every channel back to its default colour, visibility and Auto range. |
@@ -353,11 +355,11 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
-| `method.dialog` | Run method… | yes |  |  | Open the window that runs an outside method on the open slide. A person also switches outside methods on and allows each one there. |
+| `method.dialog` | Run method… | yes |  |  | Open the window that runs an outside method on the open slide, or on many slides of the project. A person also switches outside methods on and allows each one there. |
 | `method.list` | List outside methods | yes | yes |  | The outside methods on this computer: what each does, its parameters as JSON Schema, whether a person has allowed it, and why it can't run on the open slide if it can't. They are off until a person switches them on in Analyze &gt; Run method…; no command does that. |
-| `method.run` | Run an outside method | yes |  |  | Run an outside method that a person has allowed, on the open slide. It has to be a file on this computer, in a project, and public or signed off as de-identified. It runs in the background: ask method.status, then read predictions.list. The results are kept with the slide as prediction layers, marked unreviewed, and edit.undo takes them back. |
-| `method.status` | Outside method progress | yes | yes |  | How far method.run is, or how the last run ended: its layers, the numbers it gave, or what went wrong. |
-| `method.cancel` | Cancel the outside method | yes |  |  | Stop method.run. Nothing of it is kept, and earlier results stay. |
+| `method.run` | Run an outside method | yes |  |  | Run an outside method that a person has allowed, on the open slide, or with slides or all on many slides of the project, one after another. A slide has to be a file on this computer, in a project, and public or signed off as de-identified. It runs in the background: ask method.status, then read predictions.list. The results are kept with the slide as prediction layers, marked unreviewed, and edit.undo takes them back. On many slides, one that can't be used is left out with the reason, one that fails doesn't stop the others, and one that has these results already is not run again, so the same call goes on where a stopped run ended. Their numbers also go to the slides' metadata, and for slides with a case to a table beside the patient data (clinical.tables). |
+| `method.status` | Outside method progress | yes | yes |  | How far method.run is, or how the last run ended: its layers, the numbers it gave, or what went wrong. For many slides: how many are done, failed, left out and waiting, and at the end the numbers or the reason for each. |
+| `method.cancel` | Cancel the outside method | yes |  |  | Stop method.run. Nothing of the slide it is on is kept. Earlier results stay, and so do those of the slides that a run on many has finished. |
 
 ## `multiplex`
 
@@ -422,6 +424,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `objects.lock` | Lock selected | yes |  |  | Lock annotations (the selection by default) so tools cannot move or delete them. |
 | `objects.unlock` | Unlock selected | yes |  |  | Unlock annotations (the selection by default). |
 | `objects.translate` | Move annotations | yes |  |  | Move annotations (the selection by default) by dx, dy slide pixels. Locked ones stay put. |
+| `objects.move-point` | Move one point | yes |  |  | Move one point of a set of points; the others stay. |
+| `objects.remove-point` | Remove one point | yes |  |  | Remove one point of a set of points; the others stay. The last one takes the set with it. |
 | `objects.merge` | Merge selected | yes |  |  | Merge the selected area annotations into one. |
 | `objects.subtract` | Subtract from first selected | yes |  |  | Cut the other selected areas out of the first selected one. |
 | `objects.fill-holes` | Fill holes | yes |  |  | Remove the holes from the selected areas. |
@@ -457,8 +461,8 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `predictions.list` | List prediction layers | yes | yes |  | List every prediction layer (PredictionMap or ScoredPoints) on the open slide, with its provenance, channels, display settings and value range. |
-| `predictions.add` | Add prediction layer | yes |  |  | Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Supports Undo and saves to the project. |
-| `predictions.remove` | Remove prediction layer | yes |  |  | Remove a prediction layer from the open slide (with Undo). |
+| `predictions.add` | Add prediction layer | yes |  |  | Add or replace a prediction layer (PredictionMap or ScoredPoints) on the open slide without overwriting cell detections. Refused when it can't be shown: a tile without a width or height, an opacity outside 0 to 1, a range whose min is more than its max. The answer, like predictions.list, says in outside (partly or wholly) and outside_count what lies outside the slide, which usually means coordinates at another level or in µm. Supports Undo and saves to the project. |
+| `predictions.remove` | Remove prediction layer | yes |  |  | Remove a prediction layer from the open slide. In a project it goes to the trash: Undo puts it back, and so does project.restore later, still saying who saved it. |
 | `predictions.set` | Adjust prediction layer | yes |  |  | Change how a prediction layer is shown: visibility, opacity, colourmap, channel, threshold cut-off or value range. Only in this window: the stored layer keeps the look it was saved with. |
 | `predictions.top` | Top prediction tiles or points | yes |  |  | Return the highest-scoring tiles or points of a prediction layer that the cut-off leaves (in a difference map, the largest differences either way), and optionally jump the viewport straight to one of them. |
 | `predictions.compare` | Compare two prediction maps | yes |  |  | Create a diverging difference map (A - B) across matching tiles of two prediction maps on the open slide. |
@@ -475,16 +479,16 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `project.browser` | Project browser |  |  |  | Switch between the project browser and the open slide. |
 | `project.add-slides` | Add slides… | yes |  |  | Add slide files or folders (searched recursively; OME-Zarr folders count as one slide) to the open project, or to the slide library when none is open, optionally into a dataset and with tags. Files are not copied or moved, and a file already in the library is the same slide, with its annotations: annotations belong to the slide and are shared by every project it is in. The reply's came_with lists added slides that already had annotations, with their count and the other projects they are in ("Library" when only browsed). |
 | `project.register-slides` | Add slides with their cases | yes |  |  | Add slide files to the open project as a study's slides, each with its case (kept as the 'Case' key-value) and optional key-values, and put them all in a dataset (by id or name; created if missing) and under tags. Each file is opened first; a file already in the project is reused, not added twice, so a retry is safe. One bad file does not stop the rest: the reply lists each file's slide id or error. At most 200 files per call; a larger study is imported by a person. Tag slides 'needs-review' to queue them for review. New local slides are checked for PHI in the background (phi.status shows the result). |
-| `project.add-folder` | Add folder of slides… | yes |  |  | Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Without a path, a person picks the folder. |
+| `project.add-folder` | Add folder of slides… | yes |  |  | Add every slide in a folder and its subfolders (or the folder itself if it is an OME-Zarr image) to the open project, optionally into a dataset and with tags. Files of scans (CT, MRI, PET) stay out, and the reply counts them. Without a path, a person picks the folder. |
 | `project.import-csv` | Import metadata from CSV… | yes |  | desktop only | Import key-value metadata from a CSV file: one column names slides (by name or file name), every other column becomes a key. Re-importing the same file name replaces the last import. |
 | `project.import-qupath` | Import QuPath project… | yes |  |  | Import a QuPath project's images, names, descriptions, metadata and tags (not its objects; export those as GeoJSON). |
 | `project.relink` | Relink moved slides… | yes |  | desktop only | Point slides whose path starts with one prefix at another, for slide files that moved. |
 | `project.info` | Project info | yes | yes |  | The open project: name, slide count, datasets and tags. patient_data_missing lists its studies that have no table of patients, with what to do next about each. |
 | `project.list-slides` | List slides | yes | yes |  | The project's slides that pass a filter (dataset, unsorted or tag node; name text; tags; key-value conditions such as age &gt; 60), sorted by name, date added or a key. |
 | `project.slide` | Slide details | yes | yes |  | Everything the project records about one slide. |
-| `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags). project.restore puts one back by its id. |
+| `project.trash` | Project trash | yes | yes |  | What was removed from the project (slides with their annotations, datasets, tags, prediction layers). project.restore puts one back by its id. |
 | `project.open-trash` | Trash… |  |  |  | Show what was removed from the open project or the slide library, to put it back. An agent reads it with project.trash. |
-| `project.restore` | Put back from the trash | yes |  |  | Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards. |
+| `project.restore` | Put back from the trash | yes |  |  | Put something back from the trash, by its id in project.trash: a slide with its annotations, cells, tags, values, datasets and registrations; a dataset or a tag on the slides that had it; a prediction layer on its slide; in the library also a project. The reply's left_out says what could not come back. An entry of kind 'annotations' changes places with the slide's present annotations, which are in the trash afterwards. |
 | `project.recent` | Recent projects | yes | yes | desktop only | The slide library's projects, last opened first: id, name, slide and dataset counts. |
 | `project.open-slide` | Open slide from project | yes |  |  | Open one of the project's slides in the viewer with its saved annotations and display settings. |
 | `project.filter` | Filter slides | yes |  |  | Set the project browser's tree node, filters and order (empty arguments clear them). |
@@ -543,7 +547,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `registration.export` | Export registration | yes |  |  | Write a registration (transform, landmarks, error) as JSON. |
 | `registration.review` | Check registrations… |  |  |  | Go through the project's registrations in one window: failed and unverified pairs first, with a picture of each to judge it by. |
 | `registration.worklist` | Registrations to check | yes | yes |  | Every pair of slides that has been registered, once each with the registration in use, in the order to check them: failed, then not verified, then verified: those with part of the tissue unmatched, then the largest error first. Counts say how many of each there are. See one with registration.picture. |
-| `registration.picture` | Picture of a registration | yes |  |  | Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. |
+| `registration.picture` | Picture of a registration | yes |  |  | Write one picture to judge a registration by: the whole tissue with the nuclei of the fixed slide in magenta and of the moved slide in green (white where they agree), each slide alone, and four places up close, the one furthest off first. Drawn in the background: while state is drawing, wait and call again; written gives the file once it is there, with each place's position and how far off it is. A place counts in places_matched however far off its match is: go by within_5_um, within_30_um (beyond 5 µm) and further_off, which are null for slides with no pixel size. |
 | `registration.show` | Show a registration | yes |  |  | Open a registration's two slides side by side, linked through the registration. |
 
 ## `review`
@@ -571,6 +575,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.sign-off-clean` | Sign off slides with nothing found | yes |  |  | Sign off, together, the slides whose PHI check found nothing (an empty decision sheet), each as deidentified, as signing each off would. Slides with any finding, not checked, checked under older rules or signed off already are skipped with a reason. A person's to do. |
 | `review.second-look` | Send for a second look | yes |  |  | Record the slide-level decision unsure, with a note for whoever looks next. The PHI status is unchanged. |
 | `review.second-check` | Second check | yes |  |  | Second-check a slide someone else signed off: confirm it, or send it back to its reviewer with a note (the sign-off is withdrawn and the PHI status returns to flagged). A person only, never the signer. |
+| `review.withdraw` | Withdraw PHI sign-off | yes |  |  | Withdraw a slide's PHI sign-off, your own or someone else's, with a reason. The answers stay, the slide waits for a new sign-off (PHI status flagged), and its record keeps both steps. Anyone who may sign off may do this; a person's to do. |
 | `review.make-copy` | Make de-identified copy | yes |  |  | Make a de-identified copy of a signed-off slide (the open one by default) from its reviewer's answers: fields answered strip and anything outside the allowlist left out, label and macro left out unless kept, Redact regions blacked out. The copy is checked again, added to the project as a new slide named deid-&lt;id&gt; with PHI status deidentified, and the original is only read. |
 | `review.note` | Save review note | yes |  |  | Keep a note on the slide for whoever reviews it next (the pair review.note), without deciding anything. The panel saves the note when you leave the box. |
 | `review.show-item` | Show a PHI sheet mark | yes | yes |  | Zoom to a mark on the open slide's PHI decision sheet and select its box. |
@@ -602,7 +607,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `series.agent-marks` | Agent's marks on series | yes |  |  | The outlines an agent put on the open series with series.marks: each with its slice, points and pixel spacing in mm (row, column). Can hide them or take some off. |
 | `series.draw` | Draw on series | yes |  |  | Web viewer: let the person draw one outline or line on the slice shown with the next drag. The page keeps it as a finding. |
 | `series.show-mark` | Go to mark | yes |  |  | Go to the slice a mark given to series.marks is on. |
-| `series.outlines` | Show published outlines | yes |  |  | Outlines stored with the scan (in its folder, or its study in the project's DICOM archive) show by themselves and are listed by series.state with stored: true; this keeps them. It adds what others have marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. Nothing is measured, and nothing is saved. |
+| `series.outlines` | Show published outlines | yes |  |  | Outlines stored with the scan (in its folder, or its study in the project's DICOM archive) show by themselves and are listed by series.state with stored: true; this keeps them. It adds what others have marked on the open series, from their published masks (DICOM Segmentation) and radiotherapy contours (RTSTRUCT). A file shows only on the scan it was drawn on. Returns each one's structures and the slices they are on; status is loading until it has been fetched. On a scan opened from the desktop's data catalog, outlines that only software made (only_software: true) are listed with status waiting and read when series.structure turns them on; nobody drew or corrected them, so say so whenever you report them. Nothing is measured, and nothing is saved. |
 | `series.structure` | Show or go to structure | yes |  |  | Show or hide one structure of the outlines on the scan, published or stored with it, or go to the slice that shows most of it, on whichever series of the study that is. |
 | `series.touch-window` | Touch window/level | yes |  |  | On a touch screen, make one finger set window/level (on) or move through slices (off, the default). |
 | `series.rendered` | Rendered slice | yes | yes |  | A slice as shown with the current window and invert, at its own size: a hash of its 8-bit pixels (to compare builds) and optionally a PNG. |
@@ -652,14 +657,14 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `state.get` | Viewer state | yes | yes |  | The viewer state as JSON: slide, size, pixel size, viewport, visible region, channels, layers, tool, selection, undo labels. |
-| `state.action-log` | Action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
+| `state.action-log` | Read the action log | yes | yes |  | Recent commands with who ran them (user, script or agent), their arguments and results. |
 
 ## `stats`
 
 | Command | Label | Args | Read | Notes | What it does |
 | --- | --- | --- | --- | --- | --- |
 | `stats.scatter` | Scatter points | yes | yes |  | Two measurements of an even sample of the cells, for drawing a scatter plot, with each point's class and whether it is in the cell selection. |
-| `stats.summary` | Summarise cells | yes | yes |  | Statistics of the cells in a scope (slide, view, lens, annotation, selection, population or any query): count, class counts, and per measurement the mean, standard deviation, quantiles, minimum and maximum, optionally per class. |
+| `stats.summary` | Summarise cells | yes | yes |  | Statistics of the cells in a scope (slide, view, lens, annotation, selection, population or any query): count, class counts, and per measurement the mean, standard deviation, quantiles, minimum and maximum, optionally per class. cautions: why the runs that found these cells may have done badly. For an annotation, looked_in: whether cells were looked for in all of it, part (with the share), nowhere, or unsure; null when not known. classified_by: the measurements and thresholds that classes among them were made from. |
 | `stats.histogram` | Histogram of a measurement | yes | yes |  | A histogram of one measurement over a scope, with the selected cells counted separately (highlighted). |
 | `stats.class-means` | Class by measurement means | yes | yes |  | Mean of each measurement per class over a scope, and the same as z-scores across classes: the data of the heatmap plot. |
 | `stats.open-plot` | Open a plot | yes |  |  | Open a linked plot in the Explore panel: a histogram of a measurement, a scatter of two (such as an embedding), or a class by measurement heatmap. Brushing in a plot selects cells everywhere. |
@@ -699,7 +704,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `tools.rectangle` | Rectangle |  |  |  | Rectangle tool: drag a box. |
 | `tools.ellipse` | Ellipse |  |  |  | Ellipse tool: drag a box to fit an ellipse in. |
 | `tools.line` | Line |  |  |  | Line tool: drag a straight line. |
-| `tools.polygon` | Polygon |  |  |  | Polygon tool: click vertices, then double-click or click the first vertex to close; or drag freehand. |
+| `tools.polygon` | Polygon |  |  |  | Polygon tool: click vertices, then double-click, press Enter or click the first vertex to close; or drag freehand. Stopping closes it too, and Undo takes back the last vertex. |
 | `tools.polyline` | Polyline |  |  |  | Polyline tool: click vertices and double-click to finish, or drag freehand. |
 | `tools.brush` | Brush |  |  |  | Brush tool: paint an area; the brush scales with zoom. Hold Alt to erase. Starting inside the selected area adds to it. |
 | `tools.wand` | Wand |  |  |  | Wand tool: like the brush, but grows into nearby pixels of similar colour so it snaps to tissue edges. Hold Alt to erase. |
@@ -754,6 +759,7 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `view.lens` | Channel lens |  |  |  | Show or hide the channel lens: a magnifier under the pointer that shows other channels of the same image. |
 | `view.density-maps` | Show density maps |  |  |  | Show or hide the density maps over the slide. |
 | `view.predictions` | Show predictions |  |  |  | Show or hide all prediction layers (score maps and scored points) on the open slide. |
+| `view.action-log` | Action log |  |  |  | Show what was done in this window since it opened, newest first: by you, by a script or by an agent, and what could not be done. |
 
 ## `work`
 

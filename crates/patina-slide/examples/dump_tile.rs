@@ -9,16 +9,16 @@ fn main() {
     };
     let slide = patina_slide::open(path).expect("open");
     eprintln!("{:#?}", slide.info());
-    let key = patina_core::TileKey::new(
+    let key = patina_types::TileKey::new(
         level.parse().unwrap(),
         col.parse().unwrap(),
         row.parse().unwrap(),
     );
     let tile = pollster::block_on(slide.tile(key)).expect("tile");
     let bytes = match tile.data {
-        patina_core::TileData::Rgba8(px) => px,
-        patina_core::TileData::Channels { planes, .. } => planes.concat(),
-        patina_core::TileData::Encoded { bytes, .. } => bytes,
+        patina_types::TileData::Rgba8(px) => px,
+        patina_types::TileData::Channels { planes, .. } => planes.concat(),
+        patina_types::TileData::Encoded { bytes, .. } => bytes,
     };
     eprintln!("{}x{}, {} bytes", tile.width, tile.height, bytes.len());
     std::fs::write(out, bytes).expect("write");

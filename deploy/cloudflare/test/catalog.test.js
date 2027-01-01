@@ -1,7 +1,7 @@
 // The data catalog on the view-only site: slides from tile packs, the tile
 // server within its monthly limit, and the daily clean-up.
 
-import { counted, filtered, readPicked, writePicked } from "../../../web-shell/src/lib/facets.js";
+import { carried, counted, filtered, readPicked, writePicked } from "../../../web-shell/src/lib/facets.js";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -13,10 +13,10 @@ import { RENDERER, versions } from "../src/renderer.js";
 import { IDLE_MS, USD_PER_SECOND } from "../tiles/cost.js";
 import { imageId, missing, version } from "../scripts/warm-catalog.mjs";
 import { sign } from "../scripts/r2.mjs";
-import { isRun } from "../src/catalog.js";
+import { forgetLists, isRun, scanOutlines } from "../src/catalog.js";
 import { features } from "../src/outlines.js";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -267,6 +267,11 @@ test("requests to R2 are signed as S3 asks", () => {
   assert.match(h.authorization, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
 });
 
+test("a marker is found with or without its hyphen", () => {
+  const items = [{ text: "breast IHC: Ki-67", has: {} }, { text: "breast H&E", has: {} }];
+  for (const words of ["Ki67", "ki-67", "breast KI67"]) assert.equal(filtered(items, words, {}).length, 1, words);
+});
+
 test("catalog filters: alternatives in a group, all groups must hold, live counts", () => {
   const items = [
     { text: "Lung one", has: { stain: ["H&E", "IHC"], organ: ["lung"] } },
@@ -277,9 +282,12 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
   assert.deepEqual(names("", { stain: ["IHC", "Giemsa"], organ: [] }), ["Lung one", "Skin"]);
   assert.deepEqual(names("LUNG", { stain: ["H&E"], organ: ["colon"] }), ["Lung two"]);
   assert.deepEqual(counted(items, "", { stain: ["IHC"], organ: ["skin"] }, ["stain", "organ"]), {
-    stain: [["Giemsa", 1], ["IHC", 0]],
-    organ: [["lung", 1], ["skin", 0]],
+    stain: [["H&E", 0, 2], ["Giemsa", 1, 1], ["IHC", 0, 1]],
+    organ: [["lung", 1, 2], ["colon", 0, 1], ["skin", 0, 1]],
   });
+  // A pick changes counts, not the order or what is offered.
+  const order = (picked) => counted(items, "", picked, ["stain", "organ"]).stain.map(([v]) => v);
+  for (const picked of [{ organ: ["skin"] }, { stain: ["IHC"], organ: ["lung"] }]) assert.deepEqual(order(picked), order({}));
   // A link made with a study's own word finds what it found.
   const part = { text: "x", has: { organ: ["pancreas"] }, published: { organ: "head of pancreas" } };
   assert.equal(filtered([part], "", { organ: ["head of pancreas"] }).length, 1);
@@ -288,7 +296,32 @@ test("catalog filters: alternatives in a group, all groups must hold, live count
   assert.deepEqual(readPicked(writePicked("a b", picked), ["stain", "organ"]), picked);
 });
 
+test("organs and stains picked among the datasets go along to one whose slides carry them", () => {
+  const gtex = { organs: ["skin", "pancreas"], methods: ["H&E"], not_on_slides: [] };
+  const picked = { organ: ["pancreas", "eye"], stain: ["IHC"], type: ["Brightfield"] };
+  assert.equal(carried(gtex, picked), "organ=pancreas");
+  assert.equal(carried(gtex, { stain: ["H&E"] }), "stain=H%26E");
+  assert.equal(carried({ ...gtex, not_on_slides: ["pancreas"] }, picked), "");
+  assert.equal(carried(gtex, { organ: [], stain: [] }), "");
+});
+
 const file = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+test("the outlines published for a scan are those the apps list", async () => {
+  const out = mkdtempSync(join(tmpdir(), "lists-"));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const env = { ASSETS: { fetch: async (r) => new Response(readFileSync(join(out, new URL(r.url).pathname.replace("/catalog-data/", ""))), { headers: { "content-type": "application/json" } }) } };
+  forgetLists();
+  // The same file is held to `of_scan` in crates/patina-catalog/src/outlines.rs.
+  const { scan, outlines } = JSON.parse(file("fixtures/scan-outlines.json"));
+  assert.deepEqual(await scanOutlines(env, scan), { outlines });
+  assert.deepEqual(await scanOutlines(env, "00000000-0000-4000-8000-000000000000"), { outlines: [] });
+  // What may not be used commercially is left out here.
+  const sets = JSON.parse(readFileSync(join(out, "outlines/sets.json"), "utf8"));
+  assert.ok(Object.values(sets).every((s) => /^CC(0| BY) /.test(s.licence)) && !sets.nsclc_radiomics);
+  forgetLists();
+  rmSync(out, { recursive: true });
+});
 
 test("published outlines become the features the apps make of them", () => {
   const out = mkdtempSync(join(tmpdir(), "lists-"));
@@ -305,19 +338,30 @@ test("published outlines become the features the apps make of them", () => {
   const { organ, stain } = read("hcmi-cmdc/facets.json");
   assert.ok(organ.some(([o]) => o === "pancreas") && !organ.some(([o]) => o === "head of pancreas"));
   assert.ok(stain.length);
+  // In the order the page keeps, and what no slide says is not carried along.
+  assert.deepEqual(organ, [...organ].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)));
+  const sets = read("datasets.json").datasets;
+  assert.deepEqual(sets.find((d) => d.id === "camelyon16").not_on_slides.sort(), ["breast", "lymph node"]);
+  for (const d of sets) {
+    const facets = read(`${d.id}/facets.json`);
+    for (const [key, values] of [["organ", d.organs], ["stain", d.methods]])
+      for (const v of values) assert.ok(d.not_on_slides.includes(v) || facets[key].some(([f]) => f === v), `${d.id}: ${v}`);
+  }
   const [head, ...rows] = readFileSync(join(out, "hcmi-cmdc/all.tsv"), "utf8").trimEnd().split("\n").map((l) => l.split("\t"));
   const at = (name) => head.indexOf(name);
   assert.equal(rows.filter((r) => r[at("organs")].split("|").includes("pancreas")).length, organ.find(([o]) => o === "pancreas")[1]);
   assert.ok(rows.some((r) => r[at("organ")] === "head of pancreas" && r[at("organs")] === "pancreas"));
   assert.deepEqual(read("datasets.json").datasets.find((d) => d.id === "xenium-10x").methods, ["DAPI", "Cell segmentation stains", "Multiplex IF"]);
 
-  // Of the Xenium runs, only those prepared for the site.
-  const runs = read("xenium-10x/0.json");
-  assert.deepEqual(runs.length, file("../xenium.tsv").split("\n").filter((l) => l.startsWith("xenium-10x\t")).length);
-  const of = read("datasets.json").datasets.find((d) => d.id === "xenium-10x");
-  assert.equal(of.slides, runs.length);
-  assert.match(of.description, new RegExp(`^${runs.length} of these \\d+ runs open here\\.`));
-  assert.ok(runs.every((r) => isRun(read(`images/${r.image.slice(0, 2)}.json`)[r.image][2])));
+  // Of the Xenium and Visium HD runs, only those prepared for the site.
+  for (const [id, listFile] of [["xenium-10x", "../xenium.tsv"], ["visium-hd-10x", "../visium-hd.tsv"]]) {
+    const runs = read(`${id}/0.json`);
+    assert.deepEqual(runs.length, file(listFile).split("\n").filter((l) => l.startsWith(`${id}\t`)).length);
+    const of = read("datasets.json").datasets.find((d) => d.id === id);
+    assert.equal(of.slides, runs.length);
+    assert.match(of.description, new RegExp(`^${runs.length} of these \\d+ runs open here\\.`));
+    assert.ok(runs.every((r) => isRun(read(`images/${r.image.slice(0, 2)}.json`)[r.image][2])));
+  }
 
   // The scans of a slide's patient, and only those on the list.
   const found = read("cmb-lca/scans.json");
@@ -360,5 +404,24 @@ test("a slide's outlines are read from its dataset when it is opened", async (t)
     answer = bad;
     const r = await ask(IMG);
     assert.deepEqual([r.status, r.headers.get("cache-control")], [503, "no-store"]);
+  }
+});
+
+test("datasets that don't open on the site are listed apart, with why, and none of their slides", (t) => {
+  const out = mkdtempSync(join(tmpdir(), "patina-catalog-"));
+  t.after(() => rmSync(out, { recursive: true }));
+  execFileSync("python3", [fileURLToPath(new URL("../scripts/catalog.py", import.meta.url)), out]);
+  const { datasets, elsewhere } = JSON.parse(readFileSync(join(out, "datasets.json"), "utf8"));
+  const of = (id) => elsewhere.find((d) => d.id === id);
+  assert.deepEqual([of("acrobat").needs, of("acrobat").why], ["download", ["zip"]]);
+  assert.deepEqual([of("nadt-prostate").needs, of("nadt-prostate").why], ["download", ["aspera"]]);
+  // CZI files can't be read in parts, though its rule names no action.
+  assert.equal(of("surgen").needs, "download");
+  assert.deepEqual([of("tiger").needs, of("tiger").why], ["app", ["non-commercial"]]);
+  assert.deepEqual(of("hest-1k").why, ["archive", "non-commercial", "account"]);
+  for (const d of elsewhere) {
+    assert.ok(d.why.length && ["download", "app"].includes(d.needs), d.id);
+    assert.ok(!datasets.some((x) => x.id === d.id), d.id);
+    assert.ok(!existsSync(join(out, d.id)), d.id);
   }
 });

@@ -163,8 +163,8 @@ quit. A crash loses at most that last second.
 
 Annotations use the revision check from Phase 1: a save based on an older
 revision than the stored one is refused rather than overwriting someone
-else's work. Removing a slide from a project, deleting a dataset, project or
-tag, and import conflicts are recorded in the trash (`project.trash` lists
+else's work. Removing a slide from a project or a prediction layer from a
+slide, deleting a dataset, project or tag, and import conflicts are recorded in the trash (`project.trash` lists
 it; in the library view it lists everything).
 
 **Undo** (⌘Z) takes back changes to the open project too: tags, datasets,
@@ -178,7 +178,8 @@ the open project or the library and puts it back. A slide comes back with its
 annotations, cells, notes, tags, values, display settings, datasets and
 registrations; a dataset or a tag comes back on the slides that had it; in the
 library a project comes back with its datasets, though not with what was in its
-own trash. If part of it is gone by now, such as a dataset deleted since,
+own trash. A prediction layer comes back on its slide, still saying who saved
+it and when. If part of it is gone by now, such as a dataset deleted since,
 Patina says what is missing. When a slide has been added again and has other
 annotations by then, the two sets change places instead of one replacing the
 other. A project deleted from a server is kept for its administrator, and does
@@ -200,6 +201,8 @@ it. Channel settings apply only to slides with the same number of channels.
   folders are skipped). An OME-Zarr image counts as one slide, whether its
   folder is named `.zarr` or just holds Zarr metadata (`.zattrs` or
   `zarr.json`); picking a folder or file inside one adds the whole image.
+  Files of CT, MRI and PET scans in the folder stay out, and Patina says how
+  many: open them with File > Open folder.
   Pick a dataset or name a new one and add tags in the same step. Dropping
   files or folders on the browser adds them too. With nothing open, slides
   are added to the library. A file the library already knows is the same
@@ -219,7 +222,9 @@ it. Channel settings apply only to slides with the same number of channels.
   file again replaces the table.
 - **Published patient data:** File > Add published patient data… reads the
   tables that a catalog study published about its patients, now for TCGA and
-  SurGen, and shows their licence and what can't be compared. See
+  SurGen, and shows their licence and what can't be compared. Patient data is
+  kept in a project: for a slide that is open by itself, Patina offers to make
+  one with it. See
   [Patient and sample data](reference/clinical.md).
 - **QuPath projects:** File > Import QuPath project… reads `project.qpproj`
   and adds its images with their names, descriptions, metadata and tags. If

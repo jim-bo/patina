@@ -1,0 +1,25 @@
+[package]
+name = "patina-types"
+description = "Foundational imaging, geometry, tile source, transform and progress types shared across Patina crates. Pure Rust, builds for wasm32."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+pollster.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# Only for the server's OpenAPI description (feature `openapi`).
+utoipa = { version = "6", optional = true }
+
+[features]
+openapi = ["dep:utoipa"]
+
+[lints]
+workspace = true

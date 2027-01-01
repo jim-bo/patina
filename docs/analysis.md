@@ -55,7 +55,17 @@ keeps it (`cautions`):
   how that changes a percentage of positive cells. Nuclei by threshold misses
   many strongly brown nuclei. KongNet doesn't run on immunostains.
 
-Nothing is said for Cellpose-SAM, which was not measured, or when the slide's
+One more is said after a run, beside the count:
+
+- **Clumps.** Nuclei by threshold leaves out a stained area larger than the
+  largest nucleus allowed. When that is over a third of the stained area,
+  nuclei are probably missing from the count. On 38 small public images with marked
+  nuclei ([PanNuke and NuCLS](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/README.md)),
+  19 were over a third: it counted 205 nuclei there and people had marked 796. On
+  the other 19 it counted 417 and people had marked 471. Nuclei missed for
+  another reason, such as pale stain.
+
+Nothing is said for Cellpose-SAM, which was not measured on coarse pixels or immunostains, or when the slide's
 pixel size or stain isn't known.
 
 The limits come from small tests in December 2026. For StarDist, six
@@ -87,6 +97,19 @@ two fields of a marker that also stains cytoplasm:
 
 In all four fields many strongly brown nuclei have no outline either way, so a
 percentage of positive cells from it is not reliable.
+
+### How the methods compare on H&E
+
+On 18 cancers, Patina finds nuclei about as well as the original programs, or better: [the benchmark in one page](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md).
+We can't say which method is best: they are close, and may have learned from some of the patients.
+
+- **Don't use Nuclei by threshold on H&E.** It misses most nuclei, and nearly all
+  where the background is stained too ([issue 924](https://github.com/jim-bo/patina/issues/924)).
+- **KongNet only outlines nuclei that it puts in one of its five types**, so it misses others.
+- **StarDist is the fastest of the three networks:** about 7 seconds for 0.05 mm² on four
+  processor cores, against 13 for KongNet and 55 for Cellpose-SAM.
+- **Check counts by hand** on some fields of your own slides. A density needs an
+  [area too](reference/clinical.md#cells-on-slides).
 
 ### How many nuclei StarDist finds on H&E
 
@@ -175,7 +198,8 @@ nothing is converted beforehand and there is no runtime to install:
   8-pixel patches and readout, read from the PyTorch file. Its outputs match
   PyTorch's to 4e-5 per tile. It is large (300 million parameters): about
   5 s per 256 × 256 tile on 4 cloud cores (PyTorch takes about 1 s there),
-  so a 1 × 1 mm region of 12 µm cells (about 40 tiles) takes a few minutes.
+  so a 1 × 1 mm region of 12 µm cells (about 40 tiles) takes a few minutes. In the
+  benchmark of December 2026 it took longer, about 17 minutes for each mm².
   On macOS, candle uses Apple's Accelerate framework.
 - **KongNet**: an EfficientNetV2-L encoder with six decoders, read from the
   PyTorch file. Its outputs match PyTorch's to 4e-5. On a processor its
@@ -209,6 +233,9 @@ On a computer without a GPU, tell the CUDA build which kind to build for:
 Patina's automated checks have no GPU. It was tried on 25 December
 2026, on an NVIDIA L4 (driver 580) with a public H&E slide, against a
 processor with 8 cores:
+
+(StarDist's time is from before it read H&E at 0.25 µm per pixel. Now it takes about
+2 minutes for each mm² on 4 cores.)
 
 | Step | Same result? | GPU | Processor |
 |---|---|---|---|
@@ -247,7 +274,7 @@ money (at most about $1).
 3. **Detect cells.** A note at the bottom left shows progress with a Cancel button; you can keep
    panning. Cancelling leaves the detections as they were.
 
-Running the same model again over the same region replaces the detections inside it. When another model
+Running the same model again over the same region replaces the detections inside it. If some of them had a class, a message says how many, and its **Undo** brings them back: the new ones have no class until you classify them. When another model
 replaces them, the cells from before are [kept as a set](#several-sets-of-cells-on-a-slide).
 **Clear cells** above the measurement table takes every cell off the slide.
 Undo takes back finding, measuring and clearing cells, with their classes and
@@ -274,8 +301,9 @@ drawing classes.
 StarDist:
 
 - The region is read at the model's pixel size (0.25 µm for H&E, 0.5 µm by
-  default for fluorescence) in 512-pixel tiles with 64 pixels of overlap,
-  reflect-padded at the slide edge as StarDist pads its input.
+  default for fluorescence) in 512-pixel tiles with 64 pixels of overlap.
+  A tile starts and ends with the slide, as StarDist shows its network an image;
+  only what is missing to the network's next size is mirrored.
 - Intensities are normalised once for the whole region (1st to 99.8th
   percentile over all channels, as StarDist's `normalize`) from a
   downsampled read, so tiles agree.
@@ -379,15 +407,28 @@ or a cluster it brings the cells back and leaves the kept set, which you can rem
 Cells from an imported file have no record of where they were looked for. Comparing with them uses all cells of both sets, and the
 card says so. So a set that covers the whole slide has many cells that one of a small region can't have.
 
+A dashed line on the slide is the edge of where cells were looked for. Past it
+none are shown because nobody looked. There is no line when all of the slide was
+searched, or when some cells don't say where they were looked for: cells from a
+file or a dataset, or from an outline deleted since.
+
 ## Classifying and exporting
 
 - **Classify by one measurement** (`detections.classify`): at or above a
   threshold is one class (default Positive), below is another (Negative),
-  as QuPath's single measurement classifier. The layer's details, and **How the
+  as QuPath's single measurement classifier. In the browser the threshold is
+  empty until you set it, and the mean is given only as a guide to the range:
+  it is no cut-off. There the classes are called High and Low until you name
+  them, unless the measurement is of a stain. The panel of a selected outline
+  says under its shares which measurement and threshold they were made from.
+  The layer's details, and **How the
   cells were found** in the browser, name each measurement and cut-off that
   still decides some cells' classes, with how many cells it put in each class,
   who ran it and when. A cell with no value for a measurement keeps the class it
-  had, so more than one can be listed.
+  had, so more than one can be listed. If cells had a class from elsewhere (a
+  model, a file or another measurement), a message says how many had theirs
+  replaced, and its **Undo** brings the classes back. Another threshold for the
+  same measurement replaces nothing but its own classes, and says nothing.
 - **Export CSV** (`detections.export-csv`): one row per object, with
   QuPath's leading columns (Image, Object ID, Object type, Classification,
   Parent, Centroid X/Y µm) and every measurement.
@@ -431,8 +472,8 @@ one is found when its centre is within 3 µm of the label's):
 | F1 score, Epithelial | 0.79 | 0.14 |
 | F1 score, Dead | 0.38 | 0.07 |
 
-The first column is fold 3 of PanNuke. The second is
-[PUMA](https://doi.org/10.5281/zenodo.15050523), whose ten types we read as these five:
+The first column is fold 3 of PanNuke. KongNet learned from images of the same fields, so its scores
+there are likely too high. The second is [PUMA](https://doi.org/10.5281/zenodo.15050523), whose ten types we read as these five:
 tumour as Neoplastic, histiocytes as Inflammatory, endothelium as
 Connective. An F1 score of 1 is perfect, and 0 is never right.
 
@@ -546,16 +587,29 @@ model's bioimage.io package (December 2026, with the network built from the Kera
 
 | Model | Objects (Python / Patina) | Away from the edges: F1, mean IoU | Identical polygons |
 | --- | --- | --- | --- |
-| H&E | 185 / 178 | 1.000, 0.998 | 167 |
-| Fluorescence | 65 / 57 | 1.000, 0.999 | 42 |
+| H&E, probability threshold 0.5 | 254 / 254 | 1.000, 1.000 | 254 |
+| Fluorescence | 65 / 65 | 1.000, 1.000 | 65 |
 
-Away from the image edge (48 px), every nucleus matches and polygons agree to
-1.5 × 10⁻⁵ px. The differences are all within about 40 px of the image edge:
-Python pads the whole image once and predicts it in one pass, while Patina
-treats the edge of a slide the way StarDist treats it (reflect padding and
-no objects centred within 4 px of it) but tiles the image. On a slide the
-region edge is usually inside tissue, where Patina reads real pixels instead
-of padding.
+Every nucleus matches, those cut by the edge of the image too. Until December
+2026 Patina mirrored the image at the edge, and missed nuclei there that StarDist
+finds ([issue 996](https://github.com/jim-bo/patina/issues/996)).
+
+On images that people marked, Patina's F1 at StarDist's own settings is now this
+close to the original program's (StarDist 0.9.2):
+
+| Images | Rule | Original | Patina before | Patina now |
+| --- | --- | --- | --- | --- |
+| PanNuke, 380 images | outline | 0.709 | 0.677 | 0.709 |
+| PUMA, 100 images | outline | 0.860 | 0.846 | 0.860 |
+| NuInsSeg, 115 images | outline | 0.513 | 0.490 | 0.513 |
+| CellBinDB, 99 images | outline | 0.728 | 0.702 | 0.728 |
+| NuCLS, 356 images | centre | 0.784 | 0.810 | 0.789 |
+
+"Outline" counts a nucleus as found when the outlines overlap by at least half,
+"centre" when the centres are within 3 µm. On NuCLS the older version scored
+higher because it left out nuclei at the edge that people hadn't marked. The
+[benchmark](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/README.md)'s own tables are
+from before the change and haven't been made again.
 
 ```sh
 python3 scripts/compare-stardist.py --models ~/patina-models --model stardist-he
@@ -586,10 +640,13 @@ python3 scripts/compare-cellpose.py --models ~/patina-models --channel G --nucle
 
 ### Does KongNet match the original?
 
-Yes. On eight tiles its network's outputs are within 4 × 10⁻⁵ of PyTorch's, on a
+On one tile, yes. On eight tiles its network's outputs are within 4 × 10⁻⁵ of PyTorch's, on a
 processor and on an NVIDIA GPU. Given the same outputs, Patina finds the same 239 nuclei
 as TIAToolbox 2, with the same pixels and types. On PanNuke's fold 3 it scores
 0.83 (F1) for finding nuclei; the authors report 0.84 over all folds.
+Larger images are cut into tiles, and the network's answer depends on where the cuts
+are, in the authors' program too. There the two agree less, at F1 0.78 to 0.89
+([results](https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/details.md#does-patina-give-what-the-original-gives)).
 
 `scripts/score-cell-types.py` makes the scores in
 [the types KongNet gives](#the-types-kongnet-gives):

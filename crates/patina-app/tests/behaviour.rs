@@ -5,11 +5,10 @@
 //! else that changes is a failure. That is how a click that quietly does
 //! more than it says is caught. How to write one: `docs/testing.md`.
 
-mod common;
+use crate::common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::NodeT;
@@ -105,6 +104,10 @@ struct Step {
     /// Press a key, such as `Escape` or `Cmd+Z`.
     #[serde(default)]
     key: Option<String>,
+    /// Type these letters, as from a keyboard: each is a key press that a
+    /// shortcut may take, and its text.
+    #[serde(default, rename = "type")]
+    write: Option<String>,
     /// Drop a file of this path on the window.
     #[serde(default)]
     drop: Option<PathBuf>,
@@ -224,16 +227,24 @@ fn damaged_slide(path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
-fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
-    // Slides at the address of a store, but on this disk: `loc://demo/...`.
-    static STORE: Once = Once::new();
-    STORE.call_once(|| {
-        let text = format!(
-            "[[storage]]\nname = \"demo\"\nkind = \"posix\"\nroot = {:?}\n",
-            repo("guides/slides").canonicalize().unwrap()
-        );
+/// The bundled slides at the address of a store: `loc://demo/...` for the
+/// catalog's behaviours, `loc://codes/...` for names. The stores are the whole
+/// program's, so tests that run together share one set of them.
+pub(crate) fn guide_slides_as_stores() {
+    static STORES: std::sync::Once = std::sync::Once::new();
+    STORES.call_once(|| {
+        let slides = concat!(env!("CARGO_MANIFEST_DIR"), "/../../guides/slides");
+        let slides = std::fs::canonicalize(slides).unwrap();
+        let store =
+            |name| format!("[[storage]]\nname = \"{name}\"\nkind = \"posix\"\nroot = {slides:?}\n");
+        let text = store("demo") + &store("codes");
         patina_slide::locations::set(patina_slide::locations::parse(&text).unwrap());
     });
+}
+
+fn begin(start: Start, size: [f32; 2], agents_ask: bool, dir: &Path) -> App {
+    // Slides at the address of a store, but on this disk: `loc://demo/...`.
+    guide_slides_as_stores();
     let options = StartOptions {
         config_dir: Some(dir.to_owned()),
         // A tiny cell detector, so that no real model is needed.
@@ -309,6 +320,7 @@ fn look(h: &mut App) -> Value {
         "gpu_channel_bytes",
         "channel_stats",
         "cursor",
+        "still_loading",
     ] {
         state.remove(own);
     }
@@ -549,6 +561,19 @@ fn act(h: &mut App, agent: &mut Option<Agent>, s: &Step, before: &Value) -> Resu
     if let Some(name) = &s.key {
         key(h, name)?;
     }
+    if let Some(text) = &s.write {
+        for c in text.chars() {
+            let key = egui::Key::from_name(&c.to_uppercase().to_string());
+            if let Some(key) = key {
+                h.key_down(key);
+            }
+            h.event(egui::Event::Text(c.to_string()));
+            if let Some(key) = key {
+                h.key_up(key);
+            }
+        }
+        h.run_steps(3);
+    }
     if let Some(r) = &s.run {
         let args = serde_json::to_value(&r.args).unwrap();
         let from = if r.agent { Source::Agent } else { Source::User };
@@ -672,13 +697,18 @@ macro_rules! behaviours {
 behaviours! {
     catalog_slide_opens_by_itself
     catalog_slide_is_added_when_asked
+    clinical_catalog_slide_offers_a_project
     file_opens_by_itself
     file_is_added_when_asked
     file_that_fails_leaves_the_slide_open
     compare_click_fills_an_empty_pane
     compare_ends_with_another_patients_slide
+    count_class_of_a_set_says_so
     count_goes_by_the_class_picked
+    count_tap_on_a_dot_counts_nothing_twice
+    count_cell_in_two_classes_says_so
     compare_drag_replaces_the_pane_it_lands_on
+    compare_drag_replaces_the_left_pane
     compare_click_on_a_shown_slide_selects_its_pane
     range_slider_moves_the_handle_held
     nav_places_close_nothing
@@ -687,9 +717,18 @@ behaviours! {
     nav_click_selects_double_click_opens
     nav_strip_click_opens
     note_pin_opens_its_note
+    note_reply_takes_what_you_type
     nav_back_undoes_the_move_only
     nav_back_returns_to_the_task
+    nav_back_returns_to_the_slide_before
+    nav_back_returns_to_the_place_on_the_slide
+    nav_back_brings_both_slides_back
+    project_new_name_takes_what_you_type
+    project_return_creates_it
+    log_opens_from_the_menu
+    log_opens_from_find_anything
     nav_home_title_switches_place
+    nav_home_counts_slides_just_added
     view_stays_where_it_was_put
     view_task_changes_only_the_card
     view_leaving_a_task_puts_its_tool_down
@@ -700,18 +739,23 @@ behaviours! {
     pane_controls_change_their_own_slide
     pane_names_are_the_projects
     undo_brings_back_a_shape
+    undo_takes_back_a_corner
     undo_takes_back_a_tag
     undo_takes_back_found_cells
+    classify_says_which_classes_went
     undo_takes_back_the_last_change
     undo_brings_back_a_deleted_dataset
     undo_brings_back_cleared_cells
     view_escape_clears_picked_cells
+    view_escape_keeps_an_outline_with_an_area
     view_moved_outline_offers_undo
+    view_one_point_of_a_set_moves_and_goes
     nav_opening_the_open_project_closes_nothing
     project_delete_key_asks_to_remove
     undo_takes_back_a_decision_on_a_finding
     undo_menu_names_the_change
     undo_deleting_a_tag_asks_first
+    undo_that_unlocks_says_so
     undo_trash_puts_a_tag_back
     undo_trash_puts_a_slide_back
     undo_deleting_a_dataset_asks_first
@@ -741,12 +785,17 @@ behaviours! {
     compare_two_patients_are_said_before_registering
     compare_registration_can_be_cancelled
     compare_card_says_register
+    compare_unverified_registration_says_so
+    compare_verified_registration_says_so
+    compare_second_pane_offers_the_slides
     compare_comes_back_as_it_was
     project_remove_slides_asks_first
     review_decision_opens_the_next_case
     message_tile_error_goes_with_the_slide
     scan_has_no_slide_tools
     scan_zoom_keys_work
+    visium_hd_run_opens_and_colours_by_gene
+    visium_hd_catalog_runs_are_listed
 }
 
 /// Every file is played, and names a rule of the manual.
@@ -778,6 +827,80 @@ fn every_file_is_played_and_names_a_rule() {
             b.rule
         );
     }
+}
+
+/// Everything on screen that a person could read, and where controls are.
+fn words(h: &App) -> Vec<String> {
+    let all = h.root().children_recursive().map(|n| {
+        let a = n.accesskit_node();
+        let (label, value) = (a.label(), a.value());
+        format!("{:?} {label:?} {value:?} {:?}", a.role(), a.toggled())
+    });
+    all.collect()
+}
+
+/// #1005: whatever Find anything offers does something you see: something
+/// on screen changes, or a message says that there was nothing to change.
+#[test]
+fn everything_find_anything_offers_shows_something() {
+    let mut idle: BTreeSet<&str> = BTreeSet::new();
+    let mut tried: BTreeSet<&str> = BTreeSet::new();
+    for start in [Start::CompareBoth, Start::Multiplex, Start::Nothing] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut h = begin(start, LAPTOP, false, dir.path());
+        for (id, why) in h.state().found_by_search() {
+            // "…" can open the system's own file window, which a test can't
+            // see, and would wait for.
+            let label = h.state().command_label(id);
+            if why.is_some() || label.ends_with('…') || !tried.insert(id) {
+                continue;
+            }
+            // Nothing is downloaded: the models would stay on this computer,
+            // and the other tests find other cells with them.
+            assert_ne!(id, "analysis.download-models", "gigabytes, unasked");
+            if id == "phi.install-models" {
+                continue;
+            }
+            let before = (look(&mut h), words(&h));
+            let told = h.state_mut().run_found(id);
+            h.run_steps(3);
+            if told {
+                assert!(h.state().notice().is_some(), "{id}: no message");
+            } else if (look(&mut h), words(&h)) == before {
+                idle.insert(id);
+            }
+            for _ in 0..2 {
+                key(&mut h, "Escape").unwrap();
+            }
+        }
+    }
+    assert!(idle.is_empty(), "nothing seen after {idle:?}");
+    assert!(tried.len() > 100, "only tried {tried:?}");
+}
+
+/// Found by an agent's try-out of #1005: from another tab, Find anything
+/// removed the slide picked in Slides without a word, and signed off the PHI
+/// review of a slide that wasn't on screen.
+#[test]
+fn find_anything_names_what_it_removes_and_signs_off_only_what_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(Start::Nothing, LAPTOP, false, dir.path());
+    run(&mut h, "project.new", json!({ "name": "Lymph nodes" }));
+    let added = json!({ "paths": ["patina:demo", "patina:demo-multiplex"] });
+    let ids = run(&mut h, "project.add-slides", added)["ids"].clone();
+    let picked = json!({ "slides": [ids[0]] });
+    run(&mut h, "project.select", picked);
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    let found = h.state().found_by_search();
+    let sign_off = found.iter().find(|(id, _)| *id == "review.sign-off");
+    let why = sign_off.unwrap().1.as_deref();
+    assert_eq!(why, Some("Go to the slide first (Viewer)"));
+    assert!(h.state_mut().run_found("project.remove-slides"));
+    h.run_steps(3);
+    let said = h.state().notice().unwrap().to_owned();
+    assert!(said.contains("Demo slide"), "{said}");
+    assert_eq!(run(&mut h, "project.list-slides", json!({}))["count"], 1);
 }
 
 /// MSG-5: the card about tiles that can't be read keeps its place while they

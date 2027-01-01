@@ -1,6 +1,6 @@
 # Comparing slides: panes, registration, overlays and the lens
 
-Phase 7 lets you look at several slides at once and line them up: an H&E
+Compare lets you look at several slides at once and line them up: an H&E
 beside its IHC or multiplex section, two channel sets of one image, or a
 re-scan. Panes move together through a link; a registration says exactly how
 one slide's pixels map onto another's; a registered slide can be drawn over
@@ -61,6 +61,10 @@ drives; the others follow, so there are no feedback loops):
 | Offset | `compare.link-offset` | Physical plus each pane's hand-set offset: nudge a pane into place (`compare.nudge {"pane": 1, "dx_um": 20}`), then move them together |
 | Registered | `compare.link-registered` | Through the project's registrations: the follower centres on the matching point, at the matching scale. Pairs with no registration fall back to physical, and the pane header says so |
 
+A slide can end before the position the other one shows, when one is smaller.
+It then stays at its edge, and its header says "This slide does not reach the
+other's position" (`ran_out` in `compare.state`).
+
 **Shared cursor** (`compare.link {"cursor": true}`) draws the pointer's
 matching position in every other pane. Each pane's header shows its slide,
 the link mode and, when registered, how far to trust it.
@@ -116,7 +120,10 @@ Three ways to make one:
   bottom left (`registration.cancel`); a cancelled one saves nothing. When the slides cannot be matched
   the deformable step is not run, as it would warp tissue into a convincing
   wrong answer; `"continue_anyway": true` runs it all the same, and the
-  result stays failed. See below for how it works.
+  result stays failed. When it ends, a message says how it went. For one that
+  isn't verified, or failed, the message stays until you close it. The Compare
+  card keeps the result under the buttons, with **Check registrations…** to look
+  at it. Only a verified one links the panes by itself. See below for how it works.
 - **Import.** `registration.import` reads landmark CSVs
   (`moving_x,moving_y,fixed_x,fixed_y`, level-0 pixels, as written by
   `scripts/make-registration-pairs.py`) and Patina's own JSON (a transform or
@@ -168,8 +175,9 @@ Each pair has one picture, drawn in the background from the slides themselves:
   magenta and of the second, moved onto it, in green. Where they agree they are
   white, so a tear, a missing piece or the wrong slide shows at once.
 - **Left, small:** each slide alone. The dots are the places checked: blue
-  within 5 µm, yellow within 30 µm, red further off, a ring where nothing
-  matched.
+  within 5 µm, yellow within 30 µm, red further off, a ring where no match was
+  found. The words under the picture count each colour. A match found far off is
+  not a good sign: it is a place where the slides are apart.
 - **Right:** four places up close, picked by rule and not for looks. The first
   is the worst match, the second a place with no match if there is one, and the
   others are spread out. Click one to open both slides there.

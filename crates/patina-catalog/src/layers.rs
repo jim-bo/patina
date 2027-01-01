@@ -18,6 +18,12 @@
 //! to become annotations instead: each annotation group's label is then the
 //! published class of its shapes (the bone marrow cell types).
 //!
+//! A layer table can also name files on another site: `from` is what comes
+//! before each `series`, such as `https://host/records/1/files/` for a file in
+//! a zip archive there (`BLCA.zip#BLCA/<slide>.csv`). The tumour outlines drawn
+//! on TCGA slides come this way, as QuPath's points in CSV
+//! (`format = "outline-csv"`, see [`read_outline_csv`]).
+//!
 //! A per-cell table (`format = "cell-table"`, role `cells`) becomes
 //! detections too: one row per cell in the layout MCMICRO's quantification
 //! writes (`CellID`, a mean intensity column per marker, `X_centroid`,
@@ -52,7 +58,12 @@ pub struct Layer {
     /// module notes); empty when the files are in the lock.
     #[serde(default)]
     pub table: String,
+    /// What comes before a layer table's `series` to make a file's address;
+    /// empty for a folder of the Imaging Data Commons.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
     /// The files' format: `asap-xml` (ASAP / CAMELYON), `geojson`,
+    /// `outline-csv` (points of outlines drawn in QuPath),
     /// `dicom-ann` (DICOM bulk annotations) or `cell-table` (an MCMICRO
     /// per-cell CSV).
     pub format: String,
@@ -91,7 +102,13 @@ fn annotations() -> String {
 }
 
 /// The formats a layer may use.
-pub const FORMATS: &[&str] = &["asap-xml", "geojson", "dicom-ann", "cell-table"];
+pub const FORMATS: &[&str] = &[
+    "asap-xml",
+    "geojson",
+    "outline-csv",
+    "dicom-ann",
+    "cell-table",
+];
 
 impl Layer {
     pub(crate) fn check(&self, entry: &str) -> Result<(), String> {
@@ -123,6 +140,16 @@ impl Layer {
                 self.format,
                 may.join(" or "),
                 self.becomes
+            ));
+        }
+        if !self.from.is_empty()
+            && (self.table.is_empty()
+                || self.format == "dicom-ann"
+                || !(self.from.starts_with("https://") || self.from.starts_with("aspera://")))
+        {
+            return Err(format!(
+                "{entry}/{}: from is an https or aspera address, for a layer table of files",
+                self.id
             ));
         }
         if !self.table.is_empty() {
@@ -172,10 +199,19 @@ impl Layer {
 
     fn table_row(&self, t: &crate::table::SlideTable, r: &[String]) -> LockRow {
         let series = t.get(r, "series");
+        let (key, url) = if self.from.is_empty() {
+            (
+                format!("{series}/"),
+                format!("s3://idc-open-data/{series}/"),
+            )
+        } else {
+            (series.to_owned(), format!("{}{series}", self.from))
+        };
         LockRow {
-            key: format!("{series}/"),
-            url: format!("s3://idc-open-data/{series}/"),
+            key,
+            url,
             size: t.get(r, "size").parse().unwrap_or(0),
+            kept: 0,
             checksum: String::new(),
             case: t.get(r, "case").to_owned(),
             slide: t.get(r, "slide").to_owned(),
@@ -187,8 +223,9 @@ impl Layer {
         }
     }
 
-    /// The layer table's rows as lock rows: each an IDC series folder,
-    /// fetched (not streamed) and checked by the size the table gives.
+    /// The layer table's rows as lock rows: each an IDC series folder or a
+    /// file at `from`, fetched (not streamed) and checked by the size the
+    /// table gives.
     pub fn table_rows(&self) -> Vec<LockRow> {
         let Ok(t) = crate::table::layer_table(&self.table) else {
             return Vec::new();
@@ -309,6 +346,7 @@ impl Layer {
         match self.format.as_str() {
             "asap-xml" => read_asap(text),
             "geojson" => read_geojson(text),
+            "outline-csv" => read_outline_csv(text),
             f => Err(format!("{f} is not a text format")),
         }
     }
@@ -476,6 +514,176 @@ fn read_geojson(text: &str) -> Result<Vec<LayerShape>, String> {
         .collect())
 }
 
+/// Outlines of tumour as points in CSV, exported from QuPath (Loeffler and
+/// Kather's of TCGA slides): each shape starts with the line `X_base, Y_base`,
+/// and each line after it is a point in level-0 pixels.
+///
+/// The files say neither where one ring of a shape ends and the next begins,
+/// nor which shapes are the square tiles QuPath cut from an outline and saved
+/// beside it. So a ring ends where the next point is far off while the ring is
+/// nearly back at its start, and tiles, all squares of one size with cut ones
+/// at the edge, are left out, and so are slivers. scripts/make-tumour-outline-tables.py reads
+/// every file the same way and lists only those whose rings cover what their
+/// tiles do.
+pub fn read_outline_csv(text: &str) -> Result<Vec<LayerShape>, String> {
+    let mut shapes: Vec<Vec<[f64; 2]>> = Vec::new();
+    for (k, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with("X_base") {
+            shapes.push(Vec::new());
+            continue;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        let point = line
+            .split_once(',')
+            .and_then(|(x, y)| Some([x.trim().parse().ok()?, y.trim().parse().ok()?]))
+            .filter(|p: &[f64; 2]| p.iter().all(|v| v.is_finite()));
+        match (shapes.last_mut(), point) {
+            (Some(s), Some(p)) => s.push(p),
+            (None, _) => return Err("not outlines in CSV: no X_base, Y_base line".into()),
+            (_, None) => return Err(format!("line {}: not a point", k + 1)),
+        }
+    }
+    let size = |s: &[[f64; 2]]| {
+        let side = |i: usize| {
+            let (lo, hi) = s
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[i]), b.max(p[i])));
+            hi - lo
+        };
+        [side(0), side(1)]
+    };
+    let mut squares: std::collections::BTreeMap<i64, usize> = Default::default();
+    for s in &shapes {
+        let [w, h] = size(s);
+        if distinct(s) == 4 && (w - h).abs() < 2.0 {
+            *squares.entry(w.round() as i64).or_default() += 1;
+        }
+    }
+    // The size most tiles have, if there are any.
+    let tile = squares
+        .into_iter()
+        .filter(|(_, n)| *n >= 5)
+        .max_by_key(|(_, n)| *n)
+        .map(|(w, _)| w as f64 + 2.0);
+    let mut out = Vec::new();
+    for s in &shapes {
+        let [w, h] = size(s);
+        if tile.is_some_and(|t| w.max(h) <= t) {
+            continue;
+        }
+        for polygon in nested(rings(s)) {
+            if area(&polygon[0]) < SPECK {
+                continue;
+            }
+            out.push(LayerShape {
+                name: None,
+                group: Some("Tumor".into()),
+                geometry: json!({"type": "Polygon", "coordinates": polygon}),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Pieces of an outline smaller than this many level-0 pixels, a few cells, are
+/// left over from cutting it: they are left out.
+const SPECK: f64 = 16_000.0;
+
+/// So are those smaller than this part of the largest ring of their shape.
+const LEFTOVER: f64 = 0.01;
+
+/// The area of a ring, closed or not.
+fn area(ring: &[[f64; 2]]) -> f64 {
+    let closing: f64 = match (ring.last(), ring.first()) {
+        (Some(a), Some(b)) => a[0] * b[1] - b[0] * a[1],
+        _ => 0.0,
+    };
+    let twice: f64 = ring
+        .windows(2)
+        .map(|w| w[0][0] * w[1][1] - w[1][0] * w[0][1])
+        .sum();
+    (twice + closing).abs() / 2.0
+}
+
+/// How many different points there are, up to five.
+fn distinct(s: &[[f64; 2]]) -> usize {
+    let mut seen: Vec<[f64; 2]> = Vec::new();
+    for p in s {
+        if !seen.contains(p) {
+            seen.push(*p);
+            if seen.len() == 5 {
+                break;
+            }
+        }
+    }
+    seen.len()
+}
+
+/// The rings of one shape of an outline file (see [`read_outline_csv`]).
+fn rings(s: &[[f64; 2]]) -> Vec<Vec<[f64; 2]>> {
+    let far = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let steps: Vec<f64> = s.windows(2).map(|w| far(w[0], w[1])).collect();
+    let mut sorted = steps.clone();
+    sorted.sort_by(f64::total_cmp);
+    let usual = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
+    let mut out = Vec::new();
+    let mut from = 0;
+    for (k, step) in steps.iter().enumerate() {
+        let back = far(s[k], s[from]).max(1.0);
+        if *step > 4.0 * back && *step > 2.0 * usual && distinct(&s[from..=k]) >= 3 {
+            out.push(s[from..=k].to_vec());
+            from = k + 1;
+        }
+    }
+    out.push(s[from..].to_vec());
+    // Cutting an outline leaves slivers, which would be listed as tumours.
+    let most = out.iter().map(|r| area(r)).fold(0.0, f64::max);
+    out.retain(|r| distinct(r) >= 3 && area(r) >= LEFTOVER * most);
+    for r in &mut out {
+        r.dedup();
+        if r.first() != r.last() {
+            r.push(r[0]);
+        }
+    }
+    out
+}
+
+/// Rings as polygons: one inside another is a hole in it, and one inside that
+/// hole a polygon again.
+fn nested(rings: Vec<Vec<[f64; 2]>>) -> Vec<Vec<Vec<[f64; 2]>>> {
+    let holds = |ring: &[[f64; 2]], [x, y]: [f64; 2]| {
+        ring.windows(2).fold(false, |inside, w| {
+            let ([x1, y1], [x2, y2]) = (w[0], w[1]);
+            inside ^ ((y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1)
+        })
+    };
+    let around: Vec<Vec<usize>> = rings
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            (0..rings.len())
+                .filter(|&j| j != i && holds(&rings[j], r[0]))
+                .collect()
+        })
+        .collect();
+    let outer = |i: usize| around[i].len().is_multiple_of(2);
+    (0..rings.len())
+        .filter(|&i| outer(i))
+        .map(|i| {
+            let holes = (0..rings.len()).filter(|&j| {
+                !outer(j) && around[j].contains(&i) && around[j].len() == around[i].len() + 1
+            });
+            std::iter::once(i)
+                .chain(holes)
+                .map(|j| rings[j].clone())
+                .collect()
+        })
+        .collect()
+}
+
 /// Detections read from a layer file: the measurement columns, and each
 /// detection with its values in that order.
 pub type DetectionRows = (Vec<String>, Vec<(patina_core::Detection, Vec<f32>)>);
@@ -602,6 +810,53 @@ mod tests {
 
     /// The details the app shows: the layer's own citation where it has
     /// one (TCGA nuclei), else the dataset's; licence likewise.
+    /// A shape of two rings, one with a hole, and the tiles cut from it.
+    #[test]
+    fn outlines_in_csv_drop_tiles_and_split_rings() {
+        let square = |x: f64, y: f64, s: f64, n: usize| {
+            let side = |a: [f64; 2], b: [f64; 2]| {
+                (0..n).map(move |i| {
+                    let t = i as f64 / n as f64;
+                    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+                })
+            };
+            let c = [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+            (0..4)
+                .flat_map(|i| side(c[i], c[(i + 1) % 4]))
+                .collect::<Vec<_>>()
+        };
+        let mut shapes = vec![
+            [
+                square(0.0, 0.0, 1000.0, 20),
+                square(400.0, 400.0, 200.0, 5),
+                square(9000.0, 9000.0, 600.0, 20),
+            ]
+            .concat(),
+        ];
+        shapes.extend((0..6).map(|i| square(100.0 * f64::from(i), 0.0, 100.0, 1)));
+        let text: String = shapes
+            .iter()
+            .flat_map(|s| {
+                let points = s.iter().map(|p| format!("{}, {}\n", p[0], p[1]));
+                std::iter::once("X_base, Y_base\n".to_owned()).chain(points)
+            })
+            .collect();
+        let got = read_outline_csv(&text).unwrap();
+        let rings: Vec<usize> = got
+            .iter()
+            .map(|s| s.geometry["coordinates"].as_array().unwrap().len())
+            .collect();
+        assert_eq!(rings, [2, 1], "the hole goes with its outline: {got:?}");
+        assert_eq!(got[0].group.as_deref(), Some("Tumor"));
+        assert_eq!(
+            got[1].geometry["coordinates"][0][0],
+            json!([9000.0, 9000.0])
+        );
+        assert!(read_outline_csv("1, 2\n").is_err());
+        assert!(read_outline_csv("X_base, Y_base\n1; 2\n").is_err());
+        assert!(read_outline_csv("X_base, Y_base\n").unwrap().is_empty());
+    }
+
     #[test]
     fn info_takes_the_dataset_s_licence_and_citation_where_the_layer_has_none() {
         let all = crate::builtin();
@@ -845,7 +1100,7 @@ mod tests {
                 continue;
             };
             assert!(l.on_request, "{}: hundreds of GB must be asked for", e.id);
-            assert!(e.usual_layers().is_empty());
+            assert!(!e.usual_layers().iter().any(|l| l.id == "nuclei"));
             let nuclei = crate::table::layer_table(&l.table).unwrap();
             let by_series: std::collections::HashMap<&str, &Vec<String>> = images
                 .rows

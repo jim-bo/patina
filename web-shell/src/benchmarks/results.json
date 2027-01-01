@@ -1,0 +1,2793 @@
+{
+ "note": "Made by evidence/build.py. Change evidence/benchmarks.toml or the scores, not this file.",
+ "types": [
+  {
+   "id": "he",
+   "name": "H&E slides",
+   "image": "t-he.jpg",
+   "tasks": [
+    "nuclei",
+    "celltypes",
+    "tissue",
+    "qc",
+    "align",
+    "outcome",
+    "writing",
+    "nodes"
+   ],
+   "marks": {
+    "nuclei": "tested",
+    "celltypes": "tested",
+    "tissue": "tested",
+    "qc": "tested",
+    "align": "tried",
+    "outcome": "tested",
+    "writing": "tried",
+    "nodes": "tried"
+   }
+  },
+  {
+   "id": "ihc",
+   "name": "Immunostains",
+   "image": "t-ihc.jpg",
+   "tasks": [
+    "ihc",
+    "align",
+    "writing",
+    "distances"
+   ],
+   "picture": "Ki-67 on a lymphoma, CGCI-HTMCP-DLBCL, CC BY 4.0.",
+   "marks": {
+    "ihc": "gap",
+    "align": "gap",
+    "writing": "gap",
+    "distances": "same"
+   }
+  },
+  {
+   "id": "mx",
+   "name": "Multiplex IF",
+   "image": "t-mx.jpg",
+   "tasks": [
+    "mxqc",
+    "mxnuclei",
+    "align",
+    "writing",
+    "distances"
+   ],
+   "picture": "pancreas, Domanskyi 2025, CC BY 4.0.",
+   "marks": {
+    "mxqc": "tried",
+    "mxnuclei": "same",
+    "align": "tried",
+    "writing": "tried",
+    "distances": "same"
+   }
+  },
+  {
+   "id": "xen",
+   "name": "Spatial transcriptomics",
+   "image": "t-xen.jpg",
+   "tasks": [
+    "distances",
+    "hoods",
+    "xencells"
+   ],
+   "picture": "breast, coloured by EPCAM, 10x Genomics, CC BY 4.0.",
+   "marks": {
+    "distances": "same",
+    "hoods": "same",
+    "xencells": "gap"
+   }
+  },
+  {
+   "id": "ct",
+   "name": "CT",
+   "image": "t-ct.jpg",
+   "tasks": [
+    "anatomy",
+    "features"
+   ],
+   "picture": "StageII-Colorectal-CT, CC BY 4.0.",
+   "marks": {
+    "anatomy": "tested",
+    "features": "same"
+   }
+  },
+  {
+   "id": "mr",
+   "name": "MRI",
+   "image": "t-mr.jpg",
+   "tasks": [
+    "mr"
+   ],
+   "picture": "T2-weighted MRI of the prostate, PROSTATE-DIAGNOSIS, CC BY 3.0.",
+   "marks": {
+    "mr": "none"
+   }
+  },
+  {
+   "id": "pet",
+   "name": "PET",
+   "image": "t-pet.jpg",
+   "tasks": [
+    "pet"
+   ],
+   "picture": "FDG PET, ACRIN-NSCLC-FDG-PET, CC BY 3.0.",
+   "marks": {
+    "pet": "none"
+   }
+  }
+ ],
+ "tasks": {
+  "nuclei": {
+   "type": "he",
+   "name": "Nucleus detection",
+   "line": "F1 0.74–0.89 for three methods in 14 organs. Recall 62–84%, precision 78–97%. Possible training overlap for KongNet and Cellpose-SAM, confirmed on PanNuke.",
+   "title": "Nucleus detection on H&E",
+   "lead": "Three methods scored against annotated nuclei in 1,546 images from 14 organs. Within Pan-Cancer-Nuclei-Seg, F1 is lowest in colorectal adenocarcinoma.",
+   "chart": "F1 by organ",
+   "axis": "F1 for nuclei matched by centroid within 3 µm. Lines: 95% CI, bootstrapped by patient. Compare organs only within one dataset, because annotation protocols differ.",
+   "watch": [
+    "This scores detection, not segmentation. At an overlap (IoU) of at least 0.5, F1 on Pan-Cancer-Nuclei-Seg is 0.76 for Cellpose-SAM and StarDist and 0.65 for KongNet.",
+    "Counts are biased, and by a different amount in each tissue. Count some fields of your own slides by hand before you report a density.",
+    "Interobserver agreement on Pan-Cancer-Nuclei-Seg: F1 0.87 between three students on 27 images.",
+    "The reference annotations of Pan-Cancer-Nuclei-Seg are a network’s outlines, corrected by students and reviewed by two pathologists. That may favour automated methods.",
+    "StarDist scores higher in Patina than the original program (0.82 against 0.70 on Pan-Cancer-Nuclei-Seg), because Patina ships other settings. At the original settings both score 0.70.",
+    "Training overlap: PanNuke doesn’t name its patients, so nobody can rule it out for KongNet and Cellpose-SAM on other TCGA images. Patients known to be in a training set were left out. on PanNuke it is confirmed: about 90% of its test images border a training image.",
+    "Resolution: StarDist needs 1 µm per pixel or finer, KongNet 0.5.",
+    "Don’t use “Nuclei by threshold” on H&E: its recall was 18–48%."
+   ],
+   "how": "Datasets: Pan-Cancer-Nuclei-Seg (14 TCGA studies), PUMA, NuCLS, PanNuke, and OCELOT by Lunit. The outlines in the pictures were drawn on 31 December 2026.",
+   "state": "tested",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/README.md",
+    "https://github.com/jim-bo/patina/blob/main/e2e/nuclei-benchmark/results/details.md",
+    "https://github.com/jim-bo/patina/blob/main/docs/analysis.md"
+   ]
+  },
+  "celltypes": {
+   "type": "he",
+   "name": "Nucleus classification",
+   "line": "External test on melanoma: 69% of detected nuclei given the correct class. F1 0.65 for tumour nuclei, 0.14 for epithelial. It can call whole tumour glands connective tissue.",
+   "title": "Nucleus classification on H&E",
+   "lead": "KongNet assigns each nucleus one of five classes. In the external test, on melanoma, 69% of detected nuclei got the correct class. Epithelial and dead nuclei were mostly wrong.",
+   "chart": "F1 by class, external test, 205 melanoma images",
+   "axis": "F1 for detection and class together.",
+   "watch": [
+    "Accuracy by organ comes from PanNuke, and KongNet was trained on other PanNuke images. Expect lower accuracy on your own slides.",
+    "Accuracy varies between images: over 90% of tumour nuclei were called tumour in 79 melanoma images, and under half in 61.",
+    "It can call whole tumour glands connective tissue. The authors’ own network does the same.",
+    "“Neoplastic” doesn’t mean malignant, and a slide without neoplastic nuclei is not shown to be free of tumour."
+   ],
+   "how": "Dataset: PUMA, 205 images, with its ten classes mapped to these five. “Dead” is the dataset’s name for necrotic and apoptotic nuclei.",
+   "state": "tested",
+   "rows": [
+    {
+     "name": "Tumour",
+     "note": "“Neoplastic”",
+     "text": "0.65",
+     "value": 0.65
+    },
+    {
+     "name": "Inflammatory",
+     "text": "0.68",
+     "value": 0.68
+    },
+    {
+     "name": "Connective",
+     "note": "stromal",
+     "text": "0.30",
+     "value": 0.3
+    },
+    {
+     "name": "Epithelial",
+     "text": "0.14",
+     "value": 0.14
+    },
+    {
+     "name": "Dead",
+     "note": "necrotic, apoptotic",
+     "text": "0.07",
+     "value": 0.07
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/analysis.md"
+   ]
+  },
+  "tissue": {
+   "type": "he",
+   "name": "Tissue segmentation",
+   "line": "Breast cancer only. Dice 0.78 for tumour, 0.76 for stroma, 0.57 for immune cells, 0.47 for necrosis.",
+   "title": "Tissue segmentation on H&E",
+   "lead": "Segments tumour, stroma, immune infiltrate and necrosis. Evaluated on breast cancer from six hospitals. Over half of what it calls necrosis is something else.",
+   "chart": "Dice against expert annotations, 45 breast cancer slides",
+   "axis": "In brackets: 95% CI.",
+   "image": {
+    "file": "tissue.jpg",
+    "alt": "Breast cancer with tumour in red, stroma in green and necrosis in blue",
+    "caption": "Red: tumour. Green: stroma. Blue: necrosis. Not the scored version: this picture is from a later one, trained with more annotations. TCGA-BRCA, CC BY 3.0."
+   },
+   "watch": [
+    "Trained on breast cancer only. Not evaluated on any other tumour type.",
+    "You can train it on your own slides, with any classes you annotate."
+   ],
+   "how": "Dataset: BCSS (Amgad 2019). None of the six hospitals gave a slide for training.",
+   "state": "tested",
+   "rows": [
+    {
+     "name": "Tumour",
+     "text": "0.78 (0.74 to 0.81)",
+     "value": 0.78
+    },
+    {
+     "name": "Stroma",
+     "text": "0.76 (0.70 to 0.81)",
+     "value": 0.76
+    },
+    {
+     "name": "Immune cells",
+     "text": "0.57 (0.52 to 0.62)",
+     "value": 0.57
+    },
+    {
+     "name": "Necrosis",
+     "text": "0.47 (0.32 to 0.56)",
+     "value": 0.47
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/pixel-classifier.md"
+   ]
+  },
+  "qc": {
+   "type": "he",
+   "name": "Slide quality control",
+   "line": "Finds 53% of the out-of-focus area and 16% of the tissue fold area. Precision 84% and 99%.",
+   "title": "Slide quality control on H&E",
+   "lead": "Outlines out-of-focus areas and tissue folds. High precision, low recall: a slide with nothing outlined can still have artefacts.",
+   "chart": "Recall by area, 281 cases",
+   "axis": "Reference: artefacts annotated by people at other laboratories.",
+   "image": {
+    "file": "qc.jpg",
+    "alt": "Heart muscle with a pen line, a fold and blur drawn on",
+    "caption": "Synthetic artefacts: pen, a fold and blur. It finds nearly all of these, and far fewer real ones. GTEx, CC BY 4.0."
+   },
+   "watch": [
+    "It doesn’t look for air bubbles, dust, tears, or pale or dark staining.",
+    "Small out-of-focus patches are mostly missed.",
+    "Synthetic artefacts are easier: it found 63 of 64 blurs, all 24 folds and all 32 pen marks."
+   ],
+   "how": "Dataset: GrandQC.",
+   "state": "tested",
+   "rows": [
+    {
+     "name": "Out of focus",
+     "note": "precision 84%",
+     "text": "53%",
+     "value": 0.53
+    },
+    {
+     "name": "Tissue folds",
+     "note": "precision 99%",
+     "text": "16%",
+     "value": 0.16
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/slide-qc-evidence.md"
+   ]
+  },
+  "align": {
+   "type": "he",
+   "name": "Slide registration",
+   "line": "Serial sections not evaluated yet. On synthetic pairs, median error 1.3 µm, but 2 of 5 torn slides failed.",
+   "title": "Slide registration",
+   "lead": "Accurate on synthetic deformations, except torn tissue. Serial sections, and H&E to IHC on real tissue, have not been evaluated yet.",
+   "chart": "Pairs registered to within 25 µm",
+   "axis": "A pair counts when 90% of its landmarks are within 25 µm. That is enough to match regions, not single cells. Synthetic pairs have a known answer.",
+   "watch": [
+    "Torn tissue: after the rigid step, one half can be up to 800 µm off.",
+    "In an earlier run, Patina’s own error estimate held in 48 of 52 pairs.",
+    "On the synthetic pairs, Patina verified only 12 of 40 of its own results. Check the others by eye.",
+    "It refuses a pair that it can’t register. Then you can place landmarks yourself."
+   ],
+   "reported": [
+    {
+     "text": "The method follows VALIS (Gatenbee 2023), with other features and its own check of the result.",
+     "by": "Reported in a paper, 10.1038/s41467-023-40218-9."
+    }
+   ],
+   "lines": {
+    "ihc": "H&E to IHC has not been evaluated yet.",
+    "mx": "Synthetic deformations only, a few patients. H&E to multiplex on serial sections has not been evaluated yet."
+   },
+   "state": "tried",
+   "rows": [
+    {
+     "name": "Serial sections, H&E and IHC",
+     "group": "Real pairs",
+     "text": "Not evaluated"
+    },
+    {
+     "name": "Same section, restained",
+     "group": "Real pairs",
+     "text": "Not evaluated"
+    },
+    {
+     "name": "Rotation",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Different pixel size",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Mild deformation",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Strong deformation",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Tissue tear",
+     "group": "Synthetic pairs",
+     "value": 0.6,
+     "text": "3 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Stain colour change",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Out of focus",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Multiplex",
+     "group": "Synthetic pairs",
+     "value": 1.0,
+     "text": "5 of 5 within 25 µm",
+     "note": "5 patients",
+     "early": true
+    },
+    {
+     "name": "Unrelated slides",
+     "group": "Mismatched pairs, to be rejected",
+     "value": 1.0,
+     "text": "40 of 40 rejected",
+     "note": "40 pairs"
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/e2e/registration-benchmark/README.md",
+    "https://github.com/jim-bo/patina/blob/main/planning/designs/registration-benchmark-v2.md"
+   ]
+  },
+  "outcome": {
+   "type": "he",
+   "name": "MSI prediction",
+   "line": "Colorectal cancer. AUROC 0.95, but specificity only 19% at the trained cut-off.",
+   "title": "MSI prediction from H&E",
+   "lead": "Predicts microsatellite instability (MSI) in colorectal cancer. Discrimination was high in an external cohort, but the trained cut-off did not transfer: specificity was 19%.",
+   "chart": "At the trained cut-off, 105 CPTAC patients",
+   "axis": "AUROC 0.95 (95% CI 0.90 to 0.99).",
+   "watch": [
+    "Set the cut-off again with known cases of your own site before you use it. Ten MSI-H cases give an imprecise cut-off.",
+    "It runs on the command line only.",
+    "Not a replacement for MMR immunohistochemistry or PCR.",
+    "Each new target needs its own training and its own external test."
+   ],
+   "how": "Trained on TCGA and tested on CPTAC. CPTAC was opened a second time to try other cut-offs, and those results are not shown here.",
+   "state": "tested",
+   "rows": [
+    {
+     "name": "Sensitivity",
+     "note": "MSI-H",
+     "text": "100% (24 of 24)",
+     "value": 1.0
+    },
+    {
+     "name": "Specificity",
+     "note": "no MSI-H",
+     "text": "19% (15 of 81)",
+     "value": 0.19
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/slide-prediction.md"
+   ]
+  },
+  "writing": {
+   "type": "he",
+   "name": "Handwriting and label text",
+   "line": "Synthetic writing, for PHI review: found on 129 of 143 brightfield slides.",
+   "title": "Handwriting and label text on slides",
+   "lead": "Points a reviewer to writing that could identify a patient (PHI). Only a person can sign a slide off.",
+   "chart": "Slides flagged for writing",
+   "axis": "All writing is synthetic, drawn on public slides.",
+   "watch": [
+    "Red marker on multiplex slides is missed, and so is most writing on the back of one."
+   ],
+   "how": "The rules were fixed before the test.",
+   "lines": {
+    "ihc": "Not evaluated on immunostains.",
+    "mx": "Synthetic writing: black marker 12 of 12 slides, red marker 0 of 12."
+   },
+   "state": "tried",
+   "rows": [
+    {
+     "name": "Brightfield",
+     "note": "143 slides",
+     "text": "129 of 143. 11 more called a pen mark, 3 missed",
+     "value": 0.9021
+    },
+    {
+     "name": "Multiplex, black",
+     "note": "12 slides",
+     "text": "12 of 12",
+     "value": 1.0
+    },
+    {
+     "name": "Multiplex, red",
+     "note": "12 slides",
+     "text": "0 of 12",
+     "value": 0.0
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/phi-evidence.md"
+   ]
+  },
+  "nodes": {
+   "type": "he",
+   "name": "Lymph node metastasis",
+   "line": "Two slides only. Does not separate the slide with a metastasis from the one without.",
+   "title": "Lymph node metastasis detection",
+   "lead": "Tried on two slides. It gave as many high scores on the slide without a metastasis as on the one with it.",
+   "chart": "High-scoring patches on two slides",
+   "axis": "Patches of the slide that scored high.",
+   "watch": [
+    "The slide with a metastasis had 41 more high scores outside it. The slide without one had 39.",
+    "Don’t use it to say whether a slide has a metastasis."
+   ],
+   "how": "Slides: CAMELYON16.",
+   "state": "tried",
+   "rows": [
+    {
+     "name": "In the metastasis",
+     "note": "11 patches",
+     "text": "7 of 11",
+     "value": 0.6364
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/outside-methods.md"
+   ]
+  },
+  "ihc": {
+   "type": "ihc",
+   "name": "Nucleus detection",
+   "line": "No reference counts yet, so no labelling index (such as Ki-67) has been evaluated.",
+   "title": "Nucleus detection on immunostains",
+   "lead": "StarDist was trained on H&E only. By eye it misses some nuclei on Ki-67, positive and negative. Neither its recall nor the labelling index has been measured.",
+   "gap_title": "Not evaluated",
+   "gap": "One of the largest gaps in Patina. Count some fields of your own slides by hand before you report a percentage of positive cells.",
+   "image": {
+    "file": "ihc.jpg",
+    "alt": "Lymphoma stained for Ki-67",
+    "caption": "Ki-67 on a lymphoma, without any outlines. CGCI-HTMCP-DLBCL, CC BY 4.0."
+   },
+   "watch": [
+    "“Nuclei by threshold” misses many strongly DAB-positive nuclei.",
+    "KongNet doesn’t run on immunostains."
+   ],
+   "state": "gap",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/analysis.md"
+   ]
+  },
+  "mxqc": {
+   "type": "mx",
+   "name": "Artefact detection",
+   "line": "Synthetic artefacts: 40 of 40 fibres, 31 of 40 areas of lost tissue, 3 of 40 folds, 1 of 40 failed stains.",
+   "title": "Artefact detection on multiplex slides",
+   "lead": "Detects bright fibres and most tissue loss. Misses folds, dim areas and failed stains, so check for those yourself.",
+   "chart": "Synthetic artefacts flagged, 40 of each kind",
+   "axis": "Drawn on five public slides. At the default setting it also flagged 11 of 200 areas without an artefact.",
+   "image": {
+    "file": "mxqc.jpg",
+    "alt": "Pancreas multiplex with a bright white fibre",
+    "caption": "A synthetic fibre on a multiplex slide of pancreas. Domanskyi 2025, CC BY 4.0."
+   },
+   "watch": [
+    "An artefact over the whole slide is never found, because each area is compared with the rest of its slide.",
+    "All ten slides came from one project and one kind of scanner."
+   ],
+   "how": "Slides: IMMUcan, CC BY 4.0. Settings were chosen on five other slides.",
+   "state": "tried",
+   "rows": [
+    {
+     "name": "Fibre",
+     "text": "40 of 40",
+     "value": 1.0
+    },
+    {
+     "name": "Tissue loss",
+     "text": "31 of 40",
+     "value": 0.775
+    },
+    {
+     "name": "Fluorescent debris",
+     "text": "29 of 40",
+     "value": 0.725
+    },
+    {
+     "name": "Partly out of focus",
+     "text": "22 of 40",
+     "value": 0.55
+    },
+    {
+     "name": "Fold",
+     "text": "3 of 40",
+     "value": 0.075
+    },
+    {
+     "name": "Specks in one marker",
+     "text": "3 of 40",
+     "value": 0.075
+    },
+    {
+     "name": "Dim area",
+     "text": "1 of 40",
+     "value": 0.025
+    },
+    {
+     "name": "Failed stain",
+     "text": "1 of 40",
+     "value": 0.025
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/multiplex-qc.md"
+   ]
+  },
+  "mxnuclei": {
+   "type": "mx",
+   "name": "Nucleus detection",
+   "line": "Output matches the original StarDist. Accuracy on multiplex slides not evaluated.",
+   "title": "Nucleus detection on multiplex slides",
+   "lead": "Patina’s StarDist gives the same nuclei as the original program on that program’s own test image. Accuracy against annotated nuclei (DAPI) has not been measured.",
+   "gap_title": "Accuracy not evaluated",
+   "gap": "Scores on H&E don’t carry over. Check some fields of your own slides by eye.",
+   "watch": [
+    "Crowded nuclei and a weak nuclear stain are the first things to check."
+   ],
+   "state": "same",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/analysis.md"
+   ]
+  },
+  "distances": {
+   "type": "xen",
+   "name": "Cell-to-cell distances",
+   "line": "Output matches four reference programs to within 0.001 µm.",
+   "title": "Cell-to-cell distances",
+   "lead": "A calculation on cells you already have. It matches four reference programs, so its accuracy depends on the segmentation and classification before it.",
+   "gap_title": "What was checked",
+   "gap": "Against SciPy, squidpy, shapely and spatstat, on 1,260 simulated cells and a public slide of 150,174: distances within 0.001 µm.",
+   "watch": [
+    "Missed or misclassified cells give wrong distances. Check those first.",
+    "No pathologist has reviewed what a distance means."
+   ],
+   "state": "same",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/spatial.md"
+   ]
+  },
+  "hoods": {
+   "type": "xen",
+   "name": "Cellular neighbourhoods",
+   "line": "Output matches scikit-learn. Biological meaning not evaluated.",
+   "title": "Cellular neighbourhoods",
+   "lead": "Clusters cells by the types of their neighbours, with the same clusters as scikit-learn. Whether a neighbourhood means something biologically is for you to judge.",
+   "gap_title": "What was checked",
+   "gap": "Against scikit-learn and SciPy, on 1,260 simulated cells and a public slide of 150,174: the same clusters.",
+   "watch": [
+    "No pathologist has reviewed what a neighbourhood means."
+   ],
+   "state": "same",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/neighbourhoods.md"
+   ]
+  },
+  "xencells": {
+   "type": "xen",
+   "name": "Cell segmentation",
+   "line": "From the instrument’s own software. Not evaluated in Patina.",
+   "title": "Cell segmentation in spatial transcriptomics",
+   "lead": "Patina shows the instrument’s own segmentation. An error assigns transcripts to the wrong cell, so it is worth checking.",
+   "gap_title": "Not evaluated",
+   "gap": "Look at a few small areas for cells that were split, merged or missed.",
+   "image": {
+    "file": "xenium.jpg",
+    "alt": "Breast cells coloured by EPCAM transcripts",
+    "caption": "Cells as the instrument outlined them, coloured by EPCAM. 10x Genomics, CC BY 4.0."
+   },
+   "watch": [
+    "Check dense lymphoid areas first."
+   ],
+   "state": "gap",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/xenium.md"
+   ]
+  },
+  "anatomy": {
+   "type": "ct",
+   "name": "Organ segmentation",
+   "line": "117 structures. Mean Dice 0.93 in adults, 0.82 under 18, 0.53 for kidney cysts.",
+   "title": "Organ segmentation on CT",
+   "lead": "Segments up to 117 structures. Evaluated on 109 scans. Lower Dice in children, and kidney cysts are unreliable.",
+   "chart": "Mean Dice",
+   "axis": "Reference: mostly a model’s segmentations, corrected by physicians. Agreement with segmentations drawn from scratch could be lower.",
+   "watch": [
+    "Kidney cysts are missed, or drawn where there are none.",
+    "An extra vertebra can shift the levels of its neighbours. In 6 of 109 scans some vertebrae got the wrong level.",
+    "Structures cut off by the edge of the scan may be missed or mislabelled.",
+    "No scans from outside the TotalSegmentator dataset have been scored."
+   ],
+   "reported": [
+    {
+     "text": "The authors report 0.9035 on the same 109 scans. Patina got 0.903.",
+     "by": "Reported by the authors of TotalSegmentator."
+    }
+   ],
+   "how": "Scans: TotalSegmentator’s own test set, kept apart from training. CC BY 4.0.",
+   "state": "tested",
+   "rows": [
+    {
+     "name": "Adults",
+     "note": "89 scans",
+     "text": "0.93",
+     "value": 0.93
+    },
+    {
+     "name": "Under 18",
+     "note": "20 scans",
+     "text": "0.82",
+     "value": 0.82
+    },
+    {
+     "name": "Muscles",
+     "text": "0.95",
+     "value": 0.95
+    },
+    {
+     "name": "Large organs",
+     "note": "liver, spleen, kidneys…",
+     "text": "0.94",
+     "value": 0.94
+    },
+    {
+     "name": "Lungs",
+     "text": "0.94",
+     "value": 0.94
+    },
+    {
+     "name": "Ribs",
+     "text": "0.93",
+     "value": 0.93
+    },
+    {
+     "name": "Vessels",
+     "text": "0.89",
+     "value": 0.89
+    },
+    {
+     "name": "Bowel",
+     "text": "0.88",
+     "value": 0.88
+    },
+    {
+     "name": "Vertebrae",
+     "text": "0.88",
+     "value": 0.88
+    },
+    {
+     "name": "Small organs",
+     "note": "pancreas, adrenals…",
+     "text": "0.88",
+     "value": 0.88
+    },
+    {
+     "name": "Kidney cysts",
+     "text": "0.53",
+     "value": 0.53
+    }
+   ],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/anatomy.md"
+   ]
+  },
+  "features": {
+   "type": "ct",
+   "name": "Radiomic features",
+   "line": "All 360 IBSI reference values match.",
+   "title": "Radiomic features on CT",
+   "lead": "Size, shape and texture of a segmented structure. All 360 reference values of the imaging standard match.",
+   "gap_title": "What was checked",
+   "gap": "Against the reference values of the Image Biomarker Standardisation Initiative (IBSI): 360 of 360 match.",
+   "watch": [
+    "Features depend on the segmentation. Check that first.",
+    "The standard doesn’t say what a feature means for a disease."
+   ],
+   "state": "same",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/features.md"
+   ]
+  },
+  "mr": {
+   "type": "mr",
+   "name": "Segmentation",
+   "line": "Patina shows MRI but has no method for it yet.",
+   "title": "MRI",
+   "lead": "Patina opens MRI, but has no method that segments or measures MRI yet.",
+   "gap_title": "No method yet",
+   "gap": "When a method arrives, its results will be here.",
+   "image": {
+    "file": "mr.jpg",
+    "alt": "T2-weighted MRI of the prostate, axial",
+    "caption": "T2-weighted MRI of the prostate. PROSTATE-DIAGNOSIS, CC BY 3.0."
+   },
+   "watch": [
+    "The CT methods were trained on CT only, so Patina doesn’t run them on MRI."
+   ],
+   "state": "none",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/radiology.md"
+   ]
+  },
+  "pet": {
+   "type": "pet",
+   "name": "Lesion segmentation",
+   "line": "Patina shows PET but has no method for it yet.",
+   "title": "PET",
+   "lead": "Patina opens PET, but has no method that finds or measures lesions yet.",
+   "gap_title": "No method yet",
+   "gap": "When a method arrives, its results will be here.",
+   "image": {
+    "file": "pet.jpg",
+    "alt": "FDG PET of the body, seen from the front",
+    "caption": "FDG PET, brightest value along each line. ACRIN-NSCLC-FDG-PET, CC BY 3.0."
+   },
+   "watch": [
+    "Patina shows PET values in the file’s own unit, not as SUV."
+   ],
+   "state": "none",
+   "rows": [],
+   "sources": [
+    "https://github.com/jim-bo/patina/blob/main/docs/radiology.md"
+   ]
+  }
+ },
+ "glance": [
+  {
+   "name": "Nucleus detection",
+   "cells": {
+    "he": {
+     "task": "nuclei",
+     "state": "tested"
+    },
+    "ihc": {
+     "task": "ihc",
+     "state": "gap"
+    },
+    "mx": {
+     "task": "mxnuclei",
+     "state": "same"
+    }
+   }
+  },
+  {
+   "name": "Nucleus classification",
+   "cells": {
+    "he": {
+     "task": "celltypes",
+     "state": "tested"
+    }
+   }
+  },
+  {
+   "name": "Tissue segmentation",
+   "cells": {
+    "he": {
+     "task": "tissue",
+     "state": "tested"
+    }
+   }
+  },
+  {
+   "name": "Quality control",
+   "cells": {
+    "he": {
+     "task": "qc",
+     "state": "tested"
+    },
+    "mx": {
+     "task": "mxqc",
+     "state": "tried"
+    }
+   }
+  },
+  {
+   "name": "Registration",
+   "cells": {
+    "he": {
+     "task": "align",
+     "state": "tried"
+    },
+    "ihc": {
+     "task": "align",
+     "state": "gap"
+    },
+    "mx": {
+     "task": "align",
+     "state": "tried"
+    }
+   }
+  },
+  {
+   "name": "MSI prediction",
+   "cells": {
+    "he": {
+     "task": "outcome",
+     "state": "tested"
+    }
+   }
+  },
+  {
+   "name": "Handwriting and label text",
+   "cells": {
+    "he": {
+     "task": "writing",
+     "state": "tried"
+    },
+    "ihc": {
+     "task": "writing",
+     "state": "gap"
+    },
+    "mx": {
+     "task": "writing",
+     "state": "tried"
+    }
+   }
+  },
+  {
+   "name": "Lymph node metastasis",
+   "cells": {
+    "he": {
+     "task": "nodes",
+     "state": "tried"
+    }
+   }
+  },
+  {
+   "name": "Cell-to-cell distances",
+   "cells": {
+    "he": {
+     "task": "distances",
+     "state": "same"
+    },
+    "ihc": {
+     "task": "distances",
+     "state": "same"
+    },
+    "mx": {
+     "task": "distances",
+     "state": "same"
+    },
+    "xen": {
+     "task": "distances",
+     "state": "same"
+    }
+   }
+  },
+  {
+   "name": "Cellular neighbourhoods",
+   "cells": {
+    "xen": {
+     "task": "hoods",
+     "state": "same"
+    }
+   }
+  },
+  {
+   "name": "Cell or organ segmentation",
+   "cells": {
+    "xen": {
+     "task": "xencells",
+     "state": "gap"
+    },
+    "ct": {
+     "task": "anatomy",
+     "state": "tested"
+    }
+   }
+  },
+  {
+   "name": "Radiomic features",
+   "cells": {
+    "ct": {
+     "task": "features",
+     "state": "same"
+    }
+   }
+  }
+ ],
+ "singles": [
+  {
+   "task": "celltypes",
+   "organ": "Skin, melanoma",
+   "text": "Accuracy 69%",
+   "note": "external test, PUMA, 205 images"
+  },
+  {
+   "task": "tissue",
+   "organ": "Breast",
+   "text": "Dice 0.78 (tumour)",
+   "note": "BCSS, 45 slides"
+  },
+  {
+   "task": "outcome",
+   "organ": "Colon and rectum",
+   "text": "AUROC 0.95, specificity 19%",
+   "note": "external test, CPTAC, 105 patients"
+  },
+  {
+   "task": "nodes",
+   "organ": "Lymph node, breast cancer",
+   "text": "No score",
+   "note": "two slides only"
+  },
+  {
+   "task": "anatomy",
+   "organ": "Lungs, left kidney, prostate",
+   "text": "Dice 0.94, 0.92, 0.80",
+   "note": "CT, 109 scans. Other organs were scored in groups"
+  }
+ ],
+ "organs": [
+  {
+   "id": "breast",
+   "name": "Breast",
+   "about": "Carcinoma"
+  },
+  {
+   "id": "lung",
+   "name": "Lung",
+   "about": ""
+  },
+  {
+   "id": "colon",
+   "name": "Colon and rectum",
+   "about": ""
+  },
+  {
+   "id": "prostate",
+   "name": "Prostate",
+   "about": "Adenocarcinoma"
+  },
+  {
+   "id": "skin",
+   "name": "Skin",
+   "about": "Melanoma"
+  },
+  {
+   "id": "stomach",
+   "name": "Stomach",
+   "about": "Adenocarcinoma"
+  },
+  {
+   "id": "bladder",
+   "name": "Bladder",
+   "about": "Urothelial carcinoma"
+  },
+  {
+   "id": "endometrium",
+   "name": "Endometrium",
+   "about": ""
+  },
+  {
+   "id": "cervix",
+   "name": "Cervix",
+   "about": "Mostly squamous cell carcinoma"
+  },
+  {
+   "id": "pancreas",
+   "name": "Pancreas",
+   "about": "Mostly adenocarcinoma"
+  },
+  {
+   "id": "brain",
+   "name": "Brain",
+   "about": "Glioblastoma"
+  },
+  {
+   "id": "eye",
+   "name": "Eye",
+   "about": "Uveal melanoma"
+  },
+  {
+   "id": "kidney",
+   "name": "Kidney",
+   "about": ""
+  },
+  {
+   "id": "head-and-neck",
+   "name": "Head and neck",
+   "about": "Squamous cell carcinoma"
+  },
+  {
+   "id": "ovary",
+   "name": "Ovary",
+   "about": ""
+  },
+  {
+   "id": "liver",
+   "name": "Liver",
+   "about": ""
+  },
+  {
+   "id": "bile-duct",
+   "name": "Bile duct",
+   "about": ""
+  },
+  {
+   "id": "thyroid",
+   "name": "Thyroid",
+   "about": ""
+  },
+  {
+   "id": "oesophagus",
+   "name": "Oesophagus",
+   "about": ""
+  },
+  {
+   "id": "adrenal",
+   "name": "Adrenal gland",
+   "about": ""
+  },
+  {
+   "id": "testis",
+   "name": "Testis",
+   "about": ""
+  }
+ ],
+ "table": {
+  "overlap": [
+   "kongnet-he",
+   "cellpose-sam"
+  ],
+  "groups": [
+   {
+    "set": "Pan-Cancer-Nuclei-Seg",
+    "unit": "patients",
+    "rows": [
+     {
+      "id": "bladder",
+      "name": "Bladder",
+      "about": "Urothelial carcinoma",
+      "early": false,
+      "n": "73",
+      "f1": {
+       "stardist-he": 0.8322,
+       "kongnet-he": 0.8311,
+       "cellpose-sam": 0.8476
+      },
+      "class": 0.9114,
+      "class_n": 50
+     },
+     {
+      "id": "brain",
+      "name": "Brain",
+      "about": "Glioblastoma",
+      "early": false,
+      "n": "75",
+      "f1": {
+       "stardist-he": 0.8405,
+       "kongnet-he": 0.7895,
+       "cellpose-sam": 0.8867
+      }
+     },
+     {
+      "id": "breast",
+      "name": "Breast",
+      "about": "Carcinoma",
+      "early": false,
+      "n": "94",
+      "f1": {
+       "stardist-he": 0.8305,
+       "kongnet-he": 0.8122,
+       "cellpose-sam": 0.842
+      },
+      "class": 0.9183,
+      "class_n": 50
+     },
+     {
+      "id": "cervix",
+      "name": "Cervix",
+      "about": "Mostly squamous cell carcinoma",
+      "early": false,
+      "n": "84",
+      "f1": {
+       "stardist-he": 0.8467,
+       "kongnet-he": 0.8156,
+       "cellpose-sam": 0.8694
+      },
+      "class": 0.8627,
+      "class_n": 50
+     },
+     {
+      "id": "colon",
+      "name": "Colon and rectum",
+      "about": "",
+      "early": false,
+      "n": "154",
+      "f1": {
+       "stardist-he": 0.77,
+       "kongnet-he": 0.7402,
+       "cellpose-sam": 0.8163
+      },
+      "kinds": [
+       {
+        "name": "Colon",
+        "early": false,
+        "n": "83",
+        "f1": {
+         "stardist-he": 0.7546,
+         "kongnet-he": 0.7298,
+         "cellpose-sam": 0.7965
+        },
+        "class": 0.8889,
+        "class_n": 50
+       },
+       {
+        "name": "Rectum",
+        "early": false,
+        "n": "71",
+        "f1": {
+         "stardist-he": 0.7853,
+         "kongnet-he": 0.7505,
+         "cellpose-sam": 0.8357
+        }
+       }
+      ]
+     },
+     {
+      "id": "endometrium",
+      "name": "Endometrium",
+      "about": "",
+      "early": false,
+      "n": "87",
+      "f1": {
+       "stardist-he": 0.8284,
+       "kongnet-he": 0.8061,
+       "cellpose-sam": 0.8525
+      },
+      "class": 0.8918,
+      "class_n": 50,
+      "kinds": [
+       {
+        "name": "Endometrioid",
+        "early": false,
+        "n": "65",
+        "f1": {
+         "stardist-he": 0.829,
+         "kongnet-he": 0.8079,
+         "cellpose-sam": 0.8516
+        }
+       },
+       {
+        "name": "Serous",
+        "early": false,
+        "n": "20",
+        "f1": {
+         "stardist-he": 0.8274,
+         "kongnet-he": 0.7956,
+         "cellpose-sam": 0.8549
+        }
+       }
+      ]
+     },
+     {
+      "id": "eye",
+      "name": "Eye",
+      "about": "Uveal melanoma",
+      "early": false,
+      "n": "50",
+      "f1": {
+       "stardist-he": 0.7905,
+       "kongnet-he": 0.7551,
+       "cellpose-sam": 0.8338
+      }
+     },
+     {
+      "id": "lung",
+      "name": "Lung",
+      "about": "",
+      "early": false,
+      "n": "167",
+      "f1": {
+       "stardist-he": 0.8106,
+       "kongnet-he": 0.7852,
+       "cellpose-sam": 0.8404
+      },
+      "class": 0.7712,
+      "class_n": 50,
+      "kinds": [
+       {
+        "name": "Squamous cell",
+        "early": false,
+        "n": "89",
+        "f1": {
+         "stardist-he": 0.8244,
+         "kongnet-he": 0.7968,
+         "cellpose-sam": 0.8528
+        }
+       },
+       {
+        "name": "Adenocarcinoma",
+        "early": false,
+        "n": "78",
+        "f1": {
+         "stardist-he": 0.7932,
+         "kongnet-he": 0.7708,
+         "cellpose-sam": 0.8242
+        }
+       }
+      ]
+     },
+     {
+      "id": "pancreas",
+      "name": "Pancreas",
+      "about": "Mostly adenocarcinoma",
+      "early": false,
+      "n": "68",
+      "f1": {
+       "stardist-he": 0.8432,
+       "kongnet-he": 0.8084,
+       "cellpose-sam": 0.8492
+      },
+      "class": 0.7413,
+      "class_n": 28
+     },
+     {
+      "id": "prostate",
+      "name": "Prostate",
+      "about": "Adenocarcinoma",
+      "early": false,
+      "n": "76",
+      "f1": {
+       "stardist-he": 0.8519,
+       "kongnet-he": 0.8359,
+       "cellpose-sam": 0.8606
+      },
+      "class": 0.924,
+      "class_n": 50
+     },
+     {
+      "id": "skin",
+      "name": "Skin",
+      "about": "Melanoma",
+      "early": false,
+      "n": "82",
+      "f1": {
+       "stardist-he": 0.8028,
+       "kongnet-he": 0.7933,
+       "cellpose-sam": 0.8429
+      },
+      "class": 0.7866,
+      "class_n": 41
+     },
+     {
+      "id": "stomach",
+      "name": "Stomach",
+      "about": "Adenocarcinoma",
+      "early": false,
+      "n": "86",
+      "f1": {
+       "stardist-he": 0.8308,
+       "kongnet-he": 0.7892,
+       "cellpose-sam": 0.8331
+      },
+      "class": 0.8809,
+      "class_n": 48
+     }
+    ],
+    "confirmed": []
+   },
+   {
+    "set": "OCELOT",
+    "unit": "patients",
+    "rows": [
+     {
+      "id": "head-and-neck",
+      "name": "Head and neck",
+      "about": "Squamous cell carcinoma",
+      "early": false,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.7709,
+       "kongnet-he": 0.7588,
+       "cellpose-sam": 0.803
+      },
+      "class": 0.89,
+      "class_n": 50
+     },
+     {
+      "id": "kidney",
+      "name": "Kidney",
+      "about": "",
+      "early": false,
+      "n": "72",
+      "f1": {
+       "stardist-he": 0.8472,
+       "kongnet-he": 0.8347,
+       "cellpose-sam": 0.8506
+      },
+      "class": 0.8368,
+      "class_n": 41,
+      "kinds": [
+       {
+        "name": "Chromophobe",
+        "early": false,
+        "n": "41",
+        "f1": {
+         "stardist-he": 0.8532,
+         "kongnet-he": 0.853,
+         "cellpose-sam": 0.8289
+        }
+       },
+       {
+        "name": "Clear cell",
+        "early": false,
+        "n": "19",
+        "f1": {
+         "stardist-he": 0.8338,
+         "kongnet-he": 0.8027,
+         "cellpose-sam": 0.8681
+        }
+       },
+       {
+        "name": "Papillary",
+        "early": true,
+        "n": "12",
+        "f1": {
+         "stardist-he": 0.8525,
+         "kongnet-he": 0.8407,
+         "cellpose-sam": 0.8605
+        }
+       }
+      ]
+     }
+    ],
+    "confirmed": []
+   },
+   {
+    "set": "PanNuke",
+    "unit": "images",
+    "rows": [
+     {
+      "id": "adrenal",
+      "name": "Adrenal gland",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.7355,
+       "kongnet-he": 0.8384,
+       "cellpose-sam": 0.824
+      },
+      "class": 0.8328,
+      "class_n": 50
+     },
+     {
+      "id": "bile-duct",
+      "name": "Bile duct",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.7954,
+       "kongnet-he": 0.8644,
+       "cellpose-sam": 0.8453
+      },
+      "class": 0.7806,
+      "class_n": 50
+     },
+     {
+      "id": "liver",
+      "name": "Liver",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.8232,
+       "kongnet-he": 0.855,
+       "cellpose-sam": 0.8494
+      },
+      "class": 0.8717,
+      "class_n": 50
+     },
+     {
+      "id": "oesophagus",
+      "name": "Oesophagus",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.7511,
+       "kongnet-he": 0.8372,
+       "cellpose-sam": 0.7907
+      },
+      "class": 0.9093,
+      "class_n": 50
+     },
+     {
+      "id": "ovary",
+      "name": "Ovary",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.719,
+       "kongnet-he": 0.7881,
+       "cellpose-sam": 0.8008
+      },
+      "class": 0.9051,
+      "class_n": 50
+     },
+     {
+      "id": "testis",
+      "name": "Testis",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.7561,
+       "kongnet-he": 0.8276,
+       "cellpose-sam": 0.8694
+      },
+      "class": 0.8405,
+      "class_n": 50
+     },
+     {
+      "id": "thyroid",
+      "name": "Thyroid",
+      "about": "",
+      "early": true,
+      "n": "20",
+      "f1": {
+       "stardist-he": 0.8019,
+       "kongnet-he": 0.8535,
+       "cellpose-sam": 0.8575
+      },
+      "class": 0.7892,
+      "class_n": 50
+     }
+    ],
+    "confirmed": [
+     "kongnet-he",
+     "cellpose-sam"
+    ]
+   }
+  ]
+ },
+ "classes": {
+  "breast": {
+   "early": true,
+   "images": 50,
+   "of": "breast",
+   "value": 0.9183,
+   "low": 0.8967,
+   "high": 0.9381
+  },
+  "lung": {
+   "early": true,
+   "images": 50,
+   "of": "lung",
+   "value": 0.7712,
+   "low": 0.7223,
+   "high": 0.8219
+  },
+  "colon": {
+   "early": true,
+   "images": 50,
+   "of": "colon",
+   "value": 0.8889,
+   "low": 0.8485,
+   "high": 0.9182
+  },
+  "prostate": {
+   "early": true,
+   "images": 50,
+   "of": "prostate",
+   "value": 0.924,
+   "low": 0.8859,
+   "high": 0.9543
+  },
+  "skin": {
+   "early": true,
+   "images": 41,
+   "of": "skin",
+   "value": 0.7866,
+   "low": 0.7147,
+   "high": 0.8553
+  },
+  "stomach": {
+   "early": true,
+   "images": 48,
+   "of": "stomach",
+   "value": 0.8809,
+   "low": 0.8296,
+   "high": 0.9183
+  },
+  "bladder": {
+   "early": true,
+   "images": 50,
+   "of": "bladder",
+   "value": 0.9114,
+   "low": 0.8661,
+   "high": 0.9505
+  },
+  "endometrium": {
+   "early": true,
+   "images": 50,
+   "of": "uterus",
+   "value": 0.8918,
+   "low": 0.8615,
+   "high": 0.9227
+  },
+  "cervix": {
+   "early": true,
+   "images": 50,
+   "of": "cervix",
+   "value": 0.8627,
+   "low": 0.797,
+   "high": 0.9158
+  },
+  "pancreas": {
+   "early": true,
+   "images": 28,
+   "of": "pancreas",
+   "value": 0.7413,
+   "low": 0.6275,
+   "high": 0.843
+  },
+  "kidney": {
+   "early": true,
+   "images": 41,
+   "of": "kidney",
+   "value": 0.8368,
+   "low": 0.7534,
+   "high": 0.8973
+  },
+  "head-and-neck": {
+   "early": true,
+   "images": 50,
+   "of": "head and neck",
+   "value": 0.89,
+   "low": 0.8402,
+   "high": 0.9257
+  },
+  "ovary": {
+   "early": true,
+   "images": 50,
+   "of": "ovary",
+   "value": 0.9051,
+   "low": 0.8539,
+   "high": 0.9435
+  },
+  "liver": {
+   "early": true,
+   "images": 50,
+   "of": "liver",
+   "value": 0.8717,
+   "low": 0.8197,
+   "high": 0.915
+  },
+  "bile-duct": {
+   "early": true,
+   "images": 50,
+   "of": "bile duct",
+   "value": 0.7806,
+   "low": 0.6995,
+   "high": 0.8494
+  },
+  "thyroid": {
+   "early": true,
+   "images": 50,
+   "of": "thyroid",
+   "value": 0.7892,
+   "low": 0.7045,
+   "high": 0.8558
+  },
+  "oesophagus": {
+   "early": true,
+   "images": 50,
+   "of": "oesophagus",
+   "value": 0.9093,
+   "low": 0.8741,
+   "high": 0.9352
+  },
+  "adrenal": {
+   "early": true,
+   "images": 50,
+   "of": "adrenal gland",
+   "value": 0.8328,
+   "low": 0.7684,
+   "high": 0.883
+  },
+  "testis": {
+   "early": true,
+   "images": 50,
+   "of": "testis",
+   "value": 0.8405,
+   "low": 0.7877,
+   "high": 0.887
+  }
+ },
+ "nuclei": {
+  "breast": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "94 patients",
+   "images": 98,
+   "state": "ok",
+   "threshold": 0.3668,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8305,
+     "low": 0.8123,
+     "high": 0.8463,
+     "found": 0.7637,
+     "right": 0.91,
+     "original": 0.7219,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.1987
+    },
+    "kongnet-he": {
+     "f1": 0.8122,
+     "low": 0.7872,
+     "high": 0.8344,
+     "found": 0.7169,
+     "right": 0.9368,
+     "original": 0.8141,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.2664
+    },
+    "cellpose-sam": {
+     "f1": 0.842,
+     "low": 0.8224,
+     "high": 0.8593,
+     "found": 0.7461,
+     "right": 0.9661,
+     "original": 0.833,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.2187
+    }
+   },
+   "others": [
+    {
+     "name": "NuCLS",
+     "state": "ok",
+     "text": "0.76–0.83",
+     "f1": {
+      "stardist-he": 0.8336,
+      "kongnet-he": 0.759,
+      "cellpose-sam": 0.8016
+     },
+     "tuned": [],
+     "count": "122 patients"
+    }
+   ]
+  },
+  "lung": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "167 patients",
+   "images": 193,
+   "state": "ok",
+   "threshold": 0.3102,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8106,
+     "low": 0.796,
+     "high": 0.8236,
+     "found": 0.7444,
+     "right": 0.8897,
+     "original": 0.7061,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.483
+    },
+    "kongnet-he": {
+     "f1": 0.7852,
+     "low": 0.7688,
+     "high": 0.8017,
+     "found": 0.6827,
+     "right": 0.924,
+     "original": 0.7856,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4579
+    },
+    "cellpose-sam": {
+     "f1": 0.8404,
+     "low": 0.8304,
+     "high": 0.8511,
+     "found": 0.7625,
+     "right": 0.9362,
+     "original": 0.8297,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.5488
+    }
+   },
+   "others": [],
+   "kinds": [
+    {
+     "name": "Squamous cell",
+     "state": "ok",
+     "text": "0.80–0.85",
+     "f1": {
+      "stardist-he": 0.8244,
+      "kongnet-he": 0.7968,
+      "cellpose-sam": 0.8528
+     },
+     "tuned": [],
+     "count": "89 patients"
+    },
+    {
+     "name": "Adenocarcinoma",
+     "state": "ok",
+     "text": "0.77–0.82",
+     "f1": {
+      "stardist-he": 0.7932,
+      "kongnet-he": 0.7708,
+      "cellpose-sam": 0.8242
+     },
+     "tuned": [],
+     "count": "78 patients"
+    }
+   ]
+  },
+  "colon": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "154 patients",
+   "images": 184,
+   "state": "ok",
+   "threshold": 0.1794,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.77,
+     "low": 0.7516,
+     "high": 0.7865,
+     "found": 0.6771,
+     "right": 0.8925,
+     "original": 0.613,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.5056
+    },
+    "kongnet-he": {
+     "f1": 0.7402,
+     "low": 0.7171,
+     "high": 0.7611,
+     "found": 0.624,
+     "right": 0.9095,
+     "original": 0.7423,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.3483
+    },
+    "cellpose-sam": {
+     "f1": 0.8163,
+     "low": 0.7983,
+     "high": 0.8321,
+     "found": 0.7345,
+     "right": 0.9186,
+     "original": 0.8097,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.5578
+    }
+   },
+   "others": [],
+   "kinds": [
+    {
+     "name": "Colon",
+     "state": "ok",
+     "text": "0.73–0.80",
+     "f1": {
+      "stardist-he": 0.7546,
+      "kongnet-he": 0.7298,
+      "cellpose-sam": 0.7965
+     },
+     "tuned": [],
+     "count": "83 patients"
+    },
+    {
+     "name": "Rectum",
+     "state": "ok",
+     "text": "0.75–0.84",
+     "f1": {
+      "stardist-he": 0.7853,
+      "kongnet-he": 0.7505,
+      "cellpose-sam": 0.8357
+     },
+     "tuned": [],
+     "count": "71 patients"
+    }
+   ]
+  },
+  "prostate": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "76 patients",
+   "images": 88,
+   "state": "ok",
+   "threshold": 0.3524,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8519,
+     "low": 0.8385,
+     "high": 0.8649,
+     "found": 0.7859,
+     "right": 0.9301,
+     "original": 0.7384,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.5755
+    },
+    "kongnet-he": {
+     "f1": 0.8359,
+     "low": 0.8174,
+     "high": 0.8535,
+     "found": 0.758,
+     "right": 0.9316,
+     "original": 0.8375,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4894
+    },
+    "cellpose-sam": {
+     "f1": 0.8606,
+     "low": 0.8422,
+     "high": 0.8768,
+     "found": 0.7777,
+     "right": 0.9631,
+     "original": 0.8428,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.6236
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.81–0.82",
+     "f1": {
+      "stardist-he": 0.8078,
+      "kongnet-he": 0.8125,
+      "cellpose-sam": 0.8195
+     },
+     "tuned": [],
+     "count": "15 patients"
+    }
+   ],
+   "about": "Adenocarcinoma"
+  },
+  "skin": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "82 patients",
+   "images": 97,
+   "state": "ok",
+   "threshold": 0.3387,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8028,
+     "low": 0.7738,
+     "high": 0.8275,
+     "found": 0.7321,
+     "right": 0.8886,
+     "original": 0.6884,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.3223
+    },
+    "kongnet-he": {
+     "f1": 0.7933,
+     "low": 0.7583,
+     "high": 0.8258,
+     "found": 0.6929,
+     "right": 0.9277,
+     "original": 0.796,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.3561
+    },
+    "cellpose-sam": {
+     "f1": 0.8429,
+     "low": 0.8274,
+     "high": 0.8586,
+     "found": 0.7585,
+     "right": 0.9483,
+     "original": 0.8388,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4544
+    }
+   },
+   "others": [
+    {
+     "name": "PUMA",
+     "state": "ok",
+     "text": "0.87–0.91",
+     "f1": {
+      "stardist-he": 0.9085,
+      "kongnet-he": 0.8699,
+      "cellpose-sam": 0.9143
+     },
+     "tuned": [
+      "StarDist"
+     ],
+     "count": "100 cases"
+    }
+   ],
+   "about": "Melanoma"
+  },
+  "stomach": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "86 patients",
+   "images": 99,
+   "state": "ok",
+   "threshold": 0.3664,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8308,
+     "low": 0.8118,
+     "high": 0.8469,
+     "found": 0.7615,
+     "right": 0.9139,
+     "original": 0.7169,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.5565
+    },
+    "kongnet-he": {
+     "f1": 0.7892,
+     "low": 0.766,
+     "high": 0.8111,
+     "found": 0.6901,
+     "right": 0.9214,
+     "original": 0.7942,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4021
+    },
+    "cellpose-sam": {
+     "f1": 0.8331,
+     "low": 0.8153,
+     "high": 0.8485,
+     "found": 0.7503,
+     "right": 0.9363,
+     "original": 0.8285,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4923
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.79–0.82",
+     "f1": {
+      "stardist-he": 0.7912,
+      "kongnet-he": 0.7982,
+      "cellpose-sam": 0.8171
+     },
+     "tuned": [],
+     "count": "26 patients"
+    }
+   ],
+   "about": "Adenocarcinoma"
+  },
+  "bladder": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "73 patients",
+   "images": 93,
+   "state": "ok",
+   "threshold": 0.4611,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8322,
+     "low": 0.8024,
+     "high": 0.8589,
+     "found": 0.771,
+     "right": 0.9038,
+     "original": 0.7248,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.3768
+    },
+    "kongnet-he": {
+     "f1": 0.8311,
+     "low": 0.7999,
+     "high": 0.8589,
+     "found": 0.7453,
+     "right": 0.9392,
+     "original": 0.8313,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.2574
+    },
+    "cellpose-sam": {
+     "f1": 0.8476,
+     "low": 0.8235,
+     "high": 0.8693,
+     "found": 0.7694,
+     "right": 0.9435,
+     "original": 0.8375,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.3393
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.76–0.81",
+     "f1": {
+      "stardist-he": 0.7557,
+      "kongnet-he": 0.7818,
+      "cellpose-sam": 0.8113
+     },
+     "tuned": [],
+     "count": "25 patients"
+    }
+   ],
+   "about": "Urothelial carcinoma"
+  },
+  "endometrium": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "87 patients",
+   "images": 100,
+   "state": "ok",
+   "threshold": 0.2711,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8284,
+     "low": 0.8116,
+     "high": 0.8437,
+     "found": 0.7812,
+     "right": 0.8816,
+     "original": 0.6967,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.6249
+    },
+    "kongnet-he": {
+     "f1": 0.8061,
+     "low": 0.7852,
+     "high": 0.8267,
+     "found": 0.7192,
+     "right": 0.9168,
+     "original": 0.8077,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.537
+    },
+    "cellpose-sam": {
+     "f1": 0.8525,
+     "low": 0.8345,
+     "high": 0.8699,
+     "found": 0.7906,
+     "right": 0.9249,
+     "original": 0.844,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.6297
+    }
+   },
+   "others": [
+    {
+     "name": "OCELOT",
+     "state": "ok",
+     "text": "0.75–0.78",
+     "f1": {
+      "stardist-he": 0.7522,
+      "kongnet-he": 0.7521,
+      "cellpose-sam": 0.7767
+     },
+     "tuned": [],
+     "count": "52 patients"
+    }
+   ],
+   "kinds": [
+    {
+     "name": "Endometrioid",
+     "state": "ok",
+     "text": "0.81–0.85",
+     "f1": {
+      "stardist-he": 0.829,
+      "kongnet-he": 0.8079,
+      "cellpose-sam": 0.8516
+     },
+     "tuned": [],
+     "count": "65 patients"
+    },
+    {
+     "name": "Serous",
+     "state": "ok",
+     "text": "0.80–0.85",
+     "f1": {
+      "stardist-he": 0.8274,
+      "kongnet-he": 0.7956,
+      "cellpose-sam": 0.8549
+     },
+     "tuned": [],
+     "count": "20 patients"
+    }
+   ]
+  },
+  "cervix": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "84 patients",
+   "images": 99,
+   "state": "ok",
+   "threshold": 0.2702,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8467,
+     "low": 0.8311,
+     "high": 0.8611,
+     "found": 0.7877,
+     "right": 0.9152,
+     "original": 0.7341,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.4816
+    },
+    "kongnet-he": {
+     "f1": 0.8156,
+     "low": 0.7912,
+     "high": 0.8371,
+     "found": 0.7264,
+     "right": 0.9298,
+     "original": 0.8182,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.3903
+    },
+    "cellpose-sam": {
+     "f1": 0.8694,
+     "low": 0.8558,
+     "high": 0.8818,
+     "found": 0.8092,
+     "right": 0.9393,
+     "original": 0.8622,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.5856
+    }
+   },
+   "others": [],
+   "about": "Mostly squamous cell carcinoma"
+  },
+  "pancreas": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "68 patients",
+   "images": 95,
+   "state": "ok",
+   "threshold": 0.4133,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8432,
+     "low": 0.827,
+     "high": 0.8577,
+     "found": 0.774,
+     "right": 0.926,
+     "original": 0.7592,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.4942
+    },
+    "kongnet-he": {
+     "f1": 0.8084,
+     "low": 0.7837,
+     "high": 0.8307,
+     "found": 0.7112,
+     "right": 0.9364,
+     "original": 0.809,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4738
+    },
+    "cellpose-sam": {
+     "f1": 0.8492,
+     "low": 0.8301,
+     "high": 0.8667,
+     "found": 0.7605,
+     "right": 0.9615,
+     "original": 0.8422,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4372
+    }
+   },
+   "others": [],
+   "about": "Mostly adenocarcinoma"
+  },
+  "brain": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "75 patients",
+   "images": 92,
+   "state": "ok",
+   "threshold": 0.4801,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8405,
+     "low": 0.8256,
+     "high": 0.8551,
+     "found": 0.7747,
+     "right": 0.9185,
+     "original": 0.75,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.6237
+    },
+    "kongnet-he": {
+     "f1": 0.7895,
+     "low": 0.757,
+     "high": 0.8191,
+     "found": 0.6711,
+     "right": 0.9586,
+     "original": 0.7922,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4469
+    },
+    "cellpose-sam": {
+     "f1": 0.8867,
+     "low": 0.8704,
+     "high": 0.9008,
+     "found": 0.8355,
+     "right": 0.9445,
+     "original": 0.8709,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.4588
+    }
+   },
+   "others": [],
+   "about": "Glioblastoma"
+  },
+  "eye": {
+   "set": "Pan-Cancer-Nuclei-Seg",
+   "count": "50 patients",
+   "images": 89,
+   "state": "ok",
+   "threshold": 0.3638,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7905,
+     "low": 0.757,
+     "high": 0.8224,
+     "found": 0.7536,
+     "right": 0.8313,
+     "original": 0.6918,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.0
+    },
+    "kongnet-he": {
+     "f1": 0.7551,
+     "low": 0.6988,
+     "high": 0.8054,
+     "found": 0.6543,
+     "right": 0.8928,
+     "original": 0.7556,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.0208
+    },
+    "cellpose-sam": {
+     "f1": 0.8338,
+     "low": 0.8063,
+     "high": 0.8562,
+     "found": 0.7791,
+     "right": 0.8967,
+     "original": 0.8308,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.0
+    }
+   },
+   "others": []
+  },
+  "kidney": {
+   "set": "OCELOT",
+   "count": "72 patients",
+   "images": 175,
+   "state": "ok",
+   "threshold": 0.4711,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8472,
+     "low": 0.8305,
+     "high": 0.8628,
+     "found": 0.8429,
+     "right": 0.8515,
+     "original": 0.8371,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.4483
+    },
+    "kongnet-he": {
+     "f1": 0.8347,
+     "low": 0.8168,
+     "high": 0.8505,
+     "found": 0.7852,
+     "right": 0.8909,
+     "original": 0.8288,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.6113
+    },
+    "cellpose-sam": {
+     "f1": 0.8506,
+     "low": 0.8322,
+     "high": 0.8663,
+     "found": 0.7992,
+     "right": 0.9091,
+     "original": 0.8542,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.5194
+    }
+   },
+   "others": [],
+   "kinds": [
+    {
+     "name": "Chromophobe",
+     "state": "ok",
+     "text": "0.83–0.85",
+     "f1": {
+      "stardist-he": 0.8532,
+      "kongnet-he": 0.853,
+      "cellpose-sam": 0.8289
+     },
+     "tuned": [],
+     "count": "41 patients"
+    },
+    {
+     "name": "Clear cell",
+     "state": "ok",
+     "text": "0.80–0.87",
+     "f1": {
+      "stardist-he": 0.8338,
+      "kongnet-he": 0.8027,
+      "cellpose-sam": 0.8681
+     },
+     "tuned": [],
+     "count": "19 patients"
+    },
+    {
+     "name": "Papillary",
+     "state": "early",
+     "text": "0.84–0.86",
+     "f1": {
+      "stardist-he": 0.8525,
+      "kongnet-he": 0.8407,
+      "cellpose-sam": 0.8605
+     },
+     "tuned": [],
+     "count": "12 patients"
+    }
+   ]
+  },
+  "head-and-neck": {
+   "set": "OCELOT",
+   "count": "20 patients",
+   "images": 44,
+   "state": "ok",
+   "threshold": 0.3139,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7709,
+     "low": 0.7294,
+     "high": 0.8034,
+     "found": 0.7609,
+     "right": 0.7813,
+     "original": 0.7274,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.1499
+    },
+    "kongnet-he": {
+     "f1": 0.7588,
+     "low": 0.7268,
+     "high": 0.7834,
+     "found": 0.7213,
+     "right": 0.8004,
+     "original": 0.7459,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.2771
+    },
+    "cellpose-sam": {
+     "f1": 0.803,
+     "low": 0.7743,
+     "high": 0.8248,
+     "found": 0.7811,
+     "right": 0.8262,
+     "original": 0.8026,
+     "seen": "unknown",
+     "overlap": "possible",
+     "worst": 0.1564
+    }
+   },
+   "others": [],
+   "about": "Squamous cell carcinoma"
+  },
+  "ovary": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.2137,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.719,
+     "low": 0.677,
+     "high": 0.7564,
+     "found": 0.6471,
+     "right": 0.8088,
+     "original": 0.7064,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.55
+    },
+    "kongnet-he": {
+     "f1": 0.7881,
+     "low": 0.7582,
+     "high": 0.8167,
+     "found": 0.751,
+     "right": 0.829,
+     "original": 0.7919,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.6765
+    },
+    "cellpose-sam": {
+     "f1": 0.8008,
+     "low": 0.7652,
+     "high": 0.8321,
+     "found": 0.7686,
+     "right": 0.8358,
+     "original": 0.8102,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.6563
+    }
+   },
+   "others": []
+  },
+  "liver": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.5312,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8232,
+     "low": 0.7905,
+     "high": 0.8486,
+     "found": 0.7517,
+     "right": 0.9097,
+     "original": 0.775,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.7303
+    },
+    "kongnet-he": {
+     "f1": 0.855,
+     "low": 0.8284,
+     "high": 0.8725,
+     "found": 0.809,
+     "right": 0.9066,
+     "original": 0.8553,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.6771
+    },
+    "cellpose-sam": {
+     "f1": 0.8494,
+     "low": 0.8167,
+     "high": 0.8722,
+     "found": 0.8177,
+     "right": 0.8837,
+     "original": 0.8628,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.6812
+    }
+   },
+   "others": []
+  },
+  "bile-duct": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.3695,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7954,
+     "low": 0.7433,
+     "high": 0.8331,
+     "found": 0.7229,
+     "right": 0.8842,
+     "original": 0.761,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.3778
+    },
+    "kongnet-he": {
+     "f1": 0.8644,
+     "low": 0.8268,
+     "high": 0.8903,
+     "found": 0.8245,
+     "right": 0.9084,
+     "original": 0.8664,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.5096
+    },
+    "cellpose-sam": {
+     "f1": 0.8453,
+     "low": 0.7906,
+     "high": 0.8932,
+     "found": 0.8014,
+     "right": 0.8943,
+     "original": 0.8529,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.5326
+    }
+   },
+   "others": []
+  },
+  "thyroid": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.3326,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.8019,
+     "low": 0.7595,
+     "high": 0.8348,
+     "found": 0.7416,
+     "right": 0.873,
+     "original": 0.8123,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.1875
+    },
+    "kongnet-he": {
+     "f1": 0.8535,
+     "low": 0.8099,
+     "high": 0.8855,
+     "found": 0.8382,
+     "right": 0.8695,
+     "original": 0.8565,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.5727
+    },
+    "cellpose-sam": {
+     "f1": 0.8575,
+     "low": 0.8146,
+     "high": 0.8873,
+     "found": 0.8315,
+     "right": 0.8852,
+     "original": 0.8511,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.5448
+    }
+   },
+   "others": []
+  },
+  "oesophagus": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.2021,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7511,
+     "low": 0.7244,
+     "high": 0.7803,
+     "found": 0.6312,
+     "right": 0.9271,
+     "original": 0.7183,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.6569
+    },
+    "kongnet-he": {
+     "f1": 0.8372,
+     "low": 0.8107,
+     "high": 0.8635,
+     "found": 0.7748,
+     "right": 0.9104,
+     "original": 0.8389,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.6327
+    },
+    "cellpose-sam": {
+     "f1": 0.7907,
+     "low": 0.7612,
+     "high": 0.8242,
+     "found": 0.6897,
+     "right": 0.9262,
+     "original": 0.7996,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.7029
+    }
+   },
+   "others": []
+  },
+  "adrenal": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.3923,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7355,
+     "low": 0.6793,
+     "high": 0.7862,
+     "found": 0.6846,
+     "right": 0.7946,
+     "original": 0.7517,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.25
+    },
+    "kongnet-he": {
+     "f1": 0.8384,
+     "low": 0.7854,
+     "high": 0.8826,
+     "found": 0.7885,
+     "right": 0.8952,
+     "original": 0.8367,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.5577
+    },
+    "cellpose-sam": {
+     "f1": 0.824,
+     "low": 0.7645,
+     "high": 0.8702,
+     "found": 0.7385,
+     "right": 0.932,
+     "original": 0.8139,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.1667
+    }
+   },
+   "others": []
+  },
+  "testis": {
+   "set": "PanNuke",
+   "count": "20 images",
+   "images": 20,
+   "state": "early",
+   "threshold": 0.2609,
+   "methods": {
+    "stardist-he": {
+     "f1": 0.7561,
+     "low": 0.7025,
+     "high": 0.792,
+     "found": 0.6705,
+     "right": 0.8669,
+     "original": 0.7013,
+     "seen": "no",
+     "overlap": "",
+     "worst": 0.0
+    },
+    "kongnet-he": {
+     "f1": 0.8276,
+     "low": 0.7982,
+     "high": 0.8487,
+     "found": 0.7689,
+     "right": 0.896,
+     "original": 0.8235,
+     "seen": "yes, other images of the same fields",
+     "overlap": "confirmed",
+     "worst": 0.0
+    },
+    "cellpose-sam": {
+     "f1": 0.8694,
+     "low": 0.8402,
+     "high": 0.89,
+     "found": 0.8146,
+     "right": 0.9319,
+     "original": 0.8695,
+     "seen": "yes",
+     "overlap": "confirmed",
+     "worst": 0.0
+    }
+   },
+   "others": []
+  }
+ },
+ "people": {
+  "set": "NuCLS",
+  "readers": 6,
+  "mean": 0.79,
+  "low": 0.71,
+  "high": 0.85,
+  "images": 54
+ }
+}

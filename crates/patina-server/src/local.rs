@@ -148,35 +148,87 @@ pub fn start_background(
     args: &[String],
     wait: Duration,
 ) -> Result<(), String> {
+    start_background_locked(exe, data, addr, args, wait).map(|_| ())
+}
+
+fn start_background_locked(
+    exe: &Path,
+    data: &Path,
+    addr: SocketAddr,
+    args: &[String],
+    wait: Duration,
+) -> Result<bool, String> {
     std::fs::create_dir_all(data).map_err(|e| format!("{}: {e}", data.display()))?;
+    // Hold an exclusive lock on the data folder while starting so two
+    // starts at once never spawn a second server that could still be
+    // starting up (and bind the port later) after the first one is stopped.
+    let lock_path = data.join("start.lock");
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    lock.lock()
+        .map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    match probe(data, addr) {
+        Probe::Running => return Ok(false),
+        Probe::Other(m) => return Err(m),
+        Probe::Nothing => {}
+    }
     let log_path = data.join(LOG);
-    let log =
-        std::fs::File::create(&log_path).map_err(|e| format!("{}: {e}", log_path.display()))?;
-    let err = log
-        .try_clone()
-        .map_err(|e| format!("{}: {e}", log_path.display()))?;
-    let mut cmd = Command::new(exe);
-    cmd.arg("serve")
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err);
-    detach(&mut cmd);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("could not start {}: {e}", exe.display()))?;
+    let start = || {
+        let log =
+            std::fs::File::create(&log_path).map_err(|e| format!("{}: {e}", log_path.display()))?;
+        let err = log
+            .try_clone()
+            .map_err(|e| format!("{}: {e}", log_path.display()))?;
+        let mut cmd = Command::new(exe);
+        cmd.arg("serve")
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(log)
+            .stderr(err);
+        detach(&mut cmd);
+        cmd.spawn()
+            .map_err(|e| format!("could not start {}: {e}", exe.display()))
+    };
+    let mut child = start()?;
     let deadline = Instant::now() + wait;
+    let mut ended = None;
+    let mut free_since = None;
     loop {
         match probe(data, addr) {
-            Probe::Running => return Ok(()),
+            Probe::Running => return Ok(true),
             Probe::Other(m) => return Err(m),
             Probe::Nothing => {}
         }
-        if let Ok(Some(status)) = child.try_wait() {
-            // Lost a race to another start? Then that one answers now.
-            std::thread::sleep(Duration::from_millis(300));
+        if ended.is_none() {
+            ended = child.try_wait().ok().flatten();
+        }
+        // Lost a race to another start? Then that one has the port, and
+        // answers in a moment.
+        if ended.is_none() || in_use(addr) {
+            free_since = None;
+        } else {
+            free_since.get_or_insert_with(Instant::now);
+        }
+        // The port was taken and nobody has it now. The other start is about
+        // to listen, or a server was still stopping: then this one can start.
+        let waits = free_since.is_none() || port_was_taken(&log_path);
+        if waits
+            && free_since.is_some_and(|t| t.elapsed() > Duration::from_secs(1))
+            && Instant::now() < deadline
+        {
+            child = start()?;
+            (ended, free_since) = (None, None);
+        }
+        if let Some(status) = ended
+            && (!waits || Instant::now() > deadline)
+        {
+            // It may have come and answered since the look above.
             if probe(data, addr) == Probe::Running {
-                return Ok(());
+                return Ok(true);
             }
             return Err(format!(
                 "Patina's server stopped as it started ({status}). {}",
@@ -194,6 +246,20 @@ pub fn start_background(
     }
 }
 
+/// Whether the server that wrote `log` ended because its port was taken: the
+/// number of that error on Linux, macOS and Windows.
+fn port_was_taken(log: &Path) -> bool {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    [98, 48, 10048]
+        .iter()
+        .any(|n| text.contains(&format!("(os error {n})")))
+}
+
+/// Whether a program listens at `addr`, answering or not.
+fn in_use(addr: SocketAddr) -> bool {
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
+}
+
 /// Our server at `addr`, started with `exe` if nothing answers there.
 /// Returns whether it was started now.
 pub fn ensure_running(exe: &Path, data: &Path, addr: SocketAddr) -> Result<bool, String> {
@@ -207,7 +273,7 @@ pub fn ensure_running(exe: &Path, data: &Path, addr: SocketAddr) -> Result<bool,
                 "--addr".to_owned(),
                 addr.to_string(),
             ];
-            start_background(exe, data, addr, &args, Duration::from_secs(10)).map(|()| true)
+            start_background_locked(exe, data, addr, &args, Duration::from_secs(10))
         }
     }
 }

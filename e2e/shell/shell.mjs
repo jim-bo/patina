@@ -13,6 +13,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -31,7 +32,7 @@ cpSync(dist, web, { recursive: true });
 cpSync(shellDist, join(web, "shell"), { recursive: true });
 
 const data = mkdtempSync(join(tmpdir(), "patina-shell-data-"));
-const port = 7300 + Math.floor(Math.random() * 500);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["serve", "--data", data, "--web", web, "--addr", `127.0.0.1:${port}`], {
   stdio: ["ignore", "pipe", "inherit"],

@@ -31,6 +31,7 @@ import { Readable } from "node:stream";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { dicom } from "../../deploy/cloudflare/test/fixtures/dicom.js";
+import { freePort } from "../port.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -55,7 +56,7 @@ writeFileSync(join(data, "server.toml"), "[slides]\npublic_tiles = true\n");
 const PASSWORD = "admin-password";
 const run = (args, env = {}) => execFileSync(bin, ["--data", data, ...args], { env: { ...process.env, ...env }, stdio: "inherit" });
 run(["user", "add", "ada", "--name", "Ada", "--admin"], { PATINA_PASSWORD: PASSWORD });
-const port = 7800 + Math.floor(Math.random() * 400);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--addr", `127.0.0.1:${port}`, "--name", "Examples"], {
   stdio: ["ignore", "pipe", "inherit"],
@@ -135,8 +136,13 @@ const list = (path, value) => {
   mkdirSync(join(site, "catalog-data", path, ".."), { recursive: true });
   writeFileSync(join(site, "catalog-data", path), typeof value === "string" ? value : JSON.stringify(value));
 };
-list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC: CD20"], methods: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }] });
+list("datasets.json", { page: 60, slides: 1, datasets: [{ id: "made-up", title: "Made-up tissue", description: "One generated slide.", homepage: "https://example.org", citation: "doi:10.0/none", licence: "CC-BY-4.0", organs: ["skin"], stains: ["H&E", "IHC: CD20"], methods: ["H&E", "IHC"], modalities: ["brightfield", "CT"], contents: ["slides", "scans", "region-annotations"], slides: 1, pages: 1 }], elsewhere: [
+  { id: "zipped", title: "Zipped tissue", description: "Slides in zip files.", homepage: "https://example.org", citation: "doi:10.0/zip", licence: "CC-BY-4.0", organs: ["breast"], stains: ["H&E", "IHC"], methods: ["H&E", "IHC"], modalities: ["brightfield"], contents: ["slides"], slides: 4212, bytes: 517445102994, needs: "download", why: ["zip"] },
+  { id: "unlicensed", title: "Unlicensed tissue", description: "", homepage: "", citation: "", licence: "NOASSERTION", organs: ["eye"], stains: ["H&E"], methods: ["H&E"], modalities: ["brightfield"], contents: ["slides"], slides: 10, bytes: 1e10, needs: "app", why: ["no-licence"] },
+] });
 list("made-up/0.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: { Stain: "H&E", Organ: "skin" }, outlines: "https://made-up.s3.amazonaws.com/outlines.xml" }]);
+// The same slide on the second page, for a longer list (below).
+list("made-up/1.json", [{ image: packed.image, name: "MADE-UP-1", case: "CASE-1", fields: {} }]);
 list("made-up/outlines.json", { prefix: "catalog-made-up-l", classes: { Tumor: { name: "Tumor", color: [200, 0, 0], cell: false, stamp: { published: "Tumor" } } }, properties: { objectType: "annotation", isLocked: true, catalogLayer: "made-up/l", catalogInfo: { title: "Outlines of the publisher", maker: "Someone" }, patina: { author: "Someone", description: "Outlines" } } });
 // Its patient's scans; the lists say so only where they are tried.
 list("made-up/scans.json", { "CASE-1": [["1".repeat(8) + "-1111-4111-8111-111111111111", "CT", "CHEST", "chest", 90], ["2".repeat(8) + "-1111-4111-8111-111111111111", "MR", "AX T2", "pelvis", 24, "idc-2"]] });
@@ -230,7 +236,7 @@ const release = () => {
   held.channels.clear();
   held.waiting.splice(0).forEach((go) => go());
 };
-const sitePort = port + 400;
+const sitePort = await freePort();
 const siteOrigin = `http://127.0.0.1:${sitePort}`;
 const http = createServer(async (req, res) => {
   try {
@@ -263,7 +269,7 @@ process.on("exit", () => http.close());
 // with a provider; the test signs in with a password, straight at the
 // server, and hands the browser its cookie.
 const SECRET = "e2e-".padEnd(40, "x");
-const accountsPort = port + 800;
+const accountsPort = await freePort();
 // As of someone who signs in with an e-mail address.
 const LONG_NAME = "jo.withquitealongname@pathologydepartment.example.org";
 async function startAccounts() {
@@ -358,6 +364,7 @@ try {
     await card.waitFor({ timeout: 30000 });
     const link = await card.getAttribute("href");
     check(link === `/app/#/projects/${pid}/slides/${M}`, `the front page links to ${link}`);
+    check(!(await page.getByRole("link", { name: "Sign in" }).count()), "a site without accounts offers Sign in on its front page");
     await context.close();
   }
 
@@ -377,6 +384,11 @@ try {
     await saysViewOnly(page, "Home", /not change it.*use the Patina app/, "Get the app");
     const places = page.getByRole("navigation", { name: "Places" });
     check(JSON.stringify(await places.locator("a, button").allInnerTexts()) === JSON.stringify(["Home", "Projects", "Viewer", "Catalog", "View only", "Help"]), `the rail holds ${await places.locator("a, button").allInnerTexts()}`);
+    // Benchmarks is for people who are signed in: its address goes Home.
+    await page.evaluate(() => void (location.hash = "#/benchmarks"));
+    await page.waitForTimeout(500);
+    check((await places.locator('[aria-current="page"]').innerText()) === "Home" && !(await page.getByText("Method performance by image type and tissue").count()), "a visitor sees Benchmarks");
+    await page.getByRole("heading", { name: "Home", level: 1 }).waitFor();
     await places.getByRole("link", { name: "Catalog" }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
     await page.getByText("MADE-UP-1").first().waitFor({ timeout: 10000 });
@@ -466,6 +478,32 @@ try {
     check(!(await card.getByText("Find more cells").count()), "a view-only site offers the cell detector");
     await page.waitForTimeout(1500);
     await shot(page, "cells");
+    // The channels chosen are in the address, so they are there after a
+    // reload and in a link; those the slide opens with are not (#1091).
+    const showing = () => page.evaluate(() => window.patina.page().slide.display.channels.map((c) => (c.visible ? c.color : "")).join());
+    const before = await showing();
+    check(!page.url().includes("channels="), `the address of a slide as it opens holds its channels: ${page.url()}`);
+    await page.evaluate(async () => {
+      const on = window.patina.page().slide.display.channels.map((c) => c.visible);
+      await window.patina.act("image.set-channel", { index: on.indexOf(true), visible: false });
+      await window.patina.act("image.set-channel", { index: 5, visible: true, color: "#12ab9f" });
+    });
+    await waitFor(page, () => /channels=/.test(location.hash) && location.hash.includes("5:12ab9f"));
+    const chosen = await showing();
+    check(chosen !== before, "no channel changed");
+    await page.reload();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, M);
+    await waitFor(page, (want) => window.patina.page().slide.display.channels.map((c) => (c.visible ? c.color : "")).join() === want, chosen, 15000);
+    check(page.url().includes("5:12ab9f"), `the address lost the channels: ${page.url()}`);
+    // Another slide has its own, and back to the usual ones the address is short again.
+    await page.evaluate(() => window.patina.act("image.reset-channels"));
+    await waitFor(page, () => !location.hash.includes("5:12ab9f"));
+    await page.locator(".strip").getByRole("button", { name: "Synthetic H&E" }).click();
+    await waitFor(page, (s) => window.patina.page().place?.slide === s, H);
+    check(!page.url().includes("channels="), `another slide has the channels in its address: ${page.url()}`);
+    // Nobody has looked for cells there: that is not to say it has none (#1094).
+    await page.locator('nav[aria-label="Task"]').getByRole("button", { name: "Cells", exact: true }).click();
+    await card.getByText("No cells have been detected or outlined on this slide.").waitFor({ timeout: 10000 });
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     await context.close();
   }
@@ -709,7 +747,31 @@ try {
     await page.getByRole("link", { name: "Browse the catalog" }).click();
     await page.getByRole("heading", { name: "Data catalog" }).waitFor({ timeout: 10000 });
     await page.getByPlaceholder("Filter datasets").fill("liver");
-    check(await page.getByText("0 of 1 datasets").isVisible(), "the dataset filter does not filter");
+    check(await page.getByText("0 of 3 datasets").isVisible(), "the dataset filter does not filter");
+    // One that opens only in the desktop app is listed apart, and says how.
+    await page.getByPlaceholder("Filter datasets").fill("");
+    const apart = page.getByRole("list", { name: "For the desktop app" }).getByRole("link");
+    check((await apart.count()) === 2, "the datasets for the desktop app are not on their own list");
+    await shot(page, phone ? "catalog-elsewhere-phone" : "catalog-elsewhere");
+    await apart.filter({ hasText: "Download required" }).click();
+    await page.getByRole("heading", { name: "Zipped tissue" }).waitFor({ timeout: 10000 });
+    check(await page.getByText(/inside large zip files/).isVisible(), "a dataset to download does not say why");
+    check(await page.getByText(/about 123 MB each. All 4,212 take 517 GB/).isVisible(), "a dataset to download does not say how large it is");
+    check((await page.getByRole("button", { name: "Send this page" }).isVisible()) === phone, "sending the page is not for phones alone");
+    const inApp = page.locator('a[href="patina://catalog/zipped"]');
+    check((await inApp.isVisible()) !== phone, "the link that opens the desktop app is not for computers alone");
+    check((await page.getByText(/could not be read/).count()) === 0, "a dataset to download asks for a slide list");
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "a dataset to download scrolls sideways");
+    await shot(page, phone ? "catalog-download-phone" : "catalog-download");
+    await page.goto(`${siteOrigin}/app/#/catalog/unlicensed`);
+    await page.getByRole("heading", { name: "Desktop app only" }).waitFor({ timeout: 10000 });
+    check(await page.getByText("No licence stated").isVisible(), "a dataset without a licence does not say so");
+    await page.goto(`${siteOrigin}/app/#/catalog`);
+    const box = () => page.getByPlaceholder("Filter datasets").boundingBox();
+    const before = await box();
+    await page.getByPlaceholder("Filter datasets").fill("no such thing");
+    await page.getByText("No dataset fits").waitFor({ timeout: 10000 });
+    if (phone) check((await box()).y === before.y, "the search box moves when nothing is found");
     await page.getByPlaceholder("Filter datasets").fill("skin");
     // The filters: a sheet on a phone, a column beside the list else.
     const pick = async (name) => {
@@ -721,20 +783,40 @@ try {
     check(page.url().includes("scans=CT"), "a picked filter is not in the address");
     await page.reload();
     await page.getByRole("button", { name: "Remove CT" }).waitFor({ timeout: 10000 });
-    check(await page.getByText("1 of 1 datasets").isVisible(), "a dataset with CT is not found by it");
+    check(await page.getByText("1 of 3 datasets").isVisible(), "a dataset with CT is not found by it");
     await shot(page, phone ? "catalog-filters-phone" : "catalog-filters");
     await page.getByRole("button", { name: "Remove CT" }).click();
+    await page.getByPlaceholder("Filter datasets").fill("");
+    // A pick moves no other choice.
+    if (phone) await page.getByRole("button", { name: /^Filters/ }).click();
+    const choices = page.locator(phone ? "dialog" : "aside.filters").locator("fieldset .chip");
+    const places = () => choices.evaluateAll((all) => all.map((c) => [c.firstChild.data.trim(), c.offsetLeft, c.offsetTop].join(" ")));
+    const unpicked = await places();
+    await choices.filter({ hasText: /^skin 1/ }).click();
+    await page.getByRole("button", { name: "Remove skin" }).waitFor({ state: phone ? "attached" : "visible", timeout: 10000 });
+    check(JSON.stringify(await places()) === JSON.stringify(unpicked), `a pick moves the choices: ${unpicked} became ${await places()}`);
+    await choices.filter({ hasText: /^eye/ }).click();
+    // Picked at the end of the filters, the results are still in view.
+    if (!phone) check(await page.getByRole("link", { name: /Made-up tissue/ }).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }), "a pick leaves its results out of sight");
+    if (phone) await page.locator("dialog").getByRole("button", { name: /^Show 2 / }).click();
     await page.getByRole("link", { name: /Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
+    // What was picked and its slides carry goes along; the rest does not.
+    await page.getByRole("button", { name: "Remove skin" }).waitFor({ timeout: 10000 });
+    check((await page.getByRole("button", { name: "Remove eye" }).count()) === 0, "a dataset is filtered by an organ none of its slides has");
+    await page.getByText("1 found").waitFor({ timeout: 10000 });
+    await page.getByRole("button", { name: "Remove skin" }).click();
     check(await page.getByText(/CC-BY-4\.0 · doi:10\.0\/none/).isVisible(), "a dataset's page has no credit");
     const search = page.getByPlaceholder(/Find a case/);
     await search.fill("nothing-like-it");
     await page.getByText("0 found").waitFor({ timeout: 10000 });
+    await page.getByText("No slide fits").waitFor({ timeout: 10000 });
     await search.fill("case-1 skin");
     await page.getByText("1 found").waitFor({ timeout: 10000 });
     await pick(/^Tumour outlines 1/);
     await page.getByText("1 found").waitFor({ timeout: 10000 });
     await waitFor(page, () => document.querySelector(".grid img")?.naturalWidth > 100);
+    check((await page.locator(".grid img").first().evaluate((e) => getComputedStyle(e).objectFit)) === "contain", "a slide's picture is cut to its middle");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "the catalog scrolls sideways");
     await shot(page, phone ? "catalog-phone" : "catalog");
     await page.getByRole("link", { name: /MADE-UP-1/ }).click();
@@ -757,8 +839,38 @@ try {
     await other.page.getByRole("alert").filter({ hasText: /annotations could not be loaded/ }).waitFor({ timeout: 10000 });
     await other.context.close();
     bucketAway = false;
+    // A reload keeps the way back to the list as it was filtered.
+    await page.reload();
+    await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
     await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
     await page.getByRole("heading", { name: "Made-up tissue" }).waitFor({ timeout: 10000 });
+    const kept = () => page.getByRole("button", { name: "Remove Tumour outlines" }).waitFor({ timeout: 5000 }).then(() => true, () => false);
+    check((await kept()) && (await page.getByPlaceholder(/Find a case/).inputValue()) === "case-1 skin", `back from a slide the filters are gone: ${page.url()}`);
+    // Far down a long list, by the arrow, by the browser's Back, and after
+    // going to another task on the slide.
+    const long = Array.from({ length: 200 }, (_, i) => (i === 100 ? `${packed.image}\tCASE-1\tMADE-UP-1` : `${String(i).padStart(8, "0")}-0000-5000-8000-000000000000\tCASE-1\tOTHER-${i}`) + "\tH&E\tskin of trunk\tTumour outlines\t\tH&E\tskin");
+    await page.route("**/catalog-data/made-up/all.tsv", (r) => r.fulfill({ body: ["image\tcase\tslide\tstain\torgan\tmarks\tscans\tstains\torgans", ...long].join("\n") }));
+    await page.goto(`${siteOrigin}/app/#/catalog/made-up`);
+    await page.reload();
+    await page.getByPlaceholder(/Find a case/).fill("case-1");
+    await page.getByText("200 found").waitFor({ timeout: 10000 });
+    await page.getByRole("button", { name: /^Show more/ }).click();
+    const tile = page.getByRole("link", { name: /MADE-UP-1/ });
+    const top = () => tile.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    for (const way of ["arrow", "Back", "task"]) {
+      await tile.evaluate((e) => scrollBy({ top: e.getBoundingClientRect().top - 200, behavior: "instant" }));
+      const was = await top();
+      await tile.click();
+      await waitFor(page, (s) => window.patina?.page?.()?.place?.slide === s, packed.image);
+      if (way === "task") await page.locator(phone ? "nav.dock" : "nav[aria-label='Task']").getByRole("button", { name: /Compare/ }).click();
+      if (way === "Back") await page.goBack();
+      else await page.getByRole("link", { name: /Back to Made-up tissue/ }).click();
+      const there = await tile.waitFor({ timeout: 10000 }).then(() => true, () => false);
+      await page.waitForTimeout(300);
+      check(there && Math.abs((await top()) - was) <= 4, `by ${way}, the list is ${there ? `${(await top()) - was} px from where it was left` : "not the one the slide was opened from"}`);
+      if (!there) break;
+    }
+    await page.unroute("**/catalog-data/made-up/all.tsv");
     check(errors.length === 0, `page errors: ${errors.join("; ")}`);
     delete env.LEDGER;
     await context.close();
@@ -850,6 +962,17 @@ try {
     const to = new URL(await signIn.getAttribute("href"), siteOrigin);
     check(to.pathname.endsWith("/auth/oidc/auth0/authorize") && to.searchParams.get("next") === "/app/#/catalog/made-up", `Sign in goes to ${to}`);
     check(!(await visitor.page.getByRole("checkbox", { name: /^Tick/ }).count()), "a visitor can tick slides");
+    // The front page has it too, at any size, and nothing covers it.
+    for (const width of [1280, 320]) {
+      const front = await freshPage({ width, height: 800 });
+      await front.page.goto(`${siteOrigin}/`);
+      const enter = front.page.getByRole("banner").getByRole("link", { name: "Sign in" });
+      await enter.click({ trial: true, timeout: 30000 });
+      const there = new URL(await enter.getAttribute("href"), siteOrigin);
+      check(there.pathname.endsWith("/auth/oidc/auth0/authorize") && there.searchParams.get("next") === "/app/", `the front page's Sign in goes to ${there}`);
+      check(await front.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `the front page scrolls sideways at ${width}`);
+      await front.context.close();
+    }
     await saysViewOnly(visitor.page, "the catalog", /Sign in to make your own projects/, "Sign in");
     await visitor.page.getByRole("link", { name: "Home", exact: true }).click();
     await visitor.page.getByRole("heading", { name: "My projects" }).waitFor({ timeout: 10000 });
@@ -862,6 +985,10 @@ try {
       const { page, context, errors } = await freshPage(viewport);
       await context.addCookies([await sessionCookie()]);
       const fits = async (where) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${where} scrolls sideways${tag}`);
+      await page.goto(`${siteOrigin}/`);
+      const toMine = page.getByRole("banner").getByRole("link", { name: "My projects" });
+      await toMine.waitFor({ timeout: 30000 });
+      check((await toMine.getAttribute("href")) === "/app/#/projects", "the front page does not lead to one's projects");
       await page.goto(`${siteOrigin}/app/`);
       await page.getByRole("heading", { name: "Examples" }).waitFor({ timeout: 30000 });
       check(!(await page.getByRole("link", { name: "Sign in" }).count()), "Sign in shows to someone signed in");
@@ -1363,6 +1490,9 @@ try {
     // The data catalog: a dataset, its slide, and opening it.
     const { datasets } = await ok("find_slides", { query: "made-up skin" });
     check(datasets?.length === 1 && datasets[0].dataset === "made-up", `the catalog gives ${JSON.stringify(datasets)}`);
+    const zipped = (await ok("find_slides", { query: "zipped breast" })).desktop_app_only;
+    check(zipped?.length === 1 && /after a download/.test(zipped[0].opens) && zipped[0].link.endsWith("#/catalog/zipped"), `an agent is told ${JSON.stringify(zipped)}`);
+    check(/only in the Patina desktop app/.test((await ok("find_slides", { dataset: "zipped" })).opens ?? ""), "an agent asking for its slides is not told where it opens");
     const { slides: [found] } = await ok("find_slides", { dataset: "made-up", query: "CASE-1" });
     check(found?.project === "catalog.made-up.0" && found.slide === packed.image, `the dataset lists ${JSON.stringify(found)}`);
     const cat = await ok("open_slide", { project: found.project, slide: found.slide });

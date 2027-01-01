@@ -167,3 +167,79 @@ fn each_profile_keeps_its_own_port() {
     std::fs::write(open.join(local::PORT_FILE), "7390\n").unwrap();
     assert_eq!(local::addr_for(&open).port(), 7390);
 }
+
+/// Two starts at once: the one that lost the port ends straight away, while
+/// the winner is still opening its data and answers nobody yet.
+#[cfg(unix)]
+#[test]
+fn a_start_that_lost_waits_for_the_winner_to_answer() {
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    // `false serve` ends at once, as `patina serve` does on a taken port.
+    let start = |addr| {
+        let wait = Duration::from_secs(20);
+        let exe = std::path::Path::new("false");
+        patina_server::local::start_background(exe, dir.path(), addr, &[], wait)
+    };
+    let winner = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = winner.local_addr().unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(4));
+        answer(winner);
+    });
+    start(addr).unwrap();
+
+    // Nobody has the port: it says so at once.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = free.local_addr().unwrap();
+    drop(free);
+    let from = Instant::now();
+    assert!(start(addr).is_err());
+    assert!(from.elapsed() < Duration::from_secs(10), "it waited");
+}
+
+/// Say yes to every request, as our server does to its own token.
+#[cfg(unix)]
+fn answer(listener: std::net::TcpListener) {
+    use std::io::{Read, Write};
+    for mut c in listener.incoming().flatten() {
+        let _ = c.read(&mut [0; 4096]);
+        let _ = c.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}");
+    }
+}
+
+/// The port was taken when the server started, and nobody listens there now:
+/// the winner is about to, or an old server has just stopped.
+#[cfg(unix)]
+#[test]
+fn a_start_whose_port_was_taken_a_moment_ago_goes_on() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    // The winner listens after `starts` of our own server have ended.
+    for starts in [1, 2] {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = dir.path().join("runs");
+        let exe = dir.path().join("server.sh");
+        let script = format!(
+            "#!/bin/sh\necho x >> '{}'\necho 'server error: Address already in use (os error 98)'\nexit 2\n",
+            runs.display()
+        );
+        std::fs::write(&exe, script).unwrap();
+        std::fs::set_permissions(&exe, PermissionsExt::from_mode(0o755)).unwrap();
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = free.local_addr().unwrap();
+        drop(free);
+        std::thread::spawn(move || {
+            let count = || std::fs::read_to_string(&runs).map_or(0, |t| t.lines().count());
+            while count() < starts {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            std::thread::sleep(Duration::from_millis(400));
+            answer(std::net::TcpListener::bind(addr).unwrap());
+        });
+        let wait = Duration::from_secs(20);
+        patina_server::local::start_background(&exe, dir.path(), addr, &[], wait).unwrap();
+    }
+}

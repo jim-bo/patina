@@ -7,7 +7,9 @@ Reads the data catalog (catalog/*.toml with its tables and locks) and writes
 static files the Worker (src/catalog.js), the web shell and the warm-up
 (scripts/warm-catalog.mjs) read:
 
-    OUT/datasets.json          the datasets that may be shown, with credits
+    OUT/datasets.json          the datasets that may be shown, with credits,
+                               and in `elsewhere` those that open only in the
+                               desktop app, with the reasons
     OUT/<dataset>/<page>.json  the slides of one page, with what is known
     OUT/<dataset>/all.tsv      every slide in short, for the page's filters:
                                stain and organ as published, stains and
@@ -16,15 +18,18 @@ static files the Worker (src/catalog.js), the web shell and the warm-up
     OUT/<dataset>/scans.json   the scans of the slides' patients that may be
                                offered: patient -> [[series, kind, name, body
                                part, images], ...]
+    OUT/outlines/sets.json     who published outlines on the catalog's scans
+    OUT/outlines/<xx>.json     scan -> [[series, set, how it was made, title],
+                               ...], by the first two digits of the scan's id
     OUT/images/<xx>.json       image id -> [dataset, page, address], by the
                                id's first two digits
 
-Only slides under CC0 or CC BY that are kept in a public bucket are listed
-(docs/view-only.md, "The catalog"), and the Xenium runs in ../xenium.tsv, which
-scripts/prepare-xenium.mjs prepares. A head scan can show a face, so only the
-scans in ../scans.tsv are offered (scripts/make-scan-list.py at the top of the
-repository). An image id is missing here exactly when the site must not serve
-it.
+Only slides under CC0 or CC BY that are kept in a public bucket open here
+(docs/view-only.md, "The catalog"), and the Xenium and Visium HD runs in
+../xenium.tsv and ../visium-hd.tsv, which scripts/prepare-xenium.mjs prepares.
+A head scan can show a face, so only the scans in ../scans.tsv are offered
+(scripts/make-scan-list.py at the top of the repository). An image id is missing
+here exactly when the site must not serve it.
 
 Needs Python 3.11 and nothing else.
 """
@@ -43,11 +48,16 @@ from filter_terms import terms
 
 ROOT = Path(__file__).resolve().parents[3] / "catalog"
 SCANS = Path(__file__).resolve().parents[1] / "scans.tsv"
-RUNS = Path(__file__).resolve().parents[1] / "xenium.tsv"
+RUNS = (
+    Path(__file__).resolve().parents[1] / "xenium.tsv",
+    Path(__file__).resolve().parents[1] / "visium-hd.tsv",
+)
 # Slides per page; a page is also what the viewer's strip shows.
 PAGE = 60
 # Licences that let anyone show the slides with credit.
 OPEN = re.compile(r"CC0-1\.0|CC-BY-\d\.\d")
+# Files the apps read in parts (crates/patina-catalog/src/lib.rs, `streams`).
+STREAMS = (".tif", ".tiff", ".svs", ".btf", ".tf8", ".ndpi")
 # Table columns that say something about a slide, with their labels.
 FIELDS = {
     "stain": "Stain",
@@ -89,8 +99,9 @@ def slides(entry):
 
 
 def runs(entry, prepared):
-    """The entry's Xenium runs that were prepared for the site, in the shape
-    of `slides`. The others open only where a run can be downloaded whole."""
+    """The entry's Xenium or Visium HD runs that were prepared for the site,
+    in the shape of `slides`. The others open only where a run can be
+    downloaded whole."""
     for r in read_tsv(ROOT / "tables" / entry["source"]["table"]):
         if r["series"] in prepared:
             yield r | {"uri": r["url"], "marks": "Cells and genes"}
@@ -111,8 +122,9 @@ def scans(entry, cases, offered):
 
 def outline_layer(entry):
     """What src/outlines.js needs to draw the entry's outlines as the apps
-    do (crates/patina-catalog/src/layers.rs, `Layer::features`), or None."""
-    layer = next((l for l in entry.get("layers", []) if l["format"] == "asap-xml"), None)
+    do (crates/patina-catalog/src/layers.rs, `Layer::features`), or None. The
+    site can't read those in another archive (a layer with a table) yet."""
+    layer = next((l for l in entry.get("layers", []) if l["format"] == "asap-xml" and not l.get("table")), None)
     if not layer:
         return None
     tag = f"{entry['id']}/{layer['id']}"
@@ -156,6 +168,55 @@ def outline_layer(entry):
     }
 
 
+def away(entry):
+    """What the catalog says of a dataset whose slides don't open on the site.
+    `needs` is "download" when a slide has to be copied to a disk first, else
+    "app": the desktop app streams it (crates/patina-catalog/src/search.rs,
+    `loads`). `why` says what keeps it off the site."""
+    adapter = entry["source"]["adapter"]
+    slide_rules = [f for f in entry.get("files", []) if f["role"] == "slide"]
+    streams = any(f["action"] == "stream" if f.get("action") else f["match"].lower().endswith(STREAMS) for f in slide_rules)
+    why = []
+    if adapter in ("zip", "aspera", "xenium", "visium-hd"):
+        why.append(adapter)
+    elif adapter not in ("s3", "idc"):
+        why.append("archive")
+    if "-NC-" in entry["licence"]:
+        why.append("non-commercial")
+    elif entry["licence"] == "NOASSERTION":
+        why.append("no-licence")
+    elif not OPEN.fullmatch(entry["licence"]):
+        why.append("licence")
+    if entry.get("terms") == "login":
+        why.append("account")
+    return about(entry) | {"slides": entry["slides"], "bytes": entry.get("size_bytes", 0), "needs": "app" if streams else "download", "why": why}
+
+
+def about(entry):
+    """What a dataset is, for its card and its page."""
+    return {
+        "id": entry["id"],
+        "title": entry["title"],
+        "description": entry.get("description", ""),
+        "homepage": entry.get("homepage", ""),
+        "citation": entry.get("citation", ""),
+        "licence": entry["licence"],
+        "organs": entry.get("organs", []),
+        "stains": entry.get("stains", []),
+        # The same in the filter's words: methods, not each antibody.
+        "methods": list(dict.fromkeys(t for s in entry.get("stains", []) for t in terms("stains", s) if ": " not in t)),
+        # What the slides are, and the scans the same patients have.
+        "modalities": entry.get("modalities", []),
+        "contents": entry.get("contents", []),
+    }
+
+
+def ranked(counter):
+    """Most first, then by name, as web-shell/src/lib/facets.js sorts them, so
+    that the first pick moves nothing."""
+    return sorted(counter.items(), key=lambda x: (-x[1], x[0]))
+
+
 def https(uri):
     """A public bucket's object by its web address. The bucket's own name is
     enough: S3 answers for any region, some with a redirect."""
@@ -173,28 +234,49 @@ def write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
+def scan_outlines(out):
+    """The outlines published for the catalog's scans, as patina-catalog's
+    outlines.rs lists them: those that may be shown with credit."""
+    sets = tomllib.loads((ROOT / "lists" / "outline-sets.toml").read_text())["set"]
+    sets = {s.pop("id"): s for s in sets if re.fullmatch(r"CC0 1\.0|CC BY \d\.\d", s["licence"])}
+    shards = {f"{i:02x}": {} for i in range(256)}
+    for r in read_tsv(ROOT / "tables" / "scan-outlines.tsv"):
+        if r["set"] in sets:
+            row = [r["series"], r["set"], r["made"]] + ([r["title"]] if r["title"] else [])
+            shards[r["scan"][:2]].setdefault(r["scan"], []).append(row)
+    write(out / "outlines" / "sets.json", sets)
+    for name, shard in shards.items():
+        write(out / "outlines" / f"{name}.json", shard)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=Path)
     ap.add_argument("--uris", type=Path, help="also write every slide's address here, one per line, but no Xenium runs")
     args = ap.parse_args()
 
-    datasets, images, uris = [], {}, []
+    datasets, elsewhere, images, uris = [], [], {}, []
     offered = collections.defaultdict(set)
     for r in read_tsv(SCANS):
         offered[r["dataset"]].add(r["series"])
     prepared = collections.defaultdict(set)
-    for r in read_tsv(RUNS):
-        prepared[r["dataset"]].add(r["series"])
+    for run_list in RUNS:
+        if run_list.exists():
+            for r in read_tsv(run_list):
+                prepared[r["dataset"]].add(r["series"])
     for path in sorted(ROOT.glob("*.toml")):
         entry = tomllib.loads(path.read_text())
-        if not entry.get("slides") or not OPEN.fullmatch(entry["licence"]):
+        if not entry.get("slides"):
+            continue
+        if not OPEN.fullmatch(entry["licence"]):
+            elsewhere.append(away(entry))
             continue
         # Zenodo and other archives limit how often a file may be read, which
         # a public site would use up; and the server reads only buckets.
-        # A Xenium run is prepared beforehand, all of it.
-        ready = prepared[entry["id"]] if entry["source"]["adapter"] == "xenium" else None
+        # A Xenium or Visium HD run is prepared beforehand, all of it.
+        ready = prepared[entry["id"]] if entry["source"]["adapter"] in ("xenium", "visium-hd") else None
         if entry["source"]["adapter"] not in ("s3", "idc") and not ready:
+            elsewhere.append(away(entry))
             continue
         stain = (entry.get("stains") or [""])[0]
         rows, seen = [], set()
@@ -206,7 +288,7 @@ def main():
             s["stain"] = s.get("stain") or stain
             rows.append((image, s))
         if ready and len(rows) != len(ready):
-            raise SystemExit(f"{RUNS.name} names runs that {entry['id']} does not have")
+            raise SystemExit(f"prepared run list names runs that {entry['id']} does not have")
         rows.sort(key=lambda r: (r[1]["case"], r[1]["slide"], r[0]))
         base = args.out / entry["id"]
         layer = outline_layer(entry)
@@ -245,39 +327,35 @@ def main():
                 for f, c in counts.items():
                     c.update(found[f])
             write(base / f"{at // PAGE}.json", page)
-        write(base / "facets.json", {f: c.most_common() for f, c in (counts | {"scans": with_scans}).items()})
+        write(base / "facets.json", {f: ranked(c) for f, c in (counts | {"scans": with_scans}).items()})
         (base / "all.tsv").write_text("\n".join(short) + "\n")
-        datasets.append({
-            "id": entry["id"],
-            "title": entry["title"],
+        datasets.append(about(entry) | {
             "description": (f"{len(rows)} of these {entry['slides']} runs open here. " if ready else "") + entry.get("description", ""),
-            "homepage": entry.get("homepage", ""),
-            "citation": entry.get("citation", ""),
-            "licence": entry["licence"],
-            "organs": entry.get("organs", []),
-            "stains": entry.get("stains", []),
-            # The same in the filter's words: methods, not each antibody.
-            "methods": list(dict.fromkeys(t for s in entry.get("stains", []) for t in terms("stains", s) if ": " not in t)),
-            # What the slides are, and the scans the same patients have.
-            "modalities": entry.get("modalities", []),
             # Each antibody and probe on the slides, for the search box.
             "targets": sorted({t for _, r in rows for t in terms("stains", r["stain"]) if ": " in t}),
-            "contents": entry.get("contents", []),
+            # What its card says and no slide does: a filter by it would show none.
+            "not_on_slides": [v for f, key in (("organ", "organs"), ("stain", "methods")) for v in about(entry)[key] if v not in counts[f]],
             # Of those scans, the kinds this site offers, and who for.
             "scans": sorted(with_scans),
             "scanned": len(scanned),
             "slides": len(rows),
             "pages": (len(rows) + PAGE - 1) // PAGE,
         })
+        if ready:
+            prepared.pop(entry["id"], None)
+    unknown = sorted(k for k, v in prepared.items() if v)
+    if unknown:
+        raise SystemExit(f"prepared run list names unknown or non-open dataset(s): {', '.join(unknown)}")
     shards = {f"{i:02x}": {} for i in range(256)}
     for image, where in images.items():
         shards[image[:2]][image] = where
     for name, shard in shards.items():
         write(args.out / "images" / f"{name}.json", shard)
-    write(args.out / "datasets.json", {"page": PAGE, "slides": len(images), "datasets": datasets})
+    scan_outlines(args.out)
+    write(args.out / "datasets.json", {"page": PAGE, "slides": len(images), "datasets": datasets, "elsewhere": elsewhere})
     if args.uris:
         args.uris.write_text("\n".join(dict.fromkeys(uris)) + "\n")
-    print(f"{len(images)} slides in {len(datasets)} datasets")
+    print(f"{len(images)} slides in {len(datasets)} datasets, and {len(elsewhere)} datasets to open in the desktop app")
 
 
 if __name__ == "__main__":

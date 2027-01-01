@@ -73,8 +73,10 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: full-tests
           save-if: false
@@ -94,14 +96,24 @@ jobs:
         run: cargo test --profile ci ${{ matrix.args }} --no-run
       # Every failure in one run, not only the first program's.
       - name: Test
-        run: cargo test --profile ci ${{ matrix.args }} --no-fail-fast
+        run: |
+          if [ -n "${{ matrix.filter }}" ]; then
+            status=0
+            cargo test --profile ci -p patina-app --test app --no-fail-fast -- ${{ matrix.filter }} || status=1
+            if [ -n "${{ matrix.bins }}" ]; then
+              cargo test --profile ci -p patina-app ${{ matrix.bins }} --no-fail-fast || status=1
+            fi
+            exit $status
+          else
+            cargo test --profile ci ${{ matrix.args }} --no-fail-fast
+          fi
       - name: Documentation examples
         if: matrix.name == 'other crates' && !cancelled()
         run: cargo test --profile ci --workspace --doc
       # The example extension compiled into the app, as EXTENDING.md describes.
       - name: Example extension
         if: matrix.name == 'registration' && !cancelled()
-        run: cargo test --profile ci -p patina-app --features ext-example --test analysis
+        run: "cargo test --profile ci -p patina-app --features ext-example --test app -- analysis::"
       # A real window on macOS. Its runners have no reliable GPU, so this is
       # best effort. The app is the one the tests above were built with; a
       # release build took 20 minutes of its own.
@@ -138,8 +150,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: full-tests
           save-if: false
@@ -147,7 +161,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-      - run: cargo test --profile ci -p patina-app --features ext-example --test analysis
+      - run: "cargo test --profile ci -p patina-app --features ext-example --test app -- analysis::"
 
   # Single sign-on against a real Keycloak: the desktop loopback flow, the
   # browser's cookie session and device codes, group mapping and the
@@ -160,8 +174,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # ci.yml's test job saves this one.
           shared-key: ci-profile-core-test
@@ -208,8 +224,10 @@ jobs:
       PATINA_CORPUS_REPORT: ${{ github.workspace }}/corpus-report.md
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
       - uses: actions/setup-python@v5
@@ -284,8 +302,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: full-release
           save-if: false
@@ -311,8 +331,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: full-release
           save-if: false
@@ -382,7 +404,14 @@ jobs:
       # The rules in docs/design.md, in the browser.
       - name: Expected behaviour in the browser
         if: matrix.part == 'app and browser'
-        run: timeout 600 node e2e/shell/behaviour.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell
+        # 17 minutes on a usual machine of GitHub's, and half as long again on a
+        # slow one.
+        run: |
+          timeout 1800 node e2e/shell/behaviour.mjs target/release/patina crates/patina-app/dist crates/patina-app/dist/shell || {
+            code=$?
+            [ $code != 124 ] || echo "::error::The behaviours ran out of their 30 minutes: the last ones were not played, and those cut short count as failed."
+            exit $code
+          }
       # The HTML shell on a shared server: sign-in, guests, terms of use,
       # Home, Sign out, and the viewer's Layers tray at laptop and phone
       # sizes.
@@ -443,6 +472,9 @@ jobs:
       - name: Xenium runs on the view-only site
         if: matrix.part == 'view-only site'
         run: timeout 300 node e2e/shell/xenium.mjs target/release/patina-server crates/patina-app/dist
+      - name: Visium HD runs on the view-only site
+        if: matrix.part == 'view-only site'
+        run: timeout 300 node e2e/shell/visium-hd.mjs target/release/patina-server crates/patina-app/dist
       # The guided tour a visitor clicks through there.
       - name: Guided tour in the browser
         if: matrix.part == 'view-only site'

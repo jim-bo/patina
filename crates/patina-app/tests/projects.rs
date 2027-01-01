@@ -2,10 +2,10 @@
 //! annotations and display settings that survive closing and reopening.
 //! See `tests/ui.rs` for how the harness and snapshots work.
 
-mod common;
+use crate::common;
 
 use egui::accesskit::Role;
-use egui_kittest::kittest::{By, Queryable};
+use egui_kittest::kittest::{By, NodeT, Queryable};
 use egui_kittest::{Harness, SnapshotOptions};
 use patina_app::{AutomationCmd as Cmd, Source, StartOptions, ViewerApp};
 use serde_json::{Value, json};
@@ -234,6 +234,37 @@ fn project_commands_are_listed_for_agents() {
     }
 }
 
+/// Issue 701: the slices of a CT in the folder were added as slides.
+#[test]
+fn a_folder_with_scans_adds_only_its_slides() {
+    use patina_radiology::testing::{Phantom, write_phantom};
+    let tmp = tempfile::tempdir().unwrap();
+    let mixed = tmp.path().join("study");
+    let ct = Phantom {
+        slices: 3,
+        size: 16,
+        ..Phantom::default()
+    };
+    write_phantom(&mixed.join("ct"), &ct).unwrap();
+    tiny_zarr(&mixed);
+    let mut h = harness(StartOptions {
+        config_dir: Some(tmp.path().join("config")),
+        ..Default::default()
+    });
+    run(&mut h, "project.new", json!({ "name": "Study" }));
+    let added = run(&mut h, "project.add-folder", json!({ "path": mixed }));
+    assert_eq!(added["added"], 1, "{added}");
+    assert_eq!(added["scan_files_left_out"], 3, "{added}");
+    let notice = h.state().notice().unwrap_or_default().to_owned();
+    assert!(notice.contains("3 scan files were left out"), "{notice}");
+    // Nothing but scans: say so, not only that there are no slides.
+    let only = json!({ "path": mixed.join("ct") });
+    let state = h.state_mut();
+    let e = state.invoke("project.add-folder", &only, Source::Agent);
+    let e = e.unwrap_err();
+    assert!(e.contains("3 scan files were left out"), "{e}");
+}
+
 /// A 64 x 48 single-channel OME-Zarr folder: a slide file on disk without
 /// needing a fixture.
 fn tiny_zarr(dir: &std::path::Path) -> String {
@@ -326,7 +357,8 @@ fn lone_slides_go_into_the_library_and_projects_live_there() {
     );
     // Adding it again by path is the same slide.
     let added = run(&mut h, "project.add-slides", json!({ "paths": [dir] }));
-    assert_eq!(added["added"], 1, "{added}");
+    assert_eq!(added["added"], 0, "{added}");
+    assert_eq!(added["existing"], 1, "{added}");
     assert!(
         added.get("came_with").is_none(),
         "already in the project: {added}"
@@ -734,6 +766,77 @@ fn project_changes_can_be_undone_and_redone() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+/// #1032: a folder that isn't there is said to be missing, not added.
+#[test]
+fn a_folder_that_is_not_there_is_not_a_slide() {
+    let dir = temp_dir("no-folder");
+    let mut h = harness(StartOptions {
+        config_dir: Some(dir.clone()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(&mut h, "project.new", json!({ "name": "Lung study" }));
+    let gone = dir.join("no such folder").to_string_lossy().into_owned();
+    let paths = json!({ "paths": ["patina:demo", gone] });
+    let e = h
+        .state_mut()
+        .invoke("project.add-slides", &paths, Source::User)
+        .unwrap_err();
+    assert!(e.contains("no file or folder") && e.contains(&gone), "{e}");
+    let slides = run(&mut h, "project.list-slides", json!({}));
+    assert_eq!(slides["count"], 0, "{slides}");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// #1039: a long list of columns leaves Cancel and Import whole below it.
+#[test]
+fn the_patient_data_window_shows_its_buttons_whole() {
+    for size in [egui::vec2(1440.0, 900.0), egui::vec2(720.0, 480.0)] {
+        let dir = temp_dir("clinical-buttons");
+        let options = StartOptions {
+            config_dir: Some(dir.clone()),
+            ..Default::default()
+        };
+        let mut h = Harness::builder()
+            .with_size(size)
+            .with_pixels_per_point(1.0)
+            .wgpu_setup(common::shared_gpu())
+            .build_eframe(move |cc| ViewerApp::new(cc, options));
+        settle(&mut h);
+        run(&mut h, "project.new", json!({ "name": "Lung study" }));
+        run(
+            &mut h,
+            "project.add-slides",
+            json!({ "paths": ["patina:demo"] }),
+        );
+        let pairs = json!({ "slides": ["Demo slide"], "pairs": { "Case": "P1" } });
+        run(&mut h, "project.set-metadata", pairs);
+        // Each of these columns gets a line of its own.
+        let days: String = (0..60).map(|i| format!(",Seen on {i}")).collect();
+        let file = dir.join("clinical.csv");
+        let row = ",2020-01-02".repeat(60);
+        std::fs::write(&file, format!("id,Sex{days}\nP1,F{row}\n")).unwrap();
+        h.state_mut().preview_patients(&file);
+        settle(&mut h);
+        if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+            let name = format!("patient-window-{}.png", size.x);
+            let out = std::path::Path::new(&out).join(name);
+            h.render().unwrap().save(out).unwrap();
+        }
+        let window = h
+            .get_by_role_and_label(Role::Window, "Import patient data")
+            .rect();
+        for name in ["Cancel", "Import"] {
+            let b = h.get_by_role_and_label(Role::Button, name).rect();
+            assert!(
+                window.shrink(2.0).contains_rect(b) && b.max.y <= size.y,
+                "{name} at {b:?} is cut off by {window:?} in {size:?}"
+            );
+        }
+        std::fs::remove_dir_all(dir).ok();
+    }
+}
+
 /// Patient data from a file: what it would add is told first, a column that
 /// may identify a person stays out, and every change can be undone.
 #[test]
@@ -956,6 +1059,47 @@ fn with_patients(dir: &std::path::Path) -> Harness<'static, ViewerApp> {
     h
 }
 
+/// One name in a public study and in slides of one's own (#1071): both count,
+/// and the Summary tab, the list and the patient's page say so.
+#[test]
+fn patients_who_share_a_name_are_said_to() {
+    let dir = temp_dir("namesakes");
+    let mut h = with_patients(&dir);
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    assert!(
+        h.query_by_label_contains("patients here are named")
+            .is_none()
+    );
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [{ "path": "patina:synthetic?size=900x512", "name": "Another", "case": "P3" }] }),
+    );
+    let all = run(&mut h, "project.list-slides", json!({}));
+    let mut all = all["slides"].as_array().unwrap().iter();
+    let id = &all.find(|s| s["name"] == "Another").unwrap()["id"];
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({ "slides": [id], "source": "catalog:demo", "pairs": { "dataset": "demo" } }),
+    );
+    settle(&mut h);
+    h.get_by_label("25 patients");
+    let said = "2 patients here are named P3: one from demo, one from no public study";
+    h.get_by_label_contains(said);
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label_contains(said);
+    h.get_by_label("No public study");
+    let its = h.get_all_by_label("P3").next().unwrap().rect().center();
+    h.hover_at(its);
+    h.drag_at(its);
+    h.drop_at(its);
+    settle(&mut h);
+    h.get_by_label_contains("The project has another patient with this name, from");
+}
+
 /// The Summary tab's charts filter each other, the Patients tab and the
 /// Slides tab; a patient has a page.
 #[test]
@@ -1015,6 +1159,88 @@ fn one_filter_goes_across_the_patient_tabs_and_the_slides() {
     run(&mut h, "edit.undo", json!({}));
     settle(&mut h);
     h.get_by_label("24 patients");
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Issue 1031: "Treatment before surgery or sampling: No" at the top doesn't
+/// stand alone where a table lists what the patient was given.
+#[test]
+fn a_patients_page_points_to_their_treatments() {
+    let dir = temp_dir("patient-treatments");
+    let mut h = with_patients(&dir);
+    for (name, table, columns) in [
+        (
+            "diagnoses.csv",
+            "id,Prior treatment\nP0,no\nP1,no\n",
+            json!([{ "source": "Prior treatment", "field": "prior-treatment" }]),
+        ),
+        (
+            "treatments.csv",
+            "id,Treatment type,Agents\nP0,Chemotherapy,Oxaliplatin\nP1,Not Reported,\n",
+            json!([]),
+        ),
+    ] {
+        let file = dir.join(name);
+        std::fs::write(&file, table).unwrap();
+        run(
+            &mut h,
+            "clinical.import",
+            json!({ "path": file, "columns": columns }),
+        );
+    }
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label("P0").click();
+    settle(&mut h);
+    h.get_by_label("Treatment before surgery or sampling");
+    h.get_by_label_contains(patina_core::clinical_stats::PRIOR_TREATMENT_NO);
+    assert!(h.query_by_label("Oxaliplatin").is_none());
+    snapshot(&mut h, "patients_treatments");
+    h.get_by_label("Listed in treatments.csv").click();
+    settle(&mut h);
+    h.get_by_label("Oxaliplatin");
+    // A table that names no treatment is none.
+    h.get_by_label("Next").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("Next").click();
+    settle(&mut h);
+    h.get_by_label_contains(patina_core::clinical_stats::PRIOR_TREATMENT_NO);
+    assert!(h.query_by_label_contains("Listed in").is_none());
+    std::fs::remove_dir_all(dir).ok();
+}
+
+/// Issue 1037: what has no patient is in no count, which is said, with a way
+/// to those images.
+#[test]
+fn images_of_no_patient_are_counted_and_shown() {
+    let dir = temp_dir("patient-none");
+    let mut h = with_patients(&dir);
+    run(&mut h, "go.projects", json!({ "tab": "summary" }));
+    settle(&mut h);
+    assert!(h.query_by_label_contains("not counted here").is_none());
+    run(
+        &mut h,
+        "project.register-slides",
+        json!({ "slides": [
+            { "path": "patina:synthetic?size=4096x512", "name": "Loose 1" },
+            { "path": "patina:synthetic?size=4098x512", "name": "Loose 2" },
+        ] }),
+    );
+    settle(&mut h);
+    let said = "2 slides have no patient and are not counted here.";
+    h.get_by_label(said);
+    h.get_by_label("Stage III: 6 patients").click();
+    run(&mut h, "go.projects", json!({ "tab": "patients" }));
+    settle(&mut h);
+    h.get_by_label(said);
+    h.get_by_label("Show the slides").click();
+    settle(&mut h);
+    // The filter that was on would hide them.
+    h.get_by_label("2 of 26");
+    h.get_by_label("Without a patient (2)");
+    h.get_by_label("All slides (26)").click();
+    settle(&mut h);
+    h.get_by_label("26 of 26");
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -1303,15 +1529,25 @@ fn measured_numbers_are_charted_plotted_and_saved() {
     settle(&mut h);
     h.get_by_label("Previous");
     h.get_by_label("Measured");
+    // Issue 965: the slide it was measured on goes by its name, and opens.
+    h.get_by_label("Tumour on H&E (4 values)").click();
+    settle(&mut h);
+    let link = h.get_by_role(Role::Link);
+    let link = NodeT::accesskit_node(&link).label().unwrap();
+    assert!(slides.iter().any(|s| s.name == link), "{link}");
     h.get_by_label("All patients").click();
     settle(&mut h);
 
     run(&mut h, "go.projects", json!({ "tab": "patients" }));
     settle(&mut h);
     h.get_by_label("Cell density, Tumour on H&E (per mm²)");
+    // Issue 1038: what nobody checked was measured all the same.
+    assert!(h.query_by_label("not checked").is_none());
     h.get_by_role_and_label(Role::CheckBox, "Only what a person checked")
         .click();
     settle(&mut h);
+    assert!(h.query_all_by_label("not checked").count() > 5);
+    h.get_by_label_contains("“Not checked” was measured, but no person checked it");
     h.get_by_label("Stop showing Cell density, Tumour on H&E")
         .click();
     settle(&mut h);

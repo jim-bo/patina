@@ -1,0 +1,27 @@
+# Checked 2027-01-01 against Zenodo's record and a file's header. Left out:
+# the region files and the table of 50,000 cells.
+schema = 1
+id = "cycif-ependymoma"
+version = "2026-05-21"
+title = "Ependymoma with HER2 expression: CyCIF"
+homepage = "https://zenodo.org/records/20328494"
+citation = "Gonzalez Castro et al. 2026, https://doi.org/10.1038/s41698-026-01514-x"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 3
+size_bytes = 40013999510
+description = "Three whole-slide CyCIF images from a report of two adults with ependymoma treated with trastuzumab deruxtecan. About 20 markers, among them HER2, EGFR, Ki-67, GFAP and SOX2, at 0.65 µm per pixel."
+organs = ["central nervous system"]
+contents = ["slides"]
+
+[source]
+adapter = "zenodo"
+record = "20328494"
+
+[[files]]
+match = "{slide}.ome.tif"
+role = "slide"
+slide = "{slide}"
+stain = "Multiplex IF"

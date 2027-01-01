@@ -3,8 +3,9 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, goTo, draw, pickShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, openFinding, goTo, draw, pickShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
+  import { tell } from "../lib/shell.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
 
@@ -12,6 +13,19 @@
     ...(route.scan && flip.scan ? [["scan", flip.scan.label]] : []),
     ...(route.slide && flip.slide ? [["slide", flip.slide.label]] : []),
   ]);
+  // A shape draws at once where there is one image to draw on. With two, the
+  // buttons below it say on which.
+  const shape = $derived(SHAPES.find((s) => s.id === findings.shape));
+  const inHand = (s) => s === shape && (onScreen.length > 1 || (!!findings.drawing && !findings.drawing.place));
+  function choose(s) {
+    if (findings.drawing || onScreen.length !== 1) {
+      pickShape(s.id);
+      if (!findings.drawing) tell(`${s.name} picked. Now press New finding on the ${onScreen.map(([, label]) => label).join(" or on the ")}.`);
+    } else {
+      findings.shape = s.id;
+      draw(onScreen[0][0]);
+    }
+  }
   // Slides to put on the scan on screen, and the one chosen of several.
   const toPlace = $derived(route.scan ? unplaced() : []);
   let chosen = $state(null);
@@ -57,7 +71,7 @@
     {#each mine.list as f (f.id)}
       {@const on = findings.picked === f.id}
       <li class={{ on }}>
-        <button class="pickf" aria-pressed={on} onclick={() => pick(on ? null : f.id)}><i class="dot" style:background={f.color}></i><span>{f.name}</span></button>
+        <button class="pickf" aria-pressed={on} onclick={() => (on ? pick(null) : openFinding(f))}><i class="dot" style:background={f.color}></i><span>{f.name}</span></button>
         <div class="spots">
           {#each f.marks as m, i (i)}
             {@const image = imageOf(m)}
@@ -82,9 +96,9 @@
 {#if findings.canAdd}
   <div class="newfinding">
     <div class="seg" role="group" aria-label="Shape to draw">
-      {#each SHAPES as s (s.id)}<button aria-pressed={findings.shape === s.id} aria-label={s.name} title={s.name} onclick={() => pickShape(s.id)}><Icon name={s.icon} size={18} /></button>{/each}
+      {#each SHAPES as s (s.id)}<button aria-pressed={inHand(s)} aria-label={s.name} title={s.name} onclick={() => choose(s)}><Icon name={s.icon} size={18} /></button>{/each}
     </div>
-    {#each onScreen as [kind, label] (kind)}<button class="add" onclick={() => draw(kind)}><Icon name="plus" size={15} />New finding on the {label}</button>{/each}
+    {#each onScreen as [kind, label] (kind)}<button class="add" title="Draws with: {shape.name}" onclick={() => draw(kind)}><Icon name={shape.icon} size={15} />New finding on the {label}</button>{/each}
     {#if next}
       {#if toPlace.length > 1}<select aria-label="Slide to place" value={next.key} onchange={(e) => (chosen = e.currentTarget.value)}>{#each toPlace as s (s.key)}<option value={s.key}>{s.name}</option>{/each}</select>{/if}
       <button class="add" title="Show where the slide is from. Zooming into its box then opens it." onclick={() => place(next)}><Icon name="plus" size={15} />Place {toPlace.length > 1 ? "this slide" : `the ${next.label} slide`} on the {flip.scan?.label ?? "scan"}</button>

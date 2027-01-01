@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 pub mod api;
 pub mod apply;
 mod aspera;
+pub mod aspera_setup;
 pub mod clinical;
 pub mod copies;
 pub mod croissant;
@@ -47,13 +48,13 @@ pub mod cli;
 pub use apply::{Ctl, has_views, layers_onto, views_onto};
 pub use copies::{Copies, CopyState, CopyStatus};
 pub use fetch::{
-    FetchError, FetchOutcome, Watch, bytes_needed, check_space, complete, destination, fetch,
-    fetch_unless, fetch_watched, free_space, landed,
+    FetchError, FetchOutcome, Watch, bytes_needed, check_space, check_space_against, complete,
+    destination, fetch, fetch_unless, fetch_watched, free_space, landed,
 };
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
-pub use runs::run_name;
+pub use runs::{run_dataset, run_name};
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
 pub use slides::{SlideQuery, SlideRow, slide_facets, slide_rows};
 pub use stacks::is_electron_microscopy;
@@ -101,6 +102,10 @@ pub struct Entry {
     pub scans: u64,
     #[serde(default)]
     pub size_bytes: u64,
+    /// Bytes kept on disk when only selected files are extracted from larger
+    /// downloaded archives; `0` means `size_bytes`.
+    #[serde(default)]
+    pub kept_bytes: u64,
     #[serde(default)]
     pub description: String,
     /// Organs or body sites the slides come from, in lower case, such as
@@ -350,7 +355,9 @@ impl Entry {
             "zip",
             "aspera",
             "xenium",
+            "visium-hd",
             "synapse",
+            "general-commons",
         ]
         .contains(&self.source.adapter.as_str())
         {
@@ -423,8 +430,21 @@ impl Entry {
                 self.id
             ));
         }
-        if self.source.adapter == "xenium" && self.source.table.is_empty() {
-            return Err(format!("{}: a xenium source needs a table", self.id));
+        if matches!(self.source.adapter.as_str(), "xenium" | "visium-hd")
+            && self.source.table.is_empty()
+        {
+            return Err(format!(
+                "{}: a {} source needs a table",
+                self.id, self.source.adapter
+            ));
+        }
+        if self.source.adapter == "general-commons"
+            && (self.source.table.is_empty() || self.needs_account())
+        {
+            return Err(format!(
+                "{}: a general-commons source needs a table, and is open to everyone",
+                self.id
+            ));
         }
         if self.source.adapter == "synapse"
             && (self.source.table.is_empty()
@@ -577,6 +597,18 @@ impl Entry {
                 uri.find(&marker)
                     .is_some_and(|i| i + marker.len() < uri.len())
             }
+            "general-commons" => {
+                let Some((series, file)) = uri
+                    .strip_prefix("crdc://")
+                    .and_then(|rest| rest.rsplit_once('/'))
+                else {
+                    return false;
+                };
+                table::layer_table(&self.source.table).is_ok_and(|t| {
+                    t.find("series", series)
+                        .is_some_and(|r| t.get(r, "file") == file)
+                })
+            }
             _ => false,
         }
     }
@@ -614,7 +646,9 @@ impl Entry {
                 .first()
                 .and_then(|a| a.rsplit_once('/'))
                 .map_or_else(String::new, |(folder, _)| format!("{folder}/")),
-            "aspera" | "xenium" | "synapse" => self.homepage.clone(),
+            "aspera" | "xenium" | "visium-hd" | "synapse" | "general-commons" => {
+                self.homepage.clone()
+            }
             a => format!("{a}:{}", self.source.prefix),
         }
     }
@@ -639,6 +673,7 @@ impl Entry {
             "slides": self.slides,
             "scans": self.scans,
             "size_bytes": self.size_bytes,
+            "kept_bytes": (self.kept_bytes > 0).then_some(self.kept_bytes),
             "source": self.source_url(),
             "homepage": self.homepage,
             "organs": self.organs,
@@ -889,7 +924,8 @@ mod tests {
             // These have their rows in a slide table instead.
             assert!(
                 !e.files.is_empty()
-                    || ["idc", "aspera", "xenium"].contains(&e.source.adapter.as_str()),
+                    || ["idc", "aspera", "xenium", "visium-hd"]
+                        .contains(&e.source.adapter.as_str()),
                 "{} has file rules",
                 e.id
             );

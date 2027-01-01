@@ -4,7 +4,7 @@
 //! slide and a copy of it moved by a known transform, so it needs no files.
 //! See `tests/ui.rs` for how the harness and snapshots work.
 
-mod common;
+use crate::common;
 
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
@@ -745,6 +745,41 @@ fn headers_and_lens_use_the_projects_names() {
     assert_eq!(s["overlay"]["name"], "Case 1 mIF");
 }
 
+/// Issue 1124: linked by position, a slide that ends before the other's
+/// position stays at its edge, and must not claim to show the same place.
+#[test]
+fn a_linked_slide_that_ends_says_so() {
+    let dir = temp_dir("compare-ends");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (large, _) = two_panes(&mut h, &dir);
+    let args = json!({"slide": large, "pixel_size": 5.0});
+    run(&mut h, "project.update-slide", args);
+    run(&mut h, "compare.link-physical", json!({}));
+    let (same, mine, other) = (
+        "Moves to the same position",
+        "This slide does not reach the other's position",
+        "The other slide does not reach this position",
+    );
+    let look = |h: &mut Harness<'_, ViewerApp>, pane: u32, at: [f64; 2]| {
+        let view = json!({"pane": pane, "center_px": at, "zoom": 0.2});
+        run(h, "compare.view", view);
+        settle(h);
+        [same, mine, other].map(|w| painted(h, w))
+    };
+    assert_eq!(look(&mut h, 0, [100.0, 100.0]), [true, false, false]);
+    assert_eq!(look(&mut h, 0, [9000.0, 9000.0]), [false, true, false]);
+    let s = run(&mut h, "compare.state", json!({}));
+    assert_eq!(
+        (&s["panes"][0]["ran_out"], &s["panes"][1]["ran_out"]),
+        (&json!(false), &json!(true))
+    );
+    // The other way round, the first slide is the one that ends.
+    let args = json!({"slide": large, "pixel_size": 0.01});
+    run(&mut h, "project.update-slide", args);
+    assert_eq!(look(&mut h, 1, [9000.0, 9000.0]), [false, true, true]);
+}
+
 /// Check alignments: the pairs in the order to look at them, a picture of
 /// each, and from there to the slides themselves.
 #[test]
@@ -943,4 +978,101 @@ fn registered_panes_move_the_same_way() {
     }
     let p = panes(&mut h);
     assert!((p[0].0[0] - p[1].0[0]).abs() < 1.0 && (p[0].1 - p[1].1).abs() < 1e-9);
+}
+
+/// #953 and #955: with a finger held still, either slide let go of it.
+#[test]
+fn both_panes_follow_fingers_after_one_was_held_still() {
+    use egui::TouchPhase::{End, Move, Start};
+    let dir = temp_dir("held-finger");
+    let mut h = harness(StartOptions::default());
+    two_panes(&mut h, &dir);
+    let touch = |h: &mut Harness<'_, ViewerApp>, id: u64, phase, pos: egui::Pos2| {
+        if id == 0 {
+            h.event(egui::Event::PointerMoved(pos));
+            if phase != Move {
+                h.event(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: phase == Start,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
+        h.event(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(id),
+            phase,
+            pos,
+            force: None,
+        });
+        h.step();
+    };
+    let x = |v: f32| egui::vec2(v, 0.0);
+    for k in 0..2 {
+        let view = |h: &mut Harness<'_, ViewerApp>| {
+            let p = run(h, "compare.state", json!({}))["panes"][k].clone();
+            [
+                p["center"][0].as_f64().unwrap(),
+                p["zoom"].as_f64().unwrap(),
+            ]
+        };
+        let c = middle(&mut h, k);
+        let before = view(&mut h);
+        touch(&mut h, 0, Start, c);
+        touch(&mut h, 1, Start, c + x(40.0));
+        h.run_steps(60);
+        for i in 1..=10 {
+            touch(&mut h, 1, Move, c + x(40.0 + 8.0 * i as f32));
+        }
+        let wide = view(&mut h);
+        assert!(wide[1] > before[1] * 2.5, "pane {k}: {before:?}, {wide:?}");
+        touch(&mut h, 1, End, c + x(120.0));
+        for i in 1..=5 {
+            touch(&mut h, 0, Move, c - x(8.0 * i as f32));
+        }
+        touch(&mut h, 0, End, c - x(40.0));
+        let after = view(&mut h);
+        assert!(after[0] > wide[0], "pane {k}: {wide:?}, {after:?}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Registering slides that already move together lines them up through the
+/// new result at once, not at the next pan.
+#[test]
+fn linked_panes_follow_a_new_registration_at_once() {
+    let dir = temp_dir("compare-follow");
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    let (fixed, moving) = two_panes(&mut h, &dir);
+    let mark = |h: &mut Harness<'_, ViewerApp>, f: [f64; 2], m: [f64; 2]| {
+        let args = json!({"fixed": fixed, "moving": moving, "fixed_px": f, "moving_px": m});
+        run(h, "registration.add-landmark", args);
+        settle(h);
+    };
+    let agree = |h: &mut Harness<'_, ViewerApp>| {
+        let s = run(h, "compare.state", json!({}));
+        let (left, right) = (centre(&s, 0), centre(&s, 1));
+        let args = json!({"from": fixed, "to": moving, "point_px": [left.x, left.y]});
+        let at = run(h, "compare.map-point", args)["point_px"].clone();
+        let (x, y) = (at[0].as_f64().unwrap(), at[1].as_f64().unwrap());
+        assert!(
+            (x - right.x).hypot(y - right.y) < 1.0,
+            "the right pane is at {right:?}, not {at}"
+        );
+        left
+    };
+    mark(&mut h, [20_000.0, 15_000.0], [21_000.0, 15_500.0]);
+    run(&mut h, "compare.link", json!({"mode": "registered"}));
+    run(
+        &mut h,
+        "view.set",
+        json!({"center": [22_000, 16_000], "zoom": 0.5}),
+    );
+    settle(&mut h);
+    let before = agree(&mut h);
+    mark(&mut h, [24_000.0, 18_000.0], [25_600.0, 18_900.0]);
+    let after = agree(&mut h);
+    assert!((before.x - after.x).hypot(before.y - after.y) < 1.0);
 }

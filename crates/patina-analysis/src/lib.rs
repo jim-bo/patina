@@ -44,7 +44,7 @@ mod empty;
 pub mod fetch;
 pub mod fluorescence;
 pub mod hdf5;
-pub mod image;
+pub use patina_types::image;
 pub mod kongnet;
 pub mod kongnet_cells;
 mod kongnet_cpu;
@@ -59,6 +59,7 @@ pub mod threshold;
 pub mod timm;
 pub mod training;
 pub mod trident;
+pub mod visium_hd;
 pub mod xenium;
 
 pub use detect::StarDistDetector;

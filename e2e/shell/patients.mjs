@@ -15,6 +15,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { freePort } from "../port.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const bin = process.argv[2] || "target/debug/patina-server";
@@ -49,7 +50,7 @@ const run = (...args) =>
 for (const login of ["ann", "ben"]) await run("user", "add", login, "--name", login);
 await run("group", "add", "lab", "--level", "read-only");
 for (const login of ["ann", "ben"]) await run("group", "member", "lab", login);
-const port = 8300 + Math.floor(Math.random() * 1000);
+const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(bin, ["--data", data, "--web", web, "--addr", `127.0.0.1:${port}`, "--name", "E2E Lab"], { stdio: ["ignore", "pipe", "inherit"] });
 await new Promise((resolve, reject) => {
@@ -223,7 +224,7 @@ try {
   // As a server keeps them: DEMO-000's scan has two series, and a person
   // checked every third outline.
   const scanned = patients.filter((_, i) => i % 2 === 0);
-  const liver = (p, i, series) => ({ patient: p.id, values: [`idc:${uuid(i)}`, `1.2.${series}`, "Patina's model", i % 3 ? "no" : "yes", String(1_100_000 + ((i * 370_123) % 900_000) + series * 1000.5), String(45 + (i % 20) + 0.25)] });
+  const liver = (p, i, series) => ({ patient: p.id, values: [`idc:${uuid(i)}`, `1.2.${series}`, "Patina's model", i % 3 ? "no" : "yes", String(1_100_000 + ((i * 370_123) % 900_000) + series * 1000.5), String(45 + (i % 20) + 0.2512345)] });
   await call("PUT", `/projects/${id}/clinical/features-ct-liver`, {
     id: "features-ct-liver", name: "Liver on CT: features", level: "patient", origin: { from: "Measured by Patina on the project's scans" },
     headers: ["Scan", "Series", "Outlined by", "Outline checked by a person", "shape_volume", "intensity_mean"],
@@ -247,7 +248,7 @@ try {
   await page.getByRole("link", { name: "Patients", exact: true }).click();
   await page.getByRole("button", { name: /^Volume, Liver on CT/, exact: false }).last().click();
   await page.getByRole("columnheader", { name: /Volume, Liver on CT ↑/ }).waitFor();
-  await page.getByRole("cell", { name: "1,101,000, 1,102,001" }).waitFor();
+  await page.getByRole("cell", { name: "1,101,000; 1,102,001" }).waitFor();
   await shot(page, "measured-table");
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save as a table (CSV)" }).click()]);
   const lines = readFileSync(await file.path(), "utf8").trim().split("\n");
@@ -255,10 +256,28 @@ try {
   assert.equal(lines.length, 1 + 61, "a row for each patient, and one more for the second series");
   await page.getByLabel("Only what a person checked").check();
   await page.waitForFunction(() => ![...document.querySelectorAll("tbody td")].some((d) => d.innerText.includes("1,471,")));
+  // Issue 1038: what nobody checked was measured all the same.
+  const cell = page.locator("tbody td").getByText("not checked", { exact: true });
+  await page.waitForFunction(() => [...document.querySelectorAll("tbody td")].some((d) => d.innerText === "not checked"));
+  await page.getByRole("button", { name: "Show 10 more" }).click();
+  await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 60);
+  assert.equal(await cell.count(), scanned.filter((_, i) => i % 3).length);
+  await page.getByText("“Not checked” was measured, but no person checked it", { exact: false }).waitFor();
+  await shot(page, "not-checked");
+  await page.getByRole("link", { name: "Summary", exact: true }).click();
+  await volume.getByRole("button", { name: "Not measured, or not checked: 50 patients" }).waitFor();
+  await page.getByRole("link", { name: "Patients", exact: true }).click();
   await page.getByRole("button", { name: "Stop showing Volume, Liver on CT" }).click();
   await page.getByRole("columnheader", { name: /Volume/ }).waitFor({ state: "detached" });
   await page.goto(`${origin}/app/${project}/patients/DEMO-000?study=demo-ct`);
   await page.getByRole("heading", { name: "Measured", exact: true }).waitFor();
+  // Issue 965: the scan goes by its name, not its key, and opens.
+  await page.getByText("Liver on CT: features").first().click();
+  const measuredOn = page.locator("details[open] td a").first();
+  assert.doesNotMatch(await measuredOn.innerText(), /idc:/);
+  assert.match(await measuredOn.getAttribute("href"), /^#\/projects\/.+\/scans\//);
+  // Issue 1128: a number is rounded as in the list of patients.
+  assert.equal(await page.locator("details[open]").first().getByRole("row", { name: /^intensity_mean/ }).getByRole("cell").innerText(), "45.3");
   step("measured numbers are charted, plotted, listed for each scan and saved");
 
   // ---- several rows for one patient ----
@@ -276,7 +295,71 @@ try {
   await tests.getByRole("rowheader", { name: "Method" }).waitFor();
   assert.equal(await tests.locator("p").innerText(), "CC BY 4.0 · Source · Cite: Someone 2020");
   await fits(page, "a patient with several rows");
+  // Issue 1128: published numbers stay as published, but for what a
+  // computer's arithmetic left behind.
+  await call("PUT", `/projects/${id}/clinical/sizes`, {
+    id: "sizes", name: "Sizes", level: "patient", origin: { from: "https://example.org/sizes.csv" },
+    headers: ["Size", "Ratio"], rows: [["12.340000000000001", "1.23456789"]].map((values) => ({ patient: "DEMO-000", values })),
+  });
+  await page.reload();
+  const sizes = page.locator("details").filter({ hasText: "Sizes" });
+  await sizes.locator("summary").click();
+  assert.deepEqual(await sizes.locator("td").allInnerTexts(), ["12.34", "1.23456789"]);
   step("the rows a table has for one patient are one entry");
+
+  // ---- treatments (issue 1031) ----
+  await call("POST", `/projects/${id}/patient-data/import`, {
+    name: "Diagnoses", text: ["Patient,Prior treatment", ...patients.slice(0, 2).map((p) => `${p.id},no`)].join("\n"),
+    columns: [{ source: "Prior treatment", field: "prior-treatment" }],
+  });
+  await call("PUT", `/projects/${id}/clinical/treatments`, {
+    id: "treatments", name: "Treatments given", level: "patient", origin: { from: "https://example.org/treatments.csv" },
+    headers: ["Treatment type", "Agents"],
+    rows: [["Chemotherapy", "Oxaliplatin"], ["Chemotherapy", "Bevacizumab"]].map((values) => ({ patient: "DEMO-000", values })).concat([{ patient: "DEMO-001", values: ["Not Reported", ""] }]),
+  });
+  for (const [who, viewport] of [["laptop", LAPTOP], ["phone", PHONE]]) {
+    const one = await as("ben", `${project}/patients/DEMO-000?study=demo-ct`, viewport);
+    await one.locator("dl div").filter({ hasText: "Treatment before surgery or sampling" }).getByText("Says nothing about later treatment").waitFor();
+    const listed = one.getByRole("button", { name: "Listed in Treatments given" });
+    await listed.waitFor();
+    await fits(one, `treatments on a ${who}`);
+    await shot(one, `treatments-${who}`);
+    await listed.click();
+    const row = one.locator("details[open]").getByRole("cell", { name: "Bevacizumab" });
+    await row.waitFor();
+    const seen = await row.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.ok(seen, "the table of treatments is in view once asked for");
+    // A table that names no treatment is no treatment.
+    await one.goto(`${origin}/app/${project}/patients/DEMO-001?study=demo-ct`);
+    await one.getByText("Treatments given").first().waitFor();
+    await one.getByText("Says nothing about later treatment").waitFor();
+    assert.equal(await one.getByRole("button", { name: /^Listed in/ }).count(), 0);
+    await one.close();
+  }
+  step("a patient's page points to the treatments a table lists");
+
+  // ---- a published table wider than the phone (issue 1072) ----
+  await call("PUT", `/projects/${id}/clinical/courses`, {
+    id: "courses", name: "Courses of treatment", level: "patient", origin: { from: "https://example.org/courses.csv" },
+    headers: ["Treatment type", "Agents", "Start day", "End day"],
+    rows: [["Chemotherapy", "Oxaliplatin and fluorouracil", "31", "120"], ["Radiation therapy, external beam", "", "140", "171"]].map((values) => ({ patient: "DEMO-000", values })),
+  });
+  for (const [who, viewport] of [["laptop", LAPTOP], ["phone", PHONE]]) {
+    const one = await as("ben", `${project}/patients/DEMO-000?study=demo-ct`, viewport);
+    await one.locator("summary").filter({ hasText: "Courses of treatment" }).click();
+    const table = one.getByRole("region", { name: "Courses of treatment, row by row" });
+    await table.waitFor();
+    const more = one.getByText(/^More to the (right|left):/);
+    if (who === "phone") {
+      await more.filter({ hasText: /^More to the right: .*End day$/ }).waitFor({ timeout: 3000 });
+      await shot(one, "wide-table-phone");
+      await table.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+      await more.filter({ hasText: /^More to the left: Treatment type/ }).waitFor({ timeout: 3000 });
+    } else assert.equal(await more.count(), 0, "a table that fits says nothing");
+    await fits(one, `a wide table on a ${who}`);
+    await one.close();
+  }
+  step("a table wider than the phone says what is out of sight");
 
   // ---- the cells on the slides ----
   // As Patina stores them (version 3): the first 40 slides have cells, 10
@@ -370,6 +453,79 @@ try {
   await counts(page, "12 of 72 patients");
   step("the patients of all projects are searched together, and a shared one is counted once");
 
+  // ---- images of no patient (issue 1037) ----
+  await call("POST", `/projects/${id}/slides/register`, { slides: [1, 2].map((i) => ({ path: `patina:synthetic?size=${8000 + i * 4}x1024`, name: `Loose ${i}` })) });
+  for (const [who, login, viewport] of [["laptop", "ann", LAPTOP], ["phone", "ben", PHONE]]) {
+    const one = await as(login, `${project}/summary`, viewport);
+    await one.getByText("2 slides have no patient and are not counted here.").waitFor();
+    await chart(one, "Stage group").getByRole("button", { name: /^Stage III:/ }).click();
+    await one.getByRole("link", { name: "Patients", exact: true }).click();
+    await one.getByText("2 slides have no patient and are not counted here.").waitFor();
+    await fits(one, `images of no patient on a ${who}`);
+    await shot(one, `no-patient-${who}`);
+    await one.getByRole("button", { name: "Show them" }).click();
+    // The filter that was on would hide them.
+    await one.waitForFunction(() => document.querySelectorAll(".grid .tile").length === 2);
+    assert.deepEqual((await one.locator(".grid .tile .name").allInnerTexts()).map((t) => t.split("\n")[0]).sort(), ["Loose 1", "Loose 2"]);
+    await fits(one, `the images of no patient on a ${who}`);
+    await shot(one, `no-patient-images-${who}`);
+    await one.getByRole("button", { name: "Show all images" }).click();
+    await one.waitForFunction(() => document.querySelectorAll(".grid .tile").length > 2);
+    // Issue 1070: they are no 61st patient.
+    await one.getByRole("button", { name: "Show the images without a patient", exact: true }).click();
+    await one.getByRole("region", { name: "Images", exact: true }).getByText("Loose 1").waitFor();
+    await one.close();
+  }
+  step("images that name no patient are counted and shown");
+
+  // ---- one name in two studies (issue 1071) ----
+  const twice = (await call("POST", "/projects", { name: "Two sources", description: "Made-up patients", group: "lab" })).id;
+  for (const [source, width] of [["catalog:demo-ct", 9000], [undefined, 9100]]) {
+    await call("POST", `/projects/${twice}/slides/register`, { source, slides: patients.slice(0, source ? 3 : 1).map((p, i) => ({ path: `patina:synthetic?size=${width + i * 4}x1024`, name: `${p.id} from ${source ?? "here"}`, case: p.id })) });
+  }
+  const bare = await as("ann", `#/projects/${twice}/summary`);
+  await bare.getByRole("heading", { name: "No patient data yet" }).waitFor();
+  await bare.getByText(/2 patients here are named DEMO-000: one from demo-ct, one from no public study\./).waitFor();
+  await bare.close();
+  await call("POST", `/projects/${twice}/patient-data/import`, { name: "Ages", text: ["id,Age", ...patients.slice(0, 3).map((p) => `${p.id},${p.age}`)].join("\n"), columns: [{ source: "Age", field: "age" }] });
+  for (const [who, login, viewport] of [["laptop", "ann", LAPTOP], ["phone", "ben", PHONE]]) {
+    const one = await as(login, `#/projects/${twice}/summary`, viewport);
+    await counts(one, "4 patients");
+    const said = one.getByText(/2 patients here are named DEMO-000: one from demo-ct, one from no public study\. They may be the same person\./);
+    await said.waitFor();
+    await fits(one, `patients who share a name on a ${who}`);
+    await shot(one, `namesakes-${who}`);
+    await one.getByRole("link", { name: "Patients", exact: true }).click();
+    await one.getByRole("row", { name: /DEMO-000.*No public study/ }).waitFor();
+    assert.equal(await one.getByRole("row", { name: /DEMO-000/ }).count(), 2);
+    assert.equal(await one.getByRole("row", { name: /DEMO-001.*demo-ct/ }).count(), 1);
+    await said.waitFor();
+    await fits(one, `the list of patients who share a name on a ${who}`);
+    await shot(one, `namesakes-list-${who}`);
+    await one.getByRole("row", { name: /No public study/ }).getByRole("link").click();
+    await one.getByText(/This patient is from no public study\. The project has another patient with this name/).waitFor();
+    await fits(one, `a patient who shares a name on a ${who}`);
+    await shot(one, `namesakes-patient-${who}`);
+    // On from there to every patient of the list.
+    for (const name of ["Previous", "Next"]) {
+      while (await one.getByRole("link", { name, exact: true }).count()) {
+        const was = one.url();
+        await one.getByRole("link", { name, exact: true }).click();
+        await one.waitForFunction((u) => location.href !== u, was);
+        await one.waitForTimeout(300);
+      }
+      await one.getByText(name === "Next" ? "4 of 4" : "1 of 4").waitFor();
+    }
+    await one.goto(`${origin}/app/#/projects/${twice}/summary`);
+    await one.reload();
+    await said.waitFor();
+    await chart(one, "Study").getByRole("button", { name: /demo-ct/ }).click();
+    await counts(one, "3 of 4 patients");
+    await said.waitFor({ state: "detached" });
+    await one.close();
+  }
+  step("patients who share a name are said to, on the summary, the list and their pages");
+
   // ---- someone who may only look, on a phone ----
   const phone = await as("ben", `${project}/summary`, PHONE);
   await counts(phone, "60 patients");
@@ -395,7 +551,7 @@ try {
   assert.equal(await box(phone).getByRole("button", { name: /Remove|Import|Add/ }).count(), 0, "ben may not change it");
   await fits(phone, "the tables on a phone");
   await phone.goto(`${origin}/app/#/patients`);
-  await counts(phone, "72 patients");
+  await counts(phone, "73 patients");
   await fits(phone, "all projects' patients on a phone");
   await shot(phone, "phone-all");
   await phone.getByRole("link", { name: "Patients", exact: true }).tap();

@@ -1,0 +1,27 @@
+# Written by scripts/make-general-commons-entries.py on 2026-12-30: change the
+# script, not this file.
+schema = 1
+id = "htan-wustl-multiplex"
+version = "2026-12-30"
+title = "HTAN Washington University: pancreas, breast and colon, multiplex"
+homepage = "https://humantumoratlas.org/explore"
+citation = "Rozenblatt-Rosen et al. 2020, https://doi.org/10.1016/j.cell.2020.03.053; images: NCI General Commons, study phs002371_image"
+licence = "CC-BY-4.0"
+licence_note = "Attribution: cite the source above."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Imaging mass cytometry", "Multiplex IF"]
+slides = 139
+size_bytes = 112199952196
+description = "139 images from 32 patients of the Human Tumor Atlas Network (HTAN). Regions under 2 mm wide from imaging mass cytometry, and larger areas in 18 to 27 channels. The 78 from imaging mass cytometry are also at the Imaging Data Commons, listed here as HTAN-WUSTL. Slides are read from NCI's servers as you view them; no account is needed."
+organs = ["pancreas", "breast", "colon", "kidney"]
+contents = ["slides"]
+
+[source]
+adapter = "general-commons"
+table = "htan-wustl-multiplex.tsv"
+
+[[files]]
+match = "{name}"
+role = "slide"
+action = "stream"

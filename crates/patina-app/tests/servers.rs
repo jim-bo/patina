@@ -3,7 +3,7 @@
 //! and refusing what the signed-in user may not do. See `tests/ui.rs` for
 //! how the harness works.
 
-mod common;
+use crate::common;
 
 use std::sync::Arc;
 
@@ -30,7 +30,10 @@ fn harness(options: StartOptions) -> Harness<'static, ViewerApp> {
 }
 
 fn settle(h: &mut Harness<'_, ViewerApp>) {
-    for _ in 0..4000 {
+    // Counted in time, not steps: an automatic registration on a slow CI
+    // machine takes minutes, as in compare.rs.
+    let start = std::time::Instant::now();
+    while start.elapsed() < std::time::Duration::from_secs(300) {
         h.step();
         if h.state().is_settled() && !h.state().automation_busy() {
             h.run_steps(4);
@@ -418,6 +421,10 @@ fn signed_in_servers_are_remembered() {
     settle(&mut h);
     h.get_by_label(&title("This computer"));
     assert!(h.query_by_label("Biopsies").is_none());
+    // Home on "This computer" points straight to connected servers that have projects (#1010).
+    h.get_by_label("Lab server (1 project)").click();
+    settle(&mut h);
+    h.get_by_label("Biopsies");
     // Signing out forgets it.
     run(
         &mut h,
@@ -1748,7 +1755,7 @@ fn home_lays_projects_out_as_cards_that_fit() {
     for (name, description) in [
         (
             "ORION colorectal cancer: 19-plex immunofluorescence and H&E",
-            "One section imaged twice: 19-channel Orion immunofluorescence with its cell marker table, and the H&E registered to it.",
+            "One section imaged twice: 19-channel Orion immunofluorescence with its cell marker table, and the H&E of the same section.",
         ),
         (
             "TCGA uveal melanoma: 177,000 nuclei",
@@ -1839,6 +1846,80 @@ fn home_lays_projects_out_as_cards_that_fit() {
             "{label} is inside the details panel: {r:?}"
         );
     }
+}
+
+/// An owner's cards have buttons, and still lie beside each other (#991).
+#[test]
+fn an_owners_cards_on_home_do_not_overlap() {
+    use egui::accesskit::Role;
+    let lab = lab(PermissionLevel::ReadOnly);
+    let long = "Sections of breast and colorectal tumours, scanned at one site. ".repeat(8);
+    for name in ["Long", "Empty"] {
+        let about = if name == "Long" { long.as_str() } else { "" };
+        lab.alice.create_project(name, about, Some("lab")).unwrap();
+    }
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let who = json!({ "url": lab.server.url, "login": "alice", "password": PASSWORD });
+    run(&mut h, "server.sign-in", who);
+    settle(&mut h);
+    h.run_steps(8);
+    look(&mut h, "home-owner");
+    let mut cards =
+        ["Biopsies", "Long", "Empty"].map(|n| h.get_by_role_and_label(Role::Button, n).rect());
+    cards.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    assert_eq!(cards[0].top(), cards[2].top(), "one row: {cards:?}");
+    for two in cards.windows(2) {
+        let gap = two[1].left() - two[0].right();
+        assert!((8.0..40.0).contains(&gap), "{gap} between {two:?}");
+    }
+}
+
+/// Open from server starts with a server that is there, or with nothing
+/// (#992).
+#[test]
+fn open_from_server_suggests_the_server_in_use() {
+    use egui::accesskit::Role;
+    let lab = lab(PermissionLevel::ReadOnly);
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    let address = |h: &mut Harness<'_, ViewerApp>| {
+        run(h, "file.open-url", json!({}));
+        h.run_steps(3);
+        let name = "Server or slide URL, from patina-server:";
+        let field = h.get_by_role_and_label(Role::TextInput, name);
+        let is = field.value().unwrap_or_default();
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        is
+    };
+    assert_eq!(address(&mut h), "");
+    let who = json!({ "url": lab.server.url, "login": "alice", "password": PASSWORD });
+    run(&mut h, "server.sign-in", who);
+    settle(&mut h);
+    assert_eq!(address(&mut h), lab.server.url);
+}
+
+/// Enter in the address field is the Open button.
+#[test]
+fn open_from_server_takes_enter() {
+    let mut h = harness(StartOptions::default());
+    settle(&mut h);
+    run(&mut h, "file.open-url", json!({}));
+    h.run_steps(3);
+    h.event(egui::Event::Text("nowhere.invalid/slides/x".into()));
+    h.run_steps(2);
+    assert!(h.query_by_label("Open").is_some());
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let field = "Server or slide URL, from patina-server:";
+    assert!(h.query_all_by_label(field).next().is_none());
 }
 
 /// UNDO-1 on a server, whichever way it keeps its records.
@@ -1974,6 +2055,94 @@ fn outlines_in_the_projects_archive_show_on_their_scan() {
         names.sort_by_key(Value::to_string);
         assert_eq!(names, ["Body", "Box", "Mark", "Rod"], "{series:?}: {last}");
     }
+}
+
+/// #1010: the outcome of an add to a project on a server has a way straight
+/// to that project, and the next add's outcome doesn't keep it.
+#[test]
+fn a_project_the_catalog_added_to_opens_from_its_outcome() {
+    crate::behaviour::guide_slides_as_stores();
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    let locks = lab.config.path().join("catalog-locks");
+    std::fs::create_dir_all(&locks).unwrap();
+    // A tumour contour and an exclusion, already fetched.
+    let contours = crate::catalog::ASAP;
+    let files = lab.config.path().join("catalog-files/camelyon16");
+    std::fs::create_dir_all(&files).unwrap();
+    std::fs::write(files.join("A.xml"), contours).unwrap();
+    std::fs::write(
+        locks.join("camelyon16@2016.1.lock.tsv"),
+        format!("# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/a.tif\tloc://codes/pancreas-he.ome.tif\t100\tmd5:00\tA\tA\tslide\tnormal\tH&E\tCC0-1.0\tstream\nannotations/A.xml\ts3://patina-no-such-bucket/A.xml\t{}\t\tA\tA\tannotation\tnormal\t\tCC0-1.0\tdownload\n", contours.len()),
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(lab.config.path().to_path_buf()),
+        ..Default::default()
+    });
+    settle(&mut h);
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": lab.server.url, "login": "bob", "password": PASSWORD }),
+    );
+    run(&mut h, "catalog.browse", json!({ "id": "camelyon16" }));
+    h.run_steps(6);
+    let add = |h: &mut Harness<'_, ViewerApp>, to: &str| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+            .click();
+        h.run_steps(3);
+        // The box itself reads as its choice too; the list comes after it.
+        h.query_all_by_label(to).last().expect(to).click();
+        h.run_steps(3);
+        h.get_by_label("Add 1 slide").click();
+        h.run_steps(2);
+        for _ in 0..1000 {
+            if !h.state().catalog_busy() {
+                break;
+            }
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.run_steps(3);
+        h.state().catalog_message().expect("an outcome in the bar")
+    };
+    // The project is named after the dataset unless one types another name.
+    const NAME: &str = "CAMELYON16: lymph node metastases in breast cancer";
+    let open = format!("Open {NAME}");
+    let said = add(&mut h, "A project on Lab server");
+    assert!(said.contains("1 added"), "{said}");
+    // #1073: with the ticked layer.
+    assert!(
+        said.contains("with Tumour contours on 1 slides (2 shapes)"),
+        "{said}"
+    );
+    look(&mut h, "catalog-open-project");
+    h.get_by_label(&open);
+    let said = add(&mut h, "Slide library on this computer");
+    assert!(said.contains("Added 1 slide"), "{said}");
+    assert!(said.contains("(in your slide library)"), "{said}");
+    // #1075: adding to the slide library offers Open for the local library
+    // project rather than keeping the server project's Open target.
+    h.get_by_label(&open).click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["name"], NAME, "{st}");
+    assert_eq!(
+        st["project"]["in_library"], true,
+        "library Open should open the local slide-library project, not the server: {st}"
+    );
+    let local_id = st["project"]["id"].clone();
+    run(&mut h, "catalog.browse", json!({ "id": "camelyon16" }));
+    h.run_steps(6);
+    add(&mut h, "A project on Lab server");
+    h.get_by_label(&open).click();
+    settle(&mut h);
+    let st = h.state().state_json();
+    assert_eq!(st["project"]["name"], NAME, "{st}");
+    assert_eq!(st["project"]["in_library"], false, "{st}");
+    assert_ne!(st["project"]["id"], local_id, "{st}");
+    look(&mut h, "catalog-opened");
+    assert_eq!(run(&mut h, "go.where", json!({}))["place"], "projects");
 }
 
 /// Step until `what` is on screen.
@@ -2223,6 +2392,118 @@ fn who_a_project_is_shared_with_can_leave_it() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     panic!("the project never closed");
+}
+
+/// Issue 1076: on a single-user local server ("This computer's server"),
+/// Share… explains why sharing isn't possible and what to use instead, and
+/// omits Copy link, group member wording, and independent reading.
+/// Also checks issue 1074 with a server project open: opening a server project
+/// does not switch the Data catalog's Add to away from the slide library.
+#[test]
+fn share_on_single_user_server_explains_why_and_hides_broken_controls() {
+    let lab = lab_with(
+        PermissionLevel::Private,
+        false,
+        Config {
+            single_user: Some("alice".into()),
+            ..Default::default()
+        },
+    );
+    let config = lab.config.path().to_path_buf();
+    std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
+    std::fs::write(
+        config.join("catalog-locks/camelyon16@2016.1.lock.tsv"),
+        "# patina-lock 1\n# catalog camelyon16 2016.1\n# source s3://camelyon-dataset/CAMELYON16/\n# resolved 2026-12-13T00:00:00Z\n# checksums md5\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\nimages/tumor_005.tif\ts3://camelyon-dataset/CAMELYON16/images/tumor_005.tif\t1255854916\tmd5:00\ttumor_005\ttumor_005\tslide\ttumor\tH&E\tCC0-1.0\tstream\n",
+    )
+    .unwrap();
+    let mut h = harness(StartOptions {
+        config_dir: Some(config),
+        ..Default::default()
+    });
+    settle(&mut h);
+
+    let add_to = |h: &Harness<'_, ViewerApp>| {
+        h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+            .value()
+            .unwrap_or_default()
+    };
+
+    // First open Data catalog with no project open: Add to is the slide library.
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(add_to(&h), "Slide library on this computer");
+
+    // Sign in to the single-user server and open its project.
+    let url = &lab.server.url;
+    run(
+        &mut h,
+        "server.sign-in",
+        json!({ "url": url, "login": "alice", "password": PASSWORD }),
+    );
+    run(
+        &mut h,
+        "server.open-project",
+        json!({ "server": url, "project": "Biopsies" }),
+    );
+    run(&mut h, "go.projects", json!({}));
+    settle(&mut h);
+
+    // Share… on a single-user server explains why and offers nothing broken.
+    h.get_by_label("Share…").click();
+    h.run_steps(6);
+    assert!(
+        h.query_by_label_contains("one account and answers only on this computer")
+            .is_some(),
+        "Share dialog should explain that this server is for one person on this computer"
+    );
+    assert!(
+        h.query_by_label_contains("sign in to a shared Patina server")
+            .is_some(),
+        "Share dialog should tell the user what to use to work with others"
+    );
+    assert!(
+        h.query_by_label("Copy link").is_none(),
+        "Copy link must not appear on a single-user local server"
+    );
+    assert!(
+        h.query_by_label_contains("Other members can't").is_none(),
+        "group member wording must not appear on a single-user local server"
+    );
+    assert!(
+        h.query_by_label("People annotate without seeing each other's work")
+            .is_none(),
+        "independent reading toggle must not appear on a single-user local server"
+    );
+    assert!(
+        h.query_by_label("Who can open it").is_none(),
+        "Who can open it must not appear on a single-user local server"
+    );
+    look(&mut h, "mac-share-single-user");
+    h.get_by_label("Close").click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains("one account and answers only on this computer")
+            .is_none()
+    );
+
+    // Returning to the Data catalog with the server project open keeps
+    // "Slide library on this computer" selected (issue 1074).
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(
+        add_to(&h),
+        "Slide library on this computer",
+        "Add to must stay on the slide library after opening a server project"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("Open project: Biopsies (Lab server)")
+            .is_some(),
+        "the open server project should be a separate choice in Add to"
+    );
+    look(&mut h, "catalog-add-to-server-open");
 }
 
 /// alice's window on the slide, as a browser or another Mac app holds it.

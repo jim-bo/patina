@@ -1,0 +1,582 @@
+# What the Benchmarks page of the browser version says. evidence/benchmarks.py
+# joins it with the scores and the records in methods/, and stops at a number
+# that none of a task's sources has. evidence/README.md says how to change it.
+#
+# Text in {braces} is filled in from the scores. How strong the evidence for a
+# task is ("Tested", "Tried") follows from its records: nobody writes it here.
+
+[[type]]
+id = "he"
+name = "H&E slides"
+image = "t-he.jpg"
+tasks = ["nuclei", "celltypes", "tissue", "qc", "align", "outcome", "writing", "nodes"]
+
+[[type]]
+id = "ihc"
+name = "Immunostains"
+image = "t-ihc.jpg"
+tasks = ["ihc", "align", "writing", "distances"]
+picture = "Ki-67 on a lymphoma, CGCI-HTMCP-DLBCL, CC BY 4.0."
+
+[[type]]
+id = "mx"
+name = "Multiplex IF"
+image = "t-mx.jpg"
+tasks = ["mxqc", "mxnuclei", "align", "writing", "distances"]
+picture = "pancreas, Domanskyi 2025, CC BY 4.0."
+
+[[type]]
+id = "xen"
+name = "Spatial transcriptomics"
+image = "t-xen.jpg"
+tasks = ["distances", "hoods", "xencells"]
+picture = "breast, coloured by EPCAM, 10x Genomics, CC BY 4.0."
+
+[[type]]
+id = "ct"
+name = "CT"
+image = "t-ct.jpg"
+tasks = ["anatomy", "features"]
+picture = "StageII-Colorectal-CT, CC BY 4.0."
+
+[[type]]
+id = "mr"
+name = "MRI"
+image = "t-mr.jpg"
+tasks = ["mr"]
+picture = "T2-weighted MRI of the prostate, PROSTATE-DIAGNOSIS, CC BY 3.0."
+
+[[type]]
+id = "pet"
+name = "PET"
+image = "t-pet.jpg"
+tasks = ["pet"]
+picture = "FDG PET, ACRIN-NSCLC-FDG-PET, CC BY 3.0."
+
+[task.nuclei]
+type = "he"
+records = ["stardist-he", "kongnet-he", "cellpose-sam"]
+sources = ["e2e/nuclei-benchmark/results/README.md", "e2e/nuclei-benchmark/results/details.md", "docs/analysis.md"]
+name = "Nucleus detection"
+line = "F1 {f1_low}–{f1_high} for three methods in {organs} organs. Recall {found_low}–{found_high}%, precision {right_low}–{right_high}%. Possible training overlap for KongNet and Cellpose-SAM, confirmed on PanNuke."
+title = "Nucleus detection on H&E"
+lead = "Three methods scored against annotated nuclei in {images} images from {organs} organs. Within Pan-Cancer-Nuclei-Seg, F1 is lowest in colorectal adenocarcinoma."
+chart = "F1 by organ"
+axis = "F1 for nuclei matched by centroid within 3 µm. Lines: 95% CI, bootstrapped by patient. Compare organs only within one dataset, because annotation protocols differ."
+watch = [
+  "This scores detection, not segmentation. At an overlap (IoU) of at least 0.5, F1 on Pan-Cancer-Nuclei-Seg is 0.76 for Cellpose-SAM and StarDist and 0.65 for KongNet.",
+  "Counts are biased, and by a different amount in each tissue. Count some fields of your own slides by hand before you report a density.",
+  "Interobserver agreement on Pan-Cancer-Nuclei-Seg: F1 0.87 between three students on 27 images.",
+  "The reference annotations of Pan-Cancer-Nuclei-Seg are a network’s outlines, corrected by students and reviewed by two pathologists. That may favour automated methods.",
+  "StarDist scores higher in Patina than the original program (0.82 against 0.70 on Pan-Cancer-Nuclei-Seg), because Patina ships other settings. At the original settings both score 0.70.",
+  "Training overlap: PanNuke doesn’t name its patients, so nobody can rule it out for KongNet and Cellpose-SAM on other TCGA images. Patients known to be in a training set were left out. on PanNuke it is confirmed: about 90% of its test images border a training image.",
+  "Resolution: StarDist needs 1 µm per pixel or finer, KongNet 0.5.",
+  "Don’t use “Nuclei by threshold” on H&E: its recall was {threshold_low}–{threshold_high}%.",
+]
+how = "Datasets: Pan-Cancer-Nuclei-Seg (14 TCGA studies), PUMA, NuCLS, PanNuke, and OCELOT by Lunit. The outlines in the pictures were drawn on 31 December 2026."
+
+[task.celltypes]
+type = "he"
+records = ["kongnet-he"]
+sources = ["docs/analysis.md"]
+name = "Nucleus classification"
+line = "External test on melanoma: 69% of detected nuclei given the correct class. F1 0.65 for tumour nuclei, 0.14 for epithelial. It can call whole tumour glands connective tissue."
+title = "Nucleus classification on H&E"
+lead = "KongNet assigns each nucleus one of five classes. In the external test, on melanoma, 69% of detected nuclei got the correct class. Epithelial and dead nuclei were mostly wrong."
+chart = "F1 by class, external test, 205 melanoma images"
+axis = "F1 for detection and class together."
+watch = [
+  "Accuracy by organ comes from PanNuke, and KongNet was trained on other PanNuke images. Expect lower accuracy on your own slides.",
+  "Accuracy varies between images: over 90% of tumour nuclei were called tumour in 79 melanoma images, and under half in 61.",
+  "It can call whole tumour glands connective tissue. The authors’ own network does the same.",
+  "“Neoplastic” doesn’t mean malignant, and a slide without neoplastic nuclei is not shown to be free of tumour.",
+]
+how = "Dataset: PUMA, 205 images, with its ten classes mapped to these five. “Dead” is the dataset’s name for necrotic and apoptotic nuclei."
+rows = [
+  { name = "Tumour", note = "“Neoplastic”", text = "0.65" },
+  { name = "Inflammatory", text = "0.68" },
+  { name = "Connective", note = "stromal", text = "0.30" },
+  { name = "Epithelial", text = "0.14" },
+  { name = "Dead", note = "necrotic, apoptotic", text = "0.07" },
+]
+
+[task.tissue]
+type = "he"
+records = ["tissue-classes"]
+sources = ["docs/pixel-classifier.md"]
+name = "Tissue segmentation"
+line = "Breast cancer only. Dice 0.78 for tumour, 0.76 for stroma, 0.57 for immune cells, 0.47 for necrosis."
+title = "Tissue segmentation on H&E"
+lead = "Segments tumour, stroma, immune infiltrate and necrosis. Evaluated on breast cancer from six hospitals. Over half of what it calls necrosis is something else."
+chart = "Dice against expert annotations, 45 breast cancer slides"
+axis = "In brackets: 95% CI."
+image = { file = "tissue.jpg", alt = "Breast cancer with tumour in red, stroma in green and necrosis in blue", caption = "Red: tumour. Green: stroma. Blue: necrosis. Not the scored version: this picture is from a later one, trained with more annotations. TCGA-BRCA, CC BY 3.0." }
+watch = [
+  "Trained on breast cancer only. Not evaluated on any other tumour type.",
+  "You can train it on your own slides, with any classes you annotate.",
+]
+how = "Dataset: BCSS (Amgad 2019). None of the six hospitals gave a slide for training."
+rows = [
+  { name = "Tumour", text = "0.78 (0.74 to 0.81)" },
+  { name = "Stroma", text = "0.76 (0.70 to 0.81)" },
+  { name = "Immune cells", text = "0.57 (0.52 to 0.62)" },
+  { name = "Necrosis", text = "0.47 (0.32 to 0.56)" },
+]
+
+[task.qc]
+type = "he"
+records = ["slide-qc"]
+sources = ["docs/slide-qc-evidence.md"]
+name = "Slide quality control"
+line = "Finds 53% of the out-of-focus area and 16% of the tissue fold area. Precision 84% and 99%."
+title = "Slide quality control on H&E"
+lead = "Outlines out-of-focus areas and tissue folds. High precision, low recall: a slide with nothing outlined can still have artefacts."
+chart = "Recall by area, 281 cases"
+axis = "Reference: artefacts annotated by people at other laboratories."
+image = { file = "qc.jpg", alt = "Heart muscle with a pen line, a fold and blur drawn on", caption = "Synthetic artefacts: pen, a fold and blur. It finds nearly all of these, and far fewer real ones. GTEx, CC BY 4.0." }
+watch = [
+  "It doesn’t look for air bubbles, dust, tears, or pale or dark staining.",
+  "Small out-of-focus patches are mostly missed.",
+  "Synthetic artefacts are easier: it found 63 of 64 blurs, all 24 folds and all 32 pen marks.",
+]
+how = "Dataset: GrandQC."
+rows = [
+  { name = "Out of focus", note = "precision 84%", text = "53%" },
+  { name = "Tissue folds", note = "precision 99%", text = "16%" },
+]
+
+[task.align]
+type = "he"
+records = ["alignment"]
+sources = ["e2e/registration-benchmark/README.md", "planning/designs/registration-benchmark-v2.md"]
+pairs = "e2e/registration-benchmark/results/v2_dev"
+name = "Slide registration"
+line = "Serial sections not evaluated yet. On synthetic pairs, median error 1.3 µm, but 2 of 5 torn slides failed."
+title = "Slide registration"
+lead = "Accurate on synthetic deformations, except torn tissue. Serial sections, and H&E to IHC on real tissue, have not been evaluated yet."
+chart = "Pairs registered to within 25 µm"
+axis = "A pair counts when 90% of its landmarks are within 25 µm. That is enough to match regions, not single cells. Synthetic pairs have a known answer."
+watch = [
+  "Torn tissue: after the rigid step, one half can be up to 800 µm off.",
+  "In an earlier run, Patina’s own error estimate held in 48 of 52 pairs.",
+  "On the synthetic pairs, Patina verified only {confirmed} of {changed} of its own results. Check the others by eye.",
+  "It refuses a pair that it can’t register. Then you can place landmarks yourself.",
+]
+reported = [{ text = "The method follows VALIS (Gatenbee 2023), with other features and its own check of the result.", by = "Reported in a paper, 10.1038/s41467-023-40218-9." }]
+lines = { ihc = "H&E to IHC has not been evaluated yet.", mx = "Synthetic deformations only, a few patients. H&E to multiplex on serial sections has not been evaluated yet." }
+
+[task.outcome]
+type = "he"
+records = ["slide-outcome"]
+sources = ["docs/slide-prediction.md"]
+name = "MSI prediction"
+line = "Colorectal cancer. AUROC 0.95, but specificity only 19% at the trained cut-off."
+title = "MSI prediction from H&E"
+lead = "Predicts microsatellite instability (MSI) in colorectal cancer. Discrimination was high in an external cohort, but the trained cut-off did not transfer: specificity was 19%."
+chart = "At the trained cut-off, 105 CPTAC patients"
+axis = "AUROC 0.95 (95% CI 0.90 to 0.99)."
+watch = [
+  "Set the cut-off again with known cases of your own site before you use it. Ten MSI-H cases give an imprecise cut-off.",
+  "It runs on the command line only.",
+  "Not a replacement for MMR immunohistochemistry or PCR.",
+  "Each new target needs its own training and its own external test.",
+]
+how = "Trained on TCGA and tested on CPTAC. CPTAC was opened a second time to try other cut-offs, and those results are not shown here."
+rows = [
+  { name = "Sensitivity", note = "MSI-H", text = "100% (24 of 24)" },
+  { name = "Specificity", note = "no MSI-H", text = "19% (15 of 81)" },
+]
+
+[task.writing]
+type = "he"
+records = ["phi-writing"]
+sources = ["docs/phi-evidence.md"]
+name = "Handwriting and label text"
+line = "Synthetic writing, for PHI review: found on 129 of 143 brightfield slides."
+title = "Handwriting and label text on slides"
+lead = "Points a reviewer to writing that could identify a patient (PHI). Only a person can sign a slide off."
+chart = "Slides flagged for writing"
+axis = "All writing is synthetic, drawn on public slides."
+watch = [
+  "Red marker on multiplex slides is missed, and so is most writing on the back of one.",
+]
+how = "The rules were fixed before the test."
+rows = [
+  { name = "Brightfield", note = "143 slides", text = "129 of 143. 11 more called a pen mark, 3 missed" },
+  { name = "Multiplex, black", note = "12 slides", text = "12 of 12" },
+  { name = "Multiplex, red", note = "12 slides", text = "0 of 12" },
+]
+lines = { ihc = "Not evaluated on immunostains.", mx = "Synthetic writing: black marker 12 of 12 slides, red marker 0 of 12." }
+
+[task.nodes]
+type = "he"
+records = ["lymph-node-metastasis"]
+sources = ["docs/outside-methods.md"]
+name = "Lymph node metastasis"
+line = "Two slides only. Does not separate the slide with a metastasis from the one without."
+title = "Lymph node metastasis detection"
+lead = "Tried on two slides. It gave as many high scores on the slide without a metastasis as on the one with it."
+chart = "High-scoring patches on two slides"
+axis = "Patches of the slide that scored high."
+watch = [
+  "The slide with a metastasis had 41 more high scores outside it. The slide without one had 39.",
+  "Don’t use it to say whether a slide has a metastasis.",
+]
+how = "Slides: CAMELYON16."
+rows = [
+  { name = "In the metastasis", note = "11 patches", text = "7 of 11" },
+]
+
+[task.ihc]
+type = "ihc"
+records = []
+sources = ["docs/analysis.md"]
+name = "Nucleus detection"
+line = "No reference counts yet, so no labelling index (such as Ki-67) has been evaluated."
+title = "Nucleus detection on immunostains"
+lead = "StarDist was trained on H&E only. By eye it misses some nuclei on Ki-67, positive and negative. Neither its recall nor the labelling index has been measured."
+gap_title = "Not evaluated"
+gap = "One of the largest gaps in Patina. Count some fields of your own slides by hand before you report a percentage of positive cells."
+image = { file = "ihc.jpg", alt = "Lymphoma stained for Ki-67", caption = "Ki-67 on a lymphoma, without any outlines. CGCI-HTMCP-DLBCL, CC BY 4.0." }
+watch = [
+  "“Nuclei by threshold” misses many strongly DAB-positive nuclei.",
+  "KongNet doesn’t run on immunostains.",
+]
+
+[task.mxqc]
+type = "mx"
+records = ["multiplex-qc"]
+sources = ["docs/multiplex-qc.md"]
+name = "Artefact detection"
+line = "Synthetic artefacts: 40 of 40 fibres, 31 of 40 areas of lost tissue, 3 of 40 folds, 1 of 40 failed stains."
+title = "Artefact detection on multiplex slides"
+lead = "Detects bright fibres and most tissue loss. Misses folds, dim areas and failed stains, so check for those yourself."
+chart = "Synthetic artefacts flagged, 40 of each kind"
+axis = "Drawn on five public slides. At the default setting it also flagged 11 of 200 areas without an artefact."
+image = { file = "mxqc.jpg", alt = "Pancreas multiplex with a bright white fibre", caption = "A synthetic fibre on a multiplex slide of pancreas. Domanskyi 2025, CC BY 4.0." }
+watch = [
+  "An artefact over the whole slide is never found, because each area is compared with the rest of its slide.",
+  "All ten slides came from one project and one kind of scanner.",
+]
+how = "Slides: IMMUcan, CC BY 4.0. Settings were chosen on five other slides."
+rows = [
+  { name = "Fibre", text = "40 of 40" },
+  { name = "Tissue loss", text = "31 of 40" },
+  { name = "Fluorescent debris", text = "29 of 40" },
+  { name = "Partly out of focus", text = "22 of 40" },
+  { name = "Fold", text = "3 of 40" },
+  { name = "Specks in one marker", text = "3 of 40" },
+  { name = "Dim area", text = "1 of 40" },
+  { name = "Failed stain", text = "1 of 40" },
+]
+
+[task.mxnuclei]
+type = "mx"
+records = ["stardist-fluo"]
+sources = ["docs/analysis.md"]
+name = "Nucleus detection"
+line = "Output matches the original StarDist. Accuracy on multiplex slides not evaluated."
+title = "Nucleus detection on multiplex slides"
+lead = "Patina’s StarDist gives the same nuclei as the original program on that program’s own test image. Accuracy against annotated nuclei (DAPI) has not been measured."
+gap_title = "Accuracy not evaluated"
+gap = "Scores on H&E don’t carry over. Check some fields of your own slides by eye."
+watch = [
+  "Crowded nuclei and a weak nuclear stain are the first things to check.",
+]
+
+[task.distances]
+type = "xen"
+records = ["cell-distances"]
+sources = ["docs/spatial.md"]
+name = "Cell-to-cell distances"
+line = "Output matches four reference programs to within 0.001 µm."
+title = "Cell-to-cell distances"
+lead = "A calculation on cells you already have. It matches four reference programs, so its accuracy depends on the segmentation and classification before it."
+gap_title = "What was checked"
+gap = "Against SciPy, squidpy, shapely and spatstat, on 1,260 simulated cells and a public slide of 150,174: distances within 0.001 µm."
+watch = [
+  "Missed or misclassified cells give wrong distances. Check those first.",
+  "No pathologist has reviewed what a distance means.",
+]
+
+[task.hoods]
+type = "xen"
+records = ["neighbourhoods"]
+sources = ["docs/neighbourhoods.md"]
+name = "Cellular neighbourhoods"
+line = "Output matches scikit-learn. Biological meaning not evaluated."
+title = "Cellular neighbourhoods"
+lead = "Clusters cells by the types of their neighbours, with the same clusters as scikit-learn. Whether a neighbourhood means something biologically is for you to judge."
+gap_title = "What was checked"
+gap = "Against scikit-learn and SciPy, on 1,260 simulated cells and a public slide of 150,174: the same clusters."
+watch = [
+  "No pathologist has reviewed what a neighbourhood means.",
+]
+
+[task.xencells]
+type = "xen"
+records = []
+sources = ["docs/xenium.md"]
+name = "Cell segmentation"
+line = "From the instrument’s own software. Not evaluated in Patina."
+title = "Cell segmentation in spatial transcriptomics"
+lead = "Patina shows the instrument’s own segmentation. An error assigns transcripts to the wrong cell, so it is worth checking."
+gap_title = "Not evaluated"
+gap = "Look at a few small areas for cells that were split, merged or missed."
+image = { file = "xenium.jpg", alt = "Breast cells coloured by EPCAM transcripts", caption = "Cells as the instrument outlined them, coloured by EPCAM. 10x Genomics, CC BY 4.0." }
+watch = [
+  "Check dense lymphoid areas first.",
+]
+
+[task.anatomy]
+type = "ct"
+records = ["ct-anatomy"]
+sources = ["docs/anatomy.md"]
+name = "Organ segmentation"
+line = "117 structures. Mean Dice 0.93 in adults, 0.82 under 18, 0.53 for kidney cysts."
+title = "Organ segmentation on CT"
+lead = "Segments up to 117 structures. Evaluated on 109 scans. Lower Dice in children, and kidney cysts are unreliable."
+chart = "Mean Dice"
+axis = "Reference: mostly a model’s segmentations, corrected by physicians. Agreement with segmentations drawn from scratch could be lower."
+watch = [
+  "Kidney cysts are missed, or drawn where there are none.",
+  "An extra vertebra can shift the levels of its neighbours. In 6 of 109 scans some vertebrae got the wrong level.",
+  "Structures cut off by the edge of the scan may be missed or mislabelled.",
+  "No scans from outside the TotalSegmentator dataset have been scored.",
+]
+reported = [{ text = "The authors report 0.9035 on the same 109 scans. Patina got 0.903.", by = "Reported by the authors of TotalSegmentator." }]
+how = "Scans: TotalSegmentator’s own test set, kept apart from training. CC BY 4.0."
+rows = [
+  { name = "Adults", note = "89 scans", text = "0.93" },
+  { name = "Under 18", note = "20 scans", text = "0.82" },
+  { name = "Muscles", text = "0.95" },
+  { name = "Large organs", note = "liver, spleen, kidneys…", text = "0.94" },
+  { name = "Lungs", text = "0.94" },
+  { name = "Ribs", text = "0.93" },
+  { name = "Vessels", text = "0.89" },
+  { name = "Bowel", text = "0.88" },
+  { name = "Vertebrae", text = "0.88" },
+  { name = "Small organs", note = "pancreas, adrenals…", text = "0.88" },
+  { name = "Kidney cysts", text = "0.53" },
+]
+
+[task.features]
+type = "ct"
+records = ["ct-features"]
+sources = ["docs/features.md"]
+name = "Radiomic features"
+line = "All 360 IBSI reference values match."
+title = "Radiomic features on CT"
+lead = "Size, shape and texture of a segmented structure. All 360 reference values of the imaging standard match."
+gap_title = "What was checked"
+gap = "Against the reference values of the Image Biomarker Standardisation Initiative (IBSI): 360 of 360 match."
+watch = [
+  "Features depend on the segmentation. Check that first.",
+  "The standard doesn’t say what a feature means for a disease.",
+]
+
+[task.mr]
+no_method = true
+type = "mr"
+records = []
+sources = ["docs/radiology.md"]
+name = "Segmentation"
+line = "Patina shows MRI but has no method for it yet."
+title = "MRI"
+lead = "Patina opens MRI, but has no method that segments or measures MRI yet."
+gap_title = "No method yet"
+gap = "When a method arrives, its results will be here."
+image = { file = "mr.jpg", alt = "T2-weighted MRI of the prostate, axial", caption = "T2-weighted MRI of the prostate. PROSTATE-DIAGNOSIS, CC BY 3.0." }
+watch = [
+  "The CT methods were trained on CT only, so Patina doesn’t run them on MRI.",
+]
+
+[task.pet]
+no_method = true
+type = "pet"
+records = []
+sources = ["docs/radiology.md"]
+name = "Lesion segmentation"
+line = "Patina shows PET but has no method for it yet."
+title = "PET"
+lead = "Patina opens PET, but has no method that finds or measures lesions yet."
+gap_title = "No method yet"
+gap = "When a method arrives, its results will be here."
+image = { file = "pet.jpg", alt = "FDG PET of the body, seen from the front", caption = "FDG PET, brightest value along each line. ACRIN-NSCLC-FDG-PET, CC BY 3.0." }
+watch = [
+  "Patina shows PET values in the file’s own unit, not as SUV.",
+]
+
+# The table "By image type": what each kind of image has for a task.
+[[glance]]
+name = "Nucleus detection"
+cells = { he = "nuclei", ihc = "ihc", mx = "mxnuclei" }
+[[glance]]
+name = "Nucleus classification"
+cells = { he = "celltypes" }
+[[glance]]
+name = "Tissue segmentation"
+cells = { he = "tissue" }
+[[glance]]
+name = "Quality control"
+cells = { he = "qc", mx = "mxqc" }
+[[glance]]
+name = "Registration"
+cells = { he = "align", ihc = "align", mx = "align" }
+[[glance]]
+name = "MSI prediction"
+cells = { he = "outcome" }
+[[glance]]
+name = "Handwriting and label text"
+cells = { he = "writing", ihc = "writing", mx = "writing" }
+[[glance]]
+name = "Lymph node metastasis"
+cells = { he = "nodes" }
+[[glance]]
+name = "Cell-to-cell distances"
+cells = { he = "distances", ihc = "distances", mx = "distances", xen = "distances" }
+[[glance]]
+name = "Cellular neighbourhoods"
+cells = { xen = "hoods" }
+[[glance]]
+name = "Cell or organ segmentation"
+cells = { xen = "xencells", ct = "anatomy" }
+[[glance]]
+name = "Radiomic features"
+cells = { ct = "features" }
+
+# The table "By organ and tumour" comes from the scores of the nuclei benchmark:
+# "organs" is what the score files call the organ. What was scored for one or two
+# organs only is in the list under it.
+[[single]]
+task = "celltypes"
+organ = "Skin, melanoma"
+text = "Accuracy 69%"
+note = "external test, PUMA, 205 images"
+[[single]]
+task = "tissue"
+organ = "Breast"
+text = "Dice 0.78 (tumour)"
+note = "BCSS, 45 slides"
+[[single]]
+task = "outcome"
+organ = "Colon and rectum"
+text = "AUROC 0.95, specificity 19%"
+note = "external test, CPTAC, 105 patients"
+[[single]]
+task = "nodes"
+organ = "Lymph node, breast cancer"
+text = "No score"
+note = "two slides only"
+[[single]]
+task = "anatomy"
+organ = "Lungs, left kidney, prostate"
+text = "Dice 0.94, 0.92, 0.80"
+note = "CT, 109 scans. Other organs were scored in groups"
+
+[[organ]]
+id = "breast"
+name = "Breast"
+about = "Carcinoma"
+organs = ["breast"]
+
+[[organ]]
+id = "lung"
+name = "Lung"
+organs = ["lung"]
+
+[[organ]]
+id = "colon"
+name = "Colon and rectum"
+organs = ["colon and rectum", "colon"]
+
+[[organ]]
+id = "prostate"
+name = "Prostate"
+organs = ["prostate"]
+
+[[organ]]
+id = "skin"
+name = "Skin"
+organs = ["skin"]
+
+[[organ]]
+id = "stomach"
+name = "Stomach"
+organs = ["stomach"]
+
+[[organ]]
+id = "bladder"
+name = "Bladder"
+organs = ["bladder"]
+
+[[organ]]
+id = "endometrium"
+name = "Endometrium"
+organs = ["endometrium", "uterus"]
+
+[[organ]]
+id = "cervix"
+name = "Cervix"
+organs = ["cervix"]
+
+[[organ]]
+id = "pancreas"
+name = "Pancreas"
+organs = ["pancreas"]
+
+[[organ]]
+id = "brain"
+name = "Brain"
+organs = ["brain", "cerebellum"]
+
+[[organ]]
+id = "eye"
+name = "Eye"
+organs = ["eye"]
+about = "Uveal melanoma"
+
+[[organ]]
+id = "kidney"
+name = "Kidney"
+organs = ["kidney"]
+
+[[organ]]
+id = "head-and-neck"
+name = "Head and neck"
+organs = ["head and neck"]
+
+[[organ]]
+id = "ovary"
+name = "Ovary"
+organs = ["ovary"]
+
+[[organ]]
+id = "liver"
+name = "Liver"
+organs = ["liver"]
+
+[[organ]]
+id = "bile-duct"
+name = "Bile duct"
+organs = ["bile duct"]
+
+[[organ]]
+id = "thyroid"
+name = "Thyroid"
+organs = ["thyroid"]
+
+[[organ]]
+id = "oesophagus"
+name = "Oesophagus"
+organs = ["oesophagus"]
+
+[[organ]]
+id = "adrenal"
+name = "Adrenal gland"
+organs = ["adrenal gland"]
+
+[[organ]]
+id = "testis"
+name = "Testis"
+organs = ["testis"]

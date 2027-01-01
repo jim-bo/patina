@@ -152,6 +152,10 @@ pub struct Slice {
 pub struct Series {
     pub series_instance_uid: String,
     pub study_instance_uid: String,
+    /// Frame of Reference UID: scans that share one give positions from the
+    /// same point in the patient. Empty if the files don't say.
+    #[serde(skip)]
+    pub frame_of_reference: String,
     pub modality: String,
     pub description: String,
     pub body_part: String,
@@ -499,6 +503,19 @@ pub fn is_radiology(path: &Path) -> bool {
         .is_some_and(|h| h.is_slice())
 }
 
+/// Whether the file at `path` is DICOM of a scan: a slice, or a mask, contours
+/// or a report. Slides and other photographs through a microscope are not, nor
+/// is the list of files on a disc. Reads only a header.
+pub fn is_scan_file(path: &Path) -> bool {
+    /// Visible light images, whole-slide images among them.
+    const PHOTOGRAPHS: &str = "1.2.840.10008.5.1.4.1.1.77.1.";
+    /// A DICOMDIR.
+    const CONTENTS: &str = "1.2.840.10008.1.3.10";
+    has_dicm(path)
+        && read_header(path)
+            .is_ok_and(|h| !h.sop_class.starts_with(PHOTOGRAPHS) && h.sop_class != CONTENTS)
+}
+
 fn has_dicm(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 132];
@@ -581,6 +598,10 @@ pub struct SliceHeader {
     /// See [`Series::units`]. Lists kept from before it was read have none.
     #[serde(default)]
     pub units: String,
+    /// See [`Series::frame_of_reference`]. Lists kept from before it was read
+    /// have none.
+    #[serde(default)]
+    pub frame_of_reference: String,
     pub photometric: String,
     pub position: Option<[f64; 3]>,
     pub orientation: Option<[f64; 6]>,
@@ -703,6 +724,7 @@ pub fn header_from_object(obj: &DefaultDicomObject, key: String) -> SliceHeader 
             .unwrap_or(16) as u16,
         signed: int(obj, tags::PIXEL_REPRESENTATION) == Some(1),
         units: text(obj, tags::UNITS),
+        frame_of_reference: text(obj, tags::FRAME_OF_REFERENCE_UID),
         frames: int(obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32,
         photometric: text(obj, tags::PHOTOMETRIC_INTERPRETATION),
         position: arr(tags::IMAGE_POSITION_PATIENT, 3).map(|v| [v[0], v[1], v[2]]),
@@ -903,6 +925,7 @@ fn build_stack(kept: Vec<Header>) -> Option<Series> {
     Some(Series {
         series_instance_uid: first.series.clone(),
         study_instance_uid: first.study.clone(),
+        frame_of_reference: first.frame_of_reference.clone(),
         modality: first.modality.clone(),
         description: first.description.clone(),
         body_part: first.body_part.clone(),
@@ -1114,6 +1137,30 @@ fn to_plane(width: u32, height: u32, stored: &[i64], m: f64, b: f64) -> Plane {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slide_kept_as_dicom_is_no_scan_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = testing::Phantom {
+            slices: 1,
+            size: 16,
+            ..Default::default()
+        };
+        let ct = testing::write_phantom(tmp.path(), &p).unwrap().remove(0);
+        let class = |uid: &str| {
+            let mut obj = dicom_object::open_file(&ct).unwrap();
+            obj.update_meta(|m| m.media_storage_sop_class_uid = uid.into());
+            let to = tmp.path().join("other.dcm");
+            obj.write_to_file(&to).unwrap();
+            is_scan_file(&to)
+        };
+        assert!(is_scan_file(&ct));
+        assert!(class("1.2.840.10008.5.1.4.1.1.66.4"), "a mask");
+        assert!(!class("1.2.840.10008.5.1.4.1.1.77.1.6"), "a slide");
+        let text = tmp.path().join("notes.dcm");
+        std::fs::write(&text, "not DICOM").unwrap();
+        assert!(!is_scan_file(&text));
+    }
 
     #[test]
     fn linear_voi_matches_the_standard() {
