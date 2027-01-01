@@ -423,6 +423,7 @@ fn old_counts(ui: &mut Ui, p: &mut Session) {
     let Some(Ok(d)) = &p.ui.patients.data else {
         return;
     };
+    #[cfg(not(target_arch = "wasm32"))]
     let mut again = None;
     for (at, t) in &d.tables {
         let counted = t.measured.as_ref().and_then(|m| m.counted.as_ref());
@@ -452,8 +453,6 @@ fn old_counts(ui: &mut Ui, p: &mut Session) {
     if let Some((what, slides)) = again {
         p.ui.cell_count = Some(crate::slide_cells_ui::CellCount::again(what, slides));
     }
-    #[cfg(target_arch = "wasm32")]
-    let _: Option<()> = again;
 }
 
 // ---- measured numbers ----
