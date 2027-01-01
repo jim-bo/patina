@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::fetch::{FetchError, Watch, download_agent};
+use crate::fetch::{FetchError, Watch, download_agent, no_page};
 
 /// A file in an archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +110,7 @@ fn ranged(url: &str, from: u64, to: u64) -> Result<(impl Read + use<>, u64), Fet
             .header("Range", &format!("bytes={from}-{}", to.saturating_sub(1)))
             .call()
             .map_err(|e| FetchError::from_source(format!("{url}: {e}")))?;
+        no_page(&resp, url)?;
         let total = resp
             .headers()
             .get("content-range")
@@ -538,6 +539,66 @@ pub(crate) mod tests {
         let mut wrong = row("valid/1_HE_val.tif", &found[0]);
         wrong.checksum = "crc32:00000000".into();
         assert!(crate::fetch(&wrong, tempfile::tempdir().unwrap().path()).is_err());
+    }
+
+    /// A web page with a success code is not the file, and is asked again.
+    #[test]
+    fn a_web_page_is_not_the_file() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.h5", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for (n, s) in l.incoming().enumerate() {
+                let mut s = s.unwrap();
+                for line in BufReader::new(s.try_clone().unwrap()).lines() {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                let (kind, total) = match n {
+                    0 => ("Content-Type: text/html;charset=UTF-8\r\n", 949),
+                    _ => ("", 9_954_970),
+                };
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 206 Partial Content\r\n{kind}Content-Length: 1\r\n\
+                     Content-Range: bytes 0-0/{total}\r\nConnection: close\r\n\r\nx"
+                );
+            }
+        });
+        assert_eq!(range(&url, 0, 1).map(|(_, n)| n).unwrap(), 9_954_970);
+    }
+
+    /// A host that stops sending but keeps the connection open is given up,
+    /// and asked again.
+    #[test]
+    fn a_host_that_goes_quiet_is_asked_again() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.zip", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut open = Vec::new();
+            for (n, s) in l.incoming().enumerate() {
+                let mut s = s.unwrap();
+                for line in BufReader::new(s.try_clone().unwrap()).lines() {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                let _ = s.write_all(
+                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 8\r\n\
+                      Content-Range: bytes 0-7/8\r\nConnection: close\r\n\r\nhalf",
+                );
+                if n > 0 {
+                    let _ = s.write_all(b"full");
+                }
+                open.push(s);
+            }
+        });
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tell.send(range(&url, 0, 8).map_err(|e| e.to_string())));
+        let got = told
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("still waiting for the rest");
+        assert_eq!(got, Ok((b"halffull".to_vec(), 8)));
     }
 
     #[test]

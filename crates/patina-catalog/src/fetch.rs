@@ -114,8 +114,8 @@ fn encode(k: &str) -> String {
 }
 
 /// An HTTP client for whole-file downloads: no overall time limit (a slide
-/// can take many minutes), but a stalled connection or a server that does
-/// not answer still fails.
+/// can take many minutes), but a server that does not answer, or sends
+/// nothing for a minute in the middle of a file, still fails.
 ///
 /// Shared, so the many small files of a scan reuse their connections.
 pub(crate) fn download_agent() -> ureq::Agent {
@@ -131,11 +131,30 @@ pub(crate) fn download_agent() -> ureq::Agent {
                 .user_agent(concat!("patina-catalog/", env!("CARGO_PKG_VERSION")))
                 .timeout_connect(Some(Duration::from_secs(15)))
                 .timeout_recv_response(Some(Duration::from_secs(60)))
+                .timeout_per_read(Some(Duration::from_secs(if cfg!(test) { 2 } else { 60 })))
                 .max_idle_connections_per_host(FILES_AT_ONCE)
                 .build()
                 .new_agent()
         })
         .clone()
+}
+
+/// An error if `resp`, asked for at `url`, is a web page and not the file:
+/// EMBL-EBI's server takes a file for an empty folder now and then, and sends
+/// the folder's page as if all were well.
+pub(crate) fn no_page(
+    resp: &ureq::http::Response<ureq::Body>,
+    url: &str,
+) -> Result<(), FetchError> {
+    let page = (resp.headers().get("content-type"))
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/html"));
+    if page && !url.ends_with(".html") {
+        return Err(FetchError::Network(format!(
+            "{url}: the host sent a web page instead of the file"
+        )));
+    }
+    Ok(())
 }
 
 /// Files of one folder fetched side by side.
@@ -409,6 +428,7 @@ pub fn fetch_watched(row: &LockRow, dir: &Path, w: Watch<'_>) -> Result<FetchOut
     let resp = req
         .call()
         .map_err(|e| FetchError::from_source(format!("{url}: {e}")))?;
+    no_page(&resp, url)?;
     let status = resp.status().as_u16();
     let append = resume && status == 206;
     let mut out = OpenOptions::new()
