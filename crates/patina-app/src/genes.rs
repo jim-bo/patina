@@ -39,6 +39,7 @@ pub struct Coloring {
 pub struct RunOffer {
     pub title: &'static str,
     pub note: &'static str,
+    pub action: &'static str,
     pub command: &'static str,
     pub args: Value,
 }
@@ -830,6 +831,13 @@ impl SpatialCells {
             SpatialCells::VisiumHd(c) => c.add_to(dets, time),
         }
     }
+
+    pub fn attach_genes_to(self, dets: &mut patina_core::Detections) -> Result<usize, String> {
+        match self {
+            SpatialCells::Xenium(c) => c.attach_genes_to(dets),
+            SpatialCells::VisiumHd(c) => c.attach_genes_to(dets),
+        }
+    }
 }
 
 /// The folder of a Xenium or Visium HD run that is being read.
@@ -839,6 +847,10 @@ pub struct Reading {
     pub label: &'static str,
     pub source: Arc<dyn patina_core::TileSource>,
     pub started: std::time::Instant,
+    /// When true, the slide already has this run's cells without their gene
+    /// counts, so only the gene counts are attached (leaving classes and
+    /// added measurements untouched).
+    pub restore_genes_only: bool,
     pub job: crate::loader::Job<Result<SpatialCells, String>>,
 }
 

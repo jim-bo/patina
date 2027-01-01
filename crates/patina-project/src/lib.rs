@@ -493,6 +493,12 @@ impl LocalStore {
                 fingerprint TEXT NOT NULL,
                 data BLOB NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS gene_part (
+                slide_id INTEGER NOT NULL REFERENCES gene_set(slide_id) ON DELETE CASCADE,
+                part INTEGER NOT NULL,
+                data BLOB NOT NULL,
+                PRIMARY KEY (slide_id, part)
+            );
             CREATE TABLE IF NOT EXISTS registration (
                 id INTEGER PRIMARY KEY,
                 fixed_id INTEGER NOT NULL REFERENCES slide(id) ON DELETE CASCADE,
@@ -1648,8 +1654,11 @@ impl ProjectStore for LocalStore {
     ) -> Result<()> {
         let w = self.within(project)?;
         let id = self.slide_ids(w, std::slice::from_ref(slide))?[0];
-        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))?;
-        self.put_genes(id, detections)
+        self.put_detections(id, detections.encoded_len(), |w| detections.encode_into(w))
+            .map_err(|e| PatinaError::Backend(format!("cell outlines: {e}")))?;
+        self.put_genes(id, detections).map_err(|e| {
+            PatinaError::Backend(format!("gene counts (cell outlines were saved): {e}"))
+        })
     }
 
     async fn load_notes(&self, project: &ProjectId, slide: &SlideId) -> Result<Option<String>> {

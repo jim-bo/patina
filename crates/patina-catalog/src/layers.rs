@@ -211,6 +211,7 @@ impl Layer {
             key,
             url,
             size: t.get(r, "size").parse().unwrap_or(0),
+            kept: 0,
             checksum: String::new(),
             case: t.get(r, "case").to_owned(),
             slide: t.get(r, "slide").to_owned(),

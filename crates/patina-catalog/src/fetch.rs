@@ -190,13 +190,16 @@ pub fn landed(dest: &Path) -> u64 {
     }
 }
 
-/// Bytes still to download to fetch `rows` into `dir`: files already there
-/// at the right size count nothing, partial downloads count what is left.
+/// Bytes of disk space still needed to fetch `rows` into `dir`: files already
+/// there at the right size count nothing, partial downloads count what is left,
+/// and archive runs count what is kept on disk (`disk_size`) rather than the
+/// discarded parts of the download.
 pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
     rows.iter()
         .map(|r| {
+            let need = r.disk_size();
             let Some(dest) = destination(r, dir) else {
-                return r.size;
+                return need;
             };
             if r.key.ends_with('/') {
                 let have: u64 = std::fs::read_dir(&dest)
@@ -207,13 +210,13 @@ pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
                             .sum()
                     })
                     .unwrap_or(0);
-                return r.size.saturating_sub(have.min(r.size));
+                return need.saturating_sub(have.min(need));
             }
-            if std::fs::metadata(&dest).is_ok_and(|m| m.len() == r.size) {
+            if std::fs::metadata(&dest).is_ok_and(|m| m.len() == need) {
                 return 0;
             }
             let have = landed(&dest);
-            r.size.saturating_sub(have.min(r.size))
+            need.saturating_sub(have.min(need))
         })
         .sum()
 }
@@ -221,8 +224,17 @@ pub fn bytes_needed(rows: &[&LockRow], dir: &Path) -> u64 {
 /// Whether `need` bytes fit in `dir`, keeping 1 GB spare. `Err` says how
 /// much is needed and free; unknown free space passes.
 pub fn check_space(need: u64, dir: &Path) -> Result<Option<u64>, String> {
+    check_space_against(need, free_space(dir), dir)
+}
+
+/// Like [`check_space`], given an explicit free-space reading.
+pub fn check_space_against(
+    need: u64,
+    free: Option<u64>,
+    dir: &Path,
+) -> Result<Option<u64>, String> {
     const SPARE: u64 = 1 << 30;
-    match free_space(dir) {
+    match free {
         Some(free) if need.saturating_add(SPARE) > free => Err(format!(
             "not enough space: this needs {:.1} GB and {} has {:.1} GB free (1 GB is kept spare)",
             need as f64 / 1e9,
@@ -570,6 +582,7 @@ mod tests {
             key: "images/a.tif".into(),
             url: "s3://b/images/a.tif".into(),
             size,
+            kept: 0,
             checksum: checksum.into(),
             case: String::new(),
             slide: String::new(),
@@ -615,6 +628,34 @@ mod tests {
         assert!(check_space(1, dir.path()).is_ok());
         #[cfg(unix)]
         assert!(free_space(&dir.path().join("not/yet/made")).is_some());
+    }
+
+    #[test]
+    fn visium_hd_space_check_uses_kept_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = crate::builtin()
+            .into_iter()
+            .find(|e| e.id == "visium-hd-10x")
+            .expect("visium-hd-10x entry");
+        let lock = crate::table::resolve_table(&entry).unwrap();
+        let colon = lock
+            .rows
+            .iter()
+            .find(|r| r.key == "Visium_HD_11mm_Human_Colon_Cancer_Fresh_Frozen/")
+            .expect("colon run");
+        assert!(colon.kept > 0 && colon.kept < colon.size);
+        assert_eq!(colon.disk_size(), colon.kept);
+        assert_eq!(bytes_needed(&[colon], dir.path()), colon.kept);
+
+        // Free space between kept + 1 GB spare and the full download passes.
+        let middle = colon.kept + (2 << 30);
+        assert!(middle < colon.size);
+        assert!(check_space_against(colon.disk_size(), Some(middle), dir.path()).is_ok());
+
+        // Free space below kept + 1 GB spare is refused before downloading.
+        let tight = colon.kept;
+        let err = check_space_against(colon.disk_size(), Some(tight), dir.path()).unwrap_err();
+        assert!(err.contains("not enough space"), "{err}");
     }
 
     #[test]

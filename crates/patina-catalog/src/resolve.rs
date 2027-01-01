@@ -519,6 +519,7 @@ pub fn resolve_listing(entry: &Entry, listing: &Listing) -> Lock {
                 _ => format!("s3://{}/{}", entry.source.bucket, o.key),
             },
             size: o.size,
+            kept: 0,
             checksum,
             case: fill(&rule.case, &vars),
             slide: fill(&rule.slide, &vars),

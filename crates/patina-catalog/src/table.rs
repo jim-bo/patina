@@ -163,6 +163,12 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
             .get(r, "size")
             .parse()
             .map_err(|_| format!("{}: bad size for {series}", entry.id))?;
+        let kept: u64 = match t.get(r, "kept") {
+            "" => 0,
+            k => k
+                .parse()
+                .map_err(|_| format!("{}: bad kept size for {series}", entry.id))?,
+        };
         let scan = !matches!(t.get(r, "modality"), "" | "Slide");
         let stain = match t.get(r, "stain") {
             _ if scan => String::new(),
@@ -180,6 +186,7 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
                 other => format!("s3://{other}/{series}/"),
             },
             size,
+            kept,
             checksum: match t.get(r, "md5") {
                 "" => String::new(),
                 m => format!("md5:{m}"),
@@ -269,6 +276,8 @@ mod tests {
             assert_eq!(lock.scan_totals().0 as u64, e.scans, "{}", e.id);
             let bytes: u64 = lock.rows.iter().map(|r| r.size).sum();
             assert_eq!(bytes, e.size_bytes, "{}", e.id);
+            let kept: u64 = lock.rows.iter().map(|r| r.kept).sum();
+            assert_eq!(kept, e.kept_bytes, "{}", e.id);
         }
     }
 

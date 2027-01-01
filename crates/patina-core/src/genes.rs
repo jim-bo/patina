@@ -16,6 +16,7 @@
 //! all of them together are tens of megabytes.
 
 use std::collections::HashMap;
+use std::io;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,38 @@ pub struct Genes {
     listed: bool,
 }
 
+/// Streaming 64-bit FNV-1a, matching [`Detections::fingerprint`] without
+/// keeping a whole encoded copy in memory.
+struct Fnv(u64);
+
+impl Fnv {
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 ^= u64::from(b);
+            self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+
+    fn finish(self) -> String {
+        format!("{:016x}", self.0)
+    }
+}
+
+impl io::Write for Fnv {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.update(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 fn put(out: &mut Vec<u8>, mut n: u64) {
     while n >= 0x80 {
         out.push(n as u8 | 0x80);
@@ -92,6 +125,32 @@ fn put(out: &mut Vec<u8>, mut n: u64) {
 fn put_text(out: &mut Vec<u8>, s: &str) {
     put(out, s.len() as u64);
     out.extend_from_slice(s.as_bytes());
+}
+
+fn varint_len(mut n: u64) -> usize {
+    let mut len = 1;
+    while n >= 0x80 {
+        len += 1;
+        n >>= 7;
+    }
+    len
+}
+
+fn write_num(w: &mut dyn io::Write, mut n: u64) -> io::Result<()> {
+    let mut buf = [0u8; 10];
+    let mut i = 0;
+    while n >= 0x80 {
+        buf[i] = n as u8 | 0x80;
+        n >>= 7;
+        i += 1;
+    }
+    buf[i] = n as u8;
+    w.write_all(&buf[..=i])
+}
+
+fn write_text(w: &mut dyn io::Write, s: &str) -> io::Result<()> {
+    write_num(w, s.len() as u64)?;
+    w.write_all(s.as_bytes())
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -135,6 +194,146 @@ impl<'a> Reader<'a> {
     }
 }
 
+struct Stream<R> {
+    from: R,
+    hash: Fnv,
+    /// Bytes still to read from `from` out of the declared `len`.
+    rem: usize,
+    /// Bytes not yet consumed by the caller (buffered + `rem`).
+    left: usize,
+    buf: [u8; 8192],
+    pos: usize,
+    end: usize,
+}
+
+impl<R: io::Read> Stream<R> {
+    fn new(from: R, len: usize) -> Self {
+        Self {
+            from,
+            hash: Fnv::new(),
+            rem: len,
+            left: len,
+            buf: [0; 8192],
+            pos: 0,
+            end: 0,
+        }
+    }
+
+    fn fill(&mut self) -> Result<bool, String> {
+        if self.rem == 0 {
+            self.pos = 0;
+            self.end = 0;
+            return Ok(false);
+        }
+        let want = self.buf.len().min(self.rem);
+        let n = loop {
+            match self.from.read(&mut self.buf[..want]) {
+                Ok(n) => break n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(format!("could not read the gene counts: {e}")),
+            }
+        };
+        if n == 0 {
+            return Err("the gene counts are cut short".into());
+        }
+        self.hash.update(&self.buf[..n]);
+        self.rem -= n;
+        self.pos = 0;
+        self.end = n;
+        Ok(true)
+    }
+
+    fn byte(&mut self) -> Result<u8, String> {
+        if self.pos == self.end && !self.fill()? {
+            return Err("the gene counts are cut short".into());
+        }
+        let b = self.buf[self.pos];
+        self.pos += 1;
+        self.left -= 1;
+        Ok(b)
+    }
+
+    fn number(&mut self) -> Result<u64, String> {
+        let mut n = 0u64;
+        for shift in (0..64).step_by(7) {
+            let b = self.byte()?;
+            n |= u64::from(b & 0x7f) << shift;
+            if b < 0x80 {
+                return Ok(n);
+            }
+        }
+        Err("the gene counts are damaged".into())
+    }
+
+    /// A number of things that take a byte each at the least.
+    fn count(&mut self) -> Result<usize, String> {
+        let n = usize::try_from(self.number()?).map_err(|_| "the gene counts are cut short")?;
+        if n > self.left {
+            return Err("the gene counts are cut short".into());
+        }
+        Ok(n)
+    }
+
+    fn read_exact_into(&mut self, dst: &mut [u8]) -> Result<(), String> {
+        if dst.len() > self.left {
+            return Err("the gene counts are cut short".into());
+        }
+        let mut done = 0;
+        let buffered = (self.end - self.pos).min(dst.len());
+        if buffered > 0 {
+            dst[..buffered].copy_from_slice(&self.buf[self.pos..self.pos + buffered]);
+            self.pos += buffered;
+            self.left -= buffered;
+            done = buffered;
+        }
+        while done < dst.len() {
+            let want = (dst.len() - done).min(self.rem);
+            if want == 0 {
+                return Err("the gene counts are cut short".into());
+            }
+            let n = loop {
+                match self.from.read(&mut dst[done..done + want]) {
+                    Ok(n) => break n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(format!("could not read the gene counts: {e}")),
+                }
+            };
+            if n == 0 {
+                return Err("the gene counts are cut short".into());
+            }
+            self.hash.update(&dst[done..done + n]);
+            self.rem -= n;
+            self.left -= n;
+            done += n;
+        }
+        Ok(())
+    }
+
+    fn bytes(&mut self) -> Result<Vec<u8>, String> {
+        let n = self.count()?;
+        let mut out = Vec::new();
+        out.try_reserve_exact(n)
+            .map_err(|_| "not enough memory for these gene counts".to_owned())?;
+        out.resize(n, 0);
+        self.read_exact_into(&mut out)?;
+        Ok(out)
+    }
+
+    fn text(&mut self) -> Result<String, String> {
+        let b = self.bytes()?;
+        String::from_utf8(b).map_err(|_| "the gene counts are damaged".into())
+    }
+
+    fn finish(mut self) -> Result<String, String> {
+        while self.rem > 0 {
+            if !self.fill()? {
+                return Err("the gene counts are cut short".into());
+            }
+        }
+        Ok(self.hash.finish())
+    }
+}
+
 impl Genes {
     /// Counts of `rows` (the detections' ids, with the maker's name for
     /// each), given feature by feature: `counts(f)` gives each row of
@@ -172,7 +371,9 @@ impl Genes {
             });
         }
         out.starts.push(out.data.len());
-        out.fingerprint = Detections::fingerprint(&out.encode());
+        let mut fnv = Fnv::new();
+        out.encode_into(&mut fnv).expect("in memory");
+        out.fingerprint = fnv.finish();
         out
     }
 
@@ -283,30 +484,60 @@ impl Genes {
         Ok(out)
     }
 
-    /// The form a project keeps.
-    pub fn encode(&self) -> Vec<u8> {
-        let mut w = MAGIC.to_vec();
-        put(&mut w, VERSION);
-        put(&mut w, self.rows.len() as u64);
+    /// How many bytes [`Self::encode_into`] will write.
+    pub fn encoded_len(&self) -> usize {
+        let mut len = MAGIC.len() + varint_len(VERSION) + varint_len(self.rows.len() as u64);
         let mut last = 0u64;
         for id in &self.rows {
-            put(&mut w, id.wrapping_sub(last));
+            len += varint_len(id.wrapping_sub(last));
             last = *id;
         }
         for n in &self.names {
-            put_text(&mut w, n);
+            len += varint_len(n.len() as u64) + n.len();
         }
-        put(&mut w, self.features.len() as u64);
+        len += varint_len(self.features.len() as u64);
         for (i, f) in self.features.iter().enumerate() {
             for t in [&f.id, &f.name, &f.kind] {
-                put_text(&mut w, t);
+                len += varint_len(t.len() as u64) + t.len();
             }
-            put(&mut w, u64::from(f.cells));
-            put(&mut w, f.total);
-            put(&mut w, (self.starts[i + 1] - self.starts[i]) as u64);
+            len += varint_len(u64::from(f.cells));
+            len += varint_len(f.total);
+            len += varint_len((self.starts[i + 1] - self.starts[i]) as u64);
         }
-        put(&mut w, self.data.len() as u64);
-        w.extend_from_slice(&self.data);
+        len + varint_len(self.data.len() as u64) + self.data.len()
+    }
+
+    /// Write the form a project keeps straight to `w`, without making a second
+    /// copy in memory.
+    pub fn encode_into(&self, w: &mut dyn io::Write) -> io::Result<()> {
+        w.write_all(MAGIC)?;
+        write_num(w, VERSION)?;
+        write_num(w, self.rows.len() as u64)?;
+        let mut last = 0u64;
+        for id in &self.rows {
+            write_num(w, id.wrapping_sub(last))?;
+            last = *id;
+        }
+        for n in &self.names {
+            write_text(w, n)?;
+        }
+        write_num(w, self.features.len() as u64)?;
+        for (i, f) in self.features.iter().enumerate() {
+            for t in [&f.id, &f.name, &f.kind] {
+                write_text(w, t)?;
+            }
+            write_num(w, u64::from(f.cells))?;
+            write_num(w, f.total)?;
+            write_num(w, (self.starts[i + 1] - self.starts[i]) as u64)?;
+        }
+        write_num(w, self.data.len() as u64)?;
+        w.write_all(&self.data)
+    }
+
+    /// The form a project keeps.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut w = Vec::with_capacity(self.encoded_len());
+        self.encode_into(&mut w).expect("in memory");
         w
     }
 
@@ -369,11 +600,17 @@ impl Genes {
 
     /// Read what [`Self::encode`] wrote.
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        let mut r = Reader(
-            bytes
-                .strip_prefix(MAGIC)
-                .ok_or("not Patina's gene counts")?,
-        );
+        Self::decode_from(bytes, bytes.len())
+    }
+
+    /// Read stored gene counts of `len` bytes as they come, so a large panel
+    /// needs no second copy in memory.
+    pub fn decode_from(from: impl io::Read, len: usize) -> Result<Self, String> {
+        let mut r = Stream::new(from, len);
+        let mut magic = [0u8; 4];
+        if r.read_exact_into(&mut magic).is_err() || &magic != MAGIC {
+            return Err("not Patina's gene counts".into());
+        }
         let version = r.number()?;
         if version != VERSION {
             return Err(format!(
@@ -398,22 +635,22 @@ impl Genes {
                 cells: r.number()? as u32,
                 total: r.number()?,
             });
-            let end = starts
-                .last()
-                .and_then(|s| s.checked_add(r.number().ok()? as usize));
+            let step = usize::try_from(r.number()?).map_err(|_| "the gene counts are damaged")?;
+            let end = starts.last().and_then(|s| s.checked_add(step));
             starts.push(end.ok_or("the gene counts are damaged")?);
         }
-        let data = r.bytes()?.to_vec();
+        let data = r.bytes()?;
         if starts.last() != Some(&data.len()) {
             return Err("the gene counts are damaged".into());
         }
+        let fingerprint = r.finish()?;
         Ok(Self {
             features,
             rows,
             names,
             starts,
             data,
-            fingerprint: Detections::fingerprint(bytes),
+            fingerprint,
             listed: false,
         })
     }
@@ -913,5 +1150,40 @@ mod tests {
         let mut other = Detections::new();
         assert!(!other.set_genes(d.genes().unwrap().clone()));
         assert!(other.genes().is_none());
+    }
+
+    #[test]
+    fn streaming_codec_matches_whole_encoding() {
+        let features: Vec<_> = (0..25)
+            .map(|i| [format!("ENSG{i:04}"), format!("G{i}"), GENE.to_owned()])
+            .collect();
+        let rows: Vec<u64> = (0..400).map(|i| (i as u64 + 1) * 3).collect();
+        let names: Vec<String> = (0..400).map(|i| format!("cell-{i:04}")).collect();
+        let g = Genes::new(features, rows, names, |f| {
+            (0..400u32)
+                .filter(move |&r| (r as usize + f).is_multiple_of(7))
+                .map(move |r| (r, (r % 17) + 1))
+        });
+        let encoded = g.encode();
+        assert_eq!(g.encoded_len(), encoded.len());
+        assert_eq!(g.fingerprint(), Detections::fingerprint(&encoded));
+
+        // Read back 7 bytes at a time, exercising buffer refills and direct reads.
+        struct Trickle<'a>(&'a [u8]);
+        impl io::Read for Trickle<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                let n = buf.len().min(7).min(self.0.len());
+                buf[..n].copy_from_slice(&self.0[..n]);
+                self.0 = &self.0[n..];
+                Ok(n)
+            }
+        }
+        let back = Genes::decode_from(Trickle(&encoded), encoded.len()).unwrap();
+        assert_eq!(back, g);
+        assert_eq!(back.fingerprint(), g.fingerprint());
+
+        // Truncated stream fails cleanly.
+        let cut = Genes::decode_from(Trickle(&encoded[..encoded.len() - 5]), encoded.len());
+        assert!(cut.is_err());
     }
 }

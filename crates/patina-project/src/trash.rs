@@ -216,6 +216,11 @@ impl LocalStore {
         )?;
         c.execute(
             "INSERT INTO trash_part (trash_id, what, data)
+             SELECT ?1, 'gene_part ' || part, data FROM gene_part WHERE slide_id = ?2",
+            [entry, slide],
+        )?;
+        c.execute(
+            "INSERT INTO trash_part (trash_id, what, data)
              SELECT ?1, 'prediction ' || layer_id, data FROM prediction_layer WHERE slide_id = ?2
              UNION ALL
              SELECT ?1, 'summary ' || layer_id, summary FROM prediction_layer WHERE slide_id = ?2",
@@ -762,13 +767,23 @@ impl LocalStore {
                 [id, e.id],
             )
             .map_err(db)?;
-            tx.execute(
-                "INSERT INTO gene_set (slide_id, fingerprint, data)
-                 SELECT ?1, substr(what, 7), data FROM trash_part
-                 WHERE trash_id = ?2 AND what LIKE 'genes %'",
-                [id, e.id],
-            )
-            .map_err(db)?;
+            let genes_back = tx
+                .execute(
+                    "INSERT INTO gene_set (slide_id, fingerprint, data)
+                     SELECT ?1, substr(what, 7), data FROM trash_part
+                     WHERE trash_id = ?2 AND what LIKE 'genes %'",
+                    [id, e.id],
+                )
+                .map_err(db)?;
+            if genes_back > 0 {
+                tx.execute(
+                    "INSERT INTO gene_part (slide_id, part, data)
+                     SELECT ?1, CAST(substr(what, 11) AS INTEGER), data FROM trash_part
+                     WHERE trash_id = ?2 AND what LIKE 'gene_part %'",
+                    [id, e.id],
+                )
+                .map_err(db)?;
+            }
         }
         tx.execute(
             "INSERT OR IGNORE INTO prediction_layer

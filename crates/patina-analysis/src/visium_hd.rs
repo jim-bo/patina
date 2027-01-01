@@ -437,6 +437,53 @@ impl Cells {
         dets.set_genes(Arc::new(genes));
         n
     }
+
+    /// Re-attach only the gene counts to Visium HD cells that are already on
+    /// `dets`, leaving cell classes, added measurements and other detections
+    /// untouched. Refuses without changing `dets` if the slide's cells do not
+    /// match this run one-to-one.
+    pub fn attach_genes_to(self, dets: &mut Detections) -> Result<usize> {
+        let existing: Vec<(u64, &Detection)> = dets
+            .items()
+            .iter()
+            .filter(|d| d.parent.as_deref() == Some(TAG))
+            .map(|d| (d.id, d))
+            .collect();
+        let matches = existing.len() == self.cells.len()
+            && existing
+                .iter()
+                .zip(&self.cells)
+                .all(|((_, a), (b, _))| a.nucleus == b.nucleus && a.cell == b.cell);
+        if !matches {
+            return Err(format!(
+                "the cells on this slide ({}) do not match the {} cells in this Visium HD run one-to-one, so the gene counts were not restored (your cell classes and measurements were kept). To replace the cells instead, run again with again: true",
+                existing.len(),
+                self.cells.len()
+            ));
+        }
+        let rows: Vec<u64> = self
+            .matched_indices
+            .iter()
+            .map(|&idx| existing[idx].0)
+            .collect();
+        let n = existing.len();
+        let mut encoded = self.encoded_counts;
+        let genes = Genes::new(self.features, rows, self.matched_names, |f| {
+            VarintPairs::new(std::mem::take(&mut encoded[f]))
+        });
+        let fp = json!(genes.fingerprint());
+        if let Some(run) = dets.runs.iter_mut().find(|r| r["catalogLayer"] == TAG) {
+            run["genes"] = fp;
+        } else {
+            let mut run = self.run;
+            run["genes"] = fp;
+            run["cells"] = json!(n);
+            dets.runs.push(run);
+        }
+        dets.set_genes(Arc::new(genes));
+        dets.touch();
+        Ok(n)
+    }
 }
 
 // ---- Folder layout, H&E image pairing & scalefactors ----
@@ -1754,5 +1801,78 @@ mod tests {
         let cells = folder.read().unwrap();
         assert_eq!(cells.len(), 2);
         assert_eq!(cells.uncounted_outlines, 0);
+    }
+
+    #[test]
+    fn attach_genes_to_preserves_classes_and_refuses_mismatch() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/visium-hd-run");
+        let read = || {
+            let mut f = Folder::open(&dir).unwrap();
+            f.set_image(512, 512, None);
+            f.read().unwrap()
+        };
+        let mut d = Detections::new();
+        read().add_to(&mut d, "then");
+        // Classify 4 cells and add a measurement column, then drop gene counts.
+        d.set_classes(vec![
+            Some("Tumor".into()),
+            Some("Tumor".into()),
+            Some("Tumor".into()),
+            Some("Tumor".into()),
+            None,
+        ]);
+        let extra = vec![10.0, 20.0, 30.0, 40.0, 50.0];
+        let rows: Vec<(usize, Vec<f32>)> = extra
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| (i, vec![v]))
+            .collect();
+        d.set_values(&["Custom score".to_owned()], &rows);
+        let mut without_genes = Detections::decode(&d.encode()).unwrap();
+        assert!(without_genes.genes().is_none());
+
+        // Repair attaches gene counts while keeping every class and measurement.
+        assert_eq!(read().attach_genes_to(&mut without_genes).unwrap(), 5);
+        assert!(without_genes.genes().is_some());
+        let classes: Vec<Option<&str>> = without_genes
+            .items()
+            .iter()
+            .map(|c| c.class.as_deref())
+            .collect();
+        assert_eq!(
+            classes,
+            vec![
+                Some("Tumor"),
+                Some("Tumor"),
+                Some("Tumor"),
+                Some("Tumor"),
+                None
+            ]
+        );
+        let col = without_genes.column_index("Custom score").unwrap();
+        let vals: Vec<f32> = (0..5).map(|i| without_genes.value(i, col)).collect();
+        assert_eq!(vals, extra);
+        let g = without_genes.genes().unwrap().clone();
+        let epcam = without_genes.show_gene(g.find("EPCAM").unwrap()).unwrap();
+        let ec = without_genes.column_index(&epcam).unwrap();
+        assert_eq!(without_genes.value(0, ec), 12.0);
+        assert!(without_genes.value(1, ec).is_nan());
+
+        // If a cell was removed, repair refuses and keeps remaining classes intact.
+        let mut changed = Detections::decode(&without_genes.encode()).unwrap();
+        let first_id = changed.items()[0].id;
+        changed.remove_where(|c, _| c.id == first_id);
+        let err = read().attach_genes_to(&mut changed).unwrap_err();
+        assert!(err.contains("one-to-one"), "{err}");
+        assert!(changed.genes().is_none());
+        assert_eq!(changed.len(), 4);
+        assert_eq!(
+            changed
+                .items()
+                .iter()
+                .filter(|c| c.class.as_deref() == Some("Tumor"))
+                .count(),
+            3
+        );
     }
 }

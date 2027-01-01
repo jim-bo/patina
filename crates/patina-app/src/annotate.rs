@@ -2012,7 +2012,7 @@ fn xenium_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
     card(ui, |ui| {
         ui.strong(offer.title);
         card_note(ui, offer.note);
-        if ui.button("Add its cells and genes").clicked() {
+        if ui.button(offer.action).clicked() {
             run.push((offer.command, offer.args.clone()));
         }
     });
