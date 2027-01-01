@@ -219,8 +219,17 @@ fn a_visium_hd_run_opens_with_its_cells_and_colours_by_gene() {
     assert_eq!((&g["genes"], &g["controls"]), (&json!(4), &json!(1)));
 
     // Issue 1169: if a run's cells were saved without its gene counts, opening
-    // the slide offers to restore them and opening the run re-reads them
-    // without duplicating cells.
+    // the slide offers to restore them and opening the run re-attaches only
+    // the counts while keeping cell classes and added measurements intact.
+    run(
+        &mut h,
+        "detections.classify",
+        json!({ "measurement": "Transcripts", "threshold": 0.0, "above": "Tumor" }),
+    );
+    assert_eq!(
+        run(&mut h, "detections.summary", json!({}))["classes"]["Tumor"],
+        json!(4)
+    );
     drop(h);
     {
         use patina_core::project::ProjectStore;
@@ -234,7 +243,7 @@ fn a_visium_hd_run_opens_with_its_cells_and_colours_by_gene() {
             .unwrap()
             .unwrap();
         // Deleting detection_set cascades to gene_set; writing raw back leaves
-        // the cells and run record in place without gene counts.
+        // the cells, classes and run record in place without gene counts.
         pollster::block_on(store.save_detections(&pid, &sid, None)).unwrap();
         pollster::block_on(store.save_detections(&pid, &sid, Some(raw))).unwrap();
     }
@@ -242,19 +251,34 @@ fn a_visium_hd_run_opens_with_its_cells_and_colours_by_gene() {
     let he = fixture().join("Visium_HD_Made_Up_tissue_image.btf");
     run(&mut h, "file.open-path", json!({ "target": he }));
     assert_eq!(cells(&mut h), 5);
+    assert_eq!(
+        run(&mut h, "detections.summary", json!({}))["classes"]["Tumor"],
+        json!(4)
+    );
     run(&mut h, "view.mode", json!({ "mode": "slide" }));
     h.get_by_label(
         "The gene counts for this Visium HD run are not in the project. Read the run again to restore them.",
     );
+    h.get_by_label("Restore gene counts");
     let r = run(&mut h, "file.open-visium-hd", json!({ "path": fixture() }));
     assert_eq!(r["state"], "running", "{r}");
     let done = run(&mut h, "analysis.status", json!({}));
     assert_eq!(
-        (&done["task"], &done["cells"], &done["genes"]),
-        (&json!("visium-hd"), &json!(5), &json!(4)),
+        (
+            &done["task"],
+            &done["cells"],
+            &done["genes"],
+            &done["restored_genes"]
+        ),
+        (&json!("visium-hd"), &json!(5), &json!(4), &json!(true)),
         "{done}"
     );
     assert_eq!(cells(&mut h), 5);
+    assert_eq!(
+        run(&mut h, "detections.summary", json!({}))["classes"]["Tumor"],
+        json!(4),
+        "cell classes must survive gene-count restoration"
+    );
     let g = run(&mut h, "genes.list", json!({}));
     assert_eq!((&g["genes"], &g["controls"]), (&json!(4), &json!(1)));
 }
@@ -346,7 +370,7 @@ fn visium_hd_catalog_lists_runs_and_opens_fetched_run() {
     let shown = run(&mut h, "catalog.show", json!({ "id": "visium-hd-10x" }));
     assert_eq!(shown["licence"], "CC-BY-4.0", "{shown}");
     assert_eq!(shown["slides"], 13, "{shown}");
-    assert_eq!(shown["kept_bytes"], 110_020_000_000u64, "{shown}");
+    assert_eq!(shown["kept_bytes"], 119_470_000_000u64, "{shown}");
 
     let slides = run(&mut h, "catalog.slides", json!({ "id": "visium-hd-10x" }));
     let rows = slides["slides"].as_array().unwrap();
@@ -382,12 +406,12 @@ fn visium_hd_catalog_lists_runs_and_opens_fetched_run() {
         h.input_mut().events.push(egui::Event::Text(s));
     }
     h.run_steps(4);
-    h.get_by_label("202.0 GB download, 110.0 GB kept on disk");
+    h.get_by_label("202.0 GB download, 119.5 GB kept on disk");
     h.get_by_label("A Visium HD run is fetched whole when you open it, then shown with its H&E image, cells and genes.");
     maybe_screenshot(&mut h, "visium_hd_catalog_search.png");
     h.get_by_label("Open dataset").click();
     h.run_steps(6);
-    h.get_by_label("28.0 GB (11.2 GB kept)");
+    h.get_by_label("28.0 GB (13.2 GB kept)");
     maybe_screenshot(&mut h, "visium_hd_catalog_dataset.png");
     h.get_by_label("Open a Visium HD run to see it with its cells and genes. It is put in your slide library, and can be added to a project from there.");
 

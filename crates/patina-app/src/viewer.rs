@@ -4344,9 +4344,9 @@ impl State {
         }
         let name = image.to_string_lossy().into_owned();
         let s = self.slide.as_ref().ok_or("the image did not open")?;
-        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG)
-            && s.detections.genes().is_some();
-        if there && !again {
+        let has_cells = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        let has_genes = s.detections.genes().is_some();
+        if has_cells && has_genes && !again {
             return Ok(
                 serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
             );
@@ -4354,6 +4354,7 @@ impl State {
         if !self.may_annotate() {
             return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
         }
+        let restore_genes_only = has_cells && !has_genes && !again;
         let source = s.source.clone();
         run.set_pixel(source.info().microns_per_pixel);
         let job = crate::loader::Job::spawn(&self.ctx, move || {
@@ -4364,9 +4365,14 @@ impl State {
             label: "Xenium",
             source,
             started: std::time::Instant::now(),
+            restore_genes_only,
             job,
         });
-        self.notice = Some(Notice::progress("Reading the cells of the Xenium run…"));
+        self.notice = Some(Notice::progress(if restore_genes_only {
+            "Reading the gene counts of the Xenium run…"
+        } else {
+            "Reading the cells of the Xenium run…"
+        }));
         Ok(serde_json::json!({ "image": name, "state": "running" }))
     }
 
@@ -4442,9 +4448,9 @@ impl State {
         }
         let name = image.to_string_lossy().into_owned();
         let s = self.slide.as_ref().ok_or("the image did not open")?;
-        let there = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG)
-            && s.detections.genes().is_some();
-        if there && !again {
+        let has_cells = s.detections.runs.iter().any(|r| r["catalogLayer"] == TAG);
+        let has_genes = s.detections.genes().is_some();
+        if has_cells && has_genes && !again {
             return Ok(
                 serde_json::json!({ "image": name, "state": "done", "cells": s.detections.len() }),
             );
@@ -4452,6 +4458,7 @@ impl State {
         if !self.may_annotate() {
             return Err("the image is open, but this project can only be looked at, so its cells can't be added".into());
         }
+        let restore_genes_only = has_cells && !has_genes && !again;
         let source = s.source.clone();
         let info = source.info();
         let level0 = info.levels.first().ok_or("the image has no levels")?;
@@ -4480,9 +4487,14 @@ impl State {
             label: "Visium HD",
             source,
             started: std::time::Instant::now(),
+            restore_genes_only,
             job,
         });
-        self.notice = Some(Notice::progress("Reading the cells of the Visium HD run…"));
+        self.notice = Some(Notice::progress(if restore_genes_only {
+            "Reading the gene counts of the Visium HD run…"
+        } else {
+            "Reading the cells of the Visium HD run…"
+        }));
         Ok(serde_json::json!({ "image": name, "state": "running" }))
     }
 
@@ -4571,14 +4583,21 @@ impl State {
                 .run_of_slide()
                 .map(|r| r.dir().to_string_lossy().into_owned())
         {
-            let note = if self.has_xenium_cells() {
-                "The gene counts for this Xenium run are not in the project. Read the run again to restore them."
+            let (note, action) = if self.has_xenium_cells() {
+                (
+                    "The gene counts for this Xenium run are not in the project. Read the run again to restore them.",
+                    "Restore gene counts",
+                )
             } else {
-                "This image has cells and gene counts beside it, from the Xenium software."
+                (
+                    "This image has cells and gene counts beside it, from the Xenium software.",
+                    "Add its cells and genes",
+                )
             };
             return Some(crate::genes::RunOffer {
                 title: "Xenium run",
                 note,
+                action,
                 command: "file.open-xenium",
                 args: serde_json::json!({ "path": dir }),
             });
@@ -4589,14 +4608,21 @@ impl State {
                 .map(|r| r.dir().to_string_lossy().into_owned())
             && let Some(slide) = self.slide_key().map(|k| k.0)
         {
-            let note = if self.has_visium_hd_cells() {
-                "The gene counts for this Visium HD run are not in the project. Read the run again to restore them."
+            let (note, action) = if self.has_visium_hd_cells() {
+                (
+                    "The gene counts for this Visium HD run are not in the project. Read the run again to restore them.",
+                    "Restore gene counts",
+                )
             } else {
-                "This image has cells and gene counts beside it, from Space Ranger."
+                (
+                    "This image has cells and gene counts beside it, from Space Ranger.",
+                    "Add its cells and genes",
+                )
             };
             return Some(crate::genes::RunOffer {
                 title: "Visium HD run",
                 note,
+                action,
                 command: "file.open-visium-hd",
                 args: serde_json::json!({ "path": dir, "image": slide }),
             });
@@ -4632,6 +4658,48 @@ impl State {
         let secs = run.started.elapsed().as_secs_f64();
         let same = |s: &&mut OpenSlide| Arc::ptr_eq(&s.source, &run.source);
         self.last_analysis = match (result, self.slide.as_mut().filter(same)) {
+            (Ok(cells), Some(s)) if run.restore_genes_only => {
+                let before = s.detections.clone();
+                let left_out = cells.without_outline();
+                let uncounted = cells.uncounted_outlines();
+                match cells.attach_genes_to(&mut s.detections) {
+                    Ok(n) => {
+                        let genes = s
+                            .detections
+                            .genes()
+                            .map_or(0, |g| g.features().iter().filter(|f| f.is_gene()).count());
+                        self.remember_swapped(
+                            format!("Restore gene counts for {}", history::cells(n)),
+                            before,
+                        );
+                        let mut text = format!(
+                            "Restored counts of {} genes for {} (cell classes and measurements kept). Choose a gene under \"Colour by\"",
+                            annotate::thousands(genes),
+                            history::cells(n)
+                        );
+                        if self.project.as_ref().is_some_and(|p| p.is_remote()) {
+                            text += ". A server keeps the cells and the genes you colour by, not the other counts";
+                        }
+                        self.notice = Some(Notice::news(text));
+                        let mut status = serde_json::json!({
+                            "state": "done", "task": run.task, "cells": n, "genes": genes,
+                            "restored_genes": true,
+                            "cells_without_outline": left_out, "seconds": secs,
+                        });
+                        if run.task == "visium-hd" || uncounted > 0 {
+                            status["outlines_without_counts"] = serde_json::json!(uncounted);
+                        }
+                        status
+                    }
+                    Err(e) => {
+                        self.notice = Some(Notice::error(format!(
+                            "Could not restore the {} run's gene counts: {e}",
+                            run.label
+                        )));
+                        serde_json::json!({ "state": "failed", "task": run.task, "error": e, "seconds": secs })
+                    }
+                }
+            }
             (Ok(cells), Some(s)) => {
                 let before = s.detections.clone();
                 let left_out = cells.without_outline();
