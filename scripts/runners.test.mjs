@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { APP_MACHINES, choose, GITHUB, NAMESPACE } from "./runners.mjs";
 // The browser tests' ports are checked in the same step.
@@ -39,4 +39,26 @@ test("no workflow with secrets runs on Namespace", () => {
     const text = readFileSync(`.github/workflows/${file}`, "utf8");
     if (/runners\.mjs|nscloud/.test(text)) assert.doesNotMatch(text, /\$\{\{[^}]*\bsecrets\b|secrets: inherit/, file);
   }
+});
+
+// Nobody sees a nightly workflow stop: the catalog's had asked for a deleted
+// example for a week (#1191). This runs on every pull request, so it also
+// notices one that deletes the example and leaves the workflow alone.
+test("every example that a workflow names is there", () => {
+  const examples = new Set(
+    readdirSync("crates").flatMap((crate) => {
+      const dir = `crates/${crate}/examples`;
+      // `name.rs`, or a folder `name/` with a main.rs.
+      return existsSync(dir) ? readdirSync(dir).map((f) => f.replace(/\.rs$/, "")) : [];
+    }),
+  );
+  let named = 0;
+  for (const file of readdirSync(".github/workflows")) {
+    const text = readFileSync(`.github/workflows/${file}`, "utf8");
+    for (const [, name] of text.matchAll(/(?:--example[ =]|\/examples\/)([\w-]+)/g)) {
+      named += 1;
+      assert.ok(examples.has(name), `${file} names the example ${name}, which no crate has`);
+    }
+  }
+  assert.ok(named > 0);
 });
