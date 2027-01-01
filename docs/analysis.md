@@ -472,8 +472,8 @@ one is found when its centre is within 3 µm of the label's):
 | F1 score, Epithelial | 0.79 | 0.14 |
 | F1 score, Dead | 0.38 | 0.07 |
 
-The first column is fold 3 of PanNuke. The second is
-[PUMA](https://doi.org/10.5281/zenodo.15050523), whose ten types we read as these five:
+The first column is fold 3 of PanNuke. KongNet learned from images of the same fields, so its scores
+there are likely too high. The second is [PUMA](https://doi.org/10.5281/zenodo.15050523), whose ten types we read as these five:
 tumour as Neoplastic, histiocytes as Inflammatory, endothelium as
 Connective. An F1 score of 1 is perfect, and 0 is never right.
 

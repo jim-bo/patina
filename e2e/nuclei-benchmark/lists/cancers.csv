@@ -417,7 +417,6 @@ pancan,TCGA-2J-AAB4,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-2J-AAB8,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-2J-AAB9,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-2J-AABF,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
-pancan,TCGA-2J-AABI,PAAD,"Adenocarcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-2J-AABO,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-2J-AABR,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-2J-AABU,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
@@ -1128,7 +1127,6 @@ pancan,TCGA-FU-A3TX,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell car
 pancan,TCGA-FU-A3WB,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
 pancan,TCGA-FU-A40J,CESC,"Adenocarcinoma, endocervical type",cervix,adenocarcinoma
 pancan,TCGA-FW-A3TU,SKCM,"Malignant melanoma, NOS",skin,melanoma
-pancan,TCGA-FZ-5920,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-FZ-5923,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-FZ-5924,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
 pancan,TCGA-FZ-5926,PAAD,"Infiltrating duct carcinoma, NOS",pancreas,adenocarcinoma
@@ -1364,7 +1362,6 @@ pancan,TCGA-VS-A959,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell car
 pancan,TCGA-VS-A9U6,CESC,"Squamous cell carcinoma, large cell, nonkeratinizing, NOS",cervix,squamous cell carcinoma
 pancan,TCGA-VS-A9UB,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
 pancan,TCGA-VS-A9UC,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
-pancan,TCGA-VS-A9UH,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
 pancan,TCGA-VS-A9UJ,CESC,"Squamous cell carcinoma, NOS",cervix,squamous cell carcinoma
 pancan,TCGA-VS-A9UP,CESC,"Mucinous adenocarcinoma, endocervical type",cervix,adenocarcinoma
 pancan,TCGA-VS-A9UQ,CESC,"Mucinous adenocarcinoma, endocervical type",cervix,adenocarcinoma

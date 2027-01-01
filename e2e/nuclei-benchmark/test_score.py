@@ -16,6 +16,16 @@ def boxes(*at, size=(100, 100)):
     return from_map(m)
 
 
+class Lists(unittest.TestCase):
+    def test_no_patient_whom_a_method_learned_from(self):
+        """Issue 1175: three were in the lists. tcga.csv is only for comparing Patina with the originals, without labels."""
+        learned = {r["patient"] for r in csv.DictReader(open(HERE / "lists/training-patients.csv", encoding="utf-8"))}
+        self.assertGreater(len(learned), 40)
+        for name in ("ocelot", "nucls", "pancan"):
+            with open(HERE / f"lists/{name}.csv", encoding="utf-8") as f:
+                self.assertEqual({r["group"][:12] for r in csv.DictReader(f)} & learned, set(), name)
+
+
 class Found(unittest.TestCase):
     def both(self, found, truth, um=1.0):
         return score.count(found, truth, "outline", um), score.count(found, truth, "centre", um)

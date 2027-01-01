@@ -78,11 +78,15 @@
         <tbody>
           {#each ids as id (id)}
             {@const m = o.methods[id]}
-            <tr><th scope="row"><svg width="14" height="14" viewBox="-8 -8 16 16" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>{METHODS[id].name}{m.seen === "no" ? "" : ` ${OVERLAP}`}</th><td>{two(m.f1)} <small>({two(m.low)}–{two(m.high)})</small></td><td>{pc(m.found)}</td><td>{pc(m.right)}</td></tr>
+            <tr><th scope="row"><svg width="14" height="14" viewBox="-8 -8 16 16" aria-hidden="true"><path d={METHODS[id].shape} fill={METHODS[id].colour} /></svg>{METHODS[id].name}{m.overlap && ` ${OVERLAP[m.overlap]}`}</th><td>{two(m.f1)} <small>({two(m.low)}–{two(m.high)})</small></td><td>{pc(m.found)}</td><td>{pc(m.right)}</td></tr>
           {/each}
         </tbody>
       </table>
-      <p class="muted small">{OVERLAP} Possible training overlap: may overestimate performance.</p>
+      {#if ids.some((id) => o.methods[id].overlap === "confirmed")}
+        <p class="muted small">{OVERLAP.confirmed} Confirmed training overlap: trained on images from the same fields. Likely overestimates performance.</p>
+      {:else}
+        <p class="muted small">{OVERLAP.possible} Possible training overlap: a training set doesn’t name its patients. May overestimate performance.</p>
+      {/if}
       {#if o.kinds?.length}
         <p>F1 by tumour type: {#each o.kinds as k, i (k.name)}{i ? "; " : ""}{k.name.toLowerCase()} {k.text} ({k.count}{k.state === "early" ? ` ${SMALL}` : ""}){/each}.</p>
       {/if}

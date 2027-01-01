@@ -15,7 +15,7 @@ chooses a method. The page answers the question people arrive with, "How will it
 - **Its own place in the rail**, for every kind of image Patina opens, not only H&E. Where nothing was tested, it says so.
 - **Technical terms.** The readers are pathologists and scientists: recall, precision, Dice, registration, serial sections.
 - **Marks say how strong the evidence is,** in one colour. Green read as "passed".
-- **Two tables:** by image type, and by organ and tumour, with one score per cell and signs for a small sample and for possible training overlap. Scores are compared only inside one image set,
+- **Two tables:** by image type, and by organ and tumour, with one score per cell and signs for a small sample and for training overlap, possible (†) or confirmed (‡). Scores are compared only inside one image set,
   because other people marked the others.
 - **Results on few patients show, with a sign (△).** Fewer than 15 patients, or 50 images or fewer from a set that names no patients.
 - **The mark for the evidence follows from [the records](method-evidence.md).** Nobody picks it.

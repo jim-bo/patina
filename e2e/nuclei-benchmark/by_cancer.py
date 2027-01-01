@@ -18,7 +18,7 @@ SEEN = {  # whether the method learned from the set, or a setting was chosen on 
     ("cellpose-sam", "pannuke"): "yes", ("cellpose-sam", "nuinsseg"): "yes",
     ("cellpose-sam", "nucls"): "unknown", ("cellpose-sam", "ocelot"): "unknown",
     ("stardist-he", "puma"): "threshold chosen on 10 of its images",
-    ("kongnet-he", "pannuke"): "same patients possible", ("kongnet-he", "nucls"): "unknown", ("kongnet-he", "ocelot"): "unknown",
+    ("kongnet-he", "pannuke"): "yes, other images of the same fields", ("kongnet-he", "nucls"): "unknown", ("kongnet-he", "ocelot"): "unknown",
     ("cellpose-sam", "pancan"): "unknown", ("kongnet-he", "pancan"): "unknown",
 }
 MARKED = {

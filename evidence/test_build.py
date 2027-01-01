@@ -111,6 +111,9 @@ class Benchmarks(unittest.TestCase):
         found, named = benchmarks.nuclei(build.ROOT, organs), benchmarks.types(build.ROOT, organs)
         table = benchmarks.by_organ(organs, found, named, build.Bad)
         self.assertEqual(table["overlap"], ["kongnet-he", "cellpose-sam"])
+        self.assertEqual({g["set"]: g["confirmed"] for g in table["groups"]}, {g["set"]: [] for g in table["groups"]})
+        self.assertEqual([benchmarks.overlap(x) for x in ("no", "unknown", "same patients possible", "yes, other images of the same fields")],
+                         ["", "possible", "possible", "confirmed"])
         bowel = table["groups"][0]["rows"][1]
         self.assertNotIn("class", bowel)  # only the colon has a score, and it says so
         self.assertIn("class", bowel["kinds"][0])

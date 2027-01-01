@@ -1568,7 +1568,6 @@ cellpose-sam,original,pancan,284,outline,47,72,84
 cellpose-sam,original,pancan,285,outline,41,45,53
 cellpose-sam,original,pancan,286,outline,25,28,30
 cellpose-sam,original,pancan,287,outline,42,49,49
-cellpose-sam,original,pancan,288,outline,19,20,35
 cellpose-sam,original,pancan,289,outline,17,23,24
 cellpose-sam,original,pancan,290,outline,18,31,28
 cellpose-sam,original,pancan,291,outline,22,24,28
@@ -1962,7 +1961,6 @@ cellpose-sam,original,pancan,687,outline,6,7,9
 cellpose-sam,original,pancan,688,outline,7,7,8
 cellpose-sam,original,pancan,689,outline,5,5,10
 cellpose-sam,original,pancan,690,outline,4,4,19
-cellpose-sam,original,pancan,691,outline,39,43,47
 cellpose-sam,original,pancan,692,outline,6,7,7
 cellpose-sam,original,pancan,693,outline,21,24,25
 cellpose-sam,original,pancan,694,outline,42,45,56
@@ -1986,7 +1984,6 @@ cellpose-sam,original,pancan,711,outline,25,26,35
 cellpose-sam,original,pancan,712,outline,18,18,21
 cellpose-sam,original,pancan,713,outline,31,31,44
 cellpose-sam,original,pancan,714,outline,16,17,23
-cellpose-sam,original,pancan,715,outline,10,10,11
 cellpose-sam,original,pancan,716,outline,16,18,33
 cellpose-sam,original,pancan,717,outline,17,22,26
 cellpose-sam,original,pancan,718,outline,2,2,2
@@ -2898,7 +2895,6 @@ cellpose-sam,original,pancan,284,centre,64,72,84
 cellpose-sam,original,pancan,285,centre,44,45,53
 cellpose-sam,original,pancan,286,centre,27,28,30
 cellpose-sam,original,pancan,287,centre,46,49,49
-cellpose-sam,original,pancan,288,centre,20,20,35
 cellpose-sam,original,pancan,289,centre,19,23,24
 cellpose-sam,original,pancan,290,centre,25,31,28
 cellpose-sam,original,pancan,291,centre,23,24,28
@@ -3292,7 +3288,6 @@ cellpose-sam,original,pancan,687,centre,7,7,9
 cellpose-sam,original,pancan,688,centre,7,7,8
 cellpose-sam,original,pancan,689,centre,5,5,10
 cellpose-sam,original,pancan,690,centre,4,4,19
-cellpose-sam,original,pancan,691,centre,43,43,47
 cellpose-sam,original,pancan,692,centre,7,7,7
 cellpose-sam,original,pancan,693,centre,23,24,25
 cellpose-sam,original,pancan,694,centre,45,45,56
@@ -3316,7 +3311,6 @@ cellpose-sam,original,pancan,711,centre,26,26,35
 cellpose-sam,original,pancan,712,centre,18,18,21
 cellpose-sam,original,pancan,713,centre,31,31,44
 cellpose-sam,original,pancan,714,centre,17,17,23
-cellpose-sam,original,pancan,715,centre,10,10,11
 cellpose-sam,original,pancan,716,centre,18,18,33
 cellpose-sam,original,pancan,717,centre,20,22,26
 cellpose-sam,original,pancan,718,centre,2,2,2
@@ -6476,7 +6470,6 @@ cellpose-sam,patina-same,pancan,284,outline,47,72,84
 cellpose-sam,patina-same,pancan,285,outline,41,45,53
 cellpose-sam,patina-same,pancan,286,outline,25,28,30
 cellpose-sam,patina-same,pancan,287,outline,42,49,49
-cellpose-sam,patina-same,pancan,288,outline,19,20,35
 cellpose-sam,patina-same,pancan,289,outline,17,23,24
 cellpose-sam,patina-same,pancan,290,outline,18,31,28
 cellpose-sam,patina-same,pancan,291,outline,22,24,28
@@ -6870,7 +6863,6 @@ cellpose-sam,patina-same,pancan,687,outline,6,7,9
 cellpose-sam,patina-same,pancan,688,outline,8,8,8
 cellpose-sam,patina-same,pancan,689,outline,5,5,10
 cellpose-sam,patina-same,pancan,690,outline,4,4,19
-cellpose-sam,patina-same,pancan,691,outline,39,43,47
 cellpose-sam,patina-same,pancan,692,outline,6,7,7
 cellpose-sam,patina-same,pancan,693,outline,21,24,25
 cellpose-sam,patina-same,pancan,694,outline,42,45,56
@@ -6894,7 +6886,6 @@ cellpose-sam,patina-same,pancan,711,outline,25,26,35
 cellpose-sam,patina-same,pancan,712,outline,18,18,21
 cellpose-sam,patina-same,pancan,713,outline,31,31,44
 cellpose-sam,patina-same,pancan,714,outline,16,17,23
-cellpose-sam,patina-same,pancan,715,outline,10,10,11
 cellpose-sam,patina-same,pancan,716,outline,16,18,33
 cellpose-sam,patina-same,pancan,717,outline,17,21,26
 cellpose-sam,patina-same,pancan,718,outline,2,2,2
@@ -7806,7 +7797,6 @@ cellpose-sam,patina-same,pancan,284,centre,64,72,84
 cellpose-sam,patina-same,pancan,285,centre,44,45,53
 cellpose-sam,patina-same,pancan,286,centre,27,28,30
 cellpose-sam,patina-same,pancan,287,centre,46,49,49
-cellpose-sam,patina-same,pancan,288,centre,20,20,35
 cellpose-sam,patina-same,pancan,289,centre,19,23,24
 cellpose-sam,patina-same,pancan,290,centre,25,31,28
 cellpose-sam,patina-same,pancan,291,centre,23,24,28
@@ -8200,7 +8190,6 @@ cellpose-sam,patina-same,pancan,687,centre,7,7,9
 cellpose-sam,patina-same,pancan,688,centre,8,8,8
 cellpose-sam,patina-same,pancan,689,centre,5,5,10
 cellpose-sam,patina-same,pancan,690,centre,4,4,19
-cellpose-sam,patina-same,pancan,691,centre,43,43,47
 cellpose-sam,patina-same,pancan,692,centre,7,7,7
 cellpose-sam,patina-same,pancan,693,centre,23,24,25
 cellpose-sam,patina-same,pancan,694,centre,45,45,56
@@ -8224,7 +8213,6 @@ cellpose-sam,patina-same,pancan,711,centre,26,26,35
 cellpose-sam,patina-same,pancan,712,centre,18,18,21
 cellpose-sam,patina-same,pancan,713,centre,31,31,44
 cellpose-sam,patina-same,pancan,714,centre,17,17,23
-cellpose-sam,patina-same,pancan,715,centre,10,10,11
 cellpose-sam,patina-same,pancan,716,centre,18,18,33
 cellpose-sam,patina-same,pancan,717,centre,19,21,26
 cellpose-sam,patina-same,pancan,718,centre,2,2,2
@@ -11384,7 +11372,6 @@ cellpose-sam,patina-shipped,pancan,284,outline,49,74,84
 cellpose-sam,patina-shipped,pancan,285,outline,40,43,53
 cellpose-sam,patina-shipped,pancan,286,outline,26,26,30
 cellpose-sam,patina-shipped,pancan,287,outline,40,49,49
-cellpose-sam,patina-shipped,pancan,288,outline,21,22,35
 cellpose-sam,patina-shipped,pancan,289,outline,17,22,24
 cellpose-sam,patina-shipped,pancan,290,outline,17,28,28
 cellpose-sam,patina-shipped,pancan,291,outline,21,23,28
@@ -11778,7 +11765,6 @@ cellpose-sam,patina-shipped,pancan,687,outline,5,6,9
 cellpose-sam,patina-shipped,pancan,688,outline,7,7,8
 cellpose-sam,patina-shipped,pancan,689,outline,5,5,10
 cellpose-sam,patina-shipped,pancan,690,outline,5,6,19
-cellpose-sam,patina-shipped,pancan,691,outline,38,43,47
 cellpose-sam,patina-shipped,pancan,692,outline,5,7,7
 cellpose-sam,patina-shipped,pancan,693,outline,21,24,25
 cellpose-sam,patina-shipped,pancan,694,outline,43,46,56
@@ -11802,7 +11788,6 @@ cellpose-sam,patina-shipped,pancan,711,outline,25,25,35
 cellpose-sam,patina-shipped,pancan,712,outline,18,18,21
 cellpose-sam,patina-shipped,pancan,713,outline,30,31,44
 cellpose-sam,patina-shipped,pancan,714,outline,17,19,23
-cellpose-sam,patina-shipped,pancan,715,outline,10,11,11
 cellpose-sam,patina-shipped,pancan,716,outline,17,20,33
 cellpose-sam,patina-shipped,pancan,717,outline,17,21,26
 cellpose-sam,patina-shipped,pancan,718,outline,2,2,2
@@ -12714,7 +12699,6 @@ cellpose-sam,patina-shipped,pancan,284,centre,65,74,84
 cellpose-sam,patina-shipped,pancan,285,centre,41,43,53
 cellpose-sam,patina-shipped,pancan,286,centre,26,26,30
 cellpose-sam,patina-shipped,pancan,287,centre,47,49,49
-cellpose-sam,patina-shipped,pancan,288,centre,22,22,35
 cellpose-sam,patina-shipped,pancan,289,centre,21,22,24
 cellpose-sam,patina-shipped,pancan,290,centre,23,28,28
 cellpose-sam,patina-shipped,pancan,291,centre,23,23,28
@@ -13108,7 +13092,6 @@ cellpose-sam,patina-shipped,pancan,687,centre,6,6,9
 cellpose-sam,patina-shipped,pancan,688,centre,7,7,8
 cellpose-sam,patina-shipped,pancan,689,centre,5,5,10
 cellpose-sam,patina-shipped,pancan,690,centre,6,6,19
-cellpose-sam,patina-shipped,pancan,691,centre,43,43,47
 cellpose-sam,patina-shipped,pancan,692,centre,7,7,7
 cellpose-sam,patina-shipped,pancan,693,centre,24,24,25
 cellpose-sam,patina-shipped,pancan,694,centre,46,46,56
@@ -13132,7 +13115,6 @@ cellpose-sam,patina-shipped,pancan,711,centre,25,25,35
 cellpose-sam,patina-shipped,pancan,712,centre,18,18,21
 cellpose-sam,patina-shipped,pancan,713,centre,31,31,44
 cellpose-sam,patina-shipped,pancan,714,centre,19,19,23
-cellpose-sam,patina-shipped,pancan,715,centre,11,11,11
 cellpose-sam,patina-shipped,pancan,716,centre,20,20,33
 cellpose-sam,patina-shipped,pancan,717,centre,19,21,26
 cellpose-sam,patina-shipped,pancan,718,centre,2,2,2
@@ -16292,7 +16274,6 @@ kongnet-he,original,pancan,284,outline,34,52,84
 kongnet-he,original,pancan,285,outline,36,39,53
 kongnet-he,original,pancan,286,outline,20,25,30
 kongnet-he,original,pancan,287,outline,38,47,49
-kongnet-he,original,pancan,288,outline,20,26,35
 kongnet-he,original,pancan,289,outline,12,19,24
 kongnet-he,original,pancan,290,outline,3,12,28
 kongnet-he,original,pancan,291,outline,17,22,28
@@ -16686,7 +16667,6 @@ kongnet-he,original,pancan,687,outline,6,9,9
 kongnet-he,original,pancan,688,outline,6,8,8
 kongnet-he,original,pancan,689,outline,6,6,10
 kongnet-he,original,pancan,690,outline,6,12,19
-kongnet-he,original,pancan,691,outline,29,36,47
 kongnet-he,original,pancan,692,outline,5,7,7
 kongnet-he,original,pancan,693,outline,21,22,25
 kongnet-he,original,pancan,694,outline,23,33,56
@@ -16710,7 +16690,6 @@ kongnet-he,original,pancan,711,outline,24,25,35
 kongnet-he,original,pancan,712,outline,18,19,21
 kongnet-he,original,pancan,713,outline,7,13,44
 kongnet-he,original,pancan,714,outline,16,19,23
-kongnet-he,original,pancan,715,outline,7,10,11
 kongnet-he,original,pancan,716,outline,24,33,33
 kongnet-he,original,pancan,717,outline,14,18,26
 kongnet-he,original,pancan,718,outline,2,2,2
@@ -17622,7 +17601,6 @@ kongnet-he,original,pancan,284,centre,50,52,84
 kongnet-he,original,pancan,285,centre,39,39,53
 kongnet-he,original,pancan,286,centre,24,25,30
 kongnet-he,original,pancan,287,centre,44,47,49
-kongnet-he,original,pancan,288,centre,24,26,35
 kongnet-he,original,pancan,289,centre,18,19,24
 kongnet-he,original,pancan,290,centre,10,12,28
 kongnet-he,original,pancan,291,centre,21,22,28
@@ -18016,7 +17994,6 @@ kongnet-he,original,pancan,687,centre,9,9,9
 kongnet-he,original,pancan,688,centre,7,8,8
 kongnet-he,original,pancan,689,centre,6,6,10
 kongnet-he,original,pancan,690,centre,10,12,19
-kongnet-he,original,pancan,691,centre,36,36,47
 kongnet-he,original,pancan,692,centre,7,7,7
 kongnet-he,original,pancan,693,centre,22,22,25
 kongnet-he,original,pancan,694,centre,33,33,56
@@ -18040,7 +18017,6 @@ kongnet-he,original,pancan,711,centre,25,25,35
 kongnet-he,original,pancan,712,centre,19,19,21
 kongnet-he,original,pancan,713,centre,13,13,44
 kongnet-he,original,pancan,714,centre,19,19,23
-kongnet-he,original,pancan,715,centre,10,10,11
 kongnet-he,original,pancan,716,centre,28,33,33
 kongnet-he,original,pancan,717,centre,16,18,26
 kongnet-he,original,pancan,718,centre,2,2,2
@@ -21200,7 +21176,6 @@ kongnet-he,original-6,pancan,284,outline,42,77,84
 kongnet-he,original-6,pancan,285,outline,40,49,53
 kongnet-he,original-6,pancan,286,outline,30,37,30
 kongnet-he,original-6,pancan,287,outline,39,57,49
-kongnet-he,original-6,pancan,288,outline,24,31,35
 kongnet-he,original-6,pancan,289,outline,12,23,24
 kongnet-he,original-6,pancan,290,outline,9,31,28
 kongnet-he,original-6,pancan,291,outline,22,28,28
@@ -21594,7 +21569,6 @@ kongnet-he,original-6,pancan,687,outline,6,11,9
 kongnet-he,original-6,pancan,688,outline,8,12,8
 kongnet-he,original-6,pancan,689,outline,6,7,10
 kongnet-he,original-6,pancan,690,outline,6,12,19
-kongnet-he,original-6,pancan,691,outline,30,43,47
 kongnet-he,original-6,pancan,692,outline,6,9,7
 kongnet-he,original-6,pancan,693,outline,22,32,25
 kongnet-he,original-6,pancan,694,outline,36,46,56
@@ -21618,7 +21592,6 @@ kongnet-he,original-6,pancan,711,outline,27,32,35
 kongnet-he,original-6,pancan,712,outline,18,23,21
 kongnet-he,original-6,pancan,713,outline,33,38,44
 kongnet-he,original-6,pancan,714,outline,18,23,23
-kongnet-he,original-6,pancan,715,outline,9,12,11
 kongnet-he,original-6,pancan,716,outline,25,39,33
 kongnet-he,original-6,pancan,717,outline,16,23,26
 kongnet-he,original-6,pancan,718,outline,2,2,2
@@ -22530,7 +22503,6 @@ kongnet-he,original-6,pancan,284,centre,62,77,84
 kongnet-he,original-6,pancan,285,centre,44,49,53
 kongnet-he,original-6,pancan,286,centre,30,37,30
 kongnet-he,original-6,pancan,287,centre,46,57,49
-kongnet-he,original-6,pancan,288,centre,25,31,35
 kongnet-he,original-6,pancan,289,centre,20,23,24
 kongnet-he,original-6,pancan,290,centre,23,31,28
 kongnet-he,original-6,pancan,291,centre,25,28,28
@@ -22924,7 +22896,6 @@ kongnet-he,original-6,pancan,687,centre,9,11,9
 kongnet-he,original-6,pancan,688,centre,8,12,8
 kongnet-he,original-6,pancan,689,centre,6,7,10
 kongnet-he,original-6,pancan,690,centre,10,12,19
-kongnet-he,original-6,pancan,691,centre,36,43,47
 kongnet-he,original-6,pancan,692,centre,7,9,7
 kongnet-he,original-6,pancan,693,centre,25,32,25
 kongnet-he,original-6,pancan,694,centre,46,46,56
@@ -22948,7 +22919,6 @@ kongnet-he,original-6,pancan,711,centre,28,32,35
 kongnet-he,original-6,pancan,712,centre,19,23,21
 kongnet-he,original-6,pancan,713,centre,36,38,44
 kongnet-he,original-6,pancan,714,centre,22,23,23
-kongnet-he,original-6,pancan,715,centre,10,12,11
 kongnet-he,original-6,pancan,716,centre,29,39,33
 kongnet-he,original-6,pancan,717,centre,20,23,26
 kongnet-he,original-6,pancan,718,centre,2,2,2
@@ -26108,7 +26078,6 @@ kongnet-he,patina-same,pancan,284,outline,34,52,84
 kongnet-he,patina-same,pancan,285,outline,36,39,53
 kongnet-he,patina-same,pancan,286,outline,20,25,30
 kongnet-he,patina-same,pancan,287,outline,38,47,49
-kongnet-he,patina-same,pancan,288,outline,20,25,35
 kongnet-he,patina-same,pancan,289,outline,12,19,24
 kongnet-he,patina-same,pancan,290,outline,3,12,28
 kongnet-he,patina-same,pancan,291,outline,17,22,28
@@ -26502,7 +26471,6 @@ kongnet-he,patina-same,pancan,687,outline,6,9,9
 kongnet-he,patina-same,pancan,688,outline,6,8,8
 kongnet-he,patina-same,pancan,689,outline,6,6,10
 kongnet-he,patina-same,pancan,690,outline,6,12,19
-kongnet-he,patina-same,pancan,691,outline,29,36,47
 kongnet-he,patina-same,pancan,692,outline,5,7,7
 kongnet-he,patina-same,pancan,693,outline,21,22,25
 kongnet-he,patina-same,pancan,694,outline,23,33,56
@@ -26526,7 +26494,6 @@ kongnet-he,patina-same,pancan,711,outline,24,25,35
 kongnet-he,patina-same,pancan,712,outline,18,19,21
 kongnet-he,patina-same,pancan,713,outline,7,13,44
 kongnet-he,patina-same,pancan,714,outline,16,19,23
-kongnet-he,patina-same,pancan,715,outline,7,10,11
 kongnet-he,patina-same,pancan,716,outline,24,33,33
 kongnet-he,patina-same,pancan,717,outline,14,18,26
 kongnet-he,patina-same,pancan,718,outline,2,2,2
@@ -27438,7 +27405,6 @@ kongnet-he,patina-same,pancan,284,centre,50,52,84
 kongnet-he,patina-same,pancan,285,centre,39,39,53
 kongnet-he,patina-same,pancan,286,centre,24,25,30
 kongnet-he,patina-same,pancan,287,centre,44,47,49
-kongnet-he,patina-same,pancan,288,centre,24,25,35
 kongnet-he,patina-same,pancan,289,centre,18,19,24
 kongnet-he,patina-same,pancan,290,centre,10,12,28
 kongnet-he,patina-same,pancan,291,centre,21,22,28
@@ -27832,7 +27798,6 @@ kongnet-he,patina-same,pancan,687,centre,9,9,9
 kongnet-he,patina-same,pancan,688,centre,7,8,8
 kongnet-he,patina-same,pancan,689,centre,6,6,10
 kongnet-he,patina-same,pancan,690,centre,10,12,19
-kongnet-he,patina-same,pancan,691,centre,36,36,47
 kongnet-he,patina-same,pancan,692,centre,7,7,7
 kongnet-he,patina-same,pancan,693,centre,22,22,25
 kongnet-he,patina-same,pancan,694,centre,33,33,56
@@ -27856,7 +27821,6 @@ kongnet-he,patina-same,pancan,711,centre,25,25,35
 kongnet-he,patina-same,pancan,712,centre,19,19,21
 kongnet-he,patina-same,pancan,713,centre,13,13,44
 kongnet-he,patina-same,pancan,714,centre,19,19,23
-kongnet-he,patina-same,pancan,715,centre,10,10,11
 kongnet-he,patina-same,pancan,716,centre,28,33,33
 kongnet-he,patina-same,pancan,717,centre,16,18,26
 kongnet-he,patina-same,pancan,718,centre,2,2,2
@@ -31016,7 +30980,6 @@ nuclei-threshold,patina-shipped,pancan,284,outline,0,0,84
 nuclei-threshold,patina-shipped,pancan,285,outline,3,8,53
 nuclei-threshold,patina-shipped,pancan,286,outline,17,23,30
 nuclei-threshold,patina-shipped,pancan,287,outline,1,2,49
-nuclei-threshold,patina-shipped,pancan,288,outline,5,15,35
 nuclei-threshold,patina-shipped,pancan,289,outline,3,12,24
 nuclei-threshold,patina-shipped,pancan,290,outline,1,6,28
 nuclei-threshold,patina-shipped,pancan,291,outline,14,21,28
@@ -31410,7 +31373,6 @@ nuclei-threshold,patina-shipped,pancan,687,outline,4,5,9
 nuclei-threshold,patina-shipped,pancan,688,outline,4,7,8
 nuclei-threshold,patina-shipped,pancan,689,outline,5,6,10
 nuclei-threshold,patina-shipped,pancan,690,outline,7,9,19
-nuclei-threshold,patina-shipped,pancan,691,outline,18,23,47
 nuclei-threshold,patina-shipped,pancan,692,outline,1,8,7
 nuclei-threshold,patina-shipped,pancan,693,outline,4,8,25
 nuclei-threshold,patina-shipped,pancan,694,outline,1,6,56
@@ -31434,7 +31396,6 @@ nuclei-threshold,patina-shipped,pancan,711,outline,13,18,35
 nuclei-threshold,patina-shipped,pancan,712,outline,8,13,21
 nuclei-threshold,patina-shipped,pancan,713,outline,10,21,44
 nuclei-threshold,patina-shipped,pancan,714,outline,13,15,23
-nuclei-threshold,patina-shipped,pancan,715,outline,9,12,11
 nuclei-threshold,patina-shipped,pancan,716,outline,5,10,33
 nuclei-threshold,patina-shipped,pancan,717,outline,12,13,26
 nuclei-threshold,patina-shipped,pancan,718,outline,2,2,2
@@ -32346,7 +32307,6 @@ nuclei-threshold,patina-shipped,pancan,284,centre,0,0,84
 nuclei-threshold,patina-shipped,pancan,285,centre,6,8,53
 nuclei-threshold,patina-shipped,pancan,286,centre,19,23,30
 nuclei-threshold,patina-shipped,pancan,287,centre,2,2,49
-nuclei-threshold,patina-shipped,pancan,288,centre,8,15,35
 nuclei-threshold,patina-shipped,pancan,289,centre,7,12,24
 nuclei-threshold,patina-shipped,pancan,290,centre,2,6,28
 nuclei-threshold,patina-shipped,pancan,291,centre,19,21,28
@@ -32740,7 +32700,6 @@ nuclei-threshold,patina-shipped,pancan,687,centre,5,5,9
 nuclei-threshold,patina-shipped,pancan,688,centre,5,7,8
 nuclei-threshold,patina-shipped,pancan,689,centre,6,6,10
 nuclei-threshold,patina-shipped,pancan,690,centre,8,9,19
-nuclei-threshold,patina-shipped,pancan,691,centre,22,23,47
 nuclei-threshold,patina-shipped,pancan,692,centre,2,8,7
 nuclei-threshold,patina-shipped,pancan,693,centre,6,8,25
 nuclei-threshold,patina-shipped,pancan,694,centre,3,6,56
@@ -32764,7 +32723,6 @@ nuclei-threshold,patina-shipped,pancan,711,centre,16,18,35
 nuclei-threshold,patina-shipped,pancan,712,centre,12,13,21
 nuclei-threshold,patina-shipped,pancan,713,centre,17,21,44
 nuclei-threshold,patina-shipped,pancan,714,centre,13,15,23
-nuclei-threshold,patina-shipped,pancan,715,centre,10,12,11
 nuclei-threshold,patina-shipped,pancan,716,centre,8,10,33
 nuclei-threshold,patina-shipped,pancan,717,centre,12,13,26
 nuclei-threshold,patina-shipped,pancan,718,centre,2,2,2
@@ -35924,7 +35882,6 @@ stardist-he,original,pancan,284,outline,39,42,84
 stardist-he,original,pancan,285,outline,36,37,53
 stardist-he,original,pancan,286,outline,23,26,30
 stardist-he,original,pancan,287,outline,33,35,49
-stardist-he,original,pancan,288,outline,18,20,35
 stardist-he,original,pancan,289,outline,10,12,24
 stardist-he,original,pancan,290,outline,13,21,28
 stardist-he,original,pancan,291,outline,23,23,28
@@ -36318,7 +36275,6 @@ stardist-he,original,pancan,687,outline,7,7,9
 stardist-he,original,pancan,688,outline,8,8,8
 stardist-he,original,pancan,689,outline,5,5,10
 stardist-he,original,pancan,690,outline,4,4,19
-stardist-he,original,pancan,691,outline,22,23,47
 stardist-he,original,pancan,692,outline,6,6,7
 stardist-he,original,pancan,693,outline,14,14,25
 stardist-he,original,pancan,694,outline,28,28,56
@@ -36342,7 +36298,6 @@ stardist-he,original,pancan,711,outline,23,23,35
 stardist-he,original,pancan,712,outline,12,12,21
 stardist-he,original,pancan,713,outline,31,31,44
 stardist-he,original,pancan,714,outline,16,17,23
-stardist-he,original,pancan,715,outline,5,7,11
 stardist-he,original,pancan,716,outline,18,20,33
 stardist-he,original,pancan,717,outline,14,15,26
 stardist-he,original,pancan,718,outline,2,2,2
@@ -37254,7 +37209,6 @@ stardist-he,original,pancan,284,centre,41,42,84
 stardist-he,original,pancan,285,centre,37,37,53
 stardist-he,original,pancan,286,centre,24,26,30
 stardist-he,original,pancan,287,centre,34,35,49
-stardist-he,original,pancan,288,centre,18,20,35
 stardist-he,original,pancan,289,centre,11,12,24
 stardist-he,original,pancan,290,centre,16,21,28
 stardist-he,original,pancan,291,centre,23,23,28
@@ -37648,7 +37602,6 @@ stardist-he,original,pancan,687,centre,7,7,9
 stardist-he,original,pancan,688,centre,8,8,8
 stardist-he,original,pancan,689,centre,5,5,10
 stardist-he,original,pancan,690,centre,4,4,19
-stardist-he,original,pancan,691,centre,23,23,47
 stardist-he,original,pancan,692,centre,6,6,7
 stardist-he,original,pancan,693,centre,14,14,25
 stardist-he,original,pancan,694,centre,28,28,56
@@ -37672,7 +37625,6 @@ stardist-he,original,pancan,711,centre,23,23,35
 stardist-he,original,pancan,712,centre,12,12,21
 stardist-he,original,pancan,713,centre,31,31,44
 stardist-he,original,pancan,714,centre,17,17,23
-stardist-he,original,pancan,715,centre,6,7,11
 stardist-he,original,pancan,716,centre,18,20,33
 stardist-he,original,pancan,717,centre,14,15,26
 stardist-he,original,pancan,718,centre,2,2,2
@@ -40832,7 +40784,6 @@ stardist-he,patina-same,pancan,284,outline,39,42,84
 stardist-he,patina-same,pancan,285,outline,36,37,53
 stardist-he,patina-same,pancan,286,outline,23,26,30
 stardist-he,patina-same,pancan,287,outline,33,35,49
-stardist-he,patina-same,pancan,288,outline,18,20,35
 stardist-he,patina-same,pancan,289,outline,10,12,24
 stardist-he,patina-same,pancan,290,outline,13,21,28
 stardist-he,patina-same,pancan,291,outline,23,23,28
@@ -41226,7 +41177,6 @@ stardist-he,patina-same,pancan,687,outline,7,7,9
 stardist-he,patina-same,pancan,688,outline,8,8,8
 stardist-he,patina-same,pancan,689,outline,5,5,10
 stardist-he,patina-same,pancan,690,outline,4,4,19
-stardist-he,patina-same,pancan,691,outline,22,23,47
 stardist-he,patina-same,pancan,692,outline,6,6,7
 stardist-he,patina-same,pancan,693,outline,14,14,25
 stardist-he,patina-same,pancan,694,outline,28,28,56
@@ -41250,7 +41200,6 @@ stardist-he,patina-same,pancan,711,outline,23,23,35
 stardist-he,patina-same,pancan,712,outline,12,12,21
 stardist-he,patina-same,pancan,713,outline,31,31,44
 stardist-he,patina-same,pancan,714,outline,16,17,23
-stardist-he,patina-same,pancan,715,outline,5,7,11
 stardist-he,patina-same,pancan,716,outline,18,20,33
 stardist-he,patina-same,pancan,717,outline,14,15,26
 stardist-he,patina-same,pancan,718,outline,2,2,2
@@ -42162,7 +42111,6 @@ stardist-he,patina-same,pancan,284,centre,41,42,84
 stardist-he,patina-same,pancan,285,centre,37,37,53
 stardist-he,patina-same,pancan,286,centre,24,26,30
 stardist-he,patina-same,pancan,287,centre,34,35,49
-stardist-he,patina-same,pancan,288,centre,18,20,35
 stardist-he,patina-same,pancan,289,centre,11,12,24
 stardist-he,patina-same,pancan,290,centre,16,21,28
 stardist-he,patina-same,pancan,291,centre,23,23,28
@@ -42556,7 +42504,6 @@ stardist-he,patina-same,pancan,687,centre,7,7,9
 stardist-he,patina-same,pancan,688,centre,8,8,8
 stardist-he,patina-same,pancan,689,centre,5,5,10
 stardist-he,patina-same,pancan,690,centre,4,4,19
-stardist-he,patina-same,pancan,691,centre,23,23,47
 stardist-he,patina-same,pancan,692,centre,6,6,7
 stardist-he,patina-same,pancan,693,centre,14,14,25
 stardist-he,patina-same,pancan,694,centre,28,28,56
@@ -42580,7 +42527,6 @@ stardist-he,patina-same,pancan,711,centre,23,23,35
 stardist-he,patina-same,pancan,712,centre,12,12,21
 stardist-he,patina-same,pancan,713,centre,31,31,44
 stardist-he,patina-same,pancan,714,centre,17,17,23
-stardist-he,patina-same,pancan,715,centre,6,7,11
 stardist-he,patina-same,pancan,716,centre,18,20,33
 stardist-he,patina-same,pancan,717,centre,14,15,26
 stardist-he,patina-same,pancan,718,centre,2,2,2
@@ -45740,7 +45686,6 @@ stardist-he,patina-shipped,pancan,284,outline,55,65,84
 stardist-he,patina-shipped,pancan,285,outline,39,42,53
 stardist-he,patina-shipped,pancan,286,outline,26,31,30
 stardist-he,patina-shipped,pancan,287,outline,42,45,49
-stardist-he,patina-shipped,pancan,288,outline,23,28,35
 stardist-he,patina-shipped,pancan,289,outline,16,26,24
 stardist-he,patina-shipped,pancan,290,outline,19,40,28
 stardist-he,patina-shipped,pancan,291,outline,23,23,28
@@ -46134,7 +46079,6 @@ stardist-he,patina-shipped,pancan,687,outline,8,10,9
 stardist-he,patina-shipped,pancan,688,outline,8,8,8
 stardist-he,patina-shipped,pancan,689,outline,5,5,10
 stardist-he,patina-shipped,pancan,690,outline,6,10,19
-stardist-he,patina-shipped,pancan,691,outline,31,32,47
 stardist-he,patina-shipped,pancan,692,outline,7,7,7
 stardist-he,patina-shipped,pancan,693,outline,18,18,25
 stardist-he,patina-shipped,pancan,694,outline,40,43,56
@@ -46158,7 +46102,6 @@ stardist-he,patina-shipped,pancan,711,outline,25,26,35
 stardist-he,patina-shipped,pancan,712,outline,17,17,21
 stardist-he,patina-shipped,pancan,713,outline,34,35,44
 stardist-he,patina-shipped,pancan,714,outline,17,19,23
-stardist-he,patina-shipped,pancan,715,outline,6,10,11
 stardist-he,patina-shipped,pancan,716,outline,26,34,33
 stardist-he,patina-shipped,pancan,717,outline,19,25,26
 stardist-he,patina-shipped,pancan,718,outline,2,2,2
@@ -47070,7 +47013,6 @@ stardist-he,patina-shipped,pancan,284,centre,62,65,84
 stardist-he,patina-shipped,pancan,285,centre,41,42,53
 stardist-he,patina-shipped,pancan,286,centre,28,31,30
 stardist-he,patina-shipped,pancan,287,centre,43,45,49
-stardist-he,patina-shipped,pancan,288,centre,25,28,35
 stardist-he,patina-shipped,pancan,289,centre,21,26,24
 stardist-he,patina-shipped,pancan,290,centre,24,40,28
 stardist-he,patina-shipped,pancan,291,centre,23,23,28
@@ -47464,7 +47406,6 @@ stardist-he,patina-shipped,pancan,687,centre,9,10,9
 stardist-he,patina-shipped,pancan,688,centre,8,8,8
 stardist-he,patina-shipped,pancan,689,centre,5,5,10
 stardist-he,patina-shipped,pancan,690,centre,8,10,19
-stardist-he,patina-shipped,pancan,691,centre,32,32,47
 stardist-he,patina-shipped,pancan,692,centre,7,7,7
 stardist-he,patina-shipped,pancan,693,centre,18,18,25
 stardist-he,patina-shipped,pancan,694,centre,42,43,56
@@ -47488,7 +47429,6 @@ stardist-he,patina-shipped,pancan,711,centre,26,26,35
 stardist-he,patina-shipped,pancan,712,centre,17,17,21
 stardist-he,patina-shipped,pancan,713,centre,35,35,44
 stardist-he,patina-shipped,pancan,714,centre,19,19,23
-stardist-he,patina-shipped,pancan,715,centre,8,10,11
 stardist-he,patina-shipped,pancan,716,centre,27,34,33
 stardist-he,patina-shipped,pancan,717,centre,20,25,26
 stardist-he,patina-shipped,pancan,718,centre,2,2,2

@@ -58,7 +58,7 @@ type = "he"
 records = ["stardist-he", "kongnet-he", "cellpose-sam"]
 sources = ["e2e/nuclei-benchmark/results/README.md", "e2e/nuclei-benchmark/results/details.md", "docs/analysis.md"]
 name = "Nucleus detection"
-line = "F1 {f1_low}–{f1_high} for three methods in {organs} organs. Recall {found_low}–{found_high}%, precision {right_low}–{right_high}%. Possible training overlap for KongNet and Cellpose-SAM."
+line = "F1 {f1_low}–{f1_high} for three methods in {organs} organs. Recall {found_low}–{found_high}%, precision {right_low}–{right_high}%. Possible training overlap for KongNet and Cellpose-SAM, confirmed on PanNuke."
 title = "Nucleus detection on H&E"
 lead = "Three methods scored against annotated nuclei in {images} images from {organs} organs. Within Pan-Cancer-Nuclei-Seg, F1 is lowest in colorectal adenocarcinoma."
 chart = "F1 by organ"
@@ -69,6 +69,7 @@ watch = [
   "Interobserver agreement on Pan-Cancer-Nuclei-Seg: F1 0.87 between three students on 27 images.",
   "The reference annotations of Pan-Cancer-Nuclei-Seg are a network’s outlines, corrected by students and reviewed by two pathologists. That may favour automated methods.",
   "StarDist scores higher in Patina than the original program (0.82 against 0.70 on Pan-Cancer-Nuclei-Seg), because Patina ships other settings. At the original settings both score 0.70.",
+  "Training overlap: PanNuke doesn’t name its patients, so nobody can rule it out for KongNet and Cellpose-SAM on other TCGA images. Patients known to be in a training set were left out. on PanNuke it is confirmed: about 90% of its test images border a training image.",
   "Resolution: StarDist needs 1 µm per pixel or finer, KongNet 0.5.",
   "Don’t use “Nuclei by threshold” on H&E: its recall was {threshold_low}–{threshold_high}%.",
 ]

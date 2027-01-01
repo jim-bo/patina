@@ -18,7 +18,8 @@ export const MARKS = {
 };
 /// The signs of the table by organ.
 export const SMALL = "△";
-export const OVERLAP = "†";
+// Training overlap: nobody can rule it out, or it is known.
+export const OVERLAP = { possible: "†", confirmed: "‡" };
 
 export const METHODS = {
   "stardist-he": { name: "StarDist", colour: "#ff9a4d", shape: "M0 -6.5L6.5 5.5L-6.5 5.5Z" },

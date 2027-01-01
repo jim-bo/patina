@@ -19,8 +19,9 @@ The marks give the level of evidence, not how well a method did:
 | Not evaluated | No comparison with a reference standard yet |
 | No method yet | Patina can show such images, and has no method for them |
 
-In the table by organ, **△** is a small sample (under 15 patients, or up to 50 images without patient IDs) and **†** means that
-the method may have been trained on some of these images or patients, so the score may be too high.
+In the table by organ, **△** is a small sample (under 15 patients, or up to 50 images without patient IDs) and **†** is
+possible training overlap: a set that the method learned from doesn't name its patients, so nobody can rule out that some are the
+same. **‡** is confirmed: the method learned from images of the same fields. Either can make a score too high.
 
 | Score | What it is |
 | --- | --- |
