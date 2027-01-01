@@ -1,0 +1,42 @@
+# Checked 2027-01-01 against the bucket listing. The bucket, the preprint and
+# its code release state no licence for the images (the preprint's text is
+# CC BY). Each CyCIF image has an H&E with the same slide number, and that
+# number is the case here, since the files don't name the patient. Left out:
+# cell masks.
+schema = 1
+id = "cycif-prostate"
+version = "2026-06-10"
+title = "Primary prostate cancer: CyCIF and H&E"
+homepage = "https://doi.org/10.1101/2025.09.21.677465"
+citation = "Amiryousefi et al. 2025, preprint, https://doi.org/10.1101/2025.09.21.677465"
+licence = "NOASSERTION"
+licence_note = "No licence is stated with the images. Cite the preprint."
+terms = "none"
+modalities = ["multiplex", "brightfield"]
+stains = ["Multiplex IF", "H&E"]
+slides = 58
+size_bytes = 2576646330531
+description = "Radical prostatectomy specimens from 29 patients: 15 with low and 14 with high Gleason grades, according to the preprint. 29 whole-slide CyCIF images, with 40 channels in the one checked, each with an H&E image of the same slide number. The pair checked does not line up as published: one is turned and flipped against the other. The files don't say which patient or grade a slide has. From the Laboratory of Systems Pharmacology, Harvard Medical School."
+organs = ["prostate"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "lsp-public-data"
+region = "us-east-1"
+prefix = "amiryousefi-wala-prostate-2026/"
+anonymous = true
+
+[[files]]
+match = "CyCIF/{slide}.ome.tif"
+role = "slide"
+case = "{slide}"
+slide = "{slide}-cycif"
+stain = "Multiplex IF"
+
+[[files]]
+match = "HE/{slide:LSP\\d+}_{scan}.ome.tiff"
+role = "slide"
+case = "{slide}"
+slide = "{slide}-he"
+stain = "H&E"

@@ -1,0 +1,33 @@
+# Checked 2027-01-01 against the bucket listing. The bucket states no licence
+# and doesn't name a paper: the preprint cited has the same first authors and
+# subject as the folder's name. The files don't name their channels. Left
+# out: cell masks and cell tables.
+schema = 1
+id = "cycif-in-transit-melanoma"
+version = "2027-01-01"
+title = "In-transit melanoma metastases: CyCIF"
+homepage = "https://doi.org/10.1101/2025.10.01.679282"
+citation = "Tarantino et al. 2025, preprint, https://doi.org/10.1101/2025.10.01.679282"
+licence = "NOASSERTION"
+licence_note = "No licence is stated with the images. Cite the preprint."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 39
+size_bytes = 10897069709156
+description = "39 whole-slide CyCIF images with 48 channels in the two checked. The files don't name the markers, so the channels have numbers. In-transit metastases are deposits of melanoma between the primary tumour and its draining lymph nodes. The images are about 280 GB each. From the Laboratory of Systems Pharmacology, Harvard Medical School."
+organs = ["skin"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "lsp-public-data"
+region = "us-east-1"
+prefix = "tarantino-zaremba-vallius-2026-itm/"
+anonymous = true
+
+[[files]]
+match = "CyCIF/{slide}.ome.tif"
+role = "slide"
+slide = "{slide}"
+stain = "Multiplex IF"

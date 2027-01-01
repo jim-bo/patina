@@ -1,0 +1,26 @@
+# Checked 2027-01-01 against Zenodo's record and a file's header.
+schema = 1
+id = "neuroblastoma-cd8"
+version = "2026-08-07"
+title = "Neuroblastoma: CD8 IHC"
+homepage = "https://zenodo.org/records/21842475"
+citation = "Piskareva et al. 2026, https://doi.org/10.5281/zenodo.21842475"
+licence = "CC-BY-4.0"
+terms = "none"
+modalities = ["brightfield"]
+stains = ["IHC: CD8"]
+slides = 58
+size_bytes = 34967501942
+description = "58 whole slides of neuroblastoma, formalin-fixed and paraffin-embedded, stained for CD8 (clone C8/144B). About 0.5 µm per pixel. The record doesn't say which slides come from the same patient, or where in the body the tumours were."
+organs = ["site not stated"]
+contents = ["slides"]
+
+[source]
+adapter = "zenodo"
+record = "21842475"
+
+[[files]]
+match = "{slide}.svs"
+role = "slide"
+slide = "{slide}"
+stain = "IHC: CD8"

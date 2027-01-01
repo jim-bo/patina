@@ -766,11 +766,11 @@ term = "Lymph node"
 
 [[labels]]
 term = "Tumour core"
-also = ["Tumor core"]
+also = ["Tumor core", "Tumor center"]
 
 [[labels]]
 term = "Invasive front"
-also = ["Invasive margin"]
+also = ["Invasive margin", "Invasion front"]
 
 [[labels]]
 term = "Tissue beside the tumour"

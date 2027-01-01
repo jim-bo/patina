@@ -397,8 +397,11 @@ fn parse_study_list(json: &str) -> Result<Vec<Object>, String> {
         size: u64,
     }
     let files: Vec<File> = serde_json::from_str(json).map_err(|e| format!("file list: {e}"))?;
+    // Some lists name a file twice.
+    let mut seen = std::collections::HashSet::new();
     Ok(files
         .into_iter()
+        .filter(|f| seen.insert(f.path.clone()))
         .map(|f| Object {
             key: f.path,
             size: f.size,
@@ -750,5 +753,17 @@ mod tests {
         assert_eq!(lock.rows[0].case, r.case, "one sample, two scanners");
         assert_eq!(r.action, "stream");
         assert!(parse_zenodo(r#"{"id": 1}"#).is_err());
+    }
+
+    /// S-BIAD1352's own list names each of its 39 files twice.
+    #[test]
+    fn a_study_list_that_repeats_a_file_gives_it_once() {
+        let objects = parse_study_list(
+            r#"[{"path": "b.ome.tif", "size": 7}, {"path": "a.ome.tif", "size": 5},
+                {"path": "b.ome.tif", "size": 7}]"#,
+        )
+        .unwrap();
+        let keys: Vec<_> = objects.iter().map(|o| o.key.as_str()).collect();
+        assert_eq!(keys, ["b.ome.tif", "a.ome.tif"]);
     }
 }

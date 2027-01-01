@@ -1158,7 +1158,8 @@ found; and the pixel size comes from the Aperio description's `MPP` when the
 TIFF resolution tags have none. MRXS and OME-Zarr do not stream yet:
 download them.
 
-**Zeiss CZI** opens from a local copy (SurGen).
+**Zeiss CZI** opens from a local copy (SurGen). A CZI with several fluorescence
+channels does not open yet, so those sets are not in the catalog.
 
 **Hamamatsu NDPI** keeps each level as one huge JPEG that starts afresh at
 restart markers, and lists where. Patina's reader takes each stretch between

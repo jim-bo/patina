@@ -1,0 +1,40 @@
+# Checked 2027-01-01 against the bucket listing. The bucket states no licence
+# and holds no list of patients. The Orion files name their markers; the CyCIF
+# files don't.
+schema = 1
+id = "cycif-pik3ca-colorectal"
+version = "2027-01-01"
+title = "Colorectal cancer biopsies from a copanlisib and nivolumab trial: Orion and CyCIF"
+homepage = "https://doi.org/10.1038/s41467-026-72985-6"
+citation = "Christenson, Wala et al. 2026, https://doi.org/10.1038/s41467-026-72985-6"
+licence = "NOASSERTION"
+licence_note = "No licence is stated with the images. Cite the paper."
+terms = "none"
+modalities = ["multiplex"]
+stains = ["Multiplex IF"]
+slides = 102
+size_bytes = 916734261842
+description = "Tumour biopsies from a phase 1/2 trial (NCT03711058) in metastatic, microsatellite stable colorectal cancer, taken before and during treatment. 61 Orion images with 19 channels in the ones checked, and 41 CyCIF images with about 30 channels, whose files don't name the markers. The files don't say which patient or time point a slide has. From the Laboratory of Systems Pharmacology, Harvard Medical School."
+organs = ["colon", "rectum"]
+contents = ["slides"]
+
+[source]
+adapter = "s3"
+bucket = "lsp-public-data"
+region = "us-east-1"
+prefix = "wala-christensen-2026-pik3ca-crc/"
+anonymous = true
+
+[[files]]
+match = "cycif/{slide}.ome.tif"
+role = "slide"
+slide = "{slide}"
+dataset = "CyCIF"
+stain = "Multiplex IF"
+
+[[files]]
+match = "orion/{slide:LSP\\d+}_{scan}.ome.tiff"
+role = "slide"
+slide = "{slide}"
+dataset = "Orion"
+stain = "Multiplex IF"
