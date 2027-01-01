@@ -127,7 +127,8 @@ def main():
                         p.fetch([f], d)
                         for line in (Path(d) / Path(f).name).read_text(errors="replace").splitlines():
                             m = re.match(r"([0-9a-fA-F]{32}) [ *]?(?:\./)?(.+)$", line.strip())
-                            if m:
+                            # One list gives a whole slide the MD5 of an empty file.
+                            if m and m[1].lower() != "d41d8cd98f00b204e9800998ecf8427e":
                                 md5["/" + m[2].lstrip("/")] = m[1].lower()
             sizes = {}
             # Once more, one at a time, for those a failed transfer took along.

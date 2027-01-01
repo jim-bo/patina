@@ -1,6 +1,6 @@
 # her2-tumor-rois, listed by scripts/tcia-files.py. series is the path in the package.
 series	case	slide	size	package	md5	dataset	stain
-Yale_HER2_cohort/SVS/Her2Neg_Case_01.svs	Her2Neg_Case_01	Her2Neg_Case_01	388764185	739	d41d8cd98f00b204e9800998ecf8427e	HER2 negative	H&E
+Yale_HER2_cohort/SVS/Her2Neg_Case_01.svs	Her2Neg_Case_01	Her2Neg_Case_01	388764185	739		HER2 negative	H&E
 Yale_HER2_cohort/SVS/Her2Neg_Case_02.svs	Her2Neg_Case_02	Her2Neg_Case_02	106673589	739	8e021323da6c8a7ab2be1e611a16e0a6	HER2 negative	H&E
 Yale_HER2_cohort/SVS/Her2Neg_Case_03.svs	Her2Neg_Case_03	Her2Neg_Case_03	110490337	739	2d861d6b1117dd8fa0a312fa4d97c912	HER2 negative	H&E
 Yale_HER2_cohort/SVS/Her2Neg_Case_04.svs	Her2Neg_Case_04	Her2Neg_Case_04	352032107	739	c1433373d88ef9ebea88680143a9dc52	HER2 negative	H&E

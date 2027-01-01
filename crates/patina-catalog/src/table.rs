@@ -254,6 +254,25 @@ mod tests {
         assert!(slides > 50_000, "{slides}");
     }
 
+    /// An archive can list the MD5 of an empty file for one that isn't, which
+    /// then never finishes downloading (issue 1219).
+    #[test]
+    fn no_listed_file_has_the_checksum_of_an_empty_one() {
+        let mut files = 0;
+        for e in crate::builtin() {
+            for r in crate::builtin_lock(&e).map(|l| l.rows).unwrap_or_default() {
+                files += 1;
+                assert!(
+                    r.size == 0 || r.checksum != "md5:d41d8cd98f00b204e9800998ecf8427e",
+                    "{}: {}",
+                    e.id,
+                    r.key
+                );
+            }
+        }
+        assert!(files > 50_000, "{files}");
+    }
+
     #[test]
     fn cptac_ov_table_becomes_a_lock() {
         let e = crate::builtin()
