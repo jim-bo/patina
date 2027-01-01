@@ -1,6 +1,6 @@
 # Colon cancer, nearby sections, IHC to IHC — ANHIR COAD benchmark
 
-> **Caption:** Colon cancer, nearby sections, IHC to IHC (20 tissue sets, patients not stated; open pairs with landmarks on both slides only; hidden pairs excluded). None of the open pairs includes H&E (all H&E pairs are hidden evaluation pairs), so this run says nothing about aligning H&E to IHC. Per-set scores take the median across open pairs in each tissue set first, then the median and 95% range across tissue sets by resampling sets with replacement (so a set drawn twice weighs twice). Refused, failed, and timed-out pairs stay in the counts; medians over non-refused pairs say so explicitly.
+> **Caption:** Colon cancer, nearby sections, IHC to IHC (20 tissue sets, patients not stated; open pairs with landmarks on both slides only; hidden pairs excluded). None of the open pairs includes H&E (all H&E pairs are hidden evaluation pairs), so this run says nothing about aligning H&E to IHC. Per-set scores take the median across open pairs in each tissue set first, then the median and 95% range across tissue sets by resampling sets with replacement (so a set drawn twice weighs twice). Refused, failed, and timed-out pairs stay in the counts; medians over non-refused pairs say so explicitly. Patina's stated error claims to be an upper limit on the median error (checked against true median only).
 
 - **Dataset & units:** ANHIR COAD (20 tissue sets, patients not stated).
 - **Citation & licence:** Borovec et al. 2020 (ANHIR, IEEE TMI 39(10):3042-3052, doi:10.1109/TMI.2020.2986331); licence **CC BY-NC-SA** (no slides or landmark files in git; ask before adding any slide picture).
@@ -16,7 +16,7 @@
 
 ## 2. Verified vs unverified error apart (by tissue set)
 
-| Method | Status group | Pairs | Tissue sets | Before align med (µm) | After align med (µm, 95% CI) | After align p90 (µm, 95% CI) | Patina stated error (µm, min / med / max) | Stated ≥ true |
+| Method | Status group | Pairs | Tissue sets | Before align med (µm) | After align med (µm, 95% CI) | After align p90 (µm, 95% CI) | Patina stated error (µm, min / med / max) | Stated ≥ true med |
 |---|---|---:|---:|---:|---|---|---|---:|
 | Patina similarity | Verified | 29 | 11 (too few so far) | 1266.54 | 68.08 (too few so far) | 190.70 (too few so far) | 19.2 / 58.1 / 283.9 | 9/29 |
 | Patina similarity | Not verified | 46 | 18 | 1672.40 | 131.81 (98.34–171.56) | 323.23 (211.25–651.19) | — | — |

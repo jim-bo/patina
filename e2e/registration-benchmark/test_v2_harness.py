@@ -322,10 +322,10 @@ class MetricsV2Tests(unittest.TestCase):
         settings_rows, pairs_rows = handover_v2.build_handover_tables(
             runs, pairs_meta, {'he-01': 'CASE1', 'he-02': 'CASE2'}, pairs_dir='/nonexistent'
         )
-        # Real gap rows: ANHIR colon is first measured-error set (n_pairs == 0 until run); ACROBAT is operational-only (100 patients, CC BY 4.0)
+        # Real rows: ANHIR colon is measured (84 pairs, 20 tissue sets); ACROBAT is operational-only (100 patients, CC BY 4.0)
         self.assertEqual(settings_rows[0]['setting_id'], 'real-anhir-colon')
         self.assertIn('CC BY-NC-SA', settings_rows[0]['licence'])
-        self.assertEqual(settings_rows[0]['n_pairs'], 0)
+        self.assertEqual(settings_rows[0]['n_pairs'], 84)
         acrobat_row = next(s for s in settings_rows if s['setting_id'] == 'real-acrobat-breast')
         self.assertIn('CC BY 4.0', acrobat_row['licence'])
         self.assertEqual(acrobat_row['n_pairs'], 100)
@@ -356,6 +356,9 @@ class MetricsV2Tests(unittest.TestCase):
         svg = handover_v2.render_figure_svg(settings_rows, pairs_rows)
         self.assertTrue(svg.startswith('<svg'))
         self.assertIn('Colon — colon cancer', svg)
+        self.assertIn('84 pairs, 20 tissue sets (patients not stated)', svg)
+        self.assertIn('9 refused, 0 crashed', svg)
+        self.assertNotIn('not yet run (first measured-error set)', svg)
         self.assertIn('24 verified, 51 not verified, 25 refused · no error measured', svg)
         self.assertNotIn('75/100 aligned', svg)
         self.assertIn('25 refused, 0 crashed', svg)

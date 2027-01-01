@@ -996,7 +996,8 @@ def build_coad_report(
         f'hidden pairs excluded). {no_he_note} '
         'Per-set scores take the median across open pairs in each tissue set first, then the median and '
         '95% range across tissue sets by resampling sets with replacement (so a set drawn twice weighs twice). '
-        'Refused, failed, and timed-out pairs stay in the counts; medians over non-refused pairs say so explicitly.',
+        'Refused, failed, and timed-out pairs stay in the counts; medians over non-refused pairs say so explicitly. '
+        'Patina\'s stated error claims to be an upper limit on the median error (checked against true median only).',
         '',
         f'- **Dataset & units:** ANHIR COAD ({patient_label}).',
         f'- **Citation & licence:** {CITATION}; licence **{LICENCE}** (no slides or landmark files in git; ask before adding any slide picture).',
@@ -1043,7 +1044,7 @@ def build_coad_report(
         '',
         '## 2. Verified vs unverified error apart (by tissue set)',
         '',
-        '| Method | Status group | Pairs | Tissue sets | Before align med (µm) | After align med (µm, 95% CI) | After align p90 (µm, 95% CI) | Patina stated error (µm, min / med / max) | Stated ≥ true |',
+        '| Method | Status group | Pairs | Tissue sets | Before align med (µm) | After align med (µm, 95% CI) | After align p90 (µm, 95% CI) | Patina stated error (µm, min / med / max) | Stated ≥ true med |',
         '|---|---|---:|---:|---:|---|---|---|---:|',
     ])
     for label, s in summaries:

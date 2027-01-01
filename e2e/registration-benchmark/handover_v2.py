@@ -175,16 +175,16 @@ UNTESTED_GAP_SETTINGS = [
         stain_moving='IHC',
         tissue='Colon — colon cancer',
         real_or_synthetic='real',
-        dataset='ANHIR COAD (20 tissue sets, patients not stated; 84 open IHC-to-IHC pairs)',
+        dataset='ANHIR COAD (84 open IHC-to-IHC pairs; 20 tissue sets, patients not stated)',
         licence='CC BY-NC-SA (Borovec et al. 2020, doi:10.1109/TMI.2020.2986331)',
         credit='Borovec et al. 2020 (ANHIR, IEEE TMI 39(10):3042-3052), CC BY-NC-SA; no slides or landmarks in git',
         human_error_um=None,
-        usable_limit_um=25.0,
+        usable_limit_um=None,
         used_to_tune_patina='no',
-        tuning_note='First real set with a measured error (scored locally at 1.872 µm/px at scale-25pc, nothing uploaded). None of the 84 open pairs includes H&E (all H&E pairs are hidden), so this says nothing about H&E to IHC. Note beside VALIS numbers: VALIS authors had ANHIR images during development.',
-        n_pairs=0,
+        tuning_note='Patina frozen-default run complete (1.872 µm/px at scale-25pc; 0/84 open pairs include H&E, so says nothing about H&E to IHC). 29 verified (11 sets, too few so far: 68.1 µm med, 190.7 µm p90; stated upper limit on median held on 9/29, #1181), 46 not verified (18 sets: 131.8 µm med, 95% CI 98.3–171.6 µm), 9 refused (5 sets), 0 failed; non_rigid kept 0/84 warps (104.4 µm non-refused set med vs 1,930.1 µm before alignment). VALIS paused.',
+        n_pairs=84,
         n_patients=0,
-        trust_note='20 tissue sets, patients not stated; 0 of 84 open pairs include H&E (IHC to IHC only).',
+        trust_note='20 tissue sets, patients not stated; 0 of 84 open pairs include H&E (IHC to IHC only). Stated upper limit on median held on 9 of 29 verified pairs (#1181); non_rigid kept 0 of 84 warps.',
     ),
     dict(
         setting_id='real-acrobat-breast',
@@ -752,14 +752,25 @@ def generate_examples(pairs_rows, pairs_meta_by_id, out_examples_dir, target_wid
 # Guide figure SVG (Patina house style: one row per setting)
 # ---------------------------------------------------------------------------
 
-def render_figure_svg(settings_rows, pairs_rows):
+def _load_anhir_coad_rows(csv_path=None):
+    """Load Patina non-rigid per-pair ANHIR COAD rows when available."""
+    path = csv_path or os.path.join(HERE, 'results', 'anhir_coad_patina_pairs.csv')
+    if not os.path.exists(path):
+        return []
+    with open(path, newline='') as f:
+        return [r for r in csv.DictReader(f) if r.get('tool') == 'patina' and r.get('stage') == 'non_rigid']
+
+
+def render_figure_svg(settings_rows, pairs_rows, coad_rows=None):
     """Render the one-row-per-setting guide SVG matching Patina's nuclei-benchmark style.
 
-    - Real sections headed by organ & cancer (ACROBAT breast first, HyReCo oral tongue second).
-    - Every Patina pair draws a dot at median error + a thin line out to its 90th percentile.
-    - Rows below 15 patients (or unreported patient count) are marked 'too few so far'.
+    - Real sections headed by organ & cancer (ANHIR colon first measured set, ACROBAT operational only, HyReCo later).
+    - Every Patina point draws a dot at median error + a thin line out to its 90th percentile (one dot per tissue set for ANHIR COAD).
+    - Rows below 15 patients / sets (or unreported count) are marked 'too few so far'.
     - Plain language throughout; rigid 9/39 >25 µm p90 note included directly below the axis.
     """
+    if coad_rows is None:
+        coad_rows = _load_anhir_coad_rows()
     width = 1020
     plot_left = 345.0
     plot_right = 800.0
@@ -836,7 +847,7 @@ def render_figure_svg(settings_rows, pairs_rows):
     add(f'<circle cx="222" cy="{ly}" r="5.5" fill="#ffffff" stroke="#e0483e" stroke-width="2.2"/>')
     add(f'<text x="234" y="{ly+4}" font-size="12.5" fill="#191919">Patina verified (wrong or over limit)</text>')
     add(f'<circle cx="468" cy="{ly}" r="5.5" fill="#ffffff" stroke="#257de0" stroke-width="2"/>')
-    add(f'<text x="480" y="{ly+4}" font-size="12.5" fill="#191919">Patina unverified (warp kept)</text>')
+    add(f'<text x="480" y="{ly+4}" font-size="12.5" fill="#191919">Patina not verified</text>')
     add(f'<line x1="686" x2="716" y1="{ly}" y2="{ly}" stroke="#257de0" stroke-width="1.6"/>')
     add(f'<circle cx="686" cy="{ly}" r="4" fill="#ffffff" stroke="#257de0" stroke-width="1.8"/>')
     add(f'<line x1="716" x2="716" y1="{ly-4}" y2="{ly+4}" stroke="#257de0" stroke-width="1.6"/>')
@@ -877,7 +888,7 @@ def render_figure_svg(settings_rows, pairs_rows):
         sid = s['setting_id']
         if sid == 'real-anhir-colon':
             title = 'Colon — colon cancer'
-            sub = 'Nearby sections, IHC to IHC (no H&E) · 20 tissue sets, patients not stated · ANHIR'
+            sub = 'Nearby IHC to IHC (no H&E) · 84 pairs, 20 tissue sets (patients not stated)'
         elif sid == 'real-acrobat-breast':
             title = 'Breast — primary breast cancer'
             sub = 'Routine H&E to IHC · 100 patients · ACROBAT (operational only)'
@@ -894,7 +905,51 @@ def render_figure_svg(settings_rows, pairs_rows):
         add(f'<text x="24" y="{cy - 2:.1f}" font-size="13.5" fill="#191919" font-weight="600">{html.escape(title)}</text>')
         add(f'<text x="24" y="{cy + 14:.1f}" font-size="11.2" fill="#666666">{html.escape(sub)}</text>')
 
-        if sid == 'real-acrobat-breast':
+        if sid == 'real-anhir-colon' and coad_rows:
+            # Plot one dot per tissue set (median across non-refused pairs in each set,
+            # with a thin horizontal tail to the set's median 90th-percentile error).
+            by_set = {}
+            for r in coad_rows:
+                by_set.setdefault(r['tissue_set'], []).append(r)
+            n_c_ref = sum(r['status'] == 'refused' for r in coad_rows)
+            n_c_cr = sum(r['status'] not in ('verified', 'not_verified', 'refused') for r in coad_rows)
+            n_c_ver = sum(r['status'] == 'verified' for r in coad_rows)
+            n_c_unv = sum(r['status'] == 'not_verified' for r in coad_rows)
+            set_pts = []
+            for tsid in sorted(by_set):
+                srows = by_set[tsid]
+                nonref = [r for r in srows if r.get('true_um') not in (None, '')]
+                if not nonref:
+                    continue
+                med_um = float(np.median([float(r['true_um']) for r in nonref]))
+                p90_um = float(np.median([float(r['true_p90_um']) for r in nonref if r.get('true_p90_um') not in (None, '')]))
+                ver_rows = [r for r in nonref if r['status'] == 'verified']
+                has_ver = bool(ver_rows)
+                ver_missed = any(
+                    r.get('stated_um') not in (None, '') and float(r['stated_um']) < float(r['true_um'])
+                    for r in ver_rows
+                )
+                set_pts.append((tsid, med_um, p90_um, has_ver, ver_missed))
+            set_pts.sort(key=lambda x: x[1])
+            n_pts = len(set_pts)
+            for idx, (_tsid, med_um, p90_um, has_ver, ver_missed) in enumerate(set_pts):
+                px = x_for(med_um)
+                py = cy - 14.0 + (idx / max(1, n_pts - 1)) * 28.0 if n_pts > 1 else cy
+                is_bad = has_ver and ver_missed
+                stroke_col = '#e0483e' if is_bad else ('#00b894' if has_ver else '#257de0')
+                p90x = x_for(p90_um)
+                if p90x > px + 2.0:
+                    add(f'<line x1="{px:.1f}" x2="{p90x:.1f}" y1="{py:.1f}" y2="{py:.1f}" stroke="{stroke_col}" stroke-width="1.15" opacity="0.58"/>')
+                    add(f'<line x1="{p90x:.1f}" x2="{p90x:.1f}" y1="{py - 2.3:.1f}" y2="{py + 2.3:.1f}" stroke="{stroke_col}" stroke-width="1.15" opacity="0.65"/>')
+                if is_bad:
+                    add(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.8" fill="#ffffff" stroke="#e0483e" stroke-width="1.9"/>')
+                elif has_ver:
+                    add(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.8" fill="#00b894" stroke="#ffffff" stroke-width="0.9"/>')
+                else:
+                    add(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.8" fill="#ffffff" stroke="#257de0" stroke-width="1.7"/>')
+            add(f'<text x="{strip_left}" y="{cy - 1:.1f}" font-size="11.2" fill="#444444">{n_c_ref} refused, {n_c_cr} crashed</text>')
+            add(f'<text x="{strip_left}" y="{cy + 14:.1f}" font-size="10.4" fill="#666666">{n_c_ver} verified, {n_c_unv} not verified</text>')
+        elif sid == 'real-acrobat-breast':
             add(f'<text x="{plot_left + 12:.1f}" y="{cy + 4:.1f}" font-size="11.2" fill="#444444" font-style="italic">24 verified, 51 not verified, 25 refused · no error measured</text>')
             add(f'<text x="{strip_left}" y="{cy - 1:.1f}" font-size="11.2" fill="#444444">25 refused, 0 crashed</text>')
             add(f'<text x="{strip_left}" y="{cy + 14:.1f}" font-size="10.8" fill="#888888">VALIS paused (40/100)</text>')
