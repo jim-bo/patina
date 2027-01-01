@@ -11,6 +11,8 @@ mod anatomy;
 mod annotate;
 mod ask;
 mod automation;
+#[cfg(not(target_arch = "wasm32"))]
+mod awake;
 mod blackout;
 mod builtin;
 mod case_view;

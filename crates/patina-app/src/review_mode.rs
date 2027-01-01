@@ -91,11 +91,14 @@ pub struct ReviewMode {
 /// Does this slide still need the person, in this role? A second look is
 /// the reviewer's too, but comes after the first pass ([`first_pass`]). A
 /// check made under older rules is the reviewer's to check again (Check
-/// again on the sheet); a slide waiting for its first check is not.
+/// again on the sheet), and so is a first check that only they can start; a
+/// slide waiting for a server's check is not.
 pub fn needs_me(role: Role, s: &SlideRow) -> bool {
     match role {
         Role::Review => {
-            s.stale || matches!(s.stage, Stage::Review | Stage::SentBack | Stage::SecondLook)
+            s.stale
+                || s.unchecked
+                || matches!(s.stage, Stage::Review | Stage::SentBack | Stage::SecondLook)
         }
         Role::SecondCheck => s.stage == Stage::SecondCheck,
     }
@@ -384,12 +387,14 @@ impl ReviewMode {
     pub fn counts(&self) -> Value {
         let (mut review, mut sent_back, mut second_look, mut to_check) = (0, 0, 0, 0);
         let (mut waiting, mut signed_off, mut checking, mut stale) = (0, 0, 0, 0);
+        let mut unchecked = 0;
         for e in &self.cases {
             for s in &e.item.case.slides {
                 match (e.key.role, s.stage) {
                     (Role::SecondCheck, Stage::SecondCheck) if !e.gone => to_check += 1,
                     (Role::SecondCheck, _) => {}
                     (_, Stage::Check) if s.stale => stale += 1,
+                    (_, Stage::Check) if s.unchecked => unchecked += 1,
                     (_, Stage::Review) => review += 1,
                     (_, Stage::SentBack) => sent_back += 1,
                     (_, Stage::SecondLook) => second_look += 1,
@@ -410,6 +415,7 @@ impl ReviewMode {
             "to_second_check": to_check,
             "waiting_for_check": waiting,
             "check_again": stale,
+            "not_checked": unchecked,
             "waiting_for_second_check": checking,
             "signed_off": signed_off,
         })
@@ -443,7 +449,8 @@ impl ReviewMode {
                 .count(),
             "second_looks": originals().filter(|s| s.stage == Stage::SecondLook).count(),
             "sent_back": mine().filter(|s| s.stage == Stage::SentBack).count(),
-            "waiting_for_check": originals().filter(|s| s.stage == Stage::Check && !s.stale).count(),
+            "waiting_for_check": originals().filter(|s| s.stage == Stage::Check && !s.stale && !s.unchecked).count(),
+            "not_checked": originals().filter(|s| s.unchecked).count(),
             "check_again": originals().filter(|s| s.stale).count(),
             "second_checks": self.cases.iter().filter(|e| e.key.role == Role::SecondCheck).count(),
             "finished": self.finished(),
@@ -611,6 +618,42 @@ fn agent_notes(ui: &mut Ui, notes: &AgentNotes, pending: &mut Vec<Edit>) {
 
 const AGENT_NOTES: egui::Color32 = egui::Color32::from_rgb(0xb8, 0x92, 0xff);
 
+/// The least room for the bar's names beside its buttons. With less they
+/// have a line of their own.
+const NAMES_WIDTH: f32 = 240.0;
+
+/// What is reviewed: the workflow, the case and its project, each cut short
+/// where there is no room for it, with the whole name on hover.
+fn names(ui: &mut Ui, m: &ReviewMode, at: Option<usize>) {
+    let total = m.cases.len();
+    let cut = |ui: &mut Ui, text: RichText, share: f32| {
+        let room = ui.available_width() * share;
+        ui.scope(|ui| {
+            ui.set_max_width(room);
+            ui.add(egui::Label::new(text).truncate());
+        });
+    };
+    let title = RichText::new(&m.name).strong().size(tokens::HEADING_SIZE);
+    cut(ui, title, 0.4);
+    let Some(i) = at else {
+        let none = format!("{total} cases · the open slide is not one of them");
+        cut(ui, RichText::new(none).weak(), 1.0);
+        return;
+    };
+    let e = &m.cases[i];
+    ui.label(format!("Case {} of {total}", i + 1));
+    let project = m.workflow.is_none() || e.key.role == Role::SecondCheck;
+    let case = RichText::new(&e.key.case).strong().color(tokens::ACCENT);
+    cut(ui, case, if project { 0.6 } else { 1.0 });
+    if project {
+        let name = match e.key.role {
+            Role::SecondCheck => format!("{} · second check", e.item.project_name),
+            Role::Review => e.item.project_name.clone(),
+        };
+        cut(ui, RichText::new(name).weak(), 1.0);
+    }
+}
+
 pub fn bar(
     ui: &mut Ui,
     m: &ReviewMode,
@@ -624,24 +667,9 @@ pub fn bar(
     let total = m.cases.len();
     let done = m.cases.iter().filter(|e| case_done(e)).count();
     ui.add_space(3.0);
+    let mut named = true;
     ui.horizontal(|ui| {
-        ui.label(RichText::new(&m.name).strong().size(tokens::HEADING_SIZE));
-        match at {
-            Some(i) => {
-                let e = &m.cases[i];
-                ui.label(format!("Case {} of {total}", i + 1));
-                ui.label(RichText::new(&e.key.case).strong().color(tokens::ACCENT));
-                if m.workflow.is_none() || e.key.role == Role::SecondCheck {
-                    ui.weak(match e.key.role {
-                        Role::SecondCheck => format!("{} · second check", e.item.project_name),
-                        Role::Review => e.item.project_name.clone(),
-                    });
-                }
-            }
-            None => {
-                ui.weak(format!("{total} cases · the open slide is not one of them"));
-            }
-        }
+        // The buttons first: the names get the room they leave.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .button("Back to My work")
@@ -689,8 +717,18 @@ pub fn bar(
             {
                 pending.push(("work.case-view", json!({ "show": grid })));
             }
+            ui.add_space(8.0);
+            named = ui.available_width() >= NAMES_WIDTH;
+            if named {
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    names(ui, m, at);
+                });
+            }
         });
     });
+    if !named {
+        ui.horizontal(|ui| names(ui, m, at));
+    }
     // One mark per case, the open one outlined; the counts and progress.
     ui.horizontal(|ui| {
         let w = (total as f32 * 22.0).min(ui.available_width() * 0.55);
@@ -727,6 +765,7 @@ pub fn bar(
         chip(ui, n("second_look"), "second look", tokens::WARNING);
         chip(ui, n("to_second_check") + n("waiting_for_second_check"), "second check", tokens::TEXT_SECONDARY);
         chip(ui, n("check_again"), "to check again", tokens::WARNING);
+        chip(ui, n("not_checked"), "not checked for PHI", tokens::WARNING);
         let phi = m.phi();
         chip(
             ui,
@@ -1003,6 +1042,9 @@ pub fn summary_window(ctx: &egui::Context, m: &ReviewMode, pending: &mut Vec<Edi
                     if n("sent_back") > 0 {
                         row("Sent back to you", n("sent_back"), tokens::WARNING);
                     }
+                    if n("not_checked") > 0 {
+                        row("Not checked for PHI", n("not_checked"), tokens::WARNING);
+                    }
                     if n("check_again") > 0 {
                         row(
                             "To check again (older PHI rules)",
@@ -1053,6 +1095,7 @@ mod tests {
             outcome: (stage == Stage::SignedOff).then(|| "deidentified".to_owned()),
             note: None,
             stale: false,
+            unchecked: false,
             tier: None,
             is_copy: false,
             copy_made: false,
@@ -1354,7 +1397,7 @@ mod tests {
             orig_clean.clone(),
             copy_clean.clone(),
         ];
-        let items = core_work::local_items("ann", "p", "Demo", &slides);
+        let items = core_work::local_items("ann", "p", "Demo", &slides, &Default::default());
         let w = core_work::my_work("ann", items);
         assert_eq!(w.counts.done, 2, "My work should not count the copy");
 
@@ -1378,7 +1421,7 @@ mod tests {
         let confirmed_slides = vec![orig_phi, copy_confirmed, orig_clean, copy_clean];
         let w2 = core_work::my_work(
             "ann",
-            core_work::local_items("ann", "p", "Demo", &confirmed_slides),
+            core_work::local_items("ann", "p", "Demo", &confirmed_slides, &Default::default()),
         );
         assert_eq!(w2.counts.done, 2);
         let m2 = ReviewMode::new(None, None, &w2, "PHI review");

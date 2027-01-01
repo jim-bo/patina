@@ -48,7 +48,7 @@ impl AsperaPanel {
         let (tx, rx) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let say = |s: &str| {
                 let _ = tx.send(Said::Step(s.to_owned()));
             };

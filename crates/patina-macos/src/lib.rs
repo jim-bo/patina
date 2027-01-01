@@ -10,6 +10,8 @@
 //! - [`pasteboard_change_count`]: whether something newer was put there.
 //! - [`accent_color`]: the accent colour chosen in System Settings.
 //! - [`use_dark_appearance`]: dark native menus and dialogs, to match.
+//! - [`Activity`]: work is under way, so macOS is not to slow the app down
+//!   while its window can't be seen.
 //!
 //! On other systems every function is a no-op.
 
@@ -40,6 +42,14 @@ mod imp_other {
     }
 
     pub fn use_dark_appearance() {}
+
+    pub struct Activity(());
+
+    impl Activity {
+        pub fn begin(_reason: &str) -> Self {
+            Self(())
+        }
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

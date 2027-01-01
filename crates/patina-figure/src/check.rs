@@ -61,6 +61,11 @@ pub fn check_phi(fig: &Figure, standing: impl Fn(&SlideRef) -> Option<PhiStandin
                 "phi-original",
                 "This slide has a de-identified copy. Use the copy.",
             ),
+            PhiStanding::OutOfDateCopy => (
+                Level::Warning,
+                "phi-copy-out-of-date",
+                "This de-identified copy is out of date and not to be shared. Use the newest copy of its slide.",
+            ),
             PhiStanding::Flagged => (
                 Level::Warning,
                 "phi-flagged",

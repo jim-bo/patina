@@ -336,7 +336,7 @@ pub fn triage(slides: &[Slide], phi: &BTreeMap<String, String>, examples: usize)
 }
 
 /// Columns of the certificate's CSV, in order.
-pub const CERTIFICATE_COLUMNS: [&str; 28] = [
+pub const CERTIFICATE_COLUMNS: [&str; 29] = [
     "case",
     "slide_id",
     "name",
@@ -365,6 +365,7 @@ pub const CERTIFICATE_COLUMNS: [&str; 28] = [
     "sign_off_carried",
     "copy_made_by",
     "copy_made_at",
+    "copy_out_of_date",
 ];
 
 /// How the person's answers compare with an agent's suggestions on the
@@ -385,11 +386,12 @@ fn suggestions_taken(s: &Slide) -> (usize, usize) {
 
 /// Every slide with what makes its PHI status checkable, and whether the
 /// set is complete (every slide signed off, none still needing a copy
-/// without one, every blacked-out copy confirmed by a second person).
+/// without one, every blacked-out copy confirmed by a second person). Copies
+/// that are out of date are counted and named, and need nothing more.
 /// `phi` is each slide's PHI status by id.
 pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
     let mut rows = Vec::with_capacity(slides.len());
-    let (mut signed, mut copies_missing, mut unchecked) = (0, 0, 0);
+    let (mut signed, mut copies_missing, mut unchecked, mut outdated) = (0, 0, 0, 0);
     let (mut triaged, mut with_case) = (0, 0);
     for s in slides {
         let report = findings(s);
@@ -398,11 +400,14 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
         let copy_slide = review::pair(s, crate::review_sheet::KEY_COPY_SLIDE).unwrap_or_default();
         if !outcome.is_empty() {
             signed += 1;
-            if outcome == "contains_phi" && copy_slide.is_empty() {
+            if outcome == "contains_phi" && !crate::work::has_copy(s) {
                 copies_missing += 1;
             }
         }
-        if crate::review_sheet::blackouts_unchecked(s) {
+        let out_of_date = crate::review_sheet::copy_out_of_date(s);
+        if out_of_date.is_some() {
+            outdated += 1;
+        } else if crate::review_sheet::blackouts_unchecked(s) {
             unchecked += 1;
         }
         let p = |k: &str| review::pair(s, k).unwrap_or_default().to_owned();
@@ -465,6 +470,7 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
             "sign_off_carried": copied.is_some(),
             "copy_made_by": copied.as_ref().and_then(|c| c.made_by.clone()),
             "copy_made_at": copied.as_ref().and_then(|c| c.made_at.clone()),
+            "copy_out_of_date": out_of_date,
         });
         rows.push(row);
     }
@@ -477,6 +483,7 @@ pub fn certificate(slides: &[Slide], phi: &BTreeMap<String, String>) -> Value {
         "not_signed_off": slides.len() - signed,
         "copies_missing": copies_missing,
         "blackouts_unchecked": unchecked,
+        "copies_out_of_date": outdated,
         "triaged": triaged,
         "approved_with_case": with_case,
         "complete": signed == slides.len()
@@ -872,7 +879,7 @@ mod tests {
                 .contains("suggestions_overruled,case_approval,")
         );
         assert!(
-            csv.lines().nth(1).unwrap().ends_with(",1,1,true,false,,"),
+            csv.lines().nth(1).unwrap().ends_with(",1,1,true,false,,,"),
             "{csv}"
         );
     }

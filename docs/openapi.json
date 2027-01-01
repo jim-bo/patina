@@ -20254,6 +20254,11 @@
             "description": "Slides still waiting for automatic steps (the PHI check in a PHI\nreview).",
             "minimum": 0
           },
+          "unchecked": {
+            "type": "integer",
+            "description": "Slides never checked for PHI that are the person's to check\n([`SlideRow::unchecked`]); not among `waiting`.",
+            "minimum": 0
+          },
           "sent_back": {
             "type": "integer",
             "description": "Slides a second checker sent back to the person.",
@@ -22344,6 +22349,13 @@
             },
             "description": "Slides with agent findings to review or questions to answer\n([`notes_items`])."
           },
+          "unchecked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Unchecked"
+            },
+            "description": "Slides of a desktop library's PHI reviews that nobody has checked\nfor PHI, by project ([`unchecked`])."
+          },
           "mentions": {
             "type": "array",
             "items": {
@@ -23180,6 +23192,7 @@
         "enum": [
           "contains_phi",
           "original",
+          "out_of_date_copy",
           "flagged",
           "blackouts_unchecked",
           "not_checked",
@@ -23222,7 +23235,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PhiStanding",
-                "description": "Where the slide stands, from this status and from what its check and\nits review say: what slide lists show. Only a server's list has it."
+                "description": "Where the slide stands, from this status and from what its check and\nits review say: what slide lists show."
               },
               {
                 "type": "null"
@@ -25561,6 +25574,10 @@
             "type": "boolean",
             "description": "Checked under older PHI rules and not signed off: the stage is\n`check`, but unlike a slide waiting for its first check it is the\nreviewer's to check again (Check again on the sheet)."
           },
+          "unchecked": {
+            "type": "boolean",
+            "description": "Never checked for PHI, and nothing will check it by itself: a file in\na desktop library, the reviewer's to check (Check for PHI on the\nsheet). The stage is `check`."
+          },
           "tier": {
             "oneOf": [
               {
@@ -26540,6 +26557,37 @@
           },
           "deleted_at": {
             "type": "string"
+          }
+        }
+      },
+      "Unchecked": {
+        "type": "object",
+        "description": "A project's slides that nobody has checked for PHI.",
+        "required": [
+          "project",
+          "project_name",
+          "files"
+        ],
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of those that are files, which the desktop app can check."
+          },
+          "streamed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ids of those streamed from elsewhere, which it can't."
           }
         }
       },

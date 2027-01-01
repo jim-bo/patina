@@ -1886,4 +1886,49 @@ fn catalog_library_add_names_project_and_keeps_choice() {
         0,
         "adding to the slide library must not touch the open project: {separate}"
     );
+
+    // #1130: with the open project chosen and then closed, Add to goes back
+    // to the library and says so, until something is chosen there.
+    let gone = "Separate study is no longer open, so Add to went back";
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+        .click();
+    h.run_steps(4);
+    h.get_by_label("Open project: Separate study (This computer)")
+        .click();
+    h.run_steps(4);
+    assert!(h.query_by_label_contains(gone).is_none());
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(add_to(&h), "Slide library on this computer");
+    assert!(h.query_by_label_contains(gone).is_some());
+    if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR") {
+        h.render()
+            .unwrap()
+            .save(std::path::Path::new(&out).join("catalog-target-gone.png"))
+            .unwrap();
+    }
+    // Open again, it is the choice again.
+    run(&mut h, "project.open", json!({"path": "Separate study"}));
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert_eq!(add_to(&h), "Open project: Separate study (This computer)");
+    assert!(h.query_by_label_contains(gone).is_none());
+    // The library chosen by hand: nothing to explain.
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+    run(&mut h, "catalog.browse", json!({"id": "camelyon16"}));
+    h.run_steps(6);
+    assert!(h.query_by_label_contains(gone).is_some());
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Add to")
+        .click();
+    h.run_steps(4);
+    h.query_all_by_label("Slide library on this computer")
+        .last()
+        .expect("Slide library choice in popup")
+        .click();
+    h.run_steps(4);
+    assert!(h.query_by_label_contains(gone).is_none());
 }

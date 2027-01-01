@@ -341,7 +341,10 @@ impl State {
         };
         let thread = std::thread::Builder::new()
             .name("anatomy".into())
-            .spawn(work)
+            .spawn(move || {
+                let _work = crate::awake::working();
+                work()
+            })
             .map_err(|e| e.to_string())?;
         self.anatomy.run = Some(Run {
             progress,

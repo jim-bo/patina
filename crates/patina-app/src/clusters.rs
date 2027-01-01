@@ -229,7 +229,7 @@ impl Clusters {
                 }
                 let (tx, rx) = channel();
                 let ctx = ctx.clone();
-                std::thread::spawn(move || {
+                crate::awake::spawn(move || {
                     let program = std::env::current_exe().ok();
                     let r = c.test(program.as_deref(), &AtomicBool::new(false));
                     let _ = tx.send(r.map_err(|e| e.to_string()));

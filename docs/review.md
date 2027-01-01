@@ -78,8 +78,9 @@ drop the label and redact 1 region."
   **To review**, its PHI status to `flagged`, until someone signs it off again;
   "sign off slides with nothing found" leaves it out. `review.withdrawn` and the
   sheet keep who signed it off, who withdrew that, when and why. A
-  de-identified copy already made stays in the project: don't share it until the
-  slide is signed off again. A copy nobody signed off itself has nothing to
+  de-identified copy already made stays in the project, marked **out of date,
+  don't share** ([below](#out-of-date-copies)): make another once the slide is
+  signed off again. A copy nobody signed off itself has nothing to
   withdraw. Undo doesn't take back a sign-off: right after one it says how to
   withdraw it, and changes nothing else.
 - **Send for a second look** records the decision `unsure` with the note
@@ -234,7 +235,7 @@ leaves the original as it is:
   case at the second-check stage (in that person's My work) and the
   [certificate](phi.md) is not complete. Sent back, it is its maker's again:
   change the boxes on the original, make another copy and remove the old
-  one.
+  one, which is marked [out of date](#out-of-date-copies).
 - **Other images of the same slide**: when something is to be blacked out,
   the sheet names the case's other slides with nothing marked, since a region
   image cut from the slide can show the same writing. The copy's result lists
@@ -257,6 +258,16 @@ leaves the original as it is:
   the certificate, `sign_off_carried` marks such a copy, `signed_by` is the
   original's signer, and `copy_made_by` made the copy. A copy made before this
   was kept says that it is not recorded.
+- <a id="out-of-date-copies"></a>**A copy that should no longer be shared says
+  so.** Two things make one out of date: a newer copy of the same slide, and the
+  end of the sign-off it was made from (withdrawn, an answer changed, or its
+  second check sent back). Its card, its row in the slide list and its sheet
+  then say **out of date, don't share** and why, and it keeps saying so once
+  there is a newer copy. It waits for nobody: no second check, no row in My work.
+  The pair is `review.copy_out_of_date` (`replaced` or `sign_off_ended`), and
+  `phi.status` has `out_of_date_copy` under `standing`. The file itself stays
+  where it was made, and any copy of it already sent out is unchanged. Copies
+  that were replaced before Patina kept this can't be told apart.
 
 Copies go in a `deidentified` folder beside the library (or project file),
 and on a server in `deidentified/<project>` under its data folder (or

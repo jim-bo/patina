@@ -40,6 +40,11 @@ share one command registry, so a command added there shows up everywhere.
   SCN, BIF, CZI, VSI, DICOM and more), OME-Zarr folders, and TIFF (as an
   alternative to Preview). Double-click, Open With, or drop them on the
   Dock icon.
+- **Work goes on behind other windows.** macOS slows down an app that can't be
+  seen. While something you started is still running (a PHI check, cells being
+  found, a slide or dataset being read), Patina asks it not to, so it takes no
+  longer with the window hidden or the screen locked. The Mac may still go to
+  sleep by itself.
 - **Window.** Its size and position come back as they were left.
 - **Settings** (⌘,): the overview's visibility and corner.
 
