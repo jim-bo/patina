@@ -80,7 +80,7 @@ pub fn prepare(
     let image = match modality {
         Modality::Brightfield => {
             let rgb = read_region(source, 0.0, 0.0, w, h, downsample, Bands::All, 255.0)?;
-            od_image(&rgb.data, rgb.channels, w, h)
+            brightfield_slide(&rgb.data, rgb.channels, w, h)
         }
         Modality::Fluorescence { channel } => {
             let ch = [channel];
@@ -123,6 +123,175 @@ pub fn od_image(rgb: &[f32], channels: usize, w: usize, h: usize) -> Gray {
     let hi = g.percentile(95.0, None);
     g.rescale(0.0, hi);
     g
+}
+
+/// Whole-slide brightfield OD image: like [`od_image`], but first masks out
+/// dark achromatic slide artefacts (scanner borders touching the image edge,
+/// black scan stripes, and dark neutral fiducials or ink) so they cannot
+/// saturate the 95th-percentile rescale or swallow pale tissue in Otsu's
+/// threshold, and subtracts the slide's glass white-point baseline.
+pub fn brightfield_slide(rgb: &[f32], channels: usize, w: usize, h: usize) -> Gray {
+    let n_px = w * h;
+    let n = channels.clamp(1, 3);
+    if n_px == 0 {
+        return Gray::new(w, h, 0.0);
+    }
+
+    let mut nodata = vec![false; n_px];
+    let mut bdr_cand = vec![false; n_px];
+    let mut dark_neut = vec![false; n_px];
+    let check_chroma = n >= 3;
+
+    for idx in 0..n_px {
+        let base = idx * channels;
+        let slice = &rgb[base..base + n];
+        if slice.iter().all(|v| *v <= NO_DATA) {
+            nodata[idx] = true;
+            bdr_cand[idx] = true;
+            continue;
+        }
+        if check_chroma {
+            let (r, g, b) = (slice[0], slice[1], slice[2]);
+            let mean = (r + g + b) / 3.0;
+            let chroma = r.max(g).max(b) - r.min(g).min(b);
+            if (mean < 185.0 && chroma < 22.0) || (mean < 212.0 && chroma < 12.0) {
+                bdr_cand[idx] = true;
+            }
+            let dark_neutral = mean < 85.0 && chroma < 25.0;
+            // Vivid royal-blue or pure-green felt-tip pen marks on glass.
+            let blue_pen = b - r > 60.0 && b - g > 40.0 && r < 90.0;
+            let green_pen = g - r > 30.0 && g - b > 30.0;
+            if dark_neutral || blue_pen || green_pen {
+                dark_neut[idx] = true;
+            }
+        }
+    }
+
+    // Flood-fill 8-connected neutral dark/grey components touching the 2-pixel
+    // slide frame. Only mask a component if it is under 25% of the slide so a
+    // genuinely greyscale tissue mass reaching the edge is never discarded.
+    let mut bdr_mask = vec![false; n_px];
+    if check_chroma && w >= 4 && h >= 4 {
+        let mut visited = vec![false; n_px];
+        let mut stack = Vec::new();
+        let mut comp = Vec::new();
+        let max_comp = n_px / 4;
+        for y in 0..h {
+            for x in 0..w {
+                if x >= 2 && x + 2 < w && y >= 2 && y + 2 < h {
+                    continue;
+                }
+                let start = y * w + x;
+                if !bdr_cand[start] || visited[start] {
+                    continue;
+                }
+                visited[start] = true;
+                stack.clear();
+                comp.clear();
+                stack.push((x, y));
+                while let Some((cx, cy)) = stack.pop() {
+                    let ci = cy * w + cx;
+                    comp.push(ci);
+                    let x0 = cx.saturating_sub(1);
+                    let x1 = (cx + 1).min(w - 1);
+                    let y0 = cy.saturating_sub(1);
+                    let y1 = (cy + 1).min(h - 1);
+                    for ny in y0..=y1 {
+                        for nx in x0..=x1 {
+                            let ni = ny * w + nx;
+                            if bdr_cand[ni] && !visited[ni] {
+                                visited[ni] = true;
+                                stack.push((nx, ny));
+                            }
+                        }
+                    }
+                }
+                if comp.len() <= max_comp {
+                    for &ci in &comp {
+                        bdr_mask[ci] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Dilate border artefact mask by 2 px (suppressing anti-aliased rims along
+    // scanner frames) and interior dark-neutral mask by 1 px.
+    let bdr_dil = dilate_mask(&bdr_mask, w, h, 2);
+    let dn_dil = dilate_mask(&dark_neut, w, h, 1);
+
+    let mut artefact = vec![false; n_px];
+    let mut valid_count = 0usize;
+    for i in 0..n_px {
+        artefact[i] = nodata[i] || bdr_dil[i] || dn_dil[i];
+        if !artefact[i] {
+            valid_count += 1;
+        }
+    }
+    // Safety guard: if an unusual slide has >50% flagged as dark neutral, fall
+    // back to NO_DATA only.
+    if valid_count * 2 < n_px {
+        artefact.copy_from_slice(&nodata);
+    }
+
+    let eps = f32::EPSILON;
+    let mut g = Gray::from_fn(w, h, |x, y| {
+        let idx = y * w + x;
+        if artefact[idx] {
+            return 0.0;
+        }
+        let i = idx * channels;
+        let s: f32 = (0..n)
+            .map(|c| -((rgb[i + c] / 255.0).clamp(0.0, 1.0) + eps).log10())
+            .sum();
+        s / n as f32
+    });
+
+    let valid: Vec<bool> = artefact.iter().map(|a| !*a).collect();
+    // Estimate glass white-point OD when at least 5% of valid pixels are bright
+    // blank glass (OD < 0.08, i.e. mean RGB >= ~212).
+    let p5 = g.percentile(5.0, Some(&valid));
+    let lo = if p5 < 0.08 { p5 } else { 0.0 };
+    let hi = g.percentile(95.0, Some(&valid));
+    g.rescale(lo, hi);
+    for (v, &a) in g.data.iter_mut().zip(&artefact) {
+        if a {
+            *v = 0.0;
+        }
+    }
+    g
+}
+
+fn dilate_mask(mask: &[bool], w: usize, h: usize, radius: usize) -> Vec<bool> {
+    if radius == 0 || !mask.iter().any(|&v| v) {
+        return mask.to_vec();
+    }
+    let mut tmp = vec![false; w * h];
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            if mask[row + x] {
+                let x0 = x.saturating_sub(radius);
+                let x1 = (x + radius).min(w - 1);
+                for nx in x0..=x1 {
+                    tmp[row + nx] = true;
+                }
+            }
+        }
+    }
+    let mut out = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            if tmp[y * w + x] {
+                let y0 = y.saturating_sub(radius);
+                let y1 = (y + radius).min(h - 1);
+                for ny in y0..=y1 {
+                    out[ny * w + x] = true;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// VALIS's `ChannelGetter` with adaptive equalisation: rescale between
@@ -333,5 +502,120 @@ mod tests {
         let rgb = [255.0, 255.0, 255.0, 120.0, 60.0, 160.0];
         let g = od_image(&rgb, 3, 2, 1);
         assert!(g.data[0] < 0.01 && g.data[1] > 0.9);
+    }
+
+    #[test]
+    fn brightfield_slide_ignores_dark_scanner_border_and_keeps_pale_tissue() {
+        let (w, h) = (120, 80);
+        // Slightly off-white scanner glass (236, 236, 236).
+        let mut rgb = vec![236.0f32; w * h * 3];
+        // Dark grey scanner border bar on left and right edges (~7% of slide),
+        // above NO_DATA=6 so naive od_image would saturate on it.
+        for y in 0..h {
+            for x in 0..4 {
+                for bx in [x, w - 1 - x] {
+                    let i = (y * w + bx) * 3;
+                    rgb[i] = 18.0;
+                    rgb[i + 1] = 20.0;
+                    rgb[i + 2] = 19.0;
+                }
+            }
+        }
+        // Pale IHC tissue disc in the middle (~16% of slide).
+        let mut tissue_px = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                let dx = x as f32 - 60.0;
+                let dy = y as f32 - 40.0;
+                if dx * dx + dy * dy <= 20.0 * 20.0 {
+                    let i = (y * w + x) * 3;
+                    rgb[i] = 212.0;
+                    rgb[i + 1] = 210.0;
+                    rgb[i + 2] = 218.0;
+                    tissue_px.push(y * w + x);
+                }
+            }
+        }
+        // Naive od_image gets swamped by the dark border.
+        let naive_mask = tissue_mask(&od_image(&rgb, 3, w, h));
+        let naive_tissue_hit = tissue_px.iter().filter(|&&i| naive_mask[i]).count();
+        assert!(
+            naive_tissue_hit * 10 < tissue_px.len(),
+            "expected naive od_image to miss pale tissue ({naive_tissue_hit}/{})",
+            tissue_px.len()
+        );
+
+        // brightfield_slide masks the dark border and recovers the pale tissue.
+        let clean = brightfield_slide(&rgb, 3, w, h);
+        let mask = tissue_mask(&clean);
+        let tissue_hit = tissue_px.iter().filter(|&&i| mask[i]).count();
+        let border_hit = (0..h)
+            .flat_map(|y| [y * w, y * w + 1, y * w + w - 2, y * w + w - 1])
+            .filter(|&i| mask[i])
+            .count();
+        assert!(
+            tissue_hit * 10 >= tissue_px.len() * 8,
+            "expected brightfield_slide to recover pale tissue ({tissue_hit}/{})",
+            tissue_px.len()
+        );
+        assert_eq!(border_hit, 0, "dark scanner border should not be in mask");
+    }
+
+    #[test]
+    fn brightfield_slide_suppresses_fiducials_and_blue_pen_while_keeping_stain() {
+        let (w, h) = (100, 80);
+        let mut rgb = vec![240.0f32; w * h * 3];
+        // Black fiducial '+' in upper-left glass.
+        for d in 10..20 {
+            for &(x, y) in &[(d, 15), (15, d)] {
+                let i = (y * w + x) * 3;
+                rgb[i] = 22.0;
+                rgb[i + 1] = 24.0;
+                rgb[i + 2] = 23.0;
+            }
+        }
+        // Royal-blue felt-tip pen mark in lower-left glass.
+        for y in 55..65 {
+            for x in 10..25 {
+                let i = (y * w + x) * 3;
+                rgb[i] = 30.0;
+                rgb[i + 1] = 80.0;
+                rgb[i + 2] = 180.0;
+            }
+        }
+        // Real brown DAB tissue patch in the centre-right.
+        for y in 25..55 {
+            for x in 50..80 {
+                let i = (y * w + x) * 3;
+                rgb[i] = 165.0;
+                rgb[i + 1] = 130.0;
+                rgb[i + 2] = 105.0;
+            }
+        }
+        let g = brightfield_slide(&rgb, 3, w, h);
+        assert_eq!(g.get(15, 15), 0.0, "dark fiducial should be zeroed");
+        assert_eq!(g.get(15, 60), 0.0, "blue pen mark should be zeroed");
+        assert!(g.get(65, 40) > 0.8, "DAB tissue should stay bright");
+    }
+
+    #[test]
+    fn brightfield_slide_guard_preserves_monochrome_tissue_at_edge() {
+        let (w, h) = (80, 60);
+        // Entire slide is mid-grey monochrome tissue touching every edge.
+        let mut rgb = vec![140.0f32; w * h * 3];
+        // Add a brighter region so OD has non-zero range.
+        for y in 15..45 {
+            for x in 20..60 {
+                let i = (y * w + x) * 3;
+                rgb[i] = 110.0;
+                rgb[i + 1] = 110.0;
+                rgb[i + 2] = 110.0;
+            }
+        }
+        let g = brightfield_slide(&rgb, 3, w, h);
+        assert!(
+            g.get(40, 30) > 0.8,
+            "monochrome tissue touching border must not be wiped out"
+        );
     }
 }

@@ -16,6 +16,7 @@
 //! pixels of the **fixed** slide (see [`patina_types::Transform`]).
 
 pub mod bend;
+pub mod coarse;
 pub mod features;
 pub mod fit;
 pub mod gray;
@@ -345,21 +346,139 @@ pub fn register_with(
     let dst: Vec<Vec2> = pairs.iter().map(|(_, j)| kf[*j].pos).collect();
     let model = opts.method.model();
     let fitted = fit::ransac(model, &src, &dst, opts.ransac_px, 4000, opts.seed);
-    let (a_proc, inliers) = match fitted {
-        Some((a, inl)) if inl.iter().filter(|f| **f).count() >= 8 => (a, inl),
+    let best_raw_inliers = fitted
+        .as_ref()
+        .map_or(0, |(_, inl)| inl.iter().filter(|f| **f).count());
+    let mut used_coarse_match = false;
+    let (a_proc, inliers, coarse_cands, mut pairs_count, mut fallback_inlier_pairs) = match fitted {
+        Some((a, inl)) if best_raw_inliers >= 8 => (a, inl, Vec::new(), pairs.len(), Vec::new()),
         _ => {
-            notes.push(format!(
-                "too few reliable feature matches ({} of {}); fell back to matching tissue \
-                 centres and principal axes, which is only a rough guess",
-                fitted
-                    .as_ref()
-                    .map_or(0, |(_, inl)| inl.iter().filter(|f| **f).count()),
-                pairs.len()
-            ));
-            (moments_fit(&f, &m), vec![false; src.len()])
+            let cands = coarse::search(&f, &m);
+            // Retry feature matching on CLAHE-equalised images with fixed
+            // orientation once each coarse candidate removes the global
+            // rotation: cross-stain contrast differences often scramble the
+            // per-keypoint intensity-centroid angle even when architecture
+            // matches cleanly.
+            struct Recovered {
+                affine: Affine,
+                inliers: Vec<(Vec2, Vec2)>,
+                matches: usize,
+            }
+            let mut recovered: Option<Recovered> = None;
+            if !cands.is_empty() {
+                let f_eq = preprocess::clahe(&f.image, 8, 0.01);
+                let det_upright = features::DetectOptions {
+                    oriented: false,
+                    ..det
+                };
+                let kf_eq = features::detect(&f_eq, Some(&f.mask), det_upright);
+                for cand in &cands {
+                    let Some(inv_c) = invert(&cand.affine) else {
+                        continue;
+                    };
+                    let m_rot = m.image.warp(f.image.width, f.image.height, 0.0, |x, y| {
+                        let p = apply(&inv_c, Vec2::new(x, y));
+                        (p.x, p.y)
+                    });
+                    let m_rot_mask: Vec<bool> = (0..f.image.height)
+                        .flat_map(|y| {
+                            let inv = inv_c;
+                            let m_ref = &m;
+                            (0..f.image.width).map(move |x| {
+                                let p = apply(&inv, Vec2::new(x as f64, y as f64));
+                                let (ix, iy) = (p.x.round() as i64, p.y.round() as i64);
+                                ix >= 0
+                                    && iy >= 0
+                                    && (ix as usize) < m_ref.image.width
+                                    && (iy as usize) < m_ref.image.height
+                                    && m_ref.mask[iy as usize * m_ref.image.width + ix as usize]
+                            })
+                        })
+                        .collect();
+                    let m_eq = preprocess::clahe(&m_rot, 8, 0.01);
+                    let km_eq = features::detect(&m_eq, Some(&m_rot_mask), det_upright);
+                    let mpairs = features::match_keypoints(&km_eq, &kf_eq, 0.86);
+                    let msrc: Vec<Vec2> = mpairs.iter().map(|(i, _)| km_eq[*i].pos).collect();
+                    let mdst: Vec<Vec2> = mpairs.iter().map(|(_, j)| kf_eq[*j].pos).collect();
+                    let tol = (opts.ransac_px * 1.375).max(5.5);
+                    if let Some((delta, minl)) =
+                        fit::ransac(model, &msrc, &mdst, tol, 4000, opts.seed)
+                    {
+                        let n_inl = minl.iter().filter(|k| **k).count();
+                        // Delta from coarse alignment must stay tightly
+                        // consistent with the coarse pose and span real tissue.
+                        let d_scale = delta[0].hypot(delta[3]);
+                        let d_ang = delta[3].atan2(delta[0]).abs().to_degrees();
+                        let long = f.image.width.max(f.image.height) as f64;
+                        let fc = Vec2::new(f.image.width as f64 * 0.5, f.image.height as f64 * 0.5);
+                        let moved_fc = apply(&delta, fc);
+                        let d_shift = (moved_fc.x - fc.x).hypot(moved_fc.y - fc.y);
+                        let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+                        let (mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY);
+                        for (pt, &keep) in mdst.iter().zip(&minl) {
+                            if keep {
+                                min_x = min_x.min(pt.x);
+                                max_x = max_x.max(pt.x);
+                                min_y = min_y.min(pt.y);
+                                max_y = max_y.max(pt.y);
+                            }
+                        }
+                        let span = (max_x - min_x).hypot(max_y - min_y);
+                        if n_inl >= 12
+                            && (0.92..=1.09).contains(&d_scale)
+                            && d_ang <= 10.0
+                            && d_shift <= 0.10 * long
+                            && span >= 0.20 * long
+                            && recovered.as_ref().is_none_or(|r| n_inl > r.inliers.len())
+                        {
+                            let combined = compose(&delta, &cand.affine);
+                            let inl_pts: Vec<(Vec2, Vec2)> = msrc
+                                .iter()
+                                .zip(&mdst)
+                                .zip(&minl)
+                                .filter(|(_, k)| **k)
+                                .map(|((s, d), _)| {
+                                    let s_orig = apply(&inv_c, *s);
+                                    (lift(s_orig, m.downsample), lift(*d, f.downsample))
+                                })
+                                .collect();
+                            recovered = Some(Recovered {
+                                affine: combined,
+                                inliers: inl_pts,
+                                matches: mpairs.len(),
+                            });
+                        }
+                    }
+                }
+            }
+            if let Some(rec) = recovered {
+                used_coarse_match = true;
+                (
+                    rec.affine,
+                    vec![false; src.len()],
+                    Vec::new(),
+                    rec.matches,
+                    rec.inliers,
+                )
+            } else {
+                let first = cands
+                    .first()
+                    .map_or_else(|| moments_fit(&f, &m), |c| c.affine);
+                (
+                    first,
+                    vec![false; src.len()],
+                    cands,
+                    pairs.len(),
+                    Vec::new(),
+                )
+            }
         }
     };
-    let n_in = inliers.iter().filter(|f| **f).count();
+    let n_in = if used_coarse_match {
+        fallback_inlier_pairs.len()
+    } else {
+        inliers.iter().filter(|f| **f).count()
+    };
     // Processed moving pixel -> level-0 fixed.
     let to_l0 = |a: &Affine| -> Affine {
         let inv_m =
@@ -370,13 +489,26 @@ pub fn register_with(
 
     // Matched features in level-0 pixels, for the error estimate and as
     // landmarks.
-    let inlier_pairs: Vec<(Vec2, Vec2)> = src
-        .iter()
-        .zip(&dst)
-        .zip(&inliers)
-        .filter(|(_, k)| **k)
-        .map(|((s, d), _)| (lift(*s, m.downsample), lift(*d, f.downsample)))
-        .collect();
+    let inlier_pairs: Vec<(Vec2, Vec2)> = if used_coarse_match {
+        std::mem::take(&mut fallback_inlier_pairs)
+    } else {
+        src.iter()
+            .zip(&dst)
+            .zip(&inliers)
+            .filter(|(_, k)| **k)
+            .map(|((s, d), _)| (lift(*s, m.downsample), lift(*d, f.downsample)))
+            .collect()
+    };
+    if used_coarse_match {
+        notes.push(format!(
+            "initial feature matching found too few pairs ({} of {}); matched {} local \
+             features after coarse rotation alignment",
+            best_raw_inliers,
+            pairs.len(),
+            n_in
+        ));
+    }
+    let _ = &mut pairs_count;
     let unit_scale = match (
         fixed.info().microns_per_pixel,
         moving.info().microns_per_pixel,
@@ -422,20 +554,50 @@ pub fn register_with(
     begin(2, "checking the match")?;
     let mut check = check_of(&Transform::affine(rigid_l0))?;
     let places = refine::places(&candidates, &points, vopts.reach(fixed, moving));
-    if opts.refine && n_in > 0 {
+    if n_in > 0 {
+        if opts.refine {
+            begin(3, "fitting it closer")?;
+            let finer = refine::refine(
+                fixed, moving, &rigid_l0, model, &inside, &places, modalities, &vopts,
+            )?;
+            if let Some(finer) = finer {
+                let after = check_of(&Transform::affine(finer))?;
+                if after.worse_than(&check) {
+                    notes.push(
+                        "a finer second fit made the checked tissue patches worse; kept the first"
+                            .into(),
+                    );
+                } else {
+                    (rigid_l0, check) = (finer, after);
+                }
+            }
+        }
+    } else if !coarse_cands.is_empty() {
         begin(3, "fitting it closer")?;
-        let finer = refine::refine(
-            fixed, moving, &rigid_l0, model, &inside, &places, modalities, &vopts,
-        )?;
-        if let Some(finer) = finer {
-            let after = check_of(&Transform::affine(finer))?;
-            if after.worse_than(&check) {
-                notes.push(
-                    "a finer second fit made the checked tissue patches worse; kept the first"
-                        .into(),
-                );
+        for (idx, cand) in coarse_cands.iter().enumerate() {
+            let mut cand_l0 = to_l0(&cand.affine);
+            let mut cand_check = if idx == 0 {
+                check.clone()
             } else {
-                (rigid_l0, check) = (finer, after);
+                check_of(&Transform::affine(cand_l0))?
+            };
+            if opts.refine
+                && cand_check.patches.len() >= 4
+                && let Some(finer) = refine::refine(
+                    fixed, moving, &cand_l0, model, &inside, &places, modalities, &vopts,
+                )?
+            {
+                let after = check_of(&Transform::affine(finer))?;
+                if !after.worse_than(&cand_check) {
+                    (cand_l0, cand_check) = (finer, after);
+                }
+            }
+            if idx == 0 || check.worse_than(&cand_check) {
+                (rigid_l0, check) = (cand_l0, cand_check);
+            }
+            // Stop early if the primary coarse peak already verified cleanly.
+            if check.limit(0.5).is_some() {
+                break;
             }
         }
     }
@@ -469,9 +631,26 @@ pub fn register_with(
     let error = check.limit(0.5);
     let status = match error {
         Some(_) => RegistrationStatus::Verified,
-        None if n_in == 0 => RegistrationStatus::Failed,
+        None if n_in == 0 && check.median().is_none() => RegistrationStatus::Failed,
         None => RegistrationStatus::NotVerified,
     };
+    if n_in == 0 {
+        if status == RegistrationStatus::Failed {
+            notes.push(format!(
+                "too few reliable feature matches ({} of {}); fell back to whole-slide search, \
+                 which did not match enough tissue patches",
+                best_raw_inliers,
+                pairs.len()
+            ));
+        } else {
+            notes.push(format!(
+                "feature matching found too few pairs ({} of {}); aligned by whole-slide \
+                 rotation search and confirmed on tissue patches",
+                best_raw_inliers,
+                pairs.len()
+            ));
+        }
+    }
     let (mut status, mut error, mut error_p90) = (status, error, check.limit(0.9));
     let mut error_before_warp = None;
 
@@ -668,14 +847,23 @@ fn farthest(points: &[Vec2], taken: &[Vec2], n: usize) -> Vec<usize> {
 }
 
 /// Rough fallback: align the weighted centroids and principal axes of the
-/// two processed images (processed moving -> processed fixed).
+/// two processed images inside their tissue masks (processed moving ->
+/// processed fixed).
 fn moments_fit(f: &Prepared, m: &Prepared) -> Affine {
     let moments = |p: &Prepared| {
         let g = &p.image;
+        let use_mask = p.mask.iter().any(|&k| k);
+        let weight = |x: usize, y: usize| {
+            if use_mask && !p.mask[y * g.width + x] {
+                0.0
+            } else {
+                f64::from(g.get(x, y))
+            }
+        };
         let (mut s, mut sx, mut sy) = (0.0, 0.0, 0.0);
         for y in 0..g.height {
             for x in 0..g.width {
-                let v = f64::from(g.get(x, y));
+                let v = weight(x, y);
                 s += v;
                 sx += v * x as f64;
                 sy += v * y as f64;
@@ -685,7 +873,7 @@ fn moments_fit(f: &Prepared, m: &Prepared) -> Affine {
         let (mut xx, mut yy, mut xy) = (0.0, 0.0, 0.0);
         for y in 0..g.height {
             for x in 0..g.width {
-                let v = f64::from(g.get(x, y));
+                let v = weight(x, y);
                 let (dx, dy) = (x as f64 - cx, y as f64 - cy);
                 xx += v * dx * dx;
                 yy += v * dy * dy;

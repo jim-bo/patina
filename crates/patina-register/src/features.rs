@@ -34,6 +34,10 @@ pub struct DetectOptions {
     pub max_keypoints: usize,
     /// Pyramid levels, each `1/sqrt(2)` the size of the last.
     pub levels: usize,
+    /// Rotate each descriptor by the local intensity-centroid angle. Disable
+    /// when the images are already coarsely de-rotated so cross-stain contrast
+    /// differences cannot scramble descriptor orientation.
+    pub oriented: bool,
 }
 
 impl Default for DetectOptions {
@@ -41,6 +45,7 @@ impl Default for DetectOptions {
         Self {
             max_keypoints: 3000,
             levels: 4,
+            oriented: true,
         }
     }
 }
@@ -81,7 +86,11 @@ pub fn detect(img: &Gray, mask: Option<&[bool]>, opts: DetectOptions) -> Vec<Key
         let desc_img = level.blur(2.0);
         let corners = select_corners(&response, per_level, mask.map(|m| (m, img, scale)));
         for (x, y, r) in corners {
-            let angle = orientation(&smooth, x as f64, y as f64);
+            let angle = if opts.oriented {
+                orientation(&smooth, x as f64, y as f64)
+            } else {
+                0.0
+            };
             let desc = describe(&desc_img, x as f64, y as f64, angle, &pat);
             all.push(Keypoint {
                 pos: Vec2::new(
