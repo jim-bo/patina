@@ -66,4 +66,4 @@ pathologist or biologist has checked them.** The panels of six datasets could no
 
 To add a study, write its file and add it to the list in `crates/patina-core/src/gene_sets.rs`. Take the
 genes from the paper, not from memory, and use the words of the
-[pathology guide](../../crates/patina-app/claude-code/patina-pathology-language/SKILL.md).
+[pathology guide](https://github.com/jim-bo/patina/blob/main/crates/patina-app/claude-code/patina-pathology-language/SKILL.md).
