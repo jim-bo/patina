@@ -41,6 +41,7 @@ jobs:
           restore-keys: catalog-locks-
       - run: cargo build --release -p patina-app
       - name: Check every dataset
+        timeout-minutes: 90 # a run that hangs would hold up the next night's
         run: |
           ./target/release/patina catalog \
             check --locks catalog-locks --report health.md --json health.json --tries 4
