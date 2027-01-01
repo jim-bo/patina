@@ -6,6 +6,10 @@ paper = "Jeong et al. 2026"
 url = "https://doi.org/10.1038/s41586-026-10214-2"
 tissue = "ependymoma"
 
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-ependymoma-pfa"
+
 [[sets]]
 name = "Tumour cell states"
 genes = ["CENPF", "NRXN3", "DNAH9"]

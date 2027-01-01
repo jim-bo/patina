@@ -1,0 +1,15 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Grossmann et al. 2024"
+url = "https://doi.org/10.1158/2159-8290.CD-24-0046"
+tissue = "neuroblastoma"
+
+[[also]]
+dataset = "xenium-neuroblastoma"
+
+[[sets]]
+name = "Neuroblastoma, Schwann and adrenal cells"
+genes = ["PHOX2B", "TH", "MPZ", "PLP1", "CYP11A1"]
+needs = [["PHOX2B", "TH"], ["MPZ", "PLP1"], ["CYP11A1"]]
+about = "Neuroendocrine cells, the tumour among them (PHOX2B, TH), Schwann cells (MPZ, PLP1) and the adrenal cortex (CYP11A1)"

@@ -6,6 +6,13 @@ paper = "Yu et al. 2026"
 url = "https://doi.org/10.1158/2159-8290.cd-26-0099"
 tissue = "bladder cancer"
 
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-bladder-dutreneo"
+
+[[also]]
+dataset = "xenium-bladder-neoadjuvant"
+
 [[sets]]
 name = "Luminal and basal tumour cells"
 genes = ["GATA3", "FOXA1", "UPK2", "EGFR", "TP63"]

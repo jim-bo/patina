@@ -1,0 +1,27 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Henry et al. 2018"
+url = "https://doi.org/10.1016/j.celrep.2018.11.086"
+tissue = "the normal prostate"
+
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Prostate cancer (FFPE), 6.5 mm",
+]
+
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Prostate adenocarcinoma, Prime 5K",
+]
+
+[[also]]
+dataset = "xenium-prostate-biopsies"
+
+[[sets]]
+name = "Epithelial cells of the prostate"
+genes = ["KLK3", "KRT14", "KRT5", "SCGB1A1", "KRT13"]
+needs = [["KLK3"], ["KRT14", "KRT5"]]
+about = "Luminal cells (KLK3), basal cells (KRT14, KRT5), club cells (SCGB1A1) and hillock cells (KRT13) of prostates without cancer. Hillock cells have KRT5 too, and prostate cancer cells usually have KLK3"

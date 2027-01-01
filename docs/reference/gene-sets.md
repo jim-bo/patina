@@ -8,7 +8,8 @@ from a published study. It does for a spatial run what a channel group does for 
 ## Where the files are
 
 `catalog/gene-sets/<dataset>.toml` holds the sets of one dataset's paper. They are built into
-Patina, so a new one reaches people with the next release or deploy. **Merging a change to a file
+Patina. `paper-<name>.toml` holds those of a paper whose own data is not in the catalog, for cancers that had no set.
+A new file reaches people with the next release or deploy. **Merging a change to a file
 is how it is approved.**
 
 ## The format
@@ -31,6 +32,8 @@ needs = [["CD14", "CD163"], ["P2RY12", "TMEM119", "CX3CR1"]]
 about = "Macrophages (CD14, CD163) and microglia (P2RY12, TMEM119, CX3CR1)"
 ```
 
+- `dataset` is left out in a `paper-` file. Its `also` says which runs the sets are for.
+- `also` without `slides` means every run of that dataset.
 - `slides`, at the top, names the runs that are the paper's own when not all of the dataset's are.
 - `genes` are in the order of their colours: pink, yellow, blue, green, orange. A gene that the panel lacks
   takes no colour.
@@ -65,6 +68,12 @@ pathologist or biologist has checked them.** The panels of six datasets could no
 (`xenium-gbm-space`, `xenium-glioma-matrisome`, `xenium-hnscc-bintrafusp`, `xenium-medulloblastoma-nodular`,
 `xenium-tnbc-stroma`, `xenium-gbm-niches`), nor those of `xenium-breast-xen-spat` and
 `xenium-oropharynx-hpv`, so their sets may turn out smaller.
+
+For cancers whose datasets have no paper, or one that names no fitting genes, an agent searched other published
+papers and took the genes from their text in the same way: prostate, liver and kidney cancer, melanoma, neuroblastoma,
+small cell lung cancer and bone marrow. Some of them studied tissue without cancer, and the heading says so. Where a gene is
+well known from another kind of cell too, the set says so, which is not from the paper. None of the papers
+searched had a set for cervical cancer.
 
 To add a study, write its file and add it to the list in `crates/patina-core/src/gene_sets.rs`. Take the
 genes from the paper, not from memory, and use the words of the

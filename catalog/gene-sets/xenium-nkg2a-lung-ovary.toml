@@ -23,6 +23,9 @@ slides = [
     "Ovarian cancer, 3' poly-A (fresh frozen), 6.5 mm",
 ]
 
+[[also]]
+dataset = "xenium-ovarian-olaparib-tremelimumab"
+
 [[sets]]
 name = "NK1 cells: cytotoxic"
 genes = ["FCGR3A", "CX3CR1", "GZMB", "PRF1", "NKG7"]

@@ -1,0 +1,42 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Bandyopadhyay et al. 2024"
+url = "https://doi.org/10.1016/j.cell.2024.04.013"
+tissue = "normal bone marrow"
+
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Acute lymphoid leukaemia",
+]
+
+[[also]]
+dataset = "xenium-aml-marrow-tma"
+
+[[also]]
+dataset = "xenium-mds-marrow"
+
+[[also]]
+dataset = "xenium-myeloma-evolution"
+
+[[also]]
+dataset = "xenium-myeloma-trephines"
+
+[[also]]
+dataset = "xenium-myeloma-after-cart"
+
+[[also]]
+dataset = "xenium-myeloma-belantamab"
+
+[[sets]]
+name = "Vessels and stroma of the marrow"
+genes = ["ACTA2", "PECAM1", "CDH5", "CXCL12", "PDGFRA"]
+needs = [["ACTA2"], ["PECAM1", "CDH5"], ["CXCL12", "PDGFRA"]]
+about = "Smooth muscle of vessels (ACTA2), endothelial cells (PECAM1, CDH5) and mesenchymal stromal cells (CXCL12, PDGFRA)"
+
+[[sets]]
+name = "Stem cells and stroma"
+genes = ["SPINK2", "CD34", "CXCL12"]
+needs = [["SPINK2", "CD34"], ["CXCL12"]]
+about = "The most primitive stem cells (SPINK2), stem and progenitor cells (CD34) and the stromal cells that support them (CXCL12). Cells of blood vessels have CD34 too"

@@ -14,6 +14,9 @@ slides = [
     "Primary dermal melanoma, Prime 5K",
 ]
 
+[[also]]
+dataset = "xenium-melanoma-electrochemotherapy"
+
 [[sets]]
 name = "T cell chemokines"
 genes = ["CXCL9", "CXCL10", "CXCL11", "CXCL13"]

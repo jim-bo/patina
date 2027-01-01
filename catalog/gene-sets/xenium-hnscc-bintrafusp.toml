@@ -6,6 +6,19 @@ paper = "Hoffmann et al. 2026"
 url = "https://doi.org/10.1172/jci198718"
 tissue = "head and neck cancer"
 
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-hnscc-tcr"
+
+[[also]]
+dataset = "xenium-larynx-hypopharynx-arrays"
+
+[[also]]
+dataset = "xenium-open-st-hnscc"
+
+[[also]]
+dataset = "xenium-oropharynx-hpv"
+
 [[sets]]
 name = "Activated fibroblasts"
 genes = ["LRRC15", "CTHRC1", "COL11A1", "MMP11"]
