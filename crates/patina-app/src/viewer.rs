@@ -1274,6 +1274,9 @@ pub(crate) struct State {
     /// The Xenium run that the open slide is of, looked up once a slide.
     #[cfg(not(target_arch = "wasm32"))]
     xenium_run: Option<(crate::trident::Key, Option<patina_analysis::xenium::Folder>)>,
+    /// The dataset and the run that the open slide is, looked up once a slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    catalog_run: Option<(crate::trident::Key, Option<(String, String)>)>,
     /// The Visium HD run beside the open H&E slide, looked up once a slide.
     #[cfg(not(target_arch = "wasm32"))]
     visium_hd_run: Option<(
@@ -6224,6 +6227,28 @@ impl Viewer for State {
             .map_err(|e| format!("Could not read the counts of this gene: {e}"))
     }
 
+    fn catalog_run(&mut self) -> Option<(String, String)> {
+        // A project that shows a dataset of the catalog has its name, with
+        // the version after a dot when there are several.
+        if let Some(p) = &self.project
+            && let Some(dataset) = p.id.as_str().strip_prefix("catalog.")
+        {
+            let dataset = dataset.split('.').next().unwrap_or(dataset).to_owned();
+            return Some((dataset, self.open_slide_name()?));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let key = self.slide_key()?;
+            if self.catalog_run.as_ref().map(|r| &r.0) != Some(&key) {
+                let run = patina_catalog::run_dataset(std::path::Path::new(&key.0));
+                self.catalog_run = Some((key, run));
+            }
+            self.catalog_run.as_ref()?.1.clone()
+        }
+        #[cfg(target_arch = "wasm32")]
+        None
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn transcripts(&mut self, args: &Value) -> Result<Value, String> {
         if self.has_visium_hd_cells() && self.run_of_slide().is_none() {
@@ -8076,6 +8101,8 @@ impl ViewerApp {
                 ask_visium_hd: false,
                 #[cfg(not(target_arch = "wasm32"))]
                 xenium_run: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                catalog_run: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 visium_hd_run: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -12425,8 +12452,12 @@ impl ViewerApp {
         #[cfg(target_arch = "wasm32")]
         let transcripts = None;
         let compared = st.compared().cloned();
+        let genes = st.slide.as_ref().and_then(|s| s.detections.genes());
+        let run = genes.is_some();
+        let run = run.then(|| st.catalog_run()).flatten();
         let Some(s) = &mut st.slide else { return };
         let coloring = crate::genes::Coloring {
+            run,
             by: s.detections.colored_by().map(|b| b.0.clone()),
             genes: s.detections.genes().cloned(),
             columns: s.detections.columns().to_vec(),

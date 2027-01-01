@@ -1,0 +1,30 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-lung-breast-chuv"
+paper = "Bilous et al. 2026"
+url = "https://doi.org/10.1038/s41592-026-03089-8"
+tissue = "lung cancer"
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Lung cancer",
+    "Lung cancer, preview panel",
+    "Lung cancer, cell segmentation stains",
+    "Lung cancer, immuno-oncology panel",
+    "Lung adenocarcinoma",
+    "Lung adenocarcinoma, Prime 5K",
+]
+
+[[sets]]
+name = "Tumour cells and CD8 T cells"
+genes = ["EPCAM", "KRT7", "MUC1", "CD8A"]
+needs = [["EPCAM", "KRT7", "MUC1"], ["CD8A"]]
+about = "Tumour genes (EPCAM, KRT7, MUC1) and the gene of CD8. Cells with both can be a sign of transcripts from a neighbour"
+
+[[sets]]
+name = "Exhausted T cells"
+genes = ["HAVCR2", "CTLA4", "PDCD1", "LAG3", "CXCL13"]
+about = "Genes of exhausted T cells. They were higher in T cells near tumour cells"

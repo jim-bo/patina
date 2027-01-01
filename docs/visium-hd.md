@@ -113,5 +113,7 @@ no counts.
 - On a [server](server.md), the cells and the genes you coloured by are kept, but not the
   counts of the other genes. Read the run again to choose another.
 
-Agents do all of this with `file.open-visium-hd`, `genes.list` and `detections.color-by`
+[Gene sets from papers](xenium.md#gene-sets-from-papers) work here too.
+
+Agents do all of this with `file.open-visium-hd`, `genes.list`, `genes.sets` and `detections.color-by`
 ([commands](commands.md)).

@@ -1,0 +1,18 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-brain-csf"
+paper = "Nieto et al. 2026"
+url = "https://doi.org/10.1016/j.xcrm.2026.102651"
+tissue = "brain lesions"
+
+[[sets]]
+name = "Lymphoid and plasma cells"
+genes = ["CD3E", "CD8A", "CD79A", "MZB1", "NKG7"]
+needs = [["CD3E", "CD8A", "CD79A", "NKG7"], ["MZB1"]]
+about = "T cells, CD8 T cells, B cells, plasma cells and NK cells"
+
+[[sets]]
+name = "Myeloid cells"
+genes = ["CD14", "CD68", "VCAN", "CD1C"]
+about = "Macrophages (CD14, CD68), monocytes (VCAN) and dendritic cells (CD1C)"

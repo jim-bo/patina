@@ -34,9 +34,16 @@ const check = (ok, msg) => {
 // ---- the prepared runs ----
 const packs = RUNS ? resolve(RUNS) : mkdtempSync(join(tmpdir(), "patina-xenium-"));
 if (!RUNS) {
-  const uri = "https://made-up.example.org/run_outs.zip#{experiment.xenium,cells.parquet}";
-  const made = JSON.parse(execFileSync(bin, ["pack-tiles", "--files", "--out", packs], { input: `${resolve("crates/patina-analysis/tests/fixtures/xenium-run")}\t${uri}\n` }));
-  if (made.error) throw new Error(made.error);
+  const fixtures = resolve("crates/patina-analysis/tests/fixtures");
+  // The same cells with genes of glioma, for the gene sets.
+  const glioma = join(mkdtempSync(join(tmpdir(), "patina-xenium-glioma-")), "run");
+  cpSync(join(fixtures, "xenium-run"), glioma, { recursive: true, filter: (f) => !f.endsWith(".h5") });
+  cpSync(join(fixtures, "xenium-genes"), glioma, { recursive: true });
+  for (const [run, name] of [[join(fixtures, "xenium-run"), "run"], [glioma, "glioma"]]) {
+    const uri = `https://made-up.example.org/${name}_outs.zip#{experiment.xenium,cells.parquet}`;
+    const made = JSON.parse(execFileSync(bin, ["pack-tiles", "--files", "--out", packs], { input: `${run}\t${uri}\n` }));
+    if (made.error) throw new Error(made.error);
+  }
 }
 const header = (path) => {
   const f = openSync(path, "r");
@@ -61,7 +68,8 @@ const list = (path, value) => {
 };
 // The front page knows the site's runs by dataset and name.
 const DATASET = "xenium-10x";
-const name = (r) => (RUNS ? r.uri.match(/([^/]+?)(_outs)?\.zip/)[1] : "Lung cancer");
+const isGlioma = (r) => !RUNS && r.uri.includes("/glioma_");
+const name = (r) => (RUNS ? r.uri.match(/([^/]+?)(_outs)?\.zip/)[1] : isGlioma(r) ? "Glioblastoma" : "Lung cancer");
 list("datasets.json", { page: 60, slides: runs.length, datasets: [{ id: DATASET, title: "Xenium runs", description: "Prepared runs.", homepage: "https://example.org", citation: "", licence: "CC-BY-4.0", organs: ["skin"], stains: ["DAPI"], modalities: ["spatial transcriptomics"], contents: ["slides", "cell-outlines", "gene-counts"], slides: runs.length, pages: 1 }] });
 list(DATASET + "/0.json", runs.map((r) => ({ image: r.image, name: name(r), case: "", fields: { Stain: "DAPI" } })));
 list(DATASET + "/facets.json", { stain: [["DAPI", runs.length]], organ: [], marks: [["Cells and genes", runs.length]], scans: [] });
@@ -309,7 +317,59 @@ async function look(size, r) {
   }
   await context.close();
 }
-for (const r of runs) for (const size of Object.keys(SIZES)) await look(size, r);
+
+// Gene sets from papers: the ones for this cancer, their colours, what they
+// stand for and where that is from.
+async function sets(size, r) {
+  const context = await browser.newContext(SIZES[size]);
+  const page = await context.newPage();
+  const at = `gene sets, ${size}`;
+  const SET = "Glioma cells, vessels and macrophages";
+  const colours = () => page.evaluate(() => {
+    const by = window.patina?.page?.()?.slide?.color_by;
+    return by ? [by, ...(by.with ?? [])].map((g) => `${g.column.replace("Gene: ", "")} ${g.color}`).join() : "";
+  });
+  const until = async (what, want) => {
+    for (let i = 0; i < 200 && (await colours()) !== want; i++) await page.waitForTimeout(100);
+    check((await colours()) === want, `${at}: ${what}: ${await colours()}`);
+  };
+  try {
+    await page.goto(`${origin}/app/#/projects/catalog.${DATASET}.0/slides/${r.image}`);
+    await page.waitForFunction(() => window.patina?.page?.()?.slide?.genes > 0, null, { timeout: 60_000 });
+    const notice = page.getByRole("region", { name: "Privacy notice" }).getByRole("button", { name: "OK" });
+    if (await notice.isVisible()) await notice.click();
+    if (size === "phone") await page.getByRole("button", { name: /^(Look|Layers|On this slide|Cells)$/ }).first().click();
+    const box = page.getByRole("group", { name: "Gene sets" });
+    if (!(await box.isVisible())) await page.getByRole("button", { name: /^Cells/ }).first().click();
+    await box.getByText("From other studies of glioblastoma").waitFor({ timeout: 20_000 });
+    await box.getByRole("button", { name: SET }).click();
+    await until("the set's colours", "SOX2 0,OLIG1 1,RGS5 2,CD163 3");
+    const panel = page.getByRole("region", { name: "Colour cells by a gene" });
+    await panel.getByText("PECAM1 is not on this panel.").waitFor({ timeout: 10_000 });
+    const paper = panel.getByRole("link", { name: "From another study: Giordano et al. 2026, glioblastoma" });
+    check((await paper.getAttribute("href")).startsWith("https://doi.org/"), `${at}: the paper has no link`);
+    if (SHOTS) await page.screenshot({ path: `${out}/xenium-sets-${size}.png` });
+    // A link shows the same genes in the same colours, and the set with them.
+    await page.reload();
+    await until("the set's colours from the link", "SOX2 0,OLIG1 1,RGS5 2,CD163 3");
+    if (size === "phone") await page.getByRole("button", { name: /^(Look|Layers|On this slide|Cells)$/ }).first().click();
+    if (!(await box.isVisible())) await page.getByRole("button", { name: /^Cells/ }).first().click();
+    check((await box.getByRole("button", { name: SET }).getAttribute("aria-pressed")) === "true", `${at}: the set from a link is not marked as on`);
+    // Typing finds the sets of any study.
+    await page.getByRole("searchbox", { name: "Find a gene to colour the cells by" }).fill("regulatory");
+    await box.getByRole("button", { name: "Regulatory T cells", exact: true }).first().click();
+    await until("a set found by its name", "FOXP3 0,CTLA4 1");
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(wide <= 0, `${at}: the page is ${wide} px too wide`);
+    console.log(`${at}: looked at`);
+  } catch (e) {
+    failures.push(`${at}: ${e.message}`);
+    console.error(e.message);
+    await page.screenshot({ path: `${out}/xenium-sets-failed-${size}.png` }).catch(() => {});
+  }
+  await context.close();
+}
+for (const r of runs) for (const size of Object.keys(SIZES)) await (isGlioma(r) ? sets : look)(size, r);
 check(askedServer.length === 0, `the tile server was asked for ${askedServer.join(", ")}`);
 await browser.close();
 console.log(failures.length ? `Xenium on the site: ${failures.length} failed` : "Xenium on the site: ok");

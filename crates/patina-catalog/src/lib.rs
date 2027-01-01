@@ -54,7 +54,7 @@ pub use fetch::{
 pub use layers::{Layer, LayerShape, merge as merge_layer, read_asap};
 pub use lock::{Drift, Lock, LockRow};
 pub use resolve::{Listing, Object, list_keys, list_s3, resolve, resolve_listing};
-pub use runs::run_name;
+pub use runs::{run_dataset, run_name};
 pub use search::{Facet, FacetCount, Query, facet_counts, search};
 pub use slides::{SlideQuery, SlideRow, slide_facets, slide_rows};
 pub use stacks::is_electron_microscopy;

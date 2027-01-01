@@ -1,0 +1,17 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-crc-peritoneal-mets"
+paper = "Chen et al. 2025"
+url = "https://doi.org/10.1016/j.ccell.2025.09.001"
+tissue = "colorectal cancer"
+
+[[sets]]
+name = "Kinds of fibroblasts"
+genes = ["POSTN", "CXCL8", "CD74", "PI16"]
+about = "POSTN for myofibroblastic, CXCL8 for inflammatory, CD74 for antigen-presenting and PI16 for progenitor-like fibroblasts"
+
+[[sets]]
+name = "Antigen-presenting fibroblasts, mesothelial-like"
+genes = ["CD24", "CA9"]
+about = "Two of the genes most specific to this kind. Tumour cells can have them too"

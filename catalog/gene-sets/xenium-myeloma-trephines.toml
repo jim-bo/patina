@@ -1,0 +1,22 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-myeloma-trephines"
+paper = "Yip et al. 2025"
+url = "https://doi.org/10.1182/blood.2025028896"
+tissue = "multiple myeloma"
+
+[[sets]]
+name = "Plasma cells"
+genes = ["MZB1", "SLAMF7", "TNFRSF17"]
+about = "The markers the authors used to find plasma cells"
+
+[[sets]]
+name = "Inflammatory plasma cells"
+genes = ["STAT1", "IFIT1", "IFIT3", "IFI35"]
+about = "Genes of plasma cell groups that lie in parts of the marrow only"
+
+[[sets]]
+name = "Dominant myeloma clone"
+genes = ["ITGB7", "CCND2", "MAF", "TNFRSF13B"]
+about = "Genes of the plasma cells that fill one of the trephines"

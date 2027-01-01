@@ -1,0 +1,18 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-pdac-folfirinox-nivolumab"
+paper = "Wainberg et al. 2026"
+url = "https://doi.org/10.1038/s41467-026-68976-2"
+tissue = "pancreatic cancer"
+
+[[sets]]
+name = "Lymphoid aggregates"
+genes = ["CCL19", "CXCL13"]
+about = "The two chemokines with which the authors outlined lymphoid aggregates"
+
+[[sets]]
+name = "T cells near lymphoid aggregates"
+genes = ["GZMK", "GZMB", "PRF1", "CCL19", "CXCL13"]
+needs = [["GZMK", "GZMB", "PRF1"], ["CCL19", "CXCL13"]]
+about = "Progenitor exhausted (GZMK) and terminally exhausted (GZMB, PRF1) T cells, and the chemokines of the aggregates"

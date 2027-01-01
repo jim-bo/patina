@@ -1,0 +1,51 @@
+# Gene sets from the paper that presented 10x Genomics' first breast cancer runs.
+# The other example runs have no paper of their own. The format is described in
+# docs/reference/gene-sets.md.
+schema = 1
+dataset = "xenium-10x"
+paper = "Janesick et al. 2023"
+url = "https://doi.org/10.1038/s41467-023-43458-x"
+tissue = "breast cancer"
+# Only these runs are the paper's own.
+slides = ["Breast cancer 1, section 1", "Breast cancer 1, section 2"]
+
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Breast cancer, sample 2",
+    "Breast IDC",
+    "Breast IDC, added genes",
+    "Breast IDC, whole section 1",
+    "Breast IDC, whole section 2",
+    "Breast ILC",
+    "Breast ILC, added genes",
+    "Breast cancer, Prime 5K",
+]
+
+[[sets]]
+name = "DCIS and invasive tumour"
+genes = ["CEACAM6", "FASN", "ACTA2", "KRT15"]
+needs = [["CEACAM6"], ["FASN"]]
+about = "CEACAM6 for DCIS, FASN for invasive tumour, ACTA2 and KRT15 for the myoepithelial cells around DCIS"
+
+[[sets]]
+name = "Stroma, immune cells and vessels"
+genes = ["POSTN", "IL7R", "ITGAX", "VWF"]
+needs = [["POSTN"], ["IL7R", "ITGAX"], ["VWF"]]
+about = "POSTN for stroma, IL7R for lymphocytes, ITGAX for macrophages, VWF for endothelial cells"
+
+[[sets]]
+name = "Tumour receptors"
+genes = ["ERBB2", "ESR1", "PGR"]
+about = "The genes of HER2 and of the oestrogen and progesterone receptors. The authors found a small DCIS region with all three"
+
+[[sets]]
+name = "Myoepithelial cells of DCIS"
+genes = ["KRT15", "KRT23", "ALDH1A3"]
+about = "Myoepithelial genes that the authors found reduced in one of two DCIS regions"
+
+[[sets]]
+name = "Boundary cells"
+genes = ["CX3CL1", "CCL28", "PROM1", "KLK5"]
+about = "Higher in the few cells between tumour and myoepithelium that have genes of both"

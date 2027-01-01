@@ -110,6 +110,24 @@ Up to five genes can be shown on the same cells, each in a colour of its own. In
 
 On patina.bio this takes the place of Compare, as its runs are sections of different patients.
 
+### Gene sets from papers
+
+Patina knows sets of two to five genes that published studies used to tell cells apart or to describe a
+tumour, such as *Macrophages and microglia* or *DCIS and invasive tumour*. Choose one under **Gene sets** to
+see its genes together.
+
+- **The sets for the run come first**: those of its own paper, then those of other studies of the same cancer,
+  then a few on immune cells that fit any tissue. The headings say which is which.
+- **Type to find more**, by gene, by name or by cancer. In the browser, the field for genes finds sets too.
+- Once a set is shown, a line says what each gene stands for, in how many cells it was found, which genes this panel lacks, and
+  which paper it is from. Where a gene is found in few cells, the slide stays dark, which doesn't mean that those cells are not there.
+- **The genes are markers the authors used, not proof of a cell's type.** Many are found in more than one kind of cell, and
+  what a paper found in its own patients may not hold in another run. No specialist has checked the choice of sets.
+
+A run from the Data catalog is known by its name there. One that you downloaded yourself has the sets for any
+tissue, and the others by typing. The genes are human ones, so a mouse run has none.
+[How the sets are made](reference/gene-sets.md).
+
 **Colour by** works for every other measurement too, such as the cell's area or the mean of
 a marker, on any slide with [detected cells](analysis.md). **Class** brings the class colours back,
 and so does Undo.
@@ -158,5 +176,5 @@ case numbers in it.
   other genes. Read the run again to choose another.
 - This page covers Xenium only. For Space Ranger 4+ Visium HD runs, see [Visium HD runs](visium-hd.md); older Visium, CosMx and MERSCOPE have other files.
 
-Agents do all of this with `file.open-xenium`, `genes.list`, `detections.color-by` and
+Agents do all of this with `file.open-xenium`, `genes.list`, `genes.sets`, `detections.color-by` and
 `genes.transcripts` ([commands](commands.md)).

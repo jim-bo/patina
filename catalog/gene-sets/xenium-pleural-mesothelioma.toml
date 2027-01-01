@@ -1,0 +1,12 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-pleural-mesothelioma"
+paper = "Severson et al. 2026"
+url = "https://doi.org/10.1016/j.jtho.2025.11.019"
+tissue = "pleural mesothelioma"
+
+[[sets]]
+name = "Tumour cell states"
+genes = ["MEST", "THBS2", "MSLN"]
+about = "Uncommitted (MEST), sarcomatoid (THBS2) and epithelioid (MSLN) tumour cells"

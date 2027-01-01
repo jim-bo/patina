@@ -1,0 +1,13 @@
+# Gene sets that the paper of this dataset highlights. The format is described in
+# docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+dataset = "xenium-merkel-tcr-t"
+paper = "Asano et al. 2026"
+url = "https://doi.org/10.1126/scitranslmed.aea8773"
+tissue = "Merkel cell carcinoma"
+
+[[sets]]
+name = "Effector T cells with signs of exhaustion"
+genes = ["GZMB", "PRF1", "GNLY", "TOX", "HAVCR2"]
+needs = [["GZMB", "PRF1", "GNLY"], ["TOX", "HAVCR2"]]
+about = "Cytotoxic genes (GZMB, PRF1, GNLY) and genes of exhaustion (TOX, HAVCR2)"

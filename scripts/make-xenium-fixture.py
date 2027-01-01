@@ -6,7 +6,8 @@ cells. Nothing in it comes from a real sample.
     pip install numpy tifffile h5py pyarrow
     python3 scripts/make-xenium-fixture.py
 
-Writes crates/patina-analysis/tests/fixtures/xenium-run.
+Writes crates/patina-analysis/tests/fixtures/xenium-run, and xenium-genes beside
+it: a matrix of other genes for the same cells, for tests of the gene sets.
 """
 
 import gzip
@@ -35,11 +36,28 @@ COUNTS = np.array([[12, 0, 0], [0, 5, 0], [3, 0, 1], [0, 0, 0]])  # by CELLS
 
 
 def table(name, rows):
-    text = "".join(",".join(f'"{c}"' if isinstance(c, str) else str(c) for c in r) + "\n" for r in rows)
+    zipped(OUT / name, "".join(",".join(f'"{c}"' if isinstance(c, str) else str(c) for c in r) + "\n" for r in rows))
+
+
+def zipped(path, text):
     raw = io.BytesIO()
     with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as z:
         z.write(text.encode())
-    (OUT / name).write_bytes(raw.getvalue())
+    path.write_bytes(raw.getvalue())
+
+
+def other_genes():
+    """Glioma and regulatory T cell genes, as the folder that can stand in
+    for the matrix file."""
+    out = OUT.parent / "xenium-genes/cell_feature_matrix"
+    out.mkdir(parents=True, exist_ok=True)
+    genes = ["SOX2", "OLIG1", "CD163", "FOXP3", "CTLA4", "RGS5"]
+    zipped(out / "features.tsv.gz", "".join(f"ENSGMADEUP{k}\t{g}\tGene Expression\n" for k, g in enumerate(genes)))
+    zipped(out / "barcodes.tsv.gz", "".join(f"{c[0]}\n" for c in CELLS))
+    # Gene, cell, count; numbered from 1.
+    counts = [(1, 1, 9), (2, 1, 6), (3, 2, 8), (4, 3, 5), (5, 3, 7), (1, 4, 2), (6, 4, 3)]
+    head = f"%%MatrixMarket matrix coordinate integer general\n{len(genes)} {len(CELLS)} {len(counts)}\n"
+    zipped(out / "matrix.mtx.gz", head + "".join("%d %d %d\n" % c for c in counts))
 
 
 def ring(name, x, y, half, label):
@@ -48,6 +66,7 @@ def ring(name, x, y, half, label):
 
 
 def main():
+    other_genes()
     (OUT / "morphology_focus").mkdir(parents=True, exist_ok=True)
     image = np.full((SIZE, SIZE), 100, np.uint16)
     for _, x, y, h in CELLS[:3]:

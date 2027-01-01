@@ -29,6 +29,7 @@ pub mod coverage;
 pub mod detection;
 pub mod explore;
 pub mod files;
+pub mod gene_sets;
 pub mod genes;
 pub mod geojson;
 pub mod home;
