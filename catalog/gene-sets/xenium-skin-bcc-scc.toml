@@ -4,7 +4,15 @@ schema = 1
 dataset = "xenium-skin-bcc-scc"
 paper = "Naara et al. 2026"
 url = "https://doi.org/10.1016/j.cell.2026.07.031"
-tissue = "skin cancer"
+tissue = "basal and squamous cell skin cancer"
+
+# Another cancer of the skin; the heading over the sets says which ones were studied.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Skin melanoma",
+    "Primary dermal melanoma, Prime 5K",
+]
 
 [[sets]]
 name = "Kinds of macrophages"

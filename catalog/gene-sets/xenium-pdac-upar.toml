@@ -6,6 +6,21 @@ paper = "Zhang et al. 2026"
 url = "https://doi.org/10.1016/j.cell.2026.03.002"
 tissue = "pancreatic cancer"
 
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Pancreatic cancer, added genes",
+    "Pancreatic adenocarcinoma",
+    "Pancreatic adenocarcinoma, immuno-oncology panel",
+]
+
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Pancreatic cancer, 3' poly-A (fresh frozen), 6.5 mm",
+]
+
 [[sets]]
 name = "Cells with uPAR"
 genes = ["PLAUR", "HMGA2", "ACTA2", "SERPINE1", "SPP1"]

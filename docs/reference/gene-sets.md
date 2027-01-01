@@ -39,6 +39,8 @@ about = "Macrophages (CD14, CD163) and microglia (P2RY12, TMEM119, CX3CR1)"
 - `about` says what each gene stands for or what the paper found. It has no full stop.
 - `anywhere = true` on a set offers it on every run, whatever the tissue. Only immune cells and
   chemokines have it so far.
+- `also` can name runs of a close relative of the cancer, such as another glioma. The heading over the sets
+  says what was studied, so `tissue` has to be exact.
 
 The tests check that each file is built in, each run is in the catalog, and each set has a name, two to
 five different genes and an explanation.
@@ -46,7 +48,7 @@ five different genes and an explanation.
 ## Which sets a run is offered
 
 1. Those of its own paper.
-2. Those of other studies of the same cancer, from `also`.
+2. Those of other studies of the same cancer or a close relative, from `also`.
 3. Those for any tissue.
 
 A run is known by the address it was fetched from, so one that was downloaded by hand has the last

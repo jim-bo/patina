@@ -371,15 +371,15 @@ pub fn color_row(ui: &mut egui::Ui, c: &Coloring, run: &mut Vec<Edit>) {
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Colour by").small().weak());
         let now = c.by.as_ref().map_or("Class", |b| short(&b.column));
-        let label = crate::icons::with_caret(ui, now);
+        let button = crate::icons::caret_button(ui, now);
         let config = egui::containers::menu::MenuConfig::new()
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        egui::containers::menu::MenuButton::new(label)
+        egui::containers::menu::MenuButton::from_button(button)
             .config(config)
             .ui(ui, |ui| menu(ui, c, run))
             .0
             .accessible_name(format!("Colour by {now}"))
-            .on_hover_text("What the colours of the cells show");
+            .on_hover_text(format!("{now}. What the colours of the cells show"));
     });
     if let Some(g) = &c.genes {
         sets_row(ui, c, g, run);
@@ -472,15 +472,18 @@ fn sets_row(ui: &mut egui::Ui, c: &Coloring, genes: &Genes, run: &mut Vec<Edit>)
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Gene sets").small().weak());
         let now = shown.as_ref().map_or("Choose…", |o| o.set.name.as_str());
-        let label = crate::icons::with_caret(ui, now);
+        let button = crate::icons::caret_button(ui, now);
         let config = egui::containers::menu::MenuConfig::new()
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        egui::containers::menu::MenuButton::new(label)
+        egui::containers::menu::MenuButton::from_button(button)
             .config(config)
             .ui(ui, |ui| sets_menu(ui, genes, of, shown.as_ref(), run))
             .0
             .accessible_name(format!("Gene sets: {now}"))
-            .on_hover_text("Genes to see together, from published studies");
+            .on_hover_text(shown.as_ref().map_or_else(
+                || "Genes to see together, from published studies".to_owned(),
+                |o| format!("{}: genes seen together in a published study", o.set.name),
+            ));
     });
     let Some(o) = shown else { return };
     ui.label(egui::RichText::new(format!("{}.", o.set.about)).small());

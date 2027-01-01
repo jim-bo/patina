@@ -15,6 +15,14 @@ slides = [
     "Colorectal cancer, immuno-oncology panel",
 ]
 
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Colorectal cancer (FFPE), 6.5 mm",
+    "Colon cancer (FFPE), 6.5 mm",
+    "Colon cancer (fresh frozen), 11 mm",
+]
+
 [[sets]]
 name = "Epithelial and stem-like tumour cells"
 genes = ["EPCAM", "CDH1", "SOX9", "LGR5", "SNAI2"]

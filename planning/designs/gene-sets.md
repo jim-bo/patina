@@ -25,6 +25,10 @@ best those that the dataset's own paper highlights.
 - **Showing a set is showing its genes.** It goes through the same command as any genes, so Undo, links and agents
   work without anything new.
 
+- **A run without sets says so** (2027-01-01). The owner opened the melanoma run, found nothing where the sets had been
+  on other runs, and took them for lost. Its panel of 282 genes lacks most genes of every set that was offered there. Runs of
+  related cancers now share sets, and where none fits, the panel says why.
+
 ## Turned down
 
 - **Scores** (the mean of many genes in each cell). They need normalised counts to be fair, and Patina shows
@@ -34,6 +38,7 @@ best those that the dataset's own paper highlights.
 
 ## Open
 
+- Sets from a study of prostate cancer, and one with the genes of melanoma cells. No paper in the catalog names them.
 - A pathologist's or biologist's check of the choices.
 - Sets that people save for themselves.
 - Sets for mouse runs.

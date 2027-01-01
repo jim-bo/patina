@@ -351,7 +351,7 @@ fn a_gene_set_from_a_paper_colours_the_cells() {
 
     h.get_by_label("Gene sets: Choose…").click();
     h.run_steps(4);
-    h.get_by_label("From other studies of glioblastoma");
+    h.get_by_label("From studies of glioblastoma");
     h.get_by_label(name).click();
     settle(&mut h);
     // What the colours stand for, and where that comes from.
@@ -376,6 +376,30 @@ fn a_gene_set_from_a_paper_colours_the_cells() {
     // Undo takes the set back, as any colours.
     run(&mut h, "edit.undo", json!({}));
     h.get_by_label(&format!("Gene sets: {name}"));
+}
+
+/// A set's whole name made the panel wider, and it then covered the key to the
+/// colours on the slide.
+#[test]
+fn a_long_set_name_leaves_the_panel_as_wide() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    h.set_size(egui::vec2(1280.0, 800.0));
+    let path = glioma_run(dir.path(), true);
+    run(&mut h, "file.open-xenium", json!({ "path": path }));
+    run(&mut h, "view.mode", json!({ "mode": "slide" }));
+    settle(&mut h);
+    let edge = |h: &App| h.get_by_label("Fold the card").rect().right();
+    let before = edge(&h);
+    let r = run(&mut h, "genes.sets", json!({}));
+    let name = "Glioma cells, vessels and macrophages";
+    let set = r["sets"].as_array().unwrap().iter();
+    let set = set.clone().find(|s| s["name"] == name).unwrap();
+    run(&mut h, "detections.color-by", set["show"].clone());
+    settle(&mut h);
+    let button = h.get_by_label(&format!("Gene sets: {name}")).rect();
+    assert_eq!(edge(&h), before, "the panel is as wide as it was");
+    assert!(button.right() <= before, "{button} is inside the panel");
 }
 
 #[test]

@@ -108,6 +108,15 @@ pub fn with_caret(ui: &egui::Ui, label: &str) -> WidgetText {
     job.into()
 }
 
+/// A button for a menu, its label cut short where there is no room for all of
+/// it, so that a long one does not make the card around it wider.
+pub fn caret_button<'a>(ui: &egui::Ui, label: &str) -> egui::Button<'a> {
+    use egui::AtomExt as _;
+    let size = egui::TextStyle::Button.resolve(ui.style()).size;
+    let caret = RichText::new(CARET_DOWN).font(font(size - 2.0));
+    egui::Button::new((RichText::new(label).atom_shrink(true), caret)).truncate()
+}
+
 /// A menu label with a tick column: a check mark when `on`, the same
 /// space left empty when not, so toggles line up.
 pub fn ticked(ui: &egui::Ui, on: bool, label: &str) -> WidgetText {

@@ -23,6 +23,14 @@ slides = [
     "Breast cancer, Prime 5K",
 ]
 
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Breast cancer (DCIS, fresh frozen, Ultima), 6.5 mm",
+    "Breast cancer (fixed frozen), 11 mm",
+    "Breast cancer tissue microarray (FFPE), 11 mm",
+]
+
 [[sets]]
 name = "DCIS and invasive tumour"
 genes = ["CEACAM6", "FASN", "ACTA2", "KRT15"]

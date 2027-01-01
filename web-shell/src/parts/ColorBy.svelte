@@ -49,6 +49,7 @@
     reading = null;
     several = false;
     every = false;
+    asked = false;
     set = [];
   });
   $effect(() => {
@@ -70,6 +71,8 @@
   // Typing finds sets of any study too, by gene, name or cancer.
   let sets = $state([]);
   let set_shown = $state(null);
+  // Whether the sets were asked for: an empty list is then an answer.
+  let asked = $state(false);
   let every = $state(false);
   const FEW = 8;
   let setText = $state();
@@ -81,7 +84,7 @@
     if (!genes) return void ((sets = []), (set_shown = null));
     let gone = false;
     run("genes.sets", { search })
-      .then((r) => gone || ((sets = r.sets), (set_shown = r.shown)))
+      .then((r) => gone || ((sets = r.sets), (set_shown = r.shown), (asked = true)))
       .then(async () => {
         // What the colours stand for is above the button that was pressed.
         if (gone || !justChosen || !set_shown) return;
@@ -191,6 +194,11 @@
           </div>
         {/each}
         {#if sets.length > FEW}<button class="quiet" aria-expanded={every} onclick={() => (every = !every)}>{every ? "Show fewer" : `Show all ${sets.length} sets`}</button>{/if}
+      </div>
+    {:else if asked && !find.trim()}
+      <div class="sets" role="group" aria-label="Gene sets">
+        <b>Gene sets from papers</b>
+        <small>None: no set for this run has enough of its genes on this panel.</small>
       </div>
     {/if}
 {/snippet}
