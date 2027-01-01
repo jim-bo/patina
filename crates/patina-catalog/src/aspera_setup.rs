@@ -139,6 +139,15 @@ impl Places {
         self.brew().map_or(Has::Nothing, Has::Homebrew)
     }
 
+    fn homebrew_would(&self, stop: &dyn Fn() -> bool) -> Result<Option<String>, String> {
+        match self.has() {
+            Has::Homebrew(brew) => {
+                run(&brew, &["install", "--dry-run", "ruby"], stop).map(|said| heavy(&said))
+            }
+            _ => Ok(None),
+        }
+    }
+
     fn set_up(&self, say: &dyn Fn(&str), stop: &dyn Fn() -> bool) -> Result<(), String> {
         let mut has = self.has();
         if let Has::Homebrew(brew) = &has {
@@ -159,7 +168,7 @@ impl Places {
             Has::Everything => Ok(()),
             Has::Ascli(ascli) => {
                 say("Fetching IBM's transfer program.");
-                run(&ascli, &["transferd", "install"], stop)
+                run(&ascli, &["transferd", "install"], stop).map(drop)
             }
             Has::Ruby(_) => Err("ascli was installed, but Patina can't find it".into()),
             Has::Homebrew(_) | Has::Nothing => {
@@ -178,6 +187,51 @@ pub(crate) fn find_ascli() -> Option<PathBuf> {
 /// the window's thread.
 pub fn has() -> Has {
     Places::here().has()
+}
+
+/// What Homebrew would do besides adding a few ready-built programs, in words
+/// for the person to agree to: build programs here, which can take hours, or
+/// upgrade some they have. `None` when it would do neither, or isn't needed.
+/// It only asks Homebrew; nothing is installed.
+pub fn homebrew_would(stop: &dyn Fn() -> bool) -> Result<Option<String>, String> {
+    Places::here().homebrew_would(stop)
+}
+
+/// Reads `brew install --dry-run`: headings that start with `==>`, each with
+/// its list of programs.
+fn heavy(said: &str) -> Option<String> {
+    let under = |words: &str| -> Vec<&str> {
+        said.lines()
+            .skip_while(|l| !(l.starts_with("==>") && l.contains(words)))
+            .skip(1)
+            .take_while(|l| !l.starts_with("==>") && !l.trim().is_empty())
+            .filter_map(|l| l.split_whitespace().next())
+            .collect()
+    };
+    let programs = |n: usize| {
+        if n == 1 {
+            "1 program".into()
+        } else {
+            format!("{n} programs")
+        }
+    };
+    let (build, upgrade) = (under("build from source"), under("Would upgrade"));
+    let mut would = Vec::new();
+    if !build.is_empty() {
+        would.push(format!(
+            "build {} on this computer, which can take hours",
+            programs(build.len())
+        ));
+    }
+    if !upgrade.is_empty() {
+        would.push(format!(
+            "upgrade {} you already have ({})",
+            programs(upgrade.len()),
+            upgrade.join(", ")
+        ));
+    }
+    (!would.is_empty())
+        .then(|| format!("To install Ruby, Homebrew would {}.", would.join(", and ")))
 }
 
 /// Install what is missing, telling `say` about each step. An error says what
@@ -204,8 +258,8 @@ fn under(dir: &Path, name: &str) -> Vec<PathBuf> {
     v
 }
 
-/// Run one step to its end, or until `stop`.
-fn run(program: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<(), String> {
+/// Run one step to its end, or until `stop`. Gives what it said.
+fn run(program: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<String, String> {
     let name = program.file_name().unwrap_or_default().to_string_lossy();
     let failed = |why: String| format!("{name} {} failed: {why}", args[0]);
     // To a file: a pipe nobody reads would fill up and stop it.
@@ -219,6 +273,8 @@ fn run(program: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<(), Str
     let mut cmd = Command::new(program);
     cmd.args(args)
         .env("NONINTERACTIVE", "1")
+        // Homebrew: leave old versions of the person's other programs.
+        .env("HOMEBREW_NO_INSTALL_CLEANUP", "1")
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(log2);
@@ -245,10 +301,10 @@ fn run(program: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<(), Str
     };
     let text = std::fs::read(&said).unwrap_or_default();
     let _ = std::fs::remove_file(&said);
-    if status.success() {
-        return Ok(());
-    }
     let text = String::from_utf8_lossy(&text);
+    if status.success() {
+        return Ok(text.into_owned());
+    }
     let lines = || text.lines().map(str::trim).filter(|l| !l.is_empty());
     let mut from_error = lines().skip_while(|l| !l.to_ascii_lowercase().starts_with("err"));
     let mut why = (from_error.next())
@@ -388,6 +444,41 @@ sudo chown -R $(whoami) /usr/local/libexec"
         let start = std::time::Instant::now();
         assert_eq!(p.set_up(&|_| (), &|| true).unwrap_err(), "Stopped");
         assert!(start.elapsed() < Duration::from_secs(20));
+    }
+
+    /// What Homebrew said on a Mac with macOS 14 (issue 1196), shortened.
+    #[test]
+    fn says_when_homebrew_would_build_or_upgrade() {
+        let t = tempfile::tempdir().unwrap();
+        let p = places(t.path());
+        let brew = t.path().join("brew/bin/brew");
+        let dry = |says: &str| {
+            program(
+                &brew,
+                &format!(
+                    "[ \"$*\" = 'install --dry-run ruby' ] || exit 9\ncat <<'END'\n{says}\nEND"
+                ),
+            );
+            p.homebrew_would(&|| false).unwrap()
+        };
+        let few = "==> Would install 1 formula:\nruby             4.1.0\n==> Would install 2 dependencies for ruby:\nlibyaml          0.2.7\nopenssl@4        4.1.1";
+        assert_eq!(dry(few), None);
+        let more = format!(
+            "{few}\n==> Would upgrade 2 dependencies for ruby:\nautoconf         2.72       -> 2.73\nxz               5.8.2      -> 5.8.5\n==> 3 homebrew/core formulae that would build from source\nruby\nllvm\nrust\n==> Would run `brew cleanup` which has not been run in the last 30 days\nTo skip automatic cleanup"
+        );
+        assert_eq!(
+            dry(&more).unwrap(),
+            "To install Ruby, Homebrew would build 3 programs on this computer, which can take hours, and upgrade 2 programs you already have (autoconf, xz)."
+        );
+        program(&brew, "echo 'Error: no'; exit 1");
+        assert_eq!(
+            p.homebrew_would(&|| false).unwrap_err(),
+            "brew install failed: Error: no"
+        );
+        // With a Ruby there, Homebrew isn't asked.
+        program(&t.path().join("bin/ruby"), "printf 3.4.1");
+        program(&t.path().join("bin/gem"), "exit 9");
+        assert_eq!(p.homebrew_would(&|| false), Ok(None));
     }
 
     /// An `ascli` that was there before is used, whatever it transfers with.

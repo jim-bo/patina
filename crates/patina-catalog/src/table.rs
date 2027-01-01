@@ -238,6 +238,22 @@ pub fn resolve_table(entry: &Entry) -> Result<Lock, String> {
 mod tests {
     use super::*;
 
+    /// Every slide that ships in a list has an address Patina opens, by
+    /// streaming it or from its local copy (issue 1197).
+    #[test]
+    fn every_listed_slide_has_an_address_that_opens() {
+        let mut slides = 0;
+        for e in crate::builtin() {
+            for r in crate::builtin_lock(&e).map(|l| l.rows).unwrap_or_default() {
+                if r.role == "slide" && !r.opens_whole() {
+                    assert!(patina_slide::is_stream_url(&r.url), "{}: {}", e.id, r.url);
+                    slides += 1;
+                }
+            }
+        }
+        assert!(slides > 50_000, "{slides}");
+    }
+
     #[test]
     fn cptac_ov_table_becomes_a_lock() {
         let e = crate::builtin()

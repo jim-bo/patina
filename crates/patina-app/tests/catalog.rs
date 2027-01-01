@@ -1331,7 +1331,7 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
     std::fs::create_dir_all(config.join("catalog-locks")).unwrap();
     std::fs::write(
         config.join("catalog/ours.toml"),
-        "schema = 1\nid = \"ours\"\nversion = \"1\"\ntitle = \"Our study\"\nlicence = \"CC0-1.0\"\nterms = \"none\"\nslides = 2\n\n[source]\nadapter = \"s3\"\nbucket = \"patina-no-such-bucket\"\nprefix = \"\"\n\n[[files]]\nmatch = \"wsi/{name}.tif\"\nrole = \"slide\"\nslide = \"{name}\"\n",
+        "schema = 1\nid = \"ours\"\nversion = \"1\"\ntitle = \"Our study\"\nlicence = \"CC0-1.0\"\nterms = \"none\"\nslides = 3\n\n[source]\nadapter = \"s3\"\nbucket = \"patina-no-such-bucket\"\nprefix = \"\"\n\n[[files]]\nmatch = \"wsi/{name}.tif\"\nrole = \"slide\"\nslide = \"{name}\"\n",
     )
     .unwrap();
     // A slide any reader opens, twice.
@@ -1344,9 +1344,18 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
         "# patina-lock 1\n# catalog ours 1\n# source s3://patina-no-such-bucket/\n# resolved 2026-12-22T00:00:00Z\n# checksums none\nkey\turl\tsize\tchecksum\tcase\tslide\trole\tdataset\tstain\tlicence\taction\n",
     );
     std::fs::create_dir_all(disk.join("ours/wsi")).unwrap();
-    for (n, action) in [("a", "stream"), ("b", "download")] {
+    // `c` comes by Aspera, which nothing streams (issue 1197).
+    for (n, action, at) in [
+        ("a", "stream", "s3://patina-no-such-bucket/wsi"),
+        ("b", "download", "s3://patina-no-such-bucket/wsi"),
+        (
+            "c",
+            "download",
+            "aspera://example.org/collection/ours/#1/wsi",
+        ),
+    ] {
         lock.push_str(&format!(
-            "wsi/{n}.tif\ts3://patina-no-such-bucket/wsi/{n}.tif\t{size}\t\tcase-{n}\t{n}\tslide\ttumor\tH&E\tCC0-1.0\t{action}\n"
+            "wsi/{n}.tif\t{at}/{n}.tif\t{size}\t\tcase-{n}\t{n}\tslide\ttumor\tH&E\tCC0-1.0\t{action}\n"
         ));
         std::fs::copy(&slide, disk.join(format!("ours/wsi/{n}.tif"))).unwrap();
     }
@@ -1368,7 +1377,7 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
         "catalog.keep-copy",
         json!({"id": "ours", "folder": disk.display().to_string()}),
     );
-    assert_eq!(kept["files"], 2, "{kept}");
+    assert_eq!(kept["files"], 3, "{kept}");
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
     let copy = loop {
         let c = run(&mut h, "catalog.copies", json!({}))["copies"][0].clone();
@@ -1378,24 +1387,44 @@ fn a_local_copy_is_used_by_the_slides_already_in_the_project() {
         assert!(std::time::Instant::now() < end, "{c}");
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    assert_eq!(copy["files_done"], 2);
+    assert_eq!(copy["files_done"], 3);
 
     // The same project slide, at the same address, opens with no network;
-    // so does the one that cannot stream.
+    // so do those that cannot stream.
     run(&mut h, "project.open-slide", json!({"slide": id}));
     settle(&mut h);
     let st = h.state().state_json();
     assert_eq!(st["width"], 512, "{st}");
     let added = run(&mut h, "catalog.add-to-project", json!({"id": "ours"}));
-    // One of the two was there.
-    assert_eq!(added["added"], 1, "{added}");
+    // One of the three was there.
+    assert_eq!(added["added"], 2, "{added}");
     assert_eq!(added["existing"], 1, "{added}");
     assert_eq!(added["ids"][0], id, "still the same slide");
-    run(&mut h, "catalog.open", json!({"id": "ours", "slide": "b"}));
+    let ids = added["ids"].as_array().unwrap().clone();
+    let mut seen = Vec::new();
+    for id in ids {
+        run(&mut h, "project.open-slide", json!({"slide": id}));
+        settle(&mut h);
+        let st = h.state().state_json();
+        seen.push(st["slide"].clone());
+        assert_eq!(st["notice"], Value::Null, "{st}");
+    }
+    assert_eq!(seen, ["a.tif", "b.tif", "c.tif"]);
+    for slide in ["b", "c"] {
+        run(
+            &mut h,
+            "catalog.open",
+            json!({"id": "ours", "slide": slide}),
+        );
+        settle(&mut h);
+        let st = h.state().state_json();
+        assert_eq!(st["slide"], format!("{slide}.tif"), "{st}");
+        assert_eq!(st["notice"], Value::Null, "{st}");
+    }
 
     run(&mut h, "catalog.browse", json!({"id": "ours"}));
     h.run_steps(4);
-    h.get_by_label_contains("Complete: 2 files");
+    h.get_by_label_contains("Complete: 3 files");
     if let Some(out) = std::env::var_os("PATINA_SCREENSHOT_DIR").map(std::path::PathBuf::from) {
         std::fs::create_dir_all(&out).unwrap();
         h.render()

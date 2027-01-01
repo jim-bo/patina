@@ -40,9 +40,10 @@ pub const USAGE: &str = "Usage: patina catalog <command> [options]
   copies                     the studies kept on this computer
   copies pause|resume ID     hold a copy's download, or carry on with it
   copies delete ID           delete a copy's files; its slides stream again
-  set-up-aspera              install IBM's ascli for this account, which fetches
+  set-up-aspera [--yes]      install IBM's ascli for this account, which fetches
                              the datasets sent by Aspera (needs Ruby 3.3 or
-                             newer, or Homebrew)
+                             newer, or Homebrew). Stops first where Homebrew
+                             would build or upgrade programs; --yes agrees
   check [ID…] [--locks DIR] [--report FILE] [--json FILE] [--probes N] [--no-open]
                              the health check the nightly workflow runs: list
                              each source afresh, compare with the lock kept in
@@ -341,6 +342,13 @@ fn run(args: &mut Vec<String>, config: Option<&Path>) -> Result<(), String> {
         "keep" => keep(args, &entries, config),
         "copies" => copies(args, config),
         "set-up-aspera" => {
+            if !take_flag(args, "--yes")
+                && let Some(what) = crate::aspera_setup::homebrew_would(&|| false)?
+            {
+                return Err(format!(
+                    "{what} Add --yes to let it, or install Ruby 3.3 or newer another way first"
+                ));
+            }
             crate::aspera_setup::set_up(&|s| eprintln!("{s}"), &|| false)?;
             println!("Ready: datasets sent by Aspera can be downloaded.");
             Ok(())
