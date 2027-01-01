@@ -123,7 +123,7 @@ impl SlideQc {
             rx: Some(rx),
             stop: stop.clone(),
         });
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             for s in &slides {
                 if stop.load(Ordering::Relaxed) {
                     return;

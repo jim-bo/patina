@@ -68,6 +68,13 @@ pub const SIGN_OFF_OWN: &str = "own";
 /// On a de-identified copy, who signed its original off, and when.
 pub const KEY_COPY_SIGNED_BY: &str = "review.copy_signed_by";
 pub const KEY_COPY_SIGNED_AT: &str = "review.copy_signed_at";
+/// On a de-identified copy that is not to be shared any more, why:
+/// [`COPY_REPLACED`] or [`COPY_ENDED`]. It says nothing of its original.
+pub const KEY_COPY_OUT_OF_DATE: &str = "review.copy_out_of_date";
+/// A newer copy was made.
+pub const COPY_REPLACED: &str = "replaced";
+/// The sign-off it was made from ended.
+pub const COPY_ENDED: &str = "sign_off_ended";
 /// On a de-identified copy, the answers nobody gave on it: a JSON object
 /// from item key to [`AnswerFrom`]. Answers not named are a person's.
 pub const KEY_ANSWERS_FROM: &str = "review.answers_from";
@@ -399,6 +406,60 @@ pub struct CopyOrigin {
     pub made_at: Option<String>,
     /// A person signed the copy itself off since.
     pub signed_itself: bool,
+    /// Why the copy is out of date and not to be shared, if it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_date: Option<String>,
+}
+
+/// Why this de-identified copy is out of date and not to be shared, if it is.
+pub fn copy_out_of_date(slide: &Slide) -> Option<&'static str> {
+    if !crate::work::is_copy(slide) {
+        return None;
+    }
+    match review::pair(slide, KEY_COPY_OUT_OF_DATE)? {
+        "" => None,
+        COPY_REPLACED => Some("A newer copy was made after this one."),
+        _ => Some("The sign-off this copy was made from no longer stands."),
+    }
+}
+
+/// Mark the copy made from `original` as out of date, and any copy made from
+/// that one. The copy `original` names may be gone: then there is nothing to
+/// mark.
+pub async fn outdate_copies(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    original: &Slide,
+    why: &str,
+) -> crate::Result<()> {
+    let named = |s: &Slide| {
+        review::pair(s, KEY_COPY_SLIDE)
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned)
+    };
+    let mut seen = vec![original.id.clone()];
+    let mut next = named(original);
+    while let Some(id) = next.take().filter(|id| !seen.contains(id)) {
+        let Ok(copy) = store.get_slide(project, &id).await else {
+            break;
+        };
+        // The id can be another slide's in a project that was put together
+        // from others: only a copy is marked.
+        if !crate::work::is_copy(&copy) {
+            break;
+        }
+        store
+            .set_metadata(
+                project,
+                std::slice::from_ref(&id),
+                review::SOURCE,
+                &[(KEY_COPY_OUT_OF_DATE.to_owned(), why.to_owned())],
+            )
+            .await?;
+        next = named(&copy);
+        seen.push(id);
+    }
+    Ok(())
 }
 
 /// How the slide came to be, when it is a de-identified copy.
@@ -418,6 +479,7 @@ pub fn copy_origin(slide: &Slide) -> Option<CopyOrigin> {
         made_by: own(review::KEY_BY).filter(|_| !signed_itself),
         made_at: own(review::KEY_AT).filter(|_| !signed_itself),
         signed_itself,
+        out_of_date: copy_out_of_date(slide).map(str::to_owned),
     })
 }
 
@@ -639,6 +701,8 @@ impl Sheet {
                 "Contains PHI. A de-identified copy will {}.",
                 join_and(&parts)
             )
+        } else if let Some(why) = self.copy.as_ref().and_then(|c| c.out_of_date.as_deref()) {
+            format!("Out of date, don't share. {why}")
         } else if answered == total && self.copy.as_ref().is_some_and(|c| !c.signed_itself) {
             "Nothing left to answer. The copy was checked for PHI when it was made.".to_owned()
         } else if total == 0 && self.agent_tier.is_some_and(|t| t >= Tier::Look) {
@@ -1739,6 +1803,9 @@ pub async fn write_second_check(
     let (pairs, remove, status) =
         second_check(&s, &sheet, by, crate::time::now_rfc3339(), verdict, note)
             .map_err(crate::PatinaError::Forbidden)?;
+    if remove.iter().any(|k| k == KEY_OUTCOME) {
+        outdate_copies(store, project, &s, COPY_ENDED).await?;
+    }
     store
         .set_metadata(project, std::slice::from_ref(slide), review::SOURCE, &pairs)
         .await?;
@@ -2096,6 +2163,7 @@ pub async fn write_withdrawal(
     let (pairs, ended, status) = withdraw(&s, &sheet, by, crate::time::now_rfc3339(), reason)
         .map_err(crate::PatinaError::Forbidden)?;
     let one = std::slice::from_ref(slide);
+    outdate_copies(store, project, &s, COPY_ENDED).await?;
     // The record goes first: no sign-off disappears without one.
     store
         .set_metadata(project, one, review::SOURCE, &pairs)
@@ -2148,6 +2216,7 @@ pub async fn write_answer(
     // The sign-off goes first: a failure between the two leaves no
     // sign-off on answers it was not given to.
     if !ended.is_empty() {
+        outdate_copies(store, project, &s, COPY_ENDED).await?;
         store
             .remove_metadata(project, one, Some(review::SOURCE), &ended)
             .await?;

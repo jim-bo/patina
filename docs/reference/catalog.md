@@ -72,7 +72,9 @@ The bar at the bottom stays in view:
   you are signed in to. Slides stream from the source, so this copies
   nothing. Server adds run in the background with a progress bar, in batches
   through the same code as `patina catalog add`, and the outcome (added,
-  already there, failed) shows in the bar.
+  already there, failed) shows in the bar. When the open project that was
+  chosen is closed, the choice goes back to the slide library and the bar says
+  so; open it again and it is the choice again.
 - **Local copy** keeps the study, or the slides ticked, on a disk of yours:
   see [Keep a local copy](#keep-a-local-copy).
 

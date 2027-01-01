@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use patina_core::clinical::Table;
+use patina_core::phi_standing::PhiStanding;
 use patina_core::project::{
     AnnotationSet, CheckPoints, Dataset, DatasetId, Details, DisplaySettings, KeyValue, NewSlide,
     ProjectId, ProjectInfo, ProjectStore, RegistrationId, RegistrationRecord, Restored, Slide,
@@ -1712,9 +1713,11 @@ impl ProjectStore for LocalStore {
                 let f = parse_id(&s.id, "slide")
                     .ok()
                     .and_then(|id| flags.remove(&id));
+                let state = f.as_ref().map(|(phi, _, _)| phi.as_str());
+                let standing = Some(PhiStanding::of(&s, state));
                 match f {
                     Some((phi, by, at)) => PhiStatus {
-                        standing: None,
+                        standing,
                         found: Vec::new(),
                         slide: s.id,
                         name: s.name,
@@ -1723,7 +1726,7 @@ impl ProjectStore for LocalStore {
                         set_at: Some(at),
                     },
                     None => PhiStatus {
-                        standing: None,
+                        standing,
                         found: Vec::new(),
                         slide: s.id,
                         name: s.name,

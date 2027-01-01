@@ -86,9 +86,17 @@ pub type Exporter = Arc<dyn Fn(&str) -> Result<serde_json::Value, String> + Send
 /// Opens a project's slides; server projects need the sign-in token.
 pub type Opener = Arc<dyn Fn(&str) -> Result<Arc<dyn TileSource>, String> + Send + Sync>;
 
-/// One slide's result (a thumbnail kept here only, or an error), and whether
-/// the PHI check changed its stored annotations.
-type ScanJob = Job<(SlideId, Result<Option<Vec<u8>>, String>, bool)>;
+/// One slide's result (a thumbnail kept here only, or an error), and what
+/// its PHI check did, if it had one.
+type ScanJob = Job<(SlideId, Result<Option<Vec<u8>>, String>, Option<Checked>)>;
+
+/// A PHI check that ran in the background.
+#[derive(Default)]
+struct Checked {
+    /// It changed the slide's stored annotations.
+    annotations: bool,
+    failed: bool,
+}
 
 /// One background thumbnail scan in flight.
 struct ScanSlot {
@@ -309,6 +317,16 @@ pub struct Session {
     /// Slides that could not be read, with the reason.
     pub unreadable: HashMap<SlideId, String>,
     scanning: Vec<ScanSlot>,
+    /// The slides nobody has checked for PHI. Empty for a server's project,
+    /// which checks its own.
+    pub unchecked: patina_core::work::Unchecked,
+    /// Slides whose PHI check was asked for and isn't done.
+    check_waiting: std::collections::HashSet<SlideId>,
+    /// Slides whose PHI check failed since the project was opened: it is not
+    /// tried again by itself.
+    check_failed: std::collections::HashSet<SlideId>,
+    /// PHI checks ended in the background: what counts them is read again.
+    pub checks_ended: bool,
     /// Slides whose thumbnail was asked for on screen in `on_screen_frame`,
     /// in paint order, so they are read before off-screen slides.
     on_screen: Vec<SlideId>,
@@ -452,6 +470,10 @@ impl Session {
             thumbs: HashMap::new(),
             unreadable: HashMap::new(),
             scanning: Vec::new(),
+            unchecked: Default::default(),
+            check_waiting: Default::default(),
+            check_failed: Default::default(),
+            checks_ended: false,
             on_screen: Vec::new(),
             on_screen_frame: 0,
             local_thumbs: HashMap::new(),
@@ -554,6 +576,7 @@ impl Session {
         }
         self.short_names = None;
         self.ui.patients.stale();
+        self.count_unchecked();
         self.apply_query();
         true
     }
@@ -601,7 +624,76 @@ impl Session {
         if !scope_ok {
             self.query.filter.scope = patina_core::Scope::All;
         }
+        self.count_unchecked();
         self.apply_query();
+    }
+
+    /// Is it one of the slides that nobody has checked for PHI?
+    pub fn is_unchecked(&self, slide: &str) -> bool {
+        let u = &self.unchecked;
+        u.files.iter().chain(&u.streamed).any(|s| s == slide)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn count_unchecked(&mut self) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn count_unchecked(&mut self) {
+        if self.is_remote() {
+            return;
+        }
+        self.unchecked = unchecked(self.store.as_ref(), &self.id, &self.info.name, &self.slides);
+        self.check_waiting.clear();
+        for s in &self.slides {
+            if patina_core::work::check_waiting(s) {
+                self.check_waiting.insert(s.id.clone());
+                // Its file is gone: that is no check under way.
+                if !crate::phi::is_local_file(&s.uri) {
+                    self.check_failed.insert(s.id.clone());
+                }
+            }
+        }
+    }
+
+    /// Will the slide, never checked for PHI, be checked by itself: because
+    /// it is new, or because somebody asked?
+    #[cfg(not(target_arch = "wasm32"))]
+    fn check_comes(&self, s: &Slide) -> bool {
+        self.check_phi
+            && self.opener.is_none()
+            && self.access.allows(patina_core::Action::Organise)
+            && !self.check_failed.contains(&s.id)
+            && (self.check_waiting.contains(&s.id)
+                || !s.has_thumbnail && !self.unreadable.contains_key(&s.id))
+    }
+
+    /// Of the files nobody has checked for PHI, how many are being checked,
+    /// and which wait for somebody to ask.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn checks_to_come(&self) -> (usize, Vec<SlideId>) {
+        let files: std::collections::HashSet<&str> =
+            self.unchecked.files.iter().map(String::as_str).collect();
+        let (come, rest): (Vec<&Slide>, Vec<&Slide>) = self
+            .slides
+            .iter()
+            .filter(|s| files.contains(s.id.as_str()))
+            .partition(|s| self.check_comes(s));
+        (come.len(), rest.into_iter().map(|s| s.id.clone()).collect())
+    }
+
+    /// Check these slides in the background: [`Session::poll`] does.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn check_in_background(&mut self, ids: &[SlideId]) -> Result<(), String> {
+        if self.is_remote() {
+            return Err("this project is on a server, which checks its own slides".into());
+        }
+        self.check(patina_core::Action::Organise)?;
+        block_on(wait_for_check(self.store.as_ref(), &self.id, ids)).map_err(|e| e.to_string())?;
+        for id in ids {
+            self.check_failed.remove(id);
+        }
+        self.refresh_slides(ids);
+        Ok(())
     }
 
     /// Recompute which slides the browser shows.
@@ -730,10 +822,16 @@ impl Session {
         let mut annotated = Vec::new();
         let mut i = 0;
         while i < self.scanning.len() {
-            if let Some((id, r, phi_changed)) = self.scanning[i].job.take() {
+            if let Some((id, r, check)) = self.scanning[i].job.take() {
                 self.scanning.swap_remove(i);
-                if phi_changed {
-                    annotated.push(id.clone());
+                if let Some(c) = check {
+                    self.checks_ended = true;
+                    if c.annotations {
+                        annotated.push(id.clone());
+                    }
+                    if c.failed {
+                        self.check_failed.insert(id.clone());
+                    }
                 }
                 match r {
                     Err(e) => {
@@ -795,18 +893,21 @@ impl Session {
             if total_slots > 0 && (stream_slots > 0 || local_slots > 0) {
                 let has_opener = self.opener.is_some();
                 let check_phi = |s: &Slide| {
-                    store_results
-                        && self.check_phi
-                        && !has_opener
-                        && patina_phi::record::status(s).is_none()
+                    (self.check_waiting.contains(&s.id) || patina_phi::record::status(s).is_none())
+                        && self.check_comes(s)
                         && crate::phi::is_local_file(&s.uri)
                 };
-                let todo: Vec<(SlideId, String, bool, bool)> = pick_next_scans(
+                // Read already, and its PHI check is still to be done: the
+                // app closed before it ended, or somebody asked for it.
+                let only_check = |s: &Slide| {
+                    s.has_thumbnail && self.check_waiting.contains(&s.id) && check_phi(s)
+                };
+                let todo: Vec<(SlideId, String, bool, bool, bool)> = pick_next_scans(
                     &self.slides,
                     &self.on_screen,
                     &self.visible,
                     |s| {
-                        s.has_thumbnail
+                        (s.has_thumbnail && !only_check(s))
                             || self.unreadable.contains_key(&s.id)
                             || self.local_thumbs.contains_key(&s.id)
                             || self.scanning.iter().any(|slot| slot.slide == s.id)
@@ -823,43 +924,67 @@ impl Session {
                         s.uri.clone(),
                         is_streamed_slide(&s.uri, has_opener),
                         check_phi(s),
+                        s.has_thumbnail,
                     )
                 })
                 .collect();
-                for (id, uri, stream, phi) in todo {
+                for (id, uri, stream, phi, read) in todo {
                     let store = self.store.clone();
                     let project = self.id.clone();
                     let opener = self.opener.clone();
                     let slide = id.clone();
                     let job = Job::spawn(ctx, move || {
-                        let source = match &opener {
-                            Some(f) => f(&uri),
-                            None => open_uri(&uri),
+                        // Said before the slide is read: closing the app
+                        // from here on leaves the check waiting, not
+                        // forgotten.
+                        if phi && !read {
+                            let one = std::slice::from_ref(&id);
+                            if let Err(e) = block_on(wait_for_check(store.as_ref(), &project, one))
+                            {
+                                log::warn!("PHI check of a new slide: {e}");
+                            }
+                        }
+                        let source = if read {
+                            None
+                        } else {
+                            Some(match &opener {
+                                Some(f) => f(&uri),
+                                None => open_uri(&uri),
+                            })
                         };
-                        let r = source.and_then(|src| {
+                        let r = source.map_or(Ok(None), |src| {
+                            let src = src?;
                             if store_results {
                                 scan_slide(store.as_ref(), &project, &id, &uri, src).map(|()| None)
                             } else {
                                 thumbnail_png(src.as_ref()).map(Some)
                             }
                         });
-                        let mut phi_changed = false;
+                        let mut check = None;
                         if phi && r.is_ok() {
-                            match crate::phi::check_and_record(
-                                store.as_ref(),
-                                &project,
-                                &id,
-                                &uri,
-                                true,
-                            ) {
-                                Ok((_, done)) if done.annotations_changed => {
-                                    phi_changed = true;
-                                }
-                                Ok(_) => {}
-                                Err(e) => log::warn!("PHI check of a new slide failed: {e}"),
-                            }
+                            check = Some(
+                                match crate::phi::check_and_record(
+                                    store.as_ref(),
+                                    &project,
+                                    &id,
+                                    &uri,
+                                    true,
+                                ) {
+                                    Ok((_, done)) => Checked {
+                                        annotations: done.annotations_changed,
+                                        failed: false,
+                                    },
+                                    Err(e) => {
+                                        log::warn!("PHI check of a slide failed: {e}");
+                                        Checked {
+                                            failed: true,
+                                            ..Default::default()
+                                        }
+                                    }
+                                },
+                            );
                         }
-                        (id, r, phi_changed)
+                        (id, r, check)
                     });
                     self.scanning.push(ScanSlot { slide, stream, job });
                 }
@@ -930,6 +1055,48 @@ fn pick_next_scans<'a>(
         picked.push(s);
     }
     picked
+}
+
+/// Note that these slides' PHI check is to be done.
+#[cfg(not(target_arch = "wasm32"))]
+async fn wait_for_check(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    ids: &[SlideId],
+) -> patina_core::Result<()> {
+    let now = patina_core::time::now_rfc3339().unwrap_or_else(|| "yes".into());
+    store
+        .set_metadata(
+            project,
+            ids,
+            patina_core::project::SOURCE_PHI,
+            &[(patina_core::project::KEY_PHI_WAITING.to_owned(), now)],
+        )
+        .await
+}
+
+/// The slides of a library project or project file that nobody has checked
+/// for PHI.
+#[cfg(not(target_arch = "wasm32"))]
+fn unchecked(
+    store: &dyn ProjectStore,
+    project: &ProjectId,
+    name: &str,
+    slides: &[Slide],
+) -> patina_core::work::Unchecked {
+    patina_core::work::unchecked(project, name, slides, || {
+        match block_on(store.phi_states(project)) {
+            Ok(all) => all
+                .into_iter()
+                .filter(|s| s.phi == patina_core::setup::PUBLIC_SOURCE)
+                .map(|s| s.slide)
+                .collect(),
+            Err(e) => {
+                log::warn!("PHI states: {e}");
+                Default::default()
+            }
+        }
+    })
 }
 
 /// Open a slide file, record what the reader says about it (pixel size,
@@ -1223,11 +1390,18 @@ impl Library {
         let me = self.store.actor();
         let mut items = Vec::new();
         let mut notes = Vec::new();
+        let mut not_checked = Vec::new();
         for p in &self.projects {
             let q = patina_core::project::SlideQuery::default();
             match block_on(self.store.query_slides(&p.id, &q)) {
                 Ok(slides) => {
-                    items.extend(patina_core::work::local_items(&me, &p.id, &p.name, &slides));
+                    let u = unchecked(self.store.as_ref(), &p.id, &p.name, &slides);
+                    let cases = patina_core::work::local_items(&me, &p.id, &p.name, &slides, &u);
+                    // A library of slides nobody has checked is not work.
+                    if !cases.is_empty() && !u.is_empty() {
+                        not_checked.push(u);
+                    }
+                    items.extend(cases);
                     notes.extend(patina_core::work::notes_items(
                         None, &p.id, &p.name, &slides,
                     ));
@@ -1240,6 +1414,7 @@ impl Library {
         self.work = patina_core::work::my_work(&me, items);
         self.work.tasks = tasks;
         self.work.notes = notes;
+        self.work.unchecked = not_checked;
     }
 
     /// The project a `project.open` argument names: the library itself, a

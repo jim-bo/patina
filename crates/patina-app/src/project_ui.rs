@@ -89,6 +89,8 @@ pub fn browser(
             crate::patients_ui::filter_line(ui, &mut p.ui.patients);
         }
         filter_bar(ui, p);
+        #[cfg(not(target_arch = "wasm32"))]
+        phi_line(ui, p, pending);
         ui.separator();
         if p.slides.is_empty() {
             ui.add_space(40.0);
@@ -432,6 +434,38 @@ fn trash_window(ctx: &egui::Context, p: &mut Session, pending: &mut Vec<Edit>) {
     if close {
         p.ui.trash = None;
     }
+}
+
+/// How many slides the PHI check has not seen, and the check.
+#[cfg(not(target_arch = "wasm32"))]
+fn phi_line(ui: &mut Ui, p: &Session, pending: &mut Vec<Edit>) {
+    if !p.check_phi || p.unchecked.is_empty() {
+        return;
+    }
+    let (running, rest) = p.checks_to_come();
+    ui.horizontal_wrapped(|ui| {
+        if running > 0 {
+            ui.spinner();
+            let s = if running == 1 { "" } else { "s" };
+            ui.weak(format!("Checking {running} slide{s} for PHI"));
+        }
+        let streamed = p.unchecked.streamed.len();
+        if rest.is_empty() && streamed == 0 {
+            return;
+        }
+        ui.label(crate::icons::icon(crate::icons::WARNING).color(crate::theme::tokens::WARNING));
+        ui.label(crate::work_ui::not_checked(rest.len(), streamed));
+        let why = p.check(Action::Organise).err();
+        if !rest.is_empty()
+            && ui
+                .add_enabled(why.is_none(), egui::Button::new("Check for PHI"))
+                .on_disabled_hover_text(why.unwrap_or_default())
+                .on_hover_text("Checks them in the background, one after another")
+                .clicked()
+        {
+            pending.push(("phi.check", json!({ "slides": rest, "background": true })));
+        }
+    });
 }
 
 fn filter_bar(ui: &mut Ui, p: &mut Session) {
@@ -832,9 +866,12 @@ pub(crate) fn paint_card(
     }
     // The PHI check's result in the other corner: a warning chip when it
     // found something, a quiet one when it found nothing.
-    if let Some((text, fill, ink)) = phi_badge(slide) {
+    let missed = p.check_phi && p.is_unchecked(&slide.id);
+    if let Some((text, fill, ink)) = phi_badge(slide).or(missed.then_some(NOT_CHECKED)) {
         let font = egui::FontId::proportional(10.0);
-        let galley = ui.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, ink));
+        // Words too long for a small picture go on a second line.
+        let room = (img_rect.width() - 18.0).max(40.0);
+        let galley = ui.fonts_mut(|f| f.layout(text.to_owned(), font, ink, room));
         let chip = egui::Rect::from_min_size(
             img_rect.left_top() + egui::vec2(5.0, 4.0),
             galley.size() + egui::vec2(8.0, 2.0),
@@ -917,6 +954,10 @@ const READER_KEYS: [&str; 6] = [
     "Microns per pixel",
     "Vendor",
 ];
+
+/// The chip of a slide that nobody has checked and that needs it.
+const NOT_CHECKED: (&str, Color32, Color32) =
+    ("not checked", crate::theme::tokens::WARNING, Color32::BLACK);
 
 /// The chip that says where a slide stands with PHI: text, fill and text
 /// colour. None while it has not been checked.
@@ -1026,6 +1067,7 @@ fn slide_list(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                             ui.colored_label(crate::theme::tokens::ERROR, standing.label());
                         }
                         PhiStanding::Original
+                        | PhiStanding::OutOfDateCopy
                         | PhiStanding::Flagged
                         | PhiStanding::BlackoutsUnchecked => {
                             ui.colored_label(crate::theme::tokens::WARNING, standing.label());

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use patina_app::{Source, StartOptions, ViewerApp};
 use patina_core::project::{NewSlide, ProjectStore};
 use patina_core::{GroupRole, PermissionLevel};
@@ -1096,5 +1096,135 @@ fn another_task_keeps_the_reviewed_slide_open() {
         assert_eq!(p["active"], true, "back from {task}: {p}");
         assert_eq!(p["current"]["case"], "B", "back from {task}: {p}");
         assert_eq!(open_slide(&h), ids["s2"], "back from {task}");
+    }
+}
+
+/// #1142: once a project has reviews, the slides that were never checked are
+/// named in My work and in the project, and checked from there.
+#[test]
+fn slides_never_checked_are_named_and_checked_from_my_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    let ids = project(
+        &mut h,
+        files.path(),
+        "Alpha",
+        &[("A", "s1.svs"), ("B", "s2.svs"), ("B", "s3.svs")],
+    );
+    // As an app closed before the check got to them left them: read, with a
+    // thumbnail, and not a word about PHI.
+    let never = [ids["s2"].as_str(), ids["s3"].as_str()];
+    let forget = |h: &mut Harness<'_, ViewerApp>| {
+        run(h, "project.open", json!({ "path": "Alpha" }));
+        run(
+            h,
+            "project.remove-metadata",
+            json!({"slides": never, "source": "phi",
+                   "keys": ["PHI check", "PHI findings", "PHI report"]}),
+        );
+        run(h, "project.close", json!({}));
+        settle(h);
+    };
+    forget(&mut h);
+
+    let w = run(&mut h, "work.list", json!({ "refresh": true }));
+    settle(&mut h);
+    assert_eq!(w["local"]["counts"]["unchecked"], 2, "{w}");
+    assert!(
+        h.query_by_label("Alpha: 2 slides haven't been checked for PHI")
+            .is_some()
+    );
+    shot(&mut h, "my-work-not-checked.png");
+
+    // The project's page names them too, and nothing checks them unasked.
+    run(&mut h, "project.open", json!({ "path": "Alpha" }));
+    settle(&mut h);
+    let said = "2 slides haven't been checked for PHI";
+    assert!(h.query_by_label(said).is_some());
+    shot(&mut h, "project-not-checked.png");
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+
+    run(&mut h, "work.list", json!({}));
+    settle(&mut h);
+    h.get_by_label("Check for PHI: Alpha").click();
+    let all_checked = |h: &mut Harness<'_, ViewerApp>| {
+        for _ in 0..600 {
+            settle(h);
+            let list = run(h, "project.list-slides", json!({}));
+            let slides = list["slides"].as_array().cloned().unwrap_or_default();
+            let done = |s: &Value| s.to_string().contains("PHI report");
+            if slides.len() == 3 && slides.iter().all(done) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("the slides were not checked");
+    };
+    all_checked(&mut h);
+    settle(&mut h);
+    assert!(h.query_by_label(said).is_none());
+    let w = run(&mut h, "work.list", json!({ "refresh": true }));
+    assert!(w["local"]["counts"]["unchecked"].is_null(), "{w}");
+
+    // Closed while a check was still to come: it goes on by itself when the
+    // project is opened again.
+    forget(&mut h);
+    run(&mut h, "project.open", json!({ "path": "Alpha" }));
+    run(
+        &mut h,
+        "project.set-metadata",
+        json!({"slides": never, "source": "phi",
+               "pairs": {"PHI check waiting": "2027-01-01T00:00:00Z"}}),
+    );
+    run(&mut h, "project.close", json!({}));
+    settle(&mut h);
+    run(&mut h, "project.open", json!({ "path": "Alpha" }));
+    all_checked(&mut h);
+    let list = run(&mut h, "project.list-slides", json!({}));
+    assert!(!list.to_string().contains("PHI check waiting"), "{list}");
+}
+
+/// #1144: the bar's names and buttons never lie on top of each other.
+#[test]
+fn the_bars_names_make_room_for_its_buttons() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    h.set_size(egui::vec2(1280.0, 800.0));
+    settle(&mut h);
+    let name = "Biopsies for sharing";
+    project(
+        &mut h,
+        files.path(),
+        name,
+        &[("Case 2026-0114", "s1.svs"), ("B", "s2.svs")],
+    );
+    run(&mut h, "work.list", json!({}));
+    h.query_all_by_label("Continue").next().unwrap().click();
+    settle(&mut h);
+    for help in [false, true] {
+        if help {
+            run(&mut h, "help.panel", json!({}));
+            settle(&mut h);
+        }
+        shot(&mut h, &format!("review-bar-1280-help-{help}.png"));
+        let buttons = ["Approve case", "Case view", "Back to My work"];
+        let buttons = buttons.map(|b| {
+            let mut all = h.query_all_by_label_contains(b);
+            let is_button = |r| r == egui::accesskit::Role::Button;
+            let found = all.find(|n| is_button(n.accesskit_node().role()));
+            (b, found.unwrap_or_else(|| panic!("no button {b}")).rect())
+        });
+        for n in ["PHI review on this computer", "Case 2026-0114", name] {
+            for l in h.query_all_by_label(n) {
+                for (b, r) in &buttons {
+                    let over = l.rect().shrink(1.0).intersects(r.shrink(1.0));
+                    assert!(!over, "{n} {:?} lies on {b} {r:?}", l.rect());
+                }
+            }
+        }
     }
 }

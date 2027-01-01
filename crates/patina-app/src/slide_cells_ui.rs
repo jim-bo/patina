@@ -78,7 +78,7 @@ impl CellCount {
             total: slides.len(),
             rx,
         });
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let look = |s: &Slide| read(store.as_ref(), &id, s);
             // Nobody listens any more once it was stopped.
             let work = slide_cells::run(&slides, &what, look, |_| {

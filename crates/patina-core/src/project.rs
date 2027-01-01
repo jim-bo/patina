@@ -362,6 +362,9 @@ pub const SOURCE_EMBEDDING: &str = "embedding";
 /// The PHI check's whole masked report, as JSON. Kept with the slide but
 /// not shown as a column or in the pairs list.
 pub const KEY_PHI_REPORT: &str = "PHI report";
+/// On a slide whose PHI check was asked for and isn't done: it stays when the
+/// app closes before the check ends, so that the check goes on the next time.
+pub const KEY_PHI_WAITING: &str = "PHI check waiting";
 
 /// Is a slide's address a stream from elsewhere (`https://…`, `s3://…`),
 /// not a file on the machine that keeps the project? Such a slide can be
@@ -388,6 +391,7 @@ pub fn is_internal_key(key: &str) -> bool {
     key.starts_with(KEY_EMBEDDING)
         || [
             KEY_PHI_REPORT,
+            KEY_PHI_WAITING,
             crate::mapping::KEY_MAPPING,
             crate::mapping_draft::KEY_DRAFT,
         ]

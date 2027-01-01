@@ -407,7 +407,7 @@ fn warn_of_spacing(painter: &egui::Painter, clear: Rect, text: &str) -> f32 {
 
 fn finish_listing(mut f: Listing, slot: Arc<Mutex<Option<Listed>>>, ctx: egui::Context) {
     #[cfg(not(target_arch = "wasm32"))]
-    std::thread::spawn(move || {
+    crate::awake::spawn(move || {
         let r = pollster::block_on(f.as_mut());
         if let Ok(mut s) = slot.lock() {
             *s = Some(r);
@@ -659,6 +659,7 @@ fn spawn_loader(l: Arc<Loaded>, source: Source, series: Arc<Series>, ctx: egui::
     let spawned = std::thread::Builder::new()
         .name("series-loader".into())
         .spawn(move || {
+            let _work = crate::awake::working();
             while let Some(k) = l.next() {
                 let r = pollster::block_on(load_one(&source, &series, k));
                 l.put(k, r);

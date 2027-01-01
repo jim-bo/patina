@@ -478,6 +478,13 @@ fn the_server_makes_a_deidentified_copy() {
     answer(&bob, Answer::Keep);
     assert_eq!(outcome(), None);
     assert_eq!(phi(), "flagged");
+    // #1143: the copy made from that sign-off says that it is out of date,
+    // and still does when a newer one is there.
+    let stale = |copy: &str| {
+        let s = pollster::block_on(alice.get_slide(&p, &copy.to_owned())).unwrap();
+        patina_core::review::pair(&s, "review.copy_out_of_date").map(str::to_owned)
+    };
+    assert_eq!(stale(&copy).as_deref(), Some("sign_off_ended"));
     // The record says that it ended, who did it and what changed.
     let now = pollster::block_on(alice.get_slide(&p, &id)).unwrap();
     let ended = patina_core::review_sheet::withdrawals(&now);
@@ -490,7 +497,15 @@ fn the_server_makes_a_deidentified_copy() {
     assert!(e.to_string().contains("not signed off"), "{e}");
     answer(&alice, Answer::Strip);
     pollster::block_on(ProjectStore::sign_off_phi(&alice, &p, &id, None)).unwrap();
+    let newer = pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap();
+    assert!(stale(&copy).is_some());
+    assert_eq!(stale(newer["slide"].as_str().unwrap()), None);
+    // Made once more from the same sign-off: the one before is replaced.
     pollster::block_on(ProjectStore::make_deid_copy(&alice, &p, &id)).unwrap();
+    assert_eq!(
+        stale(newer["slide"].as_str().unwrap()).as_deref(),
+        Some("replaced")
+    );
     let r = call(&t, at, "audit_log", json!({"project": p}));
     assert!(
         r["content"][0]["text"]

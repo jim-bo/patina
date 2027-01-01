@@ -959,7 +959,7 @@ impl<T: Send + 'static> Job<T> {
     pub fn spawn(ctx: &egui::Context, f: impl FnOnce() -> T + Send + 'static) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
-        std::thread::spawn(move || {
+        crate::awake::spawn(move || {
             let _ = tx.send(f());
             ctx.request_repaint();
         });

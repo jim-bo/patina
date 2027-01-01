@@ -1730,6 +1730,8 @@ pub async fn make_copy(
             &[sheet::signed_plan_pair(&made.plan)],
         )
         .await?;
+    // The copy made before this one, if any, is not the one to share now.
+    sheet::outdate_copies(store, project, &s, sheet::COPY_REPLACED).await?;
     store
         .set_metadata(
             project,

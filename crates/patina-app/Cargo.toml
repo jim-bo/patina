@@ -77,6 +77,8 @@ async-trait.workspace = true
 # synthetic slides.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 patina-slide.workspace = true
+# AppKit calls; everything in it does nothing on other systems.
+patina-macos.workspace = true
 # Phase 13: public datasets (catalog, lock files) and `patina catalog`.
 patina-catalog.workspace = true
 # Phase 10a: `patina phi`, the local PHI check.
@@ -128,8 +130,7 @@ keyring-core = "1.1"
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
 # The native Mac app: the menu bar (NSMenu), files opened from Finder and
-# the Dock, the system accent colour. See src/macos.rs.
-patina-macos.workspace = true
+# the Dock, the system accent colour (patina-macos). See src/macos.rs.
 muda = { version = "0.22", default-features = false }
 winit = { version = "0.30", default-features = false }
 

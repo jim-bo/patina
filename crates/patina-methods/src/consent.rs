@@ -21,6 +21,7 @@ pub fn cleared(standing: PhiStanding) -> Result<(), String> {
         PhiStanding::Original => {
             "it is the original of a de-identified copy. Run the method on the copy"
         }
+        PhiStanding::OutOfDateCopy => "it is an out-of-date copy that is not to be shared",
         PhiStanding::Flagged => "the check for patient details flagged it",
         PhiStanding::BlackoutsUnchecked => "its blackouts wait for a second person's check",
         PhiStanding::NotChecked => "it has not been checked for patient details",

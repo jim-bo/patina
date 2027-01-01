@@ -480,7 +480,12 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
         )
         .map_err(e)?;
     }
-    v.slides_changed(std::slice::from_ref(&s.id));
+    if ends.is_some() {
+        // The copies made from it changed too.
+        v.project_changed();
+    } else {
+        v.slides_changed(std::slice::from_ref(&s.id));
+    }
     if ends.is_some() {
         v.notify(format!(
             "The sign-off of {} ended because an answer changed. Sign it off again",
@@ -492,7 +497,8 @@ fn answer_item(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     Ok(sheet_reply(v, &s, &built))
 }
 
-/// Review mode counts the slides again: one is not signed off any more.
+/// Review mode counts the slides again: one is not signed off any more, or
+/// has its copy now.
 fn recount(v: &mut dyn Viewer) -> Result<(), String> {
     if v.in_work_mode() {
         v.work_mode("position", &json!({ "refresh": true }))?;
@@ -775,7 +781,8 @@ fn second_check(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     // Checked here first for a plain message; the store checks again.
     sheet::second_check(&s, &built, &v.actor(), v.now(), verdict, note.clone())?;
     let status = block_on(ctx.0.second_check_phi(&ctx.1, &s.id, verdict, note)).map_err(e)?;
-    v.slides_changed(std::slice::from_ref(&s.id));
+    // Sent back, the copies made from it changed too.
+    v.project_changed();
     if !v.in_work_mode() {
         v.notify(match verdict {
             sheet::Verdict::Confirm => {
@@ -825,7 +832,8 @@ fn withdraw(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     // Checked here first for a plain message; the store checks again.
     sheet::withdraw(&s, &built, &v.actor(), v.now(), reason)?;
     let status = block_on(ctx.0.withdraw_phi(&ctx.1, &s.id, reason)).map_err(e)?;
-    v.slides_changed(std::slice::from_ref(&s.id));
+    // The copies made from it changed too.
+    v.project_changed();
     let name = called(v, &s);
     v.remember_final(
         format!("Withdraw the sign-off of {name} (can't be undone)"),
@@ -865,6 +873,7 @@ fn make_copy(v: &mut dyn Viewer, args: &Value) -> Result<Value, String> {
     sheet::copy_plan(&s, &features)?;
     let made = block_on(ctx.0.make_deid_copy(&ctx.1, &s.id)).map_err(e)?;
     v.project_changed();
+    recount(v)?;
     let name = made["name"].as_str().unwrap_or("the copy").to_owned();
     let r = &made["report"];
     let mut what = vec![];

@@ -4,13 +4,14 @@ use std::sync::OnceLock;
 
 use objc2::MainThreadMarker;
 use objc2::ffi;
-use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject, Imp, NSObjectProtocol, ProtocolObject, Sel};
 use objc2::sel;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceNameDarkAqua, NSApplication, NSColor, NSColorSpace, NSPasteboard,
     NSPasteboardTypeString,
 };
-use objc2_foundation::{NSArray, NSURL};
+use objc2_foundation::{NSActivityOptions, NSArray, NSProcessInfo, NSString, NSURL};
 
 type OnOpen = Box<dyn Fn(Vec<PathBuf>) + Send + Sync>;
 
@@ -123,4 +124,51 @@ pub fn use_dark_appearance() {
     let name = unsafe { NSAppearanceNameDarkAqua };
     let dark = NSAppearance::appearanceNamed(name);
     NSApplication::sharedApplication(mtm).setAppearance(dark.as_deref());
+}
+
+/// Work that somebody started is under way, until this is dropped: macOS
+/// does not slow the app down (App Nap) while its window is hidden or the
+/// screen is locked. The Mac may still go to sleep by itself.
+pub struct Activity(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+
+// SAFETY: the token is never looked into, only handed back to
+// `endActivity:`. NSProcessInfo takes calls from any thread, and retaining
+// and releasing an object is safe on any.
+#[allow(unsafe_code)]
+unsafe impl Send for Activity {}
+
+impl Activity {
+    /// `reason` shows in the system's own tools, such as `pmset -g assertions`.
+    pub fn begin(reason: &str) -> Self {
+        Self(
+            NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+                NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+                &NSString::from_str(reason),
+            ),
+        )
+    }
+}
+
+impl Drop for Activity {
+    fn drop(&mut self) {
+        // SAFETY: the token came from `beginActivityWithOptions:reason:` and
+        // is ended once, here.
+        #[allow(unsafe_code)]
+        unsafe {
+            NSProcessInfo::processInfo().endActivity(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Activity;
+
+    #[test]
+    fn an_activity_begins_and_ends_on_different_threads() {
+        let a = Activity::begin("Patina's test");
+        let b = Activity::begin("Patina's other test");
+        std::thread::spawn(move || drop(a)).join().unwrap();
+        drop(b);
+    }
 }
