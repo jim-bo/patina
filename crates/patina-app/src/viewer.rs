@@ -12083,6 +12083,10 @@ impl ViewerApp {
                         compare::OnCanvas::Overlay => None,
                     },
                     "place": place,
+                    "view": match w {
+                        compare::OnCanvas::Pane(k) => s.pane_viewport(k).map(|v| [v.center.x, v.center.y, v.zoom]),
+                        compare::OnCanvas::Overlay => None,
+                    },
                     "name": s.name_on_canvas(w),
                     "display": display_json(sl, s.shown_adjust(w)),
                 }))
@@ -12123,6 +12127,8 @@ impl ViewerApp {
             "messages": s.toasts.page_json(s.undo_step()),
             "slide": slide,
             "panes": panes,
+            // How they move together.
+            "link": s.compare.link.name(),
             // Going to Compare brings back the slides it had.
             "compare_kept": s.compare_is_kept(),
             // The pane last pressed: the zoom and the overview map are its.

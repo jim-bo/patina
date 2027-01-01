@@ -130,13 +130,18 @@ fn work(st: Arc<Server>, user: User, p: String, ask: Ask) -> Work {
                 cells: st.read_detections(&user, &p, &s.id)?,
                 drawn: Vec::new(),
                 microns_per_pixel: slide_cells::pixel_size(s),
+                size: None,
             };
             // Without cells nothing else is needed.
             if !on.cells.is_empty() {
                 on.drawn = wait(st.drawn(&user, &p, &s.id)).map_err(said)?;
-                if on.microns_per_pixel.is_none() {
+                // Its size says how much of an outline is on it.
+                if on.microns_per_pixel.is_none() || !on.drawn.is_empty() {
                     let file = st.open_source(&s.uri).ok();
-                    on.microns_per_pixel = file.and_then(|f| f.info().microns_per_pixel);
+                    let info = file.as_ref().map(|f| f.info());
+                    let known = on.microns_per_pixel;
+                    on.microns_per_pixel = known.or(info.and_then(|i| i.microns_per_pixel));
+                    on.size = info.and_then(slide_cells::size_of);
                 }
             }
             Ok(on)

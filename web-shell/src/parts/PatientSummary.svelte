@@ -4,6 +4,7 @@
   import { pts, clearFilters, many, filtering } from "../lib/patients.svelte.js";
   import { ALL } from "../lib/router.svelte.js";
   import FieldChart from "./FieldChart.svelte";
+  import Imageless from "./Imageless.svelte";
   import Namesakes from "./Namesakes.svelte";
   import Scatter from "./Scatter.svelte";
   import Survival from "./Survival.svelte";
@@ -25,6 +26,7 @@
   <p class="muted">No patient fits all of these. <button onclick={clearFilters}>Show all patients</button></p>
 {/if}
 <Namesakes all={sum.namesakes} />
+<Imageless of={sum.imageless} />
 <div class="charts">
   {#each charts.slice(0, 3) as c (c.field)}<FieldChart chart={c} />{/each}
   {#if sum.survival}<Survival />{/if}

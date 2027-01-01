@@ -198,6 +198,37 @@ async function run(size, options) {
   await flip("CT", CT);
   await keys("0");
 
+  // Loaded again, or from a copied link, it shows the same slice in the same
+  // window (issue 1136).
+  const seen = async (p) => p.evaluate(() => { const s = window.patina?.page?.()?.series; return s && JSON.stringify([s.slice, s.window]); });
+  const there = await seen(page);
+  await until(page, () => /[?&]slice=\d+/.test(location.hash) && /[?&]window=/.test(location.hash), null, 5000).catch(() => null);
+  const address = page.url();
+  await page.reload();
+  await up(CT);
+  const again = await until(page, (w) => { const s = window.patina.page().series; return JSON.stringify([s.slice, s.window]) === w; }, there, 8000).catch(() => null);
+  ok(again, `a reload shows the same slice and window (${await seen(page)} for ${there}, ${address.split("?")[1]})`);
+  const copy = await page.context().newPage();
+  await copy.goto(address);
+  const copied = await until(copy, (w) => { const s = window.patina?.page?.()?.series; return !!s?.shown && JSON.stringify([s.slice, s.window]) === w; }, there, 30000).catch(() => null);
+  ok(copied, `and so does a copied link (${await seen(copy)} for ${there})`);
+  await copy.close();
+
+  // A command's name and why it can't be used here don't overlap (issue 1203).
+  await page.getByRole("button", { name: /^Find anything/ }).click();
+  await page.locator(".palette input").fill("link");
+  const off = page.locator(".palette li[aria-disabled=true]");
+  await off.first().waitFor();
+  const covered = await off.evaluateAll((all) => all.filter((li) => {
+    const around = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+    const [a, b] = [around(li.querySelector("span")), around(li.querySelector("small"))];
+    return (a.bottom > b.top + 2 && b.bottom > a.top + 2 && a.right > b.left) || b.right > li.getBoundingClientRect().right + 1;
+  }).map((li) => li.innerText.replaceAll("\n", " / ")));
+  ok(!covered.length, `in Find anything no reason covers a name (${await off.count()} commands; ${covered.slice(0, 3).join("; ")})`);
+  await shot("find");
+  await page.keyboard.press("Escape");
+  await page.locator(".palette").waitFor({ state: "detached" });
+
   // A freehand line that goes nowhere, then one around something.
   if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
   const before = (await api("/findings")).findings.length;
@@ -235,6 +266,22 @@ async function run(size, options) {
   const back = await until(page, (n) => { const s = window.patina.page().series; return s.slice === n && [s.slice]; }, at0, 8000).catch(() => null);
   ok(back, `its name goes to its slice, ${at0} (${await state()})`);
   ok(await page.getByLabel("Finding's name").isVisible(), "and its entry stays open");
+  // The ruler was used last, and the PET still gets an outline (issue 1141).
+  // On a phone the sheet closes for the drawing, and a line says the shape.
+  const inHand = (shape) => page.locator(".stage-tip, button.wide", { hasText: shape }).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  await shapes.getByRole("button", { name: "Ruler" }).click();
+  ok(await inHand("Ruler"), "the ruler is in hand");
+  await keys("Escape");
+  if (phone) await page.getByRole("button", { name: "Look", exact: true }).tap();
+  const onPet = page.getByRole("button", { name: "Outline it on the PET" });
+  if (!(await onPet.isVisible())) await named.click();
+  await onPet.click();
+  // Nothing says that the two are of one examination, so it asks.
+  await page.getByRole("dialog").getByRole("button").filter({ hasText: "Phantom study" }).click();
+  await up(PET);
+  ok(await inHand("Freehand"), "outlining it on the PET takes the last shape that goes round something");
+  await shot("outline-after-ruler");
+  await keys("Escape");
   if (phone) await page.evaluate(() => document.querySelector(".sheet [aria-label^=Close]")?.click());
 
   // A slide's tool, with a scan beside the slide.

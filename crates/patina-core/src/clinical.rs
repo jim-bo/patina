@@ -372,6 +372,33 @@ pub struct Measured {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "openapi", schema(value_type = Option<Object>))]
     pub groups: Option<serde_json::Value>,
+    /// Where cells were counted: which ones, and how.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<CountedCells>,
+}
+
+/// The cells that a table's numbers were counted from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct CountedCells {
+    /// What was asked for (`within`, `distances` or `groups`), to count them
+    /// again the same way.
+    #[cfg_attr(feature = "openapi", schema(value_type = Object))]
+    pub ask: serde_json::Value,
+    /// Each slide's cells as they were then ([`Slide::cells`]).
+    pub cells: BTreeMap<String, String>,
+    /// The slides whose cells have changed since. Worked out whenever the
+    /// table is read, so what is stored here means nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<String>,
+}
+
+impl Measured {
+    /// Whether the cells on this slide have changed since they were counted.
+    pub fn is_old(&self, slide: &str) -> bool {
+        let c = self.counted.as_ref();
+        c.is_some_and(|c| c.changed.iter().any(|s| s == slide))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

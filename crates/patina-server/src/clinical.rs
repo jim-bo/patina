@@ -15,7 +15,7 @@ use patina_catalog::clinical::{self as published, Tools};
 use patina_core::Action;
 use patina_core::clinical::{self, Column, Field, Origin, Patient, Place, Reach, Table};
 use patina_core::clinical_import::Wish;
-use patina_core::clinical_stats::{self, Ask, Published, Summary, Who};
+use patina_core::clinical_stats::{self, Ask, Imageless, Published, Summary, Who};
 use patina_core::measured::{self, Measures, Numbers};
 use patina_core::project::KvCondition;
 use patina_core::slide_cells::follow_cases;
@@ -65,8 +65,10 @@ pub(crate) async fn overview(
     UrlPath(p): UrlPath<String>,
 ) -> ApiResult<Json<Value>> {
     let (_, access, h) = st.visible(&c.user, &p).await?;
-    let tables = h.store.list_clinical(&p_id(&h)).await?;
+    let mut tables = h.store.list_clinical(&p_id(&h)).await?;
     let mut slides = images_of(&st, &h, &p).await?;
+    // Says whether cells have changed since they were counted.
+    follow_cases(&mut tables, &slides);
     st.uncounted(&c.user, &access, &p, &mut slides).await?;
     let outlined = slides.iter().flat_map(|s| s.annotation_counts.keys());
     let outlined: BTreeSet<&String> = outlined.filter(|k| !k.is_empty()).collect();
@@ -136,7 +138,8 @@ pub(crate) async fn find(
     follow_cases(&mut tables, &slides);
     let mut all = clinical::patients(&tables, &slides);
     measured::attach(&mut all, &tables, &b.measures, &b.who, &[&b.sort]);
-    Ok(Json(answer(all, &b)))
+    let none = clinical_stats::imageless(&tables, &slides, &b.who.text);
+    Ok(Json(answer(all, &b, none)))
 }
 
 /// The patients as a file.
@@ -203,7 +206,7 @@ pub(crate) async fn export_across(
     Ok(csv(all, &b))
 }
 
-fn answer(all: Vec<Patient>, b: &Find) -> Value {
+fn answer(all: Vec<Patient>, b: &Find, none: Option<Imageless>) -> Value {
     let of = all.len();
     let found: Vec<_> = clinical_stats::find(all, &b.who, &b.sort, b.down)
         .into_iter()
@@ -217,6 +220,9 @@ fn answer(all: Vec<Patient>, b: &Find) -> Value {
     let mut out = json!({ "patients": of, "found": found.len(), "shown": shown });
     if !b.who.filters.is_empty() {
         out["fitting"] = clinical_stats::fitting(&shown, &b.who);
+    }
+    if let Some(none) = none {
+        out["imageless"] = json!(none);
     }
     out
 }
@@ -233,6 +239,9 @@ pub(crate) struct Covered {
     failed: Vec<String>,
     /// The numbers measured on their scans and slides.
     measured: Vec<Numbers>,
+    /// Their patients without an image.
+    #[serde(skip)]
+    imageless: Option<Imageless>,
 }
 
 /// The patients of every project the person may see that has patient data.
@@ -248,6 +257,7 @@ async fn everyone(
         without: 0,
         failed: Vec::new(),
         measured: Vec::new(),
+        imageless: None,
     };
     let mut tables_of_all = Vec::new();
     // Not `visible`: a search is no use of a project, which would keep one
@@ -267,13 +277,18 @@ async fn everyone(
                 follow_cases(&mut tables, &slides);
                 let mut people = clinical::patients(&tables, &slides);
                 measured::attach(&mut people, &tables, measures, who, also);
-                Some((people, tables))
+                let none = clinical_stats::imageless(&tables, &slides, &who.text);
+                Some((people, tables, none))
             };
             Ok::<_, ApiError>((info.map(|i| i.name).unwrap_or_default(), people))
         };
         match read.await {
             Ok((_, None)) => covered.without += 1,
-            Ok((name, Some((people, tables)))) => {
+            Ok((name, Some((people, tables, none)))) => {
+                covered.imageless = match (covered.imageless.take(), none) {
+                    (Some(a), Some(b)) => Some(a.and(b)),
+                    (a, b) => a.or(b),
+                };
                 let place = Place {
                     id: row.uuid.clone(),
                     name,
@@ -310,8 +325,9 @@ pub(crate) async fn find_across(
 ) -> ApiResult<Json<Value>> {
     clinical::check_conditions(&b.conditions).map_err(ApiError::bad)?;
     b.who.check().map_err(ApiError::bad)?;
-    let (all, covered) = everyone(&st, &c.user, &seen, (&b.measures, &b.who, &[&b.sort])).await?;
-    let mut out = answer(all, &b);
+    let (all, mut covered) =
+        everyone(&st, &c.user, &seen, (&b.measures, &b.who, &[&b.sort])).await?;
+    let mut out = answer(all, &b, covered.imageless.take());
     out["projects"] = json!(covered);
     Ok(Json(out))
 }
@@ -342,11 +358,11 @@ pub(crate) async fn summary_across(
     b.who.check().map_err(ApiError::bad)?;
     b.ask.check().map_err(ApiError::bad)?;
     let also = [&*b.ask.by, &*b.ask.x, &*b.ask.y];
-    let (all, projects) = everyone(&st, &c.user, &seen, (&b.ask.measures, &b.who, &also)).await?;
-    Ok(Json(SummaryAcross {
-        summary: clinical_stats::summary(&all, &b.who, &b.ask),
-        projects,
-    }))
+    let (all, mut projects) =
+        everyone(&st, &c.user, &seen, (&b.ask.measures, &b.who, &also)).await?;
+    let mut summary = clinical_stats::summary(&all, &b.who, &b.ask);
+    summary.imageless = projects.imageless.take();
+    Ok(Json(SummaryAcross { summary, projects }))
 }
 
 /// What to summarise.
@@ -383,7 +399,9 @@ pub(crate) async fn summary(
     let mut all = clinical::patients(&tables, &images);
     let also = [&*b.ask.by, &*b.ask.x, &*b.ask.y];
     measured::attach(&mut all, &tables, &b.ask.measures, &b.who, &also);
-    Ok(Json(clinical_stats::summary(&all, &b.who, &b.ask)))
+    let mut sum = clinical_stats::summary(&all, &b.who, &b.ask);
+    sum.imageless = clinical_stats::imageless(&tables, &images, &b.who.text);
+    Ok(Json(sum))
 }
 
 /// Which patient.

@@ -223,6 +223,14 @@ impl Write for Cutter<'_> {
     }
 }
 
+/// When a set is saved, to the millionth of a second: counts of the cells go
+/// by it to tell one set from the next ([`patina_core::project::Slide::cells`]).
+fn moment() -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let micros = t.map_or(0, |t| t.subsec_micros());
+    format!("{}.{micros:06}Z", now().trim_end_matches('Z'))
+}
+
 impl LocalStore {
     /// Keep the gene counts of the set just stored. They never change, so
     /// they are written once, not each time a cell gets another class.
@@ -301,7 +309,7 @@ impl LocalStore {
             "INSERT INTO detection_set (slide_id, data, created_by, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?4)
              ON CONFLICT (slide_id) DO UPDATE SET data = ?2, updated_at = ?4",
-            params![slide, value, self.actor(), now()],
+            params![slide, value, self.actor(), moment()],
         )
         .map_err(db)?;
         tx.execute("DELETE FROM detection_part WHERE slide_id = ?1", [slide])

@@ -218,9 +218,15 @@ export async function draw(on, id = null) {
   }
 }
 
+/// The shape last used that goes round something, which the ruler doesn't.
+let round = "ellipse";
+export function setShape(id) {
+  findings.shape = id;
+  if (id !== "line") round = id;
+}
 /// Pick the shape to draw, also of what is being drawn.
 export async function pickShape(id) {
-  findings.shape = id;
+  setShape(id);
   const d = findings.drawing;
   if (d && !d.place) await draw(d.on, d.id);
 }
@@ -265,18 +271,20 @@ function drawOn(image, id) {
 /// Outline a finding on an image of another kind: on a scan of the
 /// examination it is marked in, at the level it is marked at.
 export async function outlineOn(kind, f) {
+  // It is to be outlined, whatever was measured last.
+  setShape(round);
   if (kind.of[0].kind !== "scan") return drawOn(kind.of.find((i) => i.key === route.slide) ?? kind.of[0], f.id);
   const marks = f.marks.filter((m) => m.on === "scan" && imageOf(m));
   const m = marks.find((x) => x.scan === route.scan) ?? marks[0];
   const from = m ? imageOf(m) : null;
-  const at = location.hash;
+  const at = route.visit;
   const to = from ? await inExam(kind, from) : (kind.of.find((i) => i.key === route.scan) ?? kind.of[0]);
-  if (!to || location.hash !== at) return;
+  if (!to || route.visit !== at) return;
   if (from && to.key !== from.key && to.key !== route.scan) {
     // Its slice, which is not always the one shown.
     const level = from.key === route.scan ? await run("series.show-mark", { id: markId(f, f.marks.indexOf(m)) }).then(levelNow, () => null) : null;
     const kept = await keepLevel(from, to, level);
-    if (location.hash !== at) return;
+    if (route.visit !== at) return;
     if (!kept) tell("Scroll to the finding first: Patina can't tell which slice it is on here.");
   }
   drawOn(to, f.id);

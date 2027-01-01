@@ -113,12 +113,12 @@ export function readExams() {
 export async function openKind(kind) {
   const now = kind.of.find(isNow);
   if (now) return go(linkTo(route.project, now));
-  const [from, at] = [leaving(), location.hash];
+  const [from, at] = [leaving(), route.visit];
   const to = await inExam(kind, from, false);
   // They went elsewhere meanwhile.
-  if (!to || location.hash !== at) return;
+  if (!to || route.visit !== at) return;
   if (to.kind === "scan" && scanNow && from === scanNow) await keepLevel(from, to, await levelNow());
-  if (location.hash !== at) return;
+  if (route.visit !== at) return;
   go(linkTo(route.project, to));
   if (to.kind === "scan" && from && !kind.of.includes(from) && kind.of.length === 1 && !sameExam(...(await Promise.all([from, to].map(examOf))))) {
     tell(`Nothing says that this ${kind.label} is of the same examination as the ${from.label}.`);

@@ -26,6 +26,7 @@
   import Icon from "../parts/Icon.svelte";
   import Organise from "../parts/Organise.svelte";
   import NoPatientData from "../parts/NoPatientData.svelte";
+  import OldCounts from "../parts/OldCounts.svelte";
   import PatientData from "../parts/PatientData.svelte";
   import Measured from "../parts/Measured.svelte";
   import PatientFilter from "../parts/PatientFilter.svelte";
@@ -293,6 +294,7 @@
     {:else}
       <PatientFilter />
       {#if alone.slides + alone.scans}<p class="offered">{[alone.slides && how(alone.slides, "slide"), alone.scans && how(alone.scans, "scan")].filter(Boolean).join(" and ")} {alone.slides + alone.scans === 1 ? "has no patient and is" : "have no patient and are"} not counted here. <button onclick={showAlone}>{alone.slides + alone.scans === 1 ? "Show it" : "Show them"}</button></p>{/if}
+      <OldCounts may={canOrganise} />
       <Measured />
       {#if offered && canOrganise}<p class="offered">Data was also published for other patients of this project. <button onclick={() => (dataAt = "published")}>Add published data…</button></p>{/if}
       {#if tab === "patients"}<PatientTable project={id} />{:else if pts.sum}<PatientSummary project={id} />{/if}

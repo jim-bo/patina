@@ -16,7 +16,7 @@ use patina_core::clinical_stats::{
     self, Ask, Chart, Count, Curve, GROUP, Point, STUDY, Summary, Survival, Who,
 };
 use patina_core::measured::{self, Measurement, Numbers};
-use patina_core::project::{Scope, SlideFilter, SlideId};
+use patina_core::project::{Scope, Slide, SlideFilter, SlideId};
 use patina_core::scans::ScanSet;
 
 use crate::annotate::Edit;
@@ -52,6 +52,8 @@ struct Data {
     /// In the library, each with the project it is in.
     tables: Vec<(Option<Place>, Table)>,
     scans: Vec<ScanSet>,
+    /// The slides and scans, by project likewise.
+    images: Vec<(Option<Place>, Vec<Slide>)>,
     /// What Patina measured on the scans and slides.
     numbers: Vec<Numbers>,
 }
@@ -109,18 +111,21 @@ fn read(p: &Session) -> Result<Data, String> {
     let get = async {
         if p.library_view {
             let (patients, places) = p.store.patients_across().await?;
-            let (mut tables, mut scans) = (Vec::new(), Vec::new());
+            let (mut tables, mut scans, mut images) = (Vec::new(), Vec::new(), Vec::new());
             for at in places {
                 let id = at.id.as_str().into();
                 scans.extend(p.store.list_scans(&id).await?);
                 let its = p.store.tables_by_patient(&id).await?;
                 tables.extend(its.into_iter().map(|t| (Some(at.clone()), t)));
+                let its = p.store.images(&id).await?;
+                images.push((Some(at.clone()), its));
             }
             return Ok(Data {
                 patients,
                 numbers: measured::numbers(tables.iter().map(|t| &t.1)),
                 tables,
                 scans,
+                images,
             });
         }
         let tables = p.store.tables_by_patient(&p.id).await?;
@@ -129,6 +134,7 @@ fn read(p: &Session) -> Result<Data, String> {
             numbers: measured::numbers(&tables),
             tables: tables.into_iter().map(|t| (None, t)).collect(),
             scans: p.store.list_scans(&p.id).await?,
+            images: vec![(None, p.store.images(&p.id).await?)],
         })
     };
     block_on(get).map_err(|e: patina_core::PatinaError| e.to_string())
@@ -161,7 +167,14 @@ pub fn ready(p: &mut Session, shown: bool) {
         &u.who,
         &[&u.ask.by, &u.ask.x, &u.ask.y, &u.sort],
     );
-    let sum = clinical_stats::summary(&patients, &u.who, &u.ask);
+    let mut sum = clinical_stats::summary(&patients, &u.who, &u.ask);
+    sum.imageless = (d.images.iter())
+        .filter_map(|(at, images)| {
+            let its = d.tables.iter().filter(|(t, _)| t == at);
+            let its: Vec<Table> = its.map(|(_, t)| t.clone()).collect();
+            clinical_stats::imageless(&its, images, &u.who.text)
+        })
+        .reduce(clinical_stats::Imageless::and);
     plotted(&sum, &mut u.ask);
     u.sum = Some(sum);
     u.list = clinical_stats::find(patients, &u.who, &u.sort, u.down);
@@ -397,6 +410,52 @@ fn left_out(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     }
 }
 
+/// The patients of the tables that have no image, by name.
+fn imageless(ui: &mut Ui, u: &PatientsUi) {
+    if let Some(none) = u.sum.as_ref().and_then(|s| s.imageless.as_ref()) {
+        ui.label(none.said(!u.who.text.trim().is_empty()));
+    }
+}
+
+/// The tables counted from cells that have changed since, and a way to count
+/// those again.
+fn old_counts(ui: &mut Ui, p: &mut Session) {
+    let Some(Ok(d)) = &p.ui.patients.data else {
+        return;
+    };
+    let mut again = None;
+    for (at, t) in &d.tables {
+        let counted = t.measured.as_ref().and_then(|m| m.counted.as_ref());
+        let Some(c) = counted.filter(|c| !c.changed.is_empty()) else {
+            continue;
+        };
+        ui.horizontal_wrapped(|ui| {
+            let n = c.changed.len();
+            ui.colored_label(
+                crate::theme::tokens::WARNING,
+                format!(
+                    "{}: the cells on {} have changed since they were counted.",
+                    t.name,
+                    many(n, "slide")
+                ),
+            );
+            // In the library it isn't the open project's.
+            #[cfg(not(target_arch = "wasm32"))]
+            if at.is_none() && ui.button("Count again…").clicked() {
+                again = patina_core::slide_cells::What::again(c);
+            }
+            #[cfg(target_arch = "wasm32")]
+            let _ = at;
+        });
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some((what, slides)) = again {
+        p.ui.cell_count = Some(crate::slide_cells_ui::CellCount::again(what, slides));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _: Option<()> = again;
+}
+
 // ---- measured numbers ----
 
 /// Which of the numbers that Patina measured are shown beside the patients'
@@ -612,6 +671,8 @@ pub fn summary(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     across(ui, p);
     filter_line(ui, &mut p.ui.patients);
     left_out(ui, p, pending);
+    imageless(ui, &p.ui.patients);
+    old_counts(ui, p);
     measured_line(ui, &mut p.ui.patients);
     namesakes(ui, &p.ui.patients);
     ui.add_space(8.0);
@@ -1336,6 +1397,8 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
     let library = p.library_view;
     filter_line(ui, &mut p.ui.patients);
     left_out(ui, p, pending);
+    imageless(ui, &p.ui.patients);
+    old_counts(ui, p);
     measured_line(ui, &mut p.ui.patients);
     namesakes(ui, &p.ui.patients);
     let u = &mut p.ui.patients;
@@ -1381,6 +1444,11 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             format!("{} ({})", c.label, c.unit)
         };
         let wide = (name.chars().count() as f32 * 7.6 + 26.0).clamp(80.0, 260.0);
+        // Room for what is said beside a measured number.
+        let wide = match measured::is_measured(&c.field) {
+            true => wide.max(190.0),
+            false => wide,
+        };
         columns.push((
             &c.field,
             name,
@@ -1469,7 +1537,12 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
                                     Some((text, true)) => RichText::new(text),
                                 },
                             };
-                            put(ui, cell, *number, egui::Label::new(text).truncate());
+                            let whole = text.text().to_owned();
+                            let cut = egui::Label::new(text).truncate();
+                            let r = put(ui, cell, *number, cut);
+                            if measured::is_measured(id) {
+                                r.on_hover_text(whole);
+                            }
                         }
                     }
                 });
@@ -1477,10 +1550,10 @@ pub fn patients(ui: &mut Ui, p: &mut Session, pending: &mut Vec<Edit>) {
             let measures = &u.ask.measures;
             ui.weak(format!(
                 "A dash is not stated or not measured. {}Each scan or slide has its own number. Italics are as published, not comparable.",
-                if measures.checked && !measures.measured.is_empty() {
-                    "“Not checked” was measured, but no person checked it, so its number is left out. "
-                } else {
-                    ""
+                match (measures.measured.is_empty(), measures.checked) {
+                    (true, _) => "",
+                    (false, true) => "“Not checked” was measured, but no person checked it, so its number is left out. ",
+                    (false, false) => "“Not checked”: no person has checked the outline or the cells it was measured on. ",
                 },
             ));
         });
@@ -1520,14 +1593,17 @@ fn cell_text(p: &Patient, id: &str) -> Option<(String, bool)> {
             let shown = m.shown.strip_suffix(&m.unit).unwrap_or(&m.shown);
             shown.trim_end().to_owned()
         };
-        let mut said: Vec<String> = its.map(plain).collect();
+        let said: Vec<String> = its.map(plain).collect();
+        let said = said.join("; ");
         // Those that nobody checked were measured all the same.
-        match p.unchecked.get(id) {
-            Some(n) if !said.is_empty() => said.push(format!("{n} not checked")),
-            Some(_) => said.push("not checked".into()),
-            None => {}
-        }
-        return (!said.is_empty()).then(|| (said.join("; "), true));
+        let beside = measured::remarks(p, id).join(", ");
+        let text = match (said.is_empty(), beside.is_empty()) {
+            (true, true) => return None,
+            (true, false) => beside,
+            (false, true) => said,
+            (false, false) => format!("{said} ({beside})"),
+        };
+        return Some((text, true));
     }
     let of =
         |all: &[Value]| -> Vec<Value> { all.iter().filter(|v| v.field == id).cloned().collect() };
@@ -1802,27 +1878,42 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
             );
         }
         let header = egui::CollapsingHeader::new(format!(
-            "{} ({})",
+            "{} ({}{})",
             name(t),
             match t.rows.len() {
                 0 => many(t.values.len(), "value"),
                 n => many(n, "row"),
+            },
+            if t.changed {
+                ", counted before the cells changed"
+            } else {
+                ""
             }
         ))
         .id_salt((id, i))
         .open((show == Some(i)).then_some(true))
         .show(ui, |ui| {
+            if t.changed {
+                ui.colored_label(
+                    crate::theme::tokens::WARNING,
+                    "The cells on this slide have changed since they were counted.",
+                );
+            }
             egui::Grid::new((id, i, "published"))
                 .num_columns(2)
                 .striped(true)
                 .show(ui, |ui| {
                     for (column, value) in &t.values {
+                        let (read, whole) = as_read(t, value);
                         ui.weak(column);
                         let on = (*column == t.image_column).then_some(t.image.as_str());
                         let slide = on.filter(|i| slides.iter().any(|s| s.id == **i));
                         let scan = on.filter(|i| scans.iter().any(|(key, _)| key == i));
                         if (slide.or(scan)).is_none() {
-                            ui.add(egui::Label::new(value).wrap());
+                            let r = ui.add(egui::Label::new(read).wrap());
+                            if let Some(whole) = whole {
+                                r.on_hover_text(whole);
+                            }
                         } else if ui.link(value).on_hover_text("Open it").clicked() {
                             pending.push(match slide {
                                 Some(s) => ("project.open-slide", json!({ "slide": s })),
@@ -1852,6 +1943,64 @@ fn patient(ui: &mut Ui, p: &mut Session, open: &Which, pending: &mut Vec<Edit>) 
     }
 }
 
+/// How many decimals a number in a table has; none for words, versions and
+/// dates.
+fn decimals(text: &str) -> usize {
+    let text = text.trim();
+    let plain = |c: char| c.is_ascii_digit() || "+-.eE".contains(c);
+    if !text.chars().all(plain) || text.parse::<f64>().is_err() {
+        return 0;
+    }
+    let part = text.split(['e', 'E']).next().unwrap_or_default();
+    part.split_once('.').map_or(0, |(_, after)| after.len())
+}
+
+/// A number rounded to read, as the browser's pages write it (`num` in
+/// `web-shell/src/lib/numbers.js`).
+fn rounded(n: f64) -> String {
+    if n != 0.0 && n.abs() < 0.1 {
+        let three: f64 = format!("{n:.2e}").parse().unwrap_or(n);
+        return if three.abs() < 1e-6 {
+            format!("{three:e}")
+        } else {
+            three.to_string()
+        };
+    }
+    let text = num(n);
+    let (sign, text) = match text.strip_prefix('-') {
+        Some(t) => ("-", t),
+        None => ("", text.as_str()),
+    };
+    let (whole, rest) = text.split_at(text.find('.').unwrap_or(text.len()));
+    let whole = whole.parse().map_or_else(|_| whole.to_owned(), grouped);
+    format!("{sign}{whole}{rest}")
+}
+
+/// What a table says as a patient's page shows it, and the whole of it where
+/// it was made shorter. A number that Patina measured is rounded like those
+/// in the list of patients. One that someone published stays as they wrote
+/// it, but for what a computer's arithmetic left behind: 12.340000000000001
+/// is 12.34. The same rules as in `web-shell/src/lib/numbers.js`.
+fn as_read(t: &clinical_stats::Published, text: &str) -> (String, Option<String>) {
+    let n = decimals(text);
+    let number = || text.trim().parse::<f64>().unwrap_or_default();
+    let read = if t.measured && n > 2 {
+        rounded(number())
+    } else if !t.measured && n >= 12 {
+        let near: f64 = format!("{:.11e}", number()).parse().unwrap_or_default();
+        let near = near.to_string();
+        if decimals(&near) + 5 < n {
+            near
+        } else {
+            text.to_owned()
+        }
+    } else {
+        text.to_owned()
+    };
+    let whole = (read != text).then(|| text.to_owned());
+    (read, whole)
+}
+
 /// The rows a table has for one patient, in the columns that differ. Drawn
 /// inside the table's own header, so its ids are its own.
 fn rows(ui: &mut Ui, t: &clinical_stats::Published) {
@@ -1867,7 +2016,11 @@ fn rows(ui: &mut Ui, t: &clinical_stats::Published) {
                 ui.end_row();
                 for row in &t.rows {
                     for v in row {
-                        ui.label(v);
+                        let (read, whole) = as_read(t, v);
+                        let r = ui.label(read);
+                        if let Some(whole) = whole {
+                            r.on_hover_text(whole);
+                        }
                     }
                     ui.end_row();
                 }
@@ -1888,6 +2041,55 @@ mod tests {
         assert_eq!(images(2, 1), "1 scan and 2 slides");
     }
 
+    /// The same numbers as in `web-shell/src/lib/numbers.test.js` (#1159).
+    #[test]
+    fn a_patients_page_rounds_as_the_browser_does() {
+        let of = |measured: bool| -> clinical_stats::Published {
+            let table = patina_core::clinical::Table {
+                measured: measured.then(Default::default),
+                rows: vec![patina_core::clinical::Row {
+                    patient: "P1".into(),
+                    sample: String::new(),
+                    values: Vec::new(),
+                }],
+                ..Default::default()
+            };
+            let patient: Patient =
+                serde_json::from_value(json!({ "id": "P1", "slides": [""], "values": [] }))
+                    .unwrap();
+            clinical_stats::published(&[table], &patient).remove(0)
+        };
+        for (from, to) in [
+            ("39.23076923076923", "39.2"),
+            ("12.340000000000001", "12.3"),
+            ("1.23456789", "1.23"),
+            ("0.012345678", "0.0123"),
+            ("12345.678901", "12,345.7"),
+            ("-0.30000000000000004", "-0.3"),
+            ("1.2345e-7", "1.23e-7"),
+            ("12.34", "12.34"),
+            ("1.0", "1.0"),
+            ("1.2.826.0.1.3680043", "1.2.826.0.1.3680043"),
+            ("v0.123456", "v0.123456"),
+            ("2026-12-31", "2026-12-31"),
+        ] {
+            let (read, whole) = as_read(&of(true), from);
+            assert_eq!(read, to);
+            assert_eq!(whole.is_some(), from != to, "{from}");
+        }
+        for (from, to) in [
+            ("12.340000000000001", "12.34"),
+            ("0.30000000000000004", "0.3"),
+            ("2.6999999999999997", "2.7"),
+            ("3.141592653589793", "3.141592653589793"),
+            ("1.23456789", "1.23456789"),
+            ("1.50", "1.50"),
+            ("III", "III"),
+        ] {
+            assert_eq!(as_read(&of(false), from).0, to);
+        }
+    }
+
     #[test]
     fn several_numbers_are_apart_and_the_unchecked_are_said() {
         let number = |shown: &str| -> Measurement {
@@ -1905,9 +2107,18 @@ mod tests {
         p.unchecked.insert("measured:t/n".into(), 2);
         assert_eq!(said(&p).unwrap(), "not checked");
         p.measured = vec![number("1144 mm³"), number("1355 mm³")];
-        assert_eq!(said(&p).unwrap(), "1144; 1355; 2 not checked");
+        assert_eq!(said(&p).unwrap(), "1144; 1355 (2 more not checked)");
         p.unchecked.clear();
         assert_eq!(said(&p).unwrap(), "1144; 1355");
+        // #1139, #1152
+        p.measured[0].checked = measured::Checked::No;
+        p.measured[1].changed = true;
+        assert_eq!(
+            said(&p).unwrap(),
+            "1144; 1355 (1 of 2 not checked, 1 of 2 counted before cells changed)"
+        );
+        p.measured.pop();
+        assert_eq!(said(&p).unwrap(), "1144 (not checked)");
     }
 
     #[test]

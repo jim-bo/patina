@@ -179,6 +179,7 @@ structure. Such a table has a mark, `measured`, that says how to read it:
 | `outlines_column` | The column that says who or what drew the outline |
 | `checked_column` | The column that says whether a person checked the outline: `yes`, `no` or `not stated` |
 | `units` | Every measured column with its unit, empty for a number without one |
+| `counted` | For numbers counted from cells: what was asked for (`ask`), each slide's cells as they were then (`cells`), and the slides whose cells have been saved again since (`changed`) |
 
 A measured number is asked for by its **field**, `measured:<table id>/<column>`,
 wherever a shared field can be named: `measured:features-ct-liver/shape_volume`.
@@ -250,6 +251,9 @@ app. A filter set in one stays on in the other and in the project's images
 - **Images without a patient.** A slide with no `Case`, or a scan with no Patient
   ID, is in no count. Summary and Patients say how many there are, with a way
   to them.
+- **Patients without an image.** A patient in a table whom no slide or scan is
+  of is in no count either. Summary and Patients say how many there are and name
+  the first of them, also when you search for their name.
 - **Save as a table** on the Patients tab saves the patients who fit as CSV: a
   column for each shared field, with how it was stated where that is known, and
   for each measured number shown. With **Only what a person checked** ticked,
@@ -272,7 +276,8 @@ survival by (split at the median), and a column to sort by and save.
   scan, or when the patient has only one of each.
 - **Who drew the outline matters.** Each chart says how many of its outlines, or
   of the slides whose cells were counted, a person checked, and **Only what a person checked** leaves out the others.
-  A patient whose numbers were all left out then has "not checked" in the list,
+  The list says "not checked", or "not stated if checked", under each such
+  number. A patient whose numbers were all left out then has "not checked" in the list,
   not the dash of a patient who wasn't measured.
   The saved table says it in every row.
 - **Look before you test.** With hundreds of numbers for each organ, some will
@@ -312,7 +317,14 @@ with it to the new patient, and when you remove the case they are left out until
   cells as not acceptable. The report lists those slides, and the ones left out: without a case, without cells (or both, and then it says both) or without
   such an outline.
 - **Overlapping outlines are counted once.** A cell is in an outline if its
-  centre is.
+  centre is. The part of an outline that is off the slide counts for nothing.
+- **Cells that change later.** When a slide's cells are found or classified
+  again, its numbers stay as they were counted. The list, the patient's page,
+  the chart and the saved table then say that they were counted before the cells
+  changed, and **Count again** above the list brings them up to date. It goes by
+  when the cells were last saved, so it also says so of a change that you undid.
+  Numbers that an earlier version of Patina counted don't say it until you
+  count them again.
 - **An empty value is not zero.** A slide without any cell of a class gets 0 if
   the same model gave classes to its other cells and found that class on another
   slide. Otherwise the value is empty: nobody looked for it.

@@ -2976,6 +2976,44 @@ const BEHAVIOURS = [
       same("true", await t.button("Unlinked").getAttribute("aria-pressed"), "Unlinked is not in use any more");
     },
   },
+  // #1137: the other slide came back whole, and the link between them off.
+  ...[["a laptop", LAPTOP, "a reload"], ["a laptop", LAPTOP, "a copied link"], ["a phone", PHONE, "a reload"], ["a phone", PHONE, "a copied link"]].map(([on, size, from]) => ({
+    rule: "NAV-5",
+    title: `both slides of a comparison come back at their place and linked from ${from}, on ${on}`,
+    size,
+    async play(t) {
+      const { page } = t;
+      await t.compare();
+      await t.button("Unlinked").click();
+      const views = (p) => p.evaluate(() => { const s = window.patina?.page?.(); return s && JSON.stringify([s.link, [s.slide?.viewport ?? s.slide?.zoom, ...(s.panes ?? []).map((x) => x.view)]]); });
+      const other = async (p) => p.evaluate(() => window.patina?.page?.()?.panes?.[0]?.view);
+      await page.evaluate(() => window.patina.act("compare.view", { pane: 1, zoom: 0.4, center_px: [30000, 20000] }));
+      await t.still();
+      await page.evaluate(() => window.patina.act("compare.link", { mode: "physical" }));
+      await t.still();
+      const [was, link] = [await other(page), await page.evaluate(() => window.patina.page().link)];
+      check(was && link !== "off", `the slides are not linked: ${await views(page)}`);
+      const near = (a, b) => !!a && Math.abs(a[0] - b[0]) < 30 && Math.abs(a[1] - b[1]) < 30 && Math.abs(a[2] / b[2] - 1) < 0.02;
+      await t.until("the address has the other slide's place", () => page.evaluate(() => /beside=.*link=/.test(location.hash)));
+      await page.waitForTimeout(500);
+      const copied = page.url();
+      const same_ = async (p, what) => {
+        await t.until(`${what} has both as they were`, async () => near(await other(p), was) && (await p.evaluate(() => window.patina.page().link)) === link, 60000);
+      };
+      if (from === "a copied link") {
+        const copy = await page.context().newPage();
+        await copy.goto(copied);
+        await same_(copy, "a copied link");
+        return copy.close();
+      }
+      await t.reload();
+      await same_(page, "the page loaded again");
+      // And the panel agrees with the slides.
+      const linked = page.getByRole("group", { name: "How they move" }).getByRole("button", { name: "Linked", exact: true });
+      if (!(await linked.isVisible())) await t.task("Compare");
+      await t.until("the panel says that they are linked", async () => (await linked.getAttribute("aria-pressed")) === "true");
+    },
+  })),
   // #1122: the address held the first slide alone.
   ...[["a laptop", LAPTOP], ["a phone", PHONE]].map(([on, size]) => ({
     rule: "NAV-5",

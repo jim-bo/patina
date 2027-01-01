@@ -3,7 +3,7 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, openFinding, goTo, draw, pickShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, openFinding, goTo, draw, pickShape, setShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
   import { flip } from "../lib/flip.svelte.js";
   import { tell } from "../lib/shell.svelte.js";
   import { route } from "../lib/router.svelte.js";
@@ -22,7 +22,7 @@
       pickShape(s.id);
       if (!findings.drawing) tell(`${s.name} picked. Now press New finding on the ${onScreen.map(([, label]) => label).join(" or on the ")}.`);
     } else {
-      findings.shape = s.id;
+      setShape(s.id);
       draw(onScreen[0][0]);
     }
   }

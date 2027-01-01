@@ -243,6 +243,16 @@ async function look(size, r) {
     check(page.url().includes(`gene=${GENE}`), `${at}: the address does not say the gene: ${page.url()}`);
     await page.reload();
     await until("the gene's colours from the link", (g) => window.patina.page()?.slide?.color_by?.column === `Gene: ${g}`, GENE);
+    // Another gene written into the address of the open run is shown, and
+    // stays there (#1187).
+    if (!RUNS) {
+      await page.evaluate((g) => (location.hash = location.hash.replace(`gene=${g}`, "gene=PTPRC")), GENE);
+      await until("the gene written in the address", () => window.patina.page()?.slide?.color_by?.column === "Gene: PTPRC");
+      await page.waitForTimeout(500);
+      check(page.url().includes("gene=PTPRC"), `${at}: the address went back to the old gene: ${page.url()}`);
+      await page.evaluate((g) => (location.hash = location.hash.replace("gene=PTPRC", `gene=${g}`)), GENE);
+      await until("the first gene again", (g) => window.patina.page()?.slide?.color_by?.column === `Gene: ${g}`, GENE);
+    }
     // A tapped cell says its numbers.
     const [first] = (await page.evaluate(() => window.patina.run("detections.table", { limit: 1 }))).rows;
     const [cx, cy] = first.centroid;

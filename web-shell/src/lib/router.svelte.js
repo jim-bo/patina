@@ -17,12 +17,17 @@
 //          [?with=SCAN]               with a scan beside it: study:ST or
 //                                       idc:UUID, as below, or compared with
 //                                       another slide: slide:ID
+//          [&beside=x,y,z][&link=HOW]  that slide's own view, and how the two
+//                                       move together (see compare.link)
 //   #/projects/P/studies/ST[?series=SE] the slice viewer, on a study in the
-//                                       project's DICOM archive
+//                                       project's DICOM archive. Takes slice
+//                                       and window as below
 //   #/projects/P/scans/UUID[?slice=N][&window=W,L] the slice viewer on a
 //                                       series of the Imaging Data Commons,
 //                                       first showing slice N (from 0)
-//                                       through the window W wide, centred on L
+//                                       through the window W wide, centred on
+//                                       L. Both follow what is on screen, the
+//                                       window once it was changed
 //   #/catalog[/DATASET[?page=N]]        the data catalog's slides, on a
 //                                       view-only site that shows them; N
 //                                       from 1. Its filters are in the query
@@ -38,6 +43,9 @@
 //                                       saying which project it is in
 export const route = $state({
   name: "home",
+  /// How many addresses were gone to. One that asks for what the last one
+  /// did, after something else was chosen here, is followed again.
+  visit: 0,
   project: null,
   slide: null,
   view: null,
@@ -54,6 +62,8 @@ export const route = $state({
   scan: null,
   /// The slide that a link compares this one with, until it is there.
   compare: null,
+  /// That slide's view, and how the two move together.
+  compareAt: { view: null, link: null },
   series: null,
   /// The project page's tab, and the patient whose page it is.
   tab: "images",
@@ -107,7 +117,14 @@ function sliceOf(q) {
 /// The slide that an address compares its own with (`with=slide:ID`).
 const besideSlide = (q) => q.get("with")?.match(/^slide:(.+)$/)?.[1] ?? null;
 
+/// An address's `x,y,zoom`, or null.
+function viewOf(text) {
+  const view = (text || "").split(",").map(Number);
+  return view.length === 3 && view.every(Number.isFinite) ? view : null;
+}
+
 function parse() {
+  route.visit++;
   // Links made for the classic viewer (#project=P&slide=S&view=x,y,z), as
   // shared from patina.bio, open the same slide here.
   if (/^#project=/.test(location.hash)) {
@@ -144,8 +161,7 @@ function parse() {
     return;
   }
   route.list = history.state?.list ?? null;
-  const view = (q.get("view") || "").split(",").map(Number);
-  route.view = view.length === 3 && view.every(Number.isFinite) ? view : null;
+  route.view = viewOf(q.get("view"));
   route.project = parts[0] === "projects" ? parts[1] ?? null : null;
   route.slide = parts[2] === "slides" ? parts[3] ?? null : null;
   route.scan =
@@ -153,6 +169,7 @@ function parse() {
     : parts[2] === "scans" && parts[3] ? (parts[3].includes(":") ? parts[3] : `idc:${parts[3]}`)
     : route.slide && !besideSlide(q) ? q.get("with") : null;
   route.compare = route.slide ? besideSlide(q) : null;
+  route.compareAt = { view: viewOf(q.get("beside")), link: q.get("link") };
   route.tab = parts[0] === "patients" ? (parts[1] === "list" ? "patients" : "summary") : ["summary", "patients"].includes(parts[2]) ? parts[2] : "images";
   route.patient = parts[2] === "patients" ? parts[3] ?? null : null;
   route.study = route.patient ? q.get("study") ?? "" : "";
@@ -223,37 +240,52 @@ export const href = {
 /// Patina server and on a view-only site alike.
 export const classicViewer = () => "/app/classic.html";
 
-/// Keep the view in the address without a history entry per pan.
-export function replaceView(view) {
-  // Another image was just asked for, and `hashchange` has yet to say so:
-  // this view is the one before's, and must not hide that.
-  if (image() !== shown?.image) return;
-  const [base, query] = location.hash.split("?");
-  const beside = new URLSearchParams(query || "").get("with");
-  const gene = new URLSearchParams(query || "").get("gene");
-  const channels = new URLSearchParams(query || "").get("channels");
-  const v = view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
-  history.replaceState(history.state, "", `${location.pathname}${base}?${beside ? `with=${encodeURIComponent(beside)}&` : ""}view=${v}${gene ? `&gene=${genes(gene)}` : ""}${channels ? `&channels=${channels}` : ""}`);
-  seen();
+/// The address in two: where, and what of it. A link to a scan alone is all
+/// query.
+function inTwo() {
+  if (location.hash.startsWith("#radiology=")) return ["#", location.hash.slice(1), ""];
+  const [base, query = ""] = location.hash.split("?");
+  return [base, query, "?"];
 }
+
+/// A view for the address: no more digits than can be told apart.
+const written = (view) => view.map((n, i) => (i < 2 ? Math.round(n) : Number(n.toPrecision(4)))).join(",");
+
+/// Keep the view in the address without a history entry per pan.
+export const replaceView = (view) => replaceShown({ view: written(view), note: null, check: null });
 
 /// Genes for the address, with the commas between them left as they are.
 const genes = (names) => names.split(",").map(encodeURIComponent).join(",");
 
 /// Keep the genes that the cells are coloured by in the address, or none.
-export const replaceGene = (gene) => replaceShown("gene", gene && genes(gene));
+export const replaceGene = (gene) => replaceShown({ gene: gene && genes(gene) });
 /// Keep the channels that show in the address, or none.
-export const replaceChannels = (channels) => replaceShown("channels", channels);
-/// Keep the slide that this one is compared with in the address, or none.
-export const replaceCompare = (slide) => replaceShown("with", slide && encodeURIComponent(`slide:${slide}`));
+export const replaceChannels = (channels) => replaceShown({ channels });
+/// Keep the slide that this one is compared with in the address, its view
+/// and how the two are linked, or none.
+export const replaceCompare = (slide, view = null, link = null) =>
+  replaceShown({ with: slide && encodeURIComponent(`slide:${slide}`), beside: slide && view && written(view), link: slide && link !== "off" ? link : null });
+/// Keep the slice shown of a scan in the address, and the window ([width,
+/// centre]) if it was changed. `series`: which of a study's.
+export const replaceSlice = ({ slice, window, series = null }) =>
+  replaceShown({ series, slice: String(slice), window: window && window.map((n) => Number(n.toPrecision(6))).join(",") });
 
-function replaceShown(key, value) {
+/// What is on screen of the image, which the address follows: its parts in
+/// the order they are written in.
+const SHOWN = ["series", "slice", "window", "with", "beside", "link", "view", "gene", "channels"];
+
+/// Put `values` in the address, or take out those that are null.
+function replaceShown(values) {
+  // Another image was just asked for, and `hashchange` has yet to say so:
+  // this is of the one before, and must not hide that.
   if (image() !== shown?.image) return;
-  const [base, query] = location.hash.split("?");
-  // The view's commas stay as they are: people read and shorten these.
-  const rest = (query ?? "").split("&").filter((p) => p && !p.startsWith(`${key}=`));
-  if (value) rest.push(`${key}=${value}`);
-  history.replaceState(history.state, "", `${location.pathname}${base}${rest.length ? `?${rest.join("&")}` : ""}`);
+  const [base, query, mark] = inTwo();
+  // The commas stay as they are: people read and shorten these.
+  const parts = query.split("&").filter((p) => p && !(p.split("=")[0] in values));
+  for (const [key, value] of Object.entries(values)) if (value) parts.push(`${key}=${value}`);
+  const at = (p) => SHOWN.indexOf(p.split("=")[0]);
+  parts.sort((a, b) => at(a) - at(b));
+  history.replaceState(history.state, "", `${location.pathname}${base}${parts.length ? mark + parts.join("&") : ""}`);
   seen();
 }
 
@@ -297,12 +329,12 @@ export function pushTask(from, to, fromSheet, toSheet) {
   );
 }
 
-/// The address without the view, or the slide compared with, which comes and
-/// goes with the task: which image is on screen.
+/// Which image is on screen: the address without what is shown of it, or
+/// the slide compared with, which comes and goes with the task.
 function image() {
-  const [base, query] = location.hash.split("?");
-  const q = new URLSearchParams(query || "");
-  q.delete("view");
+  const [base, query] = inTwo();
+  const q = new URLSearchParams(query);
+  for (const key of ["view", "slice", "window", "beside", "link"]) q.delete(key);
   if (besideSlide(q)) q.delete("with");
   return `${base}?${q}`;
 }

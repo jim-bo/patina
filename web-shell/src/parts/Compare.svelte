@@ -23,7 +23,8 @@
   const others = $derived(ui.slides.filter((s) => s.id !== route.slide));
   const panes = $derived(state?.panes ?? []);
   const other = $derived(panes[1]?.slide ?? panes[1]?.id ?? "");
-  const link = $derived(state?.link?.mode ?? "off");
+  // From the page, which knows at once when a link or a key changed it.
+  const link = $derived(viewer.page?.link ?? state?.link?.mode ?? "off");
   const stacked = $derived(state?.rows === 2 || state?.layout?.[0] === 2);
   // A scan of the same patient goes beside the slide instead of into a pane.
   const scans = $derived(flip.patient?.scans ?? []);

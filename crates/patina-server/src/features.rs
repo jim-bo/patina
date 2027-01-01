@@ -203,6 +203,7 @@ fn row(
             scan_column: SCAN.into(),
             outlines_column: DRAWN.into(),
             groups: None,
+            counted: None,
             checked_column: CHECKED.into(),
             units,
         }),

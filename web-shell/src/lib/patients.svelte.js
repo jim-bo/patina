@@ -51,7 +51,7 @@ export const filtering = () => pts.filters.length > 0 || !!pts.text.trim();
 const who = () => ({ filters: $state.snapshot(pts.filters), text: pts.text, checked: pts.checked });
 const measured = () => ({ measured: $state.snapshot(pts.measured) });
 /// What the numbers depend on, to work them out again when it changes.
-export const question = () => JSON.stringify([pts.project, pts.tables?.length, who(), measured(), pts.by, pts.x, pts.y]);
+export const question = () => JSON.stringify([pts.project, pts.tables?.map((t) => [t.id, t.measured?.counted]), who(), measured(), pts.by, pts.x, pts.y]);
 export const order = () => JSON.stringify([question(), pts.sort, pts.down]);
 
 /// What was asked about all projects, for coming back from one of them.
@@ -175,6 +175,10 @@ export function nameOf(field) {
   const t = pts.numbers?.find((t) => t.numbers.some((n) => n.field === field));
   return t ? `${t.numbers.find((n) => n.field === field).label}, ${t.name}` : field;
 }
+export const unitOf = (field) => pts.numbers?.flatMap((t) => t.numbers).find((n) => n.field === field)?.unit ?? "";
+/// The measured numbers asked for that nobody checked anywhere, while only
+/// what a person checked counts.
+export const hidden = () => (pts.checked && pts.sum ? pts.measured.filter((f) => !chartOf(f)) : []);
 /// Show a measured number as a chart and a column, and set it against
 /// another number.
 export function addNumber(field) {
@@ -223,16 +227,26 @@ export const keyOf = (p) => [p.study, p.id, p.study ? "" : homeOf(p, ALL) ?? ""]
 const isNumber = (field) => (chartOf(field)?.bins.length ?? 0) > 0;
 /// What a table's cell says: `odd` for words that don't fit the field. A
 /// number measured on several scans is there for each; `weak` where there is
-/// none to show, because nobody checked it.
+/// none to show, because nobody checked it. `beside` has what else to know of
+/// them, in the words of `remarks` in the core's measured.rs.
 export function cell(p, field) {
   if (isMeasured(field)) {
     const got = (p.measured ?? []).filter((m) => m.field === field);
     const plain = (m) => Number(m.unit ? m.shown.slice(0, -m.unit.length - 1) : m.shown).toLocaleString("en", { maximumFractionDigits: 12 });
     // Those that nobody checked were measured all the same.
     const left = p.unchecked?.[field];
-    const said = got.map(plain);
-    if (left) said.push(said.length ? `${left} not checked` : "not checked");
-    return said.length ? { text: said.join("; "), weak: !got.length } : null;
+    if (!got.length) return left ? { text: "not checked", weak: true } : null;
+    const some = (is, what) => {
+      const n = got.filter(is).length;
+      return n && (n === got.length ? what : `${n} of ${got.length} ${what}`);
+    };
+    const beside = [
+      some((m) => m.checked === "no", "not checked"),
+      some((m) => m.checked === "not_stated", "not stated if checked"),
+      left && `${left} more not checked`,
+      some((m) => m.changed, "counted before cells changed"),
+    ].filter(Boolean);
+    return { text: got.map(plain).join("; "), beside };
   }
   const all = valuesOf(p, field);
   const unit = isNumber(field) && chartOf(field).unit;
@@ -282,6 +296,16 @@ export const countCells = (what, told, done) =>
     }
     if (job.state !== "done") throw new Error(job.state === "cancelled" ? "Stopped. Nothing was changed." : `The cells could not be ${what.groups ? "grouped" : what.distances ? "measured" : "counted"}: ${job.error}`);
     done(job.result);
+  });
+/// The tables counted from cells that have changed since, each with what to
+/// ask for to count those again: only the slides that changed, or all of them
+/// where they are grouped together.
+export const oldCounts = () =>
+  (pts.tables ?? []).flatMap((t) => {
+    const c = t.measured?.counted;
+    if (!c?.changed?.length) return [];
+    const together = c.ask.groups && !c.ask.groups.like;
+    return [{ id: t.id, name: t.name, slides: c.changed.length, ask: { ...c.ask, slides: together ? Object.keys(c.cells) : c.changed } }];
   });
 /// Where groups by neighbourhood were learned and how, as Model::title in the
 /// core has it.
