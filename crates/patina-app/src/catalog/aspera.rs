@@ -121,7 +121,7 @@ pub fn card(ui: &mut egui::Ui, panel: &mut AsperaPanel) {
         ui.label(match &has {
             Has::Ascli(_) => "IBM's ascli program is here, but not the transfer program it usually works with. If a download fails, set Aspera up.",
             Has::Ruby(_) => "The archive sends it only that way, which takes two free programs from IBM. Patina can install them for your account: no password, about 100 MB and a minute or two.",
-            Has::Homebrew(_) => "The archive sends it only that way, which takes two free programs from IBM and Ruby to run them. Patina can install Ruby with Homebrew, then IBM's programs for your account. It takes several minutes.",
+            Has::Homebrew(_) => "The archive sends it only that way, which takes two free programs from IBM and Ruby to run them. Patina can install Ruby with Homebrew, then IBM's programs for your account. It takes several minutes, or much longer on an older macOS, where Homebrew builds Ruby itself.",
             Has::Everything | Has::Nothing => "The archive sends it only that way, which takes two free programs from IBM and Ruby 3.3 or newer to run them. Install Homebrew (on a Mac) or Ruby first, then come back and Patina does the rest.",
         });
         ui.label(

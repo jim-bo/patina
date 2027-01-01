@@ -142,7 +142,7 @@ impl Places {
     fn set_up(&self, say: &dyn Fn(&str), stop: &dyn Fn() -> bool) -> Result<(), String> {
         let mut has = self.has();
         if let Has::Homebrew(brew) = &has {
-            say("Installing Ruby with Homebrew. This can take several minutes.");
+            say("Installing Ruby with Homebrew. This can take a while.");
             run(brew, &["install", "ruby"], stop)?;
             has = self.has();
             if matches!(has, Has::Homebrew(_)) {
@@ -250,11 +250,19 @@ fn run(program: &Path, args: &[&str], stop: &dyn Fn() -> bool) -> Result<(), Str
     }
     let text = String::from_utf8_lossy(&text);
     let lines = || text.lines().map(str::trim).filter(|l| !l.is_empty());
-    let why = lines()
-        .find(|l| l.to_ascii_lowercase().starts_with("err"))
+    let mut from_error = lines().skip_while(|l| !l.to_ascii_lowercase().starts_with("err"));
+    let mut why = (from_error.next())
         .or_else(|| lines().next_back())
-        .unwrap_or("it gave no reason");
-    Err(failed(why.chars().take(300).collect()))
+        .unwrap_or("it gave no reason")
+        .to_owned();
+    // "…not writable by your user:" goes on, with the folders and what to do.
+    if why.ends_with(':') {
+        for l in from_error.take(8) {
+            why.push('\n');
+            why.push_str(l);
+        }
+    }
+    Err(failed(why.chars().take(600).collect()))
 }
 
 #[cfg(all(test, unix))]
@@ -352,6 +360,29 @@ chmod +x $d/ascli"
         );
         let e = p.set_up(&|_| (), &|| false).unwrap_err();
         assert_eq!(e, "gem install failed: ERROR:  Could not find a valid gem");
+
+        // Homebrew names the folder, and what to do, on the lines after its
+        // error (issue 1193).
+        let mac = places(&root.join("mac"));
+        program(
+            &root.join("mac/brew/bin/brew"),
+            "echo '==> Fetching'
+cat >&2 <<'END'
+Error: The following directories are not writable by your user:
+/usr/local/libexec
+
+You should change the ownership of these directories to your user.
+  sudo chown -R $(whoami) /usr/local/libexec
+END
+exit 1",
+        );
+        assert_eq!(
+            mac.set_up(&|_| (), &|| false).unwrap_err(),
+            "brew install failed: Error: The following directories are not writable by your user:
+/usr/local/libexec
+You should change the ownership of these directories to your user.
+sudo chown -R $(whoami) /usr/local/libexec"
+        );
 
         program(&root.join("bin/gem"), "sleep 60");
         let start = std::time::Instant::now();

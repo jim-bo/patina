@@ -820,7 +820,8 @@ ascli transferd install                   # IBM's transfer program, about 60 MB
 It all goes in your own account, apart from Homebrew's Ruby, and asks for no
 password. IBM's own terms apply to its programs. The Ruby that comes with macOS is
 too old, so a Mac needs [Homebrew](https://brew.sh), which you install yourself
-because it asks for an administrator's password. On Windows, use
+because it asks for an administrator's password. On an older macOS, Homebrew
+builds Ruby itself, which takes much longer. On Windows, use
 `choco install aspera-cli`. To take it all away again, run
 `gem uninstall aspera-cli` and delete the folder `~/.aspera`.
 
