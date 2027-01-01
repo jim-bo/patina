@@ -22,6 +22,7 @@ mod catalog;
 pub mod catalog_add;
 mod cell_sets;
 mod cells_afar;
+mod cells_small;
 mod channel_views;
 mod channels_ui;
 #[cfg(not(target_arch = "wasm32"))]

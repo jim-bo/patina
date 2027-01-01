@@ -1015,9 +1015,6 @@ pub(crate) struct State {
     renderer: Option<TileRenderer>,
     /// Cell outlines kept on the GPU (see `outlines`).
     outlines: Option<crate::outlines::OutlineGpu>,
-    /// The average at the bright end of a gene's scale, while the cells are
-    /// drawn as a map ([`crate::cells_afar`]).
-    color_afar: Vec<f32>,
     adjust: DisplayAdjust,
     hidden: HashSet<Layer>,
     /// Detection panels the person had open that a slide without
@@ -8017,7 +8014,6 @@ impl ViewerApp {
                 det_filter: Default::default(),
                 renaming_set: None,
                 people: Default::default(),
-                color_afar: Vec::new(),
                 qc_outlines: None,
                 det_summary: None,
                 layer_info: None,
@@ -11519,7 +11515,7 @@ impl ViewerApp {
         s.searched.paint(&painter, &vp, screen);
         if cells_shown {
             s.cell_sets.paint(&painter, &vp, screen, st.draw.opacity);
-            st.color_afar = analysis::paint(
+            analysis::paint(
                 &painter,
                 &s.detections,
                 s.annotations.classes(),
@@ -11539,14 +11535,7 @@ impl ViewerApp {
         if !st.hidden.contains(&Layer::Detections)
             && let Some((by, _)) = s.detections.colored_by()
         {
-            crate::genes::legend(
-                &painter,
-                by,
-                &st.color_afar,
-                to_erect(clear),
-                maps,
-                status_up,
-            );
+            crate::genes::legend(&painter, by, to_erect(clear), maps, status_up);
         }
         if !st.hidden.contains(&Layer::DensityMaps) && !s.explore.densities.is_empty() {
             crate::explore_ui::paint_densities(
@@ -12028,12 +12017,7 @@ impl ViewerApp {
                 // The measurement the cells are coloured by, with the ends
                 // of its scale, and how many genes were counted in them.
                 "color_by": sl.detections.colored_by().map(|b| b.0),
-                // From afar a gene's colours are averages: the one at the
-                // bright end. Null while single cells are drawn.
-                "color_afar": s.color_afar.first().filter(|_| sl.detections.colored_by().is_some()),
-                // The same for every gene shown at once, and the colours
-                // that their numbers stand for.
-                "colors_afar": s.color_afar,
+                // The colours that the numbers of genes shown at once stand for.
                 "gene_colors": crate::genes::GENE_COLORS,
                 "genes": sl.detections.genes().map(|g| {
                     g.features().iter().filter(|f| f.is_gene()).count()

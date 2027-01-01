@@ -69,8 +69,8 @@ that there are no cells to load and opens the H&E image on its own.
 
 The single-gene and multi-gene scales work the same way as for [Xenium runs](xenium.md#what-the-colours-mean):
 counts are Space Ranger's raw transcript counts (not normalised), protein aliases work
-(CD31 finds PECAM1, PD-L1 finds CD274), and zoomed out over more than 10,000 cells the
-colours are local averages with their own scale in the key.
+(CD31 finds PECAM1, PD-L1 finds CD274), and zoomed out the cells keep their own shapes
+and colours.
 
 Because Visium HD measures the whole transcriptome (~18,000 genes) on brightfield H&E,
 three details matter:
