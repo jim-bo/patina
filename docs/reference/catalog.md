@@ -688,6 +688,7 @@ For each dataset it:
 
 Archives drop a connection now and then. With `--tries 4` a dataset that has an
 error is checked again after 1, 2 and 4 minutes, and only the last answer counts.
+A host that sends nothing for a minute counts as one that dropped it.
 
 **Errors** fail the run: a source that cannot be listed or lists no slides, a
 slide that cannot be read or has changed size, a slide that will not open, a

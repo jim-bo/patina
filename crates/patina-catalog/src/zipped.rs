@@ -540,6 +540,39 @@ pub(crate) mod tests {
         assert!(crate::fetch(&wrong, tempfile::tempdir().unwrap().path()).is_err());
     }
 
+    /// A host that stops sending but keeps the connection open is given up,
+    /// and asked again.
+    #[test]
+    fn a_host_that_goes_quiet_is_asked_again() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.zip", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut open = Vec::new();
+            for (n, s) in l.incoming().enumerate() {
+                let mut s = s.unwrap();
+                for line in BufReader::new(s.try_clone().unwrap()).lines() {
+                    if line.unwrap().is_empty() {
+                        break;
+                    }
+                }
+                let _ = s.write_all(
+                    b"HTTP/1.1 206 Partial Content\r\nContent-Length: 8\r\n\
+                      Content-Range: bytes 0-7/8\r\nConnection: close\r\n\r\nhalf",
+                );
+                if n > 0 {
+                    let _ = s.write_all(b"full");
+                }
+                open.push(s);
+            }
+        });
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tell.send(range(&url, 0, 8).map_err(|e| e.to_string())));
+        let got = told
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("still waiting for the rest");
+        assert_eq!(got, Ok((b"halffull".to_vec(), 8)));
+    }
+
     #[test]
     fn addresses() {
         assert_eq!(

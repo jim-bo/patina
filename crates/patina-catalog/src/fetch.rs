@@ -114,8 +114,8 @@ fn encode(k: &str) -> String {
 }
 
 /// An HTTP client for whole-file downloads: no overall time limit (a slide
-/// can take many minutes), but a stalled connection or a server that does
-/// not answer still fails.
+/// can take many minutes), but a server that does not answer, or sends
+/// nothing for a minute in the middle of a file, still fails.
 ///
 /// Shared, so the many small files of a scan reuse their connections.
 pub(crate) fn download_agent() -> ureq::Agent {
@@ -131,6 +131,7 @@ pub(crate) fn download_agent() -> ureq::Agent {
                 .user_agent(concat!("patina-catalog/", env!("CARGO_PKG_VERSION")))
                 .timeout_connect(Some(Duration::from_secs(15)))
                 .timeout_recv_response(Some(Duration::from_secs(60)))
+                .timeout_per_read(Some(Duration::from_secs(if cfg!(test) { 2 } else { 60 })))
                 .max_idle_connections_per_host(FILES_AT_ONCE)
                 .build()
                 .new_agent()
