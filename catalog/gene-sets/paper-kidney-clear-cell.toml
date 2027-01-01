@@ -1,0 +1,14 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Clark et al. 2019"
+url = "https://doi.org/10.1016/j.cell.2019.10.007"
+tissue = "clear cell renal cell carcinoma"
+
+[[also]]
+dataset = "xenium-ccrcc-5k"
+
+[[sets]]
+name = "Clear cell carcinoma"
+genes = ["CA9", "ANGPTL4", "NDUFA4L2"]
+about = "Genes that the authors used to confirm that a sample was clear cell renal cell carcinoma"

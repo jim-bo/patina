@@ -1,0 +1,22 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Li et al. 2024"
+url = "https://doi.org/10.1016/j.xcrm.2024.101547"
+tissue = "several kinds of kidney tumour"
+
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Kidney cancer",
+    "Kidney cancer, genes and proteins",
+]
+
+[[also]]
+dataset = "xenium-ccrcc-5k"
+
+[[sets]]
+name = "Kinases of kidney tumours"
+genes = ["MET", "KIT", "FLT1"]
+needs = [["MET"], ["KIT"]]
+about = "Higher in one kind of tumour than in the others: MET in papillary type 1, KIT in chromophobe carcinoma and oncocytoma, FLT1 in clear cell. Mast cells have KIT and cells of blood vessels FLT1 too"

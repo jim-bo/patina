@@ -2,7 +2,8 @@
 //! a published study: what a channel group is to a multiplex image.
 //!
 //! A study's file (`catalog/gene-sets/<dataset>.toml`) has the sets that the
-//! paper of a dataset highlights. A run is offered the sets of its own paper
+//! paper of a dataset highlights, and `paper-<name>.toml` those of a paper
+//! without data in the catalog. A run is offered the sets of its own paper
 //! first, then those of other studies of the same cancer, then the few that
 //! make sense in any tissue. Which genes a run has depends on its panel, so a
 //! set says which of its genes are missing, and one that lacks most of them, or
@@ -22,6 +23,46 @@ pub const SCHEMA: u32 = 1;
 
 /// Every file in `catalog/gene-sets/` (a test checks none is missing).
 const FILES: &[(&str, &str)] = &[
+    (
+        "paper-bone-marrow-niches.toml",
+        include_str!("../../../catalog/gene-sets/paper-bone-marrow-niches.toml"),
+    ),
+    (
+        "paper-hepatocellular-regions.toml",
+        include_str!("../../../catalog/gene-sets/paper-hepatocellular-regions.toml"),
+    ),
+    (
+        "paper-kidney-clear-cell.toml",
+        include_str!("../../../catalog/gene-sets/paper-kidney-clear-cell.toml"),
+    ),
+    (
+        "paper-kidney-rare.toml",
+        include_str!("../../../catalog/gene-sets/paper-kidney-rare.toml"),
+    ),
+    (
+        "paper-liver-kupffer.toml",
+        include_str!("../../../catalog/gene-sets/paper-liver-kupffer.toml"),
+    ),
+    (
+        "paper-melanoma-regions.toml",
+        include_str!("../../../catalog/gene-sets/paper-melanoma-regions.toml"),
+    ),
+    (
+        "paper-neuroblastoma-cells.toml",
+        include_str!("../../../catalog/gene-sets/paper-neuroblastoma-cells.toml"),
+    ),
+    (
+        "paper-prostate-epithelium.toml",
+        include_str!("../../../catalog/gene-sets/paper-prostate-epithelium.toml"),
+    ),
+    (
+        "paper-prostate-tcga.toml",
+        include_str!("../../../catalog/gene-sets/paper-prostate-tcga.toml"),
+    ),
+    (
+        "paper-sclc-subtypes.toml",
+        include_str!("../../../catalog/gene-sets/paper-sclc-subtypes.toml"),
+    ),
     (
         "xenium-10x.toml",
         include_str!("../../../catalog/gene-sets/xenium-10x.toml"),
@@ -145,7 +186,9 @@ const FILES: &[(&str, &str)] = &[
 #[serde(deny_unknown_fields)]
 pub struct Study {
     pub schema: u32,
-    /// The catalog entry the paper is about.
+    /// The catalog entry the paper is about. Empty when its data is not in the
+    /// catalog, and its sets are for the runs in `also`.
+    #[serde(default)]
     pub dataset: String,
     /// "Janesick et al. 2023", and where to read it.
     pub paper: String,
@@ -166,6 +209,8 @@ pub struct Study {
 #[serde(deny_unknown_fields)]
 pub struct Also {
     pub dataset: String,
+    /// All of the dataset's runs when empty.
+    #[serde(default)]
     pub slides: Vec<String>,
 }
 
@@ -295,8 +340,8 @@ pub fn builtin() -> &'static [Study] {
 
 fn from(study: &Study, set: &Set, run: Option<(&str, &str)>) -> Option<From> {
     if let Some((dataset, slide)) = run {
-        let has = |slides: &[String]| slides.iter().any(|s| s == slide);
-        if study.dataset == dataset && (study.slides.is_empty() || has(&study.slides)) {
+        let has = |slides: &[String]| slides.is_empty() || slides.iter().any(|s| s == slide);
+        if study.dataset == dataset && has(&study.slides) {
             return Some(From::Paper);
         }
         let also = |a: &Also| a.dataset == dataset && has(&a.slides);
@@ -446,16 +491,27 @@ mod tests {
         };
         for (study, (file, _)) in builtin().iter().zip(FILES) {
             assert_eq!(study.schema, SCHEMA, "{file}");
-            assert_eq!(format!("{}.toml", study.dataset), *file);
+            if study.dataset.is_empty() {
+                assert!(file.starts_with("paper-"), "{file}");
+                let listed = !study.also.is_empty() && study.slides.is_empty();
+                assert!(listed, "{file} is for no run");
+            } else {
+                assert_eq!(format!("{}.toml", study.dataset), *file);
+            }
             assert!(study.url.starts_with("https://doi.org/10."), "{file}");
             assert!(
                 !study.paper.is_empty() && !study.tissue.is_empty(),
                 "{file}"
             );
             assert!(!study.sets.is_empty(), "{file} has no sets");
-            let own = [(&study.dataset, &study.slides)];
+            let own = (!study.dataset.is_empty()).then_some((&study.dataset, &study.slides));
             let also = study.also.iter().map(|a| (&a.dataset, &a.slides));
+            let mut datasets = HashSet::new();
             for (dataset, slides) in own.into_iter().chain(also) {
+                assert!(
+                    datasets.insert((dataset, slides)),
+                    "{file}: {dataset} twice"
+                );
                 let table = runs(dataset);
                 for s in slides {
                     let has = table.contains(&format!("\t{s}\t"));
@@ -517,16 +573,21 @@ mod tests {
     fn every_run_on_the_public_site_has_sets() {
         // The skin panel has few genes of immune cells, and this run had none.
         let skin = panel_of(&[
-            "CD3E", "CD8A", "CD79A", "MZB1", "PDGFRA", "THY1", "CXCL12", "CCL19",
+            "CD3E", "CD8A", "CD79A", "MZB1", "PDGFRA", "THY1", "CXCL12", "CCL19", "PMEL", "MLANA",
+            "TYR", "MITF",
         ]);
         let melanoma = offers(&skin, Some(("xenium-10x", "Skin melanoma")), "");
         let names: Vec<&str> = melanoma.iter().map(|o| o.set.name.as_str()).collect();
         assert_eq!(
             names,
-            ["Inflammatory fibroblasts", "Lymphoid and plasma cells"]
+            [
+                "Melanoma cells",
+                "Inflammatory fibroblasts",
+                "Lymphoid and plasma cells"
+            ]
         );
         assert_eq!(
-            melanoma[0].heading(),
+            melanoma[1].heading(),
             "From studies of basal and squamous cell skin cancer"
         );
         // A Visium HD run counts every gene.
@@ -541,6 +602,7 @@ mod tests {
                 "Brain cancer (anaplastic oligodendroglioma), 6.5 mm",
                 "glioblastoma",
             ),
+            ("Prostate cancer (FFPE), 6.5 mm", "the normal prostate"),
             (
                 "Breast cancer (DCIS, fresh frozen, Ultima), 6.5 mm",
                 "breast cancer",

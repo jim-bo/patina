@@ -14,6 +14,12 @@ slides = [
     "Primary dermal melanoma, Prime 5K",
 ]
 
+[[also]]
+dataset = "xenium-bcc-anti-pd1"
+
+[[also]]
+dataset = "xenium-marjolin-ulcer"
+
 [[sets]]
 name = "Kinds of macrophages"
 genes = ["CD163", "CXCL9", "APOE", "CXCL12"]

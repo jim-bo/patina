@@ -1,0 +1,27 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "TCGA 2015"
+url = "https://doi.org/10.1016/j.cell.2015.10.025"
+tissue = "prostate cancer"
+
+[[also]]
+dataset = "visium-hd-10x"
+slides = [
+    "Prostate cancer (FFPE), 6.5 mm",
+]
+
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Prostate adenocarcinoma, Prime 5K",
+]
+
+[[also]]
+dataset = "xenium-prostate-biopsies"
+
+[[sets]]
+name = "ETS genes and SPINK1"
+genes = ["ERG", "ETV1", "ETV4", "FLI1", "SPINK1"]
+needs = [["ERG"], ["ETV1", "ETV4", "FLI1"]]
+about = "Genes that fusions switch on in many prostate cancers (ERG, ETV1, ETV4, FLI1), mostly one in each tumour, and SPINK1, often high in tumours with a SPOP mutation. Cells of blood vessels have ERG and FLI1 too"

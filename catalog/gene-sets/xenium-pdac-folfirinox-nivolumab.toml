@@ -21,6 +21,12 @@ slides = [
     "Pancreatic cancer, 3' poly-A (fresh frozen), 6.5 mm",
 ]
 
+[[also]]
+dataset = "xenium-pdac-cell-states"
+
+[[also]]
+dataset = "xenium-pdac-upar"
+
 [[sets]]
 name = "Lymphoid aggregates"
 genes = ["CCL19", "CXCL13"]

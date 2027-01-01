@@ -1,0 +1,15 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Chan et al. 2021"
+url = "https://doi.org/10.1016/j.ccell.2021.09.008"
+tissue = "small cell lung cancer"
+
+[[also]]
+dataset = "xenium-sclc-limited-stage"
+
+[[sets]]
+name = "Subtypes and PLCG2"
+genes = ["ASCL1", "NEUROD1", "POU2F3", "YAP1", "PLCG2"]
+needs = [["ASCL1"], ["NEUROD1", "POU2F3"]]
+about = "The four genes that name the subtypes, and PLCG2, high in cells that the authors linked to metastasis. They warn that one gene alone does not tell the subtype of a cell"

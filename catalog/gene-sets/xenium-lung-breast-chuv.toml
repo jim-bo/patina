@@ -18,6 +18,12 @@ slides = [
     "Lung adenocarcinoma, Prime 5K",
 ]
 
+[[also]]
+dataset = "xenium-luad-nk-cells"
+
+[[also]]
+dataset = "xenium-luad-osimertinib"
+
 [[sets]]
 name = "Tumour cells and CD8 T cells"
 genes = ["EPCAM", "KRT7", "MUC1", "CD8A"]

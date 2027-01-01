@@ -21,6 +21,36 @@ slides = [
     "Brain cancer (anaplastic oligodendroglioma), 6.5 mm",
 ]
 
+[[also]]
+dataset = "xenium-gbm-can3110"
+
+[[also]]
+dataset = "xenium-gbm-core-edge"
+
+[[also]]
+dataset = "xenium-gbm-core-edge-2"
+
+[[also]]
+dataset = "xenium-gbm-niches"
+
+[[also]]
+dataset = "xenium-gbm-space"
+
+[[also]]
+dataset = "xenium-glioma-matrisome"
+
+[[also]]
+dataset = "xenium-glioma-tls"
+
+[[also]]
+dataset = "xenium-glioma-virotherapy"
+
+[[also]]
+dataset = "xenium-glioma-idh-smint"
+
+[[also]]
+dataset = "xenium-idh-glioma-origin"
+
 [[sets]]
 name = "Glioma cells, vessels and macrophages"
 genes = ["SOX2", "OLIG1", "PECAM1", "RGS5", "CD163"]
