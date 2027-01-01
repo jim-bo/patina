@@ -71,6 +71,12 @@ def collect_provenance():
             ram_gib = round(info['MemTotal'] / (1024 * 1024), 1)
         if 'SwapTotal' in info:
             swap_gib = round(info['SwapTotal'] / (1024 * 1024), 1)
+    elif sys.platform == 'darwin':
+        try:
+            mem_bytes = int(subprocess.check_output(['sysctl', '-n', 'hw.memsize'], text=True).strip())
+            ram_gib = round(mem_bytes / (1024 ** 3), 1)
+        except Exception:
+            pass
 
     cpu_model = platform.processor() or 'unknown'
     if os.path.exists('/proc/cpuinfo'):
@@ -79,6 +85,13 @@ def collect_provenance():
                 if line.lower().startswith('model name'):
                     cpu_model = line.split(':', 1)[1].strip()
                     break
+    elif sys.platform == 'darwin':
+        try:
+            brand = subprocess.check_output(['sysctl', '-n', 'machdep.cpu.brand_string'], text=True).strip()
+            if brand:
+                cpu_model = brand
+        except Exception:
+            pass
 
     pkgs = {}
     for pkg in ('valis-wsi', 'pyvips', 'numpy', 'scipy', 'tifffile', 'opencv-python-headless'):
@@ -145,8 +158,9 @@ def run_isolated(cmd, env=None, timeout_s=DEFAULT_TIMEOUT_S, cwd=None):
             time.sleep(0.05)
 
         elapsed = round(time.monotonic() - t0, 2)
-        # On Linux `ru_maxrss` is in KiB.
-        peak_rss_mb = round(float(rusage.ru_maxrss) / 1024.0, 1) if rusage is not None else None
+        # On macOS (Darwin) `ru_maxrss` is in bytes; on Linux it is in KiB.
+        rss_divisor = (1024.0 * 1024.0) if sys.platform == 'darwin' else 1024.0
+        peak_rss_mb = round(float(rusage.ru_maxrss) / rss_divisor, 1) if rusage is not None else None
 
         out_f.seek(0)
         err_f.seek(0)

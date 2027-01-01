@@ -39,30 +39,67 @@ def pixel_um(ome_path, pair_meta=None):
     return float(m.group(1)) if m else 1.0
 
 
-def slide_shape_and_mask(ome_path):
-    """Return `(height, width, um, tissue_mask_1_8, is_fluorescence)` for an OME-TIFF."""
+def slide_shape_and_mask(ome_path, um_override=None):
+    """Return `(height, width, um, tissue_mask_1_8, is_fluorescence)` for a WSI TIFF.
+
+    For pyramidal brightfield TIFFs (e.g. ACROBAT 10X WSIs), reads a low-res
+    pyramid level when available instead of decoding the full level-0 raster.
+    """
     import cv2
     import tifffile
     with tifffile.TiffFile(ome_path) as tf:
         meta = tf.ome_metadata or ''
-        arr = tf.asarray()
-    m = re.search(r'PhysicalSizeX="([^"]+)"', meta)
-    um = float(m.group(1)) if m else 1.0
-    # Brightfield OME-TIFFs are YXS (H, W, 3) uint8; multiplex are CYX (C, H, W) uint16.
-    if arr.ndim == 3 and arr.shape[2] == 3 and arr.dtype == np.uint8:
-        is_fl = False
-        h, w = arr.shape[:2]
-        s = cv2.resize(arr, None, fx=1 / 8, fy=1 / 8, interpolation=cv2.INTER_AREA).astype(np.float32)
-        g = cv2.GaussianBlur(s.max(2) - s.min(2), (0, 0), 2)
-        mask = g > 18
+        s0 = tf.series[0]
+        levels = getattr(s0, 'levels', None) or [s0]
+        lvl0_shape = levels[0].shape
+        lvl0_dtype = levels[0].dtype
+        # Brightfield YXS (H, W, 3) uint8 vs multiplex CYX (C, H, W) uint16.
+        is_bf = len(lvl0_shape) == 3 and lvl0_shape[2] == 3 and lvl0_dtype == np.uint8
+        if is_bf:
+            is_fl = False
+            h, w = int(lvl0_shape[0]), int(lvl0_shape[1])
+            target_h, target_w = max(1, int(round(h / 8.0))), max(1, int(round(w / 8.0)))
+            # Pick the smallest pyramid level (from series levels or TIFF pages)
+            # that preserves aspect ratio and is still >= target_h x target_w.
+            candidates = list(levels) + list(tf.pages)
+            aspect0 = w / max(h, 1)
+            chosen = levels[0]
+            chosen_area = h * w
+            for lv in candidates:
+                sh = getattr(lv, 'shape', None)
+                dt = getattr(lv, 'dtype', None)
+                if (
+                    sh is not None
+                    and len(sh) == 3
+                    and sh[2] == 3
+                    and dt == np.uint8
+                    and sh[0] >= target_h
+                    and sh[1] >= target_w
+                ):
+                    asp = sh[1] / max(sh[0], 1)
+                    if abs(asp - aspect0) / max(aspect0, 1e-6) <= 0.03:
+                        area = int(sh[0]) * int(sh[1])
+                        if area < chosen_area:
+                            chosen = lv
+                            chosen_area = area
+            arr = chosen.asarray()
+            s = cv2.resize(arr, (target_w, target_h), interpolation=cv2.INTER_AREA).astype(np.float32)
+            g = cv2.GaussianBlur(s.max(2) - s.min(2), (0, 0), 2)
+            mask = g > 18
+        else:
+            is_fl = True
+            arr = tf.asarray()
+            ch0 = arr[0] if arr.ndim == 3 else arr
+            h, w = int(ch0.shape[0]), int(ch0.shape[1])
+            s = cv2.resize(ch0, None, fx=1 / 8, fy=1 / 8, interpolation=cv2.INTER_AREA).astype(np.float32)
+            g = cv2.GaussianBlur(np.log1p(np.maximum(s, 0.0)), (0, 0), 4)
+            g = cv2.normalize(g, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+            mask = cv2.threshold(g, 0, 1, cv2.THRESH_OTSU)[1] > 0
+    if um_override is not None:
+        um = float(um_override)
     else:
-        is_fl = True
-        ch0 = arr[0] if arr.ndim == 3 else arr
-        h, w = ch0.shape[:2]
-        s = cv2.resize(ch0, None, fx=1 / 8, fy=1 / 8, interpolation=cv2.INTER_AREA).astype(np.float32)
-        g = cv2.GaussianBlur(np.log1p(np.maximum(s, 0.0)), (0, 0), 4)
-        g = cv2.normalize(g, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-        mask = cv2.threshold(g, 0, 1, cv2.THRESH_OTSU)[1] > 0
+        m = re.search(r'PhysicalSizeX="([^"]+)"', meta)
+        um = float(m.group(1)) if m else 1.0
     return h, w, um, mask, is_fl
 
 
