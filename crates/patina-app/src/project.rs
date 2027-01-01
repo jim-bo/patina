@@ -34,8 +34,13 @@ pub const LIBRARY_ID: &str = "library";
 /// Longest edge of a stored thumbnail, in pixels.
 pub const THUMB_PX: u32 = 256;
 
-/// Slides read per background job, so thumbnails appear as they are made.
-const SCAN_BATCH: usize = 6;
+/// How many streamed slides are read for their thumbnails at the same time:
+/// fast enough to fill the screen quickly, gentle on S3, GCS and archives.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+const STREAM_CONCURRENCY: usize = 4;
+/// How many local or synthetic slides are read for their thumbnails at once.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+const LOCAL_CONCURRENCY: usize = 1;
 /// Up to this many changed slides are read again one by one; past it the
 /// whole project is.
 const ONE_BY_ONE: usize = 50;
@@ -81,12 +86,16 @@ pub type Exporter = Arc<dyn Fn(&str) -> Result<serde_json::Value, String> + Send
 /// Opens a project's slides; server projects need the sign-in token.
 pub type Opener = Arc<dyn Fn(&str) -> Result<Arc<dyn TileSource>, String> + Send + Sync>;
 
-/// Each slide's result (a thumbnail kept here only, or an error), and the
-/// slides whose stored annotations the PHI check changed.
-type ScanJob = Job<(
-    Vec<(SlideId, Result<Option<Vec<u8>>, String>)>,
-    Vec<SlideId>,
-)>;
+/// One slide's result (a thumbnail kept here only, or an error), and whether
+/// the PHI check changed its stored annotations.
+type ScanJob = Job<(SlideId, Result<Option<Vec<u8>>, String>, bool)>;
+
+/// One background thumbnail scan in flight.
+struct ScanSlot {
+    slide: SlideId,
+    stream: bool,
+    job: ScanJob,
+}
 
 /// The slide from the project that is open in the viewer, and what of it
 /// has been saved.
@@ -299,7 +308,11 @@ pub struct Session {
     thumbs: HashMap<SlideId, egui::TextureHandle>,
     /// Slides that could not be read, with the reason.
     pub unreadable: HashMap<SlideId, String>,
-    scan: Option<ScanJob>,
+    scanning: Vec<ScanSlot>,
+    /// Slides whose thumbnail was asked for on screen in `on_screen_frame`,
+    /// in paint order, so they are read before off-screen slides.
+    on_screen: Vec<SlideId>,
+    on_screen_frame: u64,
     /// Thumbnails made here but not stored, for users who may not change
     /// the project (a read-only server project).
     local_thumbs: HashMap<SlideId, Vec<u8>>,
@@ -438,7 +451,9 @@ impl Session {
             display_clipboard: None,
             thumbs: HashMap::new(),
             unreadable: HashMap::new(),
-            scan: None,
+            scanning: Vec::new(),
+            on_screen: Vec::new(),
+            on_screen_frame: 0,
             local_thumbs: HashMap::new(),
             dirty: true,
             stale: Vec::new(),
@@ -638,6 +653,22 @@ impl Session {
         self.slides.iter().filter(|s| s.datasets.is_empty()).count()
     }
 
+    /// Remember a slide that was painted on screen in `frame`, so background
+    /// thumbnail reading fetches slides in view before the rest of the project.
+    fn note_on_screen(&mut self, frame: u64, slide: &Slide) {
+        if self.on_screen_frame != frame {
+            self.on_screen.clear();
+            self.on_screen_frame = frame;
+        }
+        if !slide.has_thumbnail
+            && !self.local_thumbs.contains_key(&slide.id)
+            && !self.unreadable.contains_key(&slide.id)
+            && !self.on_screen.contains(&slide.id)
+        {
+            self.on_screen.push(slide.id.clone());
+        }
+    }
+
     /// The texture of a slide's thumbnail, loading it from the store the
     /// first time. `budget` limits loads per frame.
     pub fn thumbnail(
@@ -646,6 +677,7 @@ impl Session {
         slide: &Slide,
         budget: &mut usize,
     ) -> Option<egui::TextureHandle> {
+        self.note_on_screen(ctx.cumulative_frame_nr(), slide);
         if let Some(t) = self.thumbs.get(&slide.id) {
             return Some(t.clone());
         }
@@ -686,18 +718,23 @@ impl Session {
 
     /// True while slides are being read in the background.
     pub fn busy(&self) -> bool {
-        self.scan.is_some()
+        !self.scanning.is_empty()
     }
 
-    /// Collect a finished background batch and start the next one.
+    /// Collect finished background scans and fill free scan slots, reading
+    /// slides on screen and in the current filter before the rest, and
+    /// reading streamed slides a few at a time.
     /// Returns the slides whose stored annotations changed in the
     /// background (the PHI check's candidate boxes).
     pub fn poll(&mut self, ctx: &egui::Context) -> Vec<SlideId> {
         let mut annotated = Vec::new();
-        if let Some((done, changed)) = self.scan.as_mut().and_then(Job::take) {
-            self.scan = None;
-            annotated = changed;
-            for (id, r) in done {
+        let mut i = 0;
+        while i < self.scanning.len() {
+            if let Some((id, r, phi_changed)) = self.scanning[i].job.take() {
+                self.scanning.swap_remove(i);
+                if phi_changed {
+                    annotated.push(id.clone());
+                }
                 match r {
                     Err(e) => {
                         self.unreadable.insert(id, e);
@@ -709,6 +746,8 @@ impl Session {
                     // again now, as it may have changed since by other hands.
                     Ok(None) => self.stale.push(id),
                 }
+            } else {
+                i += 1;
             }
         }
         if let Some(r) = self.refreshing.as_mut().and_then(Job::take) {
@@ -734,86 +773,163 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             self.refresh();
         }
-        // Reading new slides records their details and a thumbnail, which
-        // changes the project; where that is not allowed, the thumbnail is
-        // made and kept here only.
-        let store_results = self.access.allows(patina_core::Action::Organise);
-        if self.scan.is_none() {
-            // New local slides are checked for PHI as they are read; a
-            // server checks its own.
-            #[cfg(not(target_arch = "wasm32"))]
-            let check_phi = |s: &Slide| {
-                store_results
-                    && self.check_phi
-                    && self.opener.is_none()
-                    && patina_phi::record::status(s).is_none()
-                    && crate::phi::is_local_file(&s.uri)
-            };
-            // In the browser every slide is the server's, which makes its
-            // own thumbnails; reading tiles here would hold up the page.
-            #[cfg(target_arch = "wasm32")]
-            let todo: Vec<(SlideId, String, bool)> = Vec::new();
-            #[cfg(not(target_arch = "wasm32"))]
-            let todo: Vec<(SlideId, String, bool)> = self
-                .slides
-                .iter()
-                .filter(|s| {
-                    !s.has_thumbnail
-                        && !self.unreadable.contains_key(&s.id)
-                        && !self.local_thumbs.contains_key(&s.id)
+        // Drop on-screen priority once a full frame has passed without painting
+        // thumbnails (e.g. switched to Summary or closed the browser).
+        if ctx.cumulative_frame_nr() > self.on_screen_frame.saturating_add(1) {
+            self.on_screen.clear();
+        }
+        // In the browser every slide is the server's, which makes its own
+        // thumbnails; reading tiles here would hold up the page.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Reading new slides records their details and a thumbnail, which
+            // changes the project; where that is not allowed, the thumbnail is
+            // made and kept here only.
+            let store_results = self.access.allows(patina_core::Action::Organise);
+            let running_total = self.scanning.len();
+            let running_stream = self.scanning.iter().filter(|s| s.stream).count();
+            let running_local = running_total - running_stream;
+            let total_slots = STREAM_CONCURRENCY.saturating_sub(running_total);
+            let stream_slots = STREAM_CONCURRENCY.saturating_sub(running_stream);
+            let local_slots = LOCAL_CONCURRENCY.saturating_sub(running_local);
+            if total_slots > 0 && (stream_slots > 0 || local_slots > 0) {
+                let has_opener = self.opener.is_some();
+                let check_phi = |s: &Slide| {
+                    store_results
+                        && self.check_phi
+                        && !has_opener
+                        && patina_phi::record::status(s).is_none()
+                        && crate::phi::is_local_file(&s.uri)
+                };
+                let todo: Vec<(SlideId, String, bool, bool)> = pick_next_scans(
+                    &self.slides,
+                    &self.on_screen,
+                    &self.visible,
+                    |s| {
+                        s.has_thumbnail
+                            || self.unreadable.contains_key(&s.id)
+                            || self.local_thumbs.contains_key(&s.id)
+                            || self.scanning.iter().any(|slot| slot.slide == s.id)
+                    },
+                    |s| is_streamed_slide(&s.uri, has_opener),
+                    total_slots,
+                    stream_slots,
+                    local_slots,
+                )
+                .into_iter()
+                .map(|s| {
+                    (
+                        s.id.clone(),
+                        s.uri.clone(),
+                        is_streamed_slide(&s.uri, has_opener),
+                        check_phi(s),
+                    )
                 })
-                .take(SCAN_BATCH)
-                .map(|s| (s.id.clone(), s.uri.clone(), check_phi(s)))
                 .collect();
-            if !todo.is_empty() {
-                let store = self.store.clone();
-                let project = self.id.clone();
-                let opener = self.opener.clone();
-                self.scan = Some(Job::spawn(ctx, move || {
-                    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-                    let mut annotated = Vec::new();
-                    let results = todo
-                        .into_iter()
-                        .map(|(id, uri, phi)| {
-                            let source = match &opener {
-                                Some(f) => f(&uri),
-                                None => open_uri(&uri),
-                            };
-                            let r = source.and_then(|src| {
-                                if store_results {
-                                    scan_slide(store.as_ref(), &project, &id, &uri, src)
-                                        .map(|()| None)
-                                } else {
-                                    thumbnail_png(src.as_ref()).map(Some)
-                                }
-                            });
-                            #[cfg(not(target_arch = "wasm32"))]
-                            if phi && r.is_ok() {
-                                match crate::phi::check_and_record(
-                                    store.as_ref(),
-                                    &project,
-                                    &id,
-                                    &uri,
-                                    true,
-                                ) {
-                                    Ok((_, done)) if done.annotations_changed => {
-                                        annotated.push(id.clone());
-                                    }
-                                    Ok(_) => {}
-                                    Err(e) => log::warn!("PHI check of a new slide failed: {e}"),
-                                }
+                for (id, uri, stream, phi) in todo {
+                    let store = self.store.clone();
+                    let project = self.id.clone();
+                    let opener = self.opener.clone();
+                    let slide = id.clone();
+                    let job = Job::spawn(ctx, move || {
+                        let source = match &opener {
+                            Some(f) => f(&uri),
+                            None => open_uri(&uri),
+                        };
+                        let r = source.and_then(|src| {
+                            if store_results {
+                                scan_slide(store.as_ref(), &project, &id, &uri, src).map(|()| None)
+                            } else {
+                                thumbnail_png(src.as_ref()).map(Some)
                             }
-                            #[cfg(target_arch = "wasm32")]
-                            let _ = phi;
-                            (id, r)
-                        })
-                        .collect();
-                    (results, annotated)
-                }));
+                        });
+                        let mut phi_changed = false;
+                        if phi && r.is_ok() {
+                            match crate::phi::check_and_record(
+                                store.as_ref(),
+                                &project,
+                                &id,
+                                &uri,
+                                true,
+                            ) {
+                                Ok((_, done)) if done.annotations_changed => {
+                                    phi_changed = true;
+                                }
+                                Ok(_) => {}
+                                Err(e) => log::warn!("PHI check of a new slide failed: {e}"),
+                            }
+                        }
+                        (id, r, phi_changed)
+                    });
+                    self.scanning.push(ScanSlot { slide, stream, job });
+                }
             }
         }
         annotated
     }
+}
+
+/// True for a slide whose thumbnail comes over the network (object storage,
+/// public archive, or Patina server) and benefits from concurrent reads.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_streamed_slide(uri: &str, has_opener: bool) -> bool {
+    is_stream_url(uri) || has_opener || patina_remote::is_url(uri)
+}
+
+/// Pick the next slides to scan for thumbnails and file details.
+///
+/// Priority order:
+/// 1. Slides whose thumbnails were asked for on screen (`on_screen`).
+/// 2. Slides passing the active filter (`visible`), in display order.
+/// 3. The remaining slides in the project, in project order.
+///
+/// Up to `stream_slots` streamed slides and `local_slots` non-streamed slides
+/// are picked, capped at `total_slots` overall.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::too_many_arguments)]
+fn pick_next_scans<'a>(
+    slides: &'a [Slide],
+    on_screen: &[SlideId],
+    visible: &[usize],
+    skip: impl Fn(&Slide) -> bool,
+    is_stream: impl Fn(&Slide) -> bool,
+    mut total_slots: usize,
+    mut stream_slots: usize,
+    mut local_slots: usize,
+) -> Vec<&'a Slide> {
+    if total_slots == 0 || (stream_slots == 0 && local_slots == 0) {
+        return Vec::new();
+    }
+    let mut picked: Vec<&'a Slide> = Vec::new();
+    let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+    let by_id: HashMap<&str, &'a Slide> = slides.iter().map(|s| (s.id.as_str(), s)).collect();
+    let tier1 = on_screen
+        .iter()
+        .filter_map(|id| by_id.get(id.as_str()).copied());
+    let tier2 = visible.iter().filter_map(|&i| slides.get(i));
+    let tier3 = slides.iter();
+    for s in tier1.chain(tier2).chain(tier3) {
+        if total_slots == 0 || (stream_slots == 0 && local_slots == 0) {
+            break;
+        }
+        if skip(s) || !seen.insert(s.id.as_str()) {
+            continue;
+        }
+        if is_stream(s) {
+            if stream_slots == 0 {
+                continue;
+            }
+            stream_slots -= 1;
+        } else {
+            if local_slots == 0 {
+                continue;
+            }
+            local_slots -= 1;
+        }
+        total_slots -= 1;
+        picked.push(s);
+    }
+    picked
 }
 
 /// Open a slide file, record what the reader says about it (pixel size,
@@ -1488,4 +1604,206 @@ pub fn take_changed(project: &str, slide: &str) -> Vec<Changed> {
     let extra = v.len().saturating_sub(64);
     v.drain(..extra);
     mine
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    fn fake_slide(id: &str, uri: &str) -> Slide {
+        Slide {
+            id: id.to_owned(),
+            uri: uri.to_owned(),
+            name: id.to_owned(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pick_next_scans_prefers_on_screen_then_filtered_then_rest() {
+        let slides: Vec<Slide> = (0..10)
+            .map(|i| fake_slide(&format!("s{i}"), &format!("s3://bucket/s{i}.svs")))
+            .collect();
+        let on_screen = vec!["s9".to_owned(), "s7".to_owned()];
+        let visible = vec![6, 7, 8];
+
+        // Tier 1 (on_screen) first, then Tier 2 (visible, deduplicated), never
+        // starting earlier off-screen slides while on-screen/visible need slots.
+        let picked: Vec<&str> = pick_next_scans(
+            &slides,
+            &on_screen,
+            &visible,
+            |_| false,
+            |s| is_streamed_slide(&s.uri, false),
+            STREAM_CONCURRENCY,
+            STREAM_CONCURRENCY,
+            LOCAL_CONCURRENCY,
+        )
+        .into_iter()
+        .map(|s| s.id.as_str())
+        .collect();
+        assert_eq!(picked, vec!["s9", "s7", "s6", "s8"]);
+
+        // Without on-screen slides (e.g. after filtering in Summary), visible
+        // slides come before the rest of the project.
+        let picked: Vec<&str> = pick_next_scans(
+            &slides,
+            &[],
+            &[6, 7],
+            |_| false,
+            |s| is_streamed_slide(&s.uri, false),
+            STREAM_CONCURRENCY,
+            STREAM_CONCURRENCY,
+            LOCAL_CONCURRENCY,
+        )
+        .into_iter()
+        .map(|s| s.id.as_str())
+        .collect();
+        assert_eq!(picked, vec!["s6", "s7", "s0", "s1"]);
+
+        // Local slides stay capped at LOCAL_CONCURRENCY (1), while mixed
+        // projects can still stream concurrently up to STREAM_CONCURRENCY.
+        let mixed = vec![
+            fake_slide("l0", "/data/l0.svs"),
+            fake_slide("l1", "/data/l1.svs"),
+            fake_slide("r0", "crdc://case/r0.svs"),
+            fake_slide("r1", "crdc://case/r1.svs"),
+            fake_slide("r2", "crdc://case/r2.svs"),
+            fake_slide("r3", "crdc://case/r3.svs"),
+        ];
+        let picked: Vec<&str> = pick_next_scans(
+            &mixed,
+            &[],
+            &[],
+            |_| false,
+            |s| is_streamed_slide(&s.uri, false),
+            STREAM_CONCURRENCY,
+            STREAM_CONCURRENCY,
+            LOCAL_CONCURRENCY,
+        )
+        .into_iter()
+        .map(|s| s.id.as_str())
+        .collect();
+        assert_eq!(picked, vec!["l0", "r0", "r1", "r2"]);
+    }
+
+    #[test]
+    fn session_scans_filtered_and_on_screen_slides_first_and_streams_concurrently() {
+        use patina_core::project::NewSlide;
+
+        let make_session = |count: usize, tag_from: Option<usize>| {
+            let store = Arc::new(patina_project::LocalStore::in_memory("p", "me").unwrap());
+            let pid = store.id().to_owned();
+            for i in 0..count {
+                let sid = block_on(store.add_slide(
+                    &pid,
+                    NewSlide {
+                        uri: format!("s3://bucket/slide-{i:02}.svs"),
+                        name: format!("slide-{i:02}"),
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
+                if tag_from.is_some_and(|start| i >= start) {
+                    block_on(store.tag_slides(
+                        &pid,
+                        &[sid],
+                        &["moderate-dysplasia".to_owned()],
+                        &[],
+                    ))
+                    .unwrap();
+                }
+            }
+            let mut session = Session::new(store, pid, None, None).unwrap();
+            session.check_phi = false;
+            session
+        };
+
+        let make_opener = |delay_ms: u64| {
+            let order = Arc::new(Mutex::new(Vec::<String>::new()));
+            let now = Arc::new(AtomicUsize::new(0));
+            let peak = Arc::new(AtomicUsize::new(0));
+            let (o2, n2, p2) = (order.clone(), now.clone(), peak.clone());
+            let opener: Opener = Arc::new(move |uri: &str| {
+                let active = n2.fetch_add(1, Ordering::SeqCst) + 1;
+                p2.fetch_max(active, Ordering::SeqCst);
+                o2.lock().unwrap().push(uri.to_owned());
+                std::thread::sleep(Duration::from_millis(delay_ms));
+                n2.fetch_sub(1, Ordering::SeqCst);
+                Ok(Arc::new(SyntheticSource::demo()))
+            });
+            (opener, order, peak)
+        };
+
+        // 1. Filtered grid: slides 8..12 match the filter and are scanned before
+        //    slides 0..8, with multiple streamed reads running concurrently.
+        let mut s = make_session(12, Some(8));
+        let (opener, order, peak) = make_opener(40);
+        s.opener = Some(opener);
+        s.query.filter.scope = patina_core::Scope::Tag("moderate-dysplasia".to_owned());
+        s.apply_query();
+        let ctx = egui::Context::default();
+        for _ in 0..400 {
+            s.poll(&ctx);
+            if s.slides.iter().all(|sl| sl.has_thumbnail) && !s.busy() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(s.slides.iter().all(|sl| sl.has_thumbnail));
+        let started = order.lock().unwrap().clone();
+        assert_eq!(started.len(), 12);
+        let first_four: HashSet<&str> = started[..4].iter().map(String::as_str).collect();
+        let expected_filtered: HashSet<&str> = (8..12)
+            .map(|i| match i {
+                8 => "s3://bucket/slide-08.svs",
+                9 => "s3://bucket/slide-09.svs",
+                10 => "s3://bucket/slide-10.svs",
+                _ => "s3://bucket/slide-11.svs",
+            })
+            .collect();
+        assert_eq!(
+            first_four, expected_filtered,
+            "filtered slides must be scanned before earlier slides: {started:?}"
+        );
+        let max_concurrent = peak.load(Ordering::SeqCst);
+        assert!(
+            (2..=STREAM_CONCURRENCY).contains(&max_concurrent),
+            "expected 2..={STREAM_CONCURRENCY} concurrent streamed scans, saw {max_concurrent}"
+        );
+
+        // 2. Unfiltered project where slides 8 and 9 are painted on screen
+        //    (e.g. on a patient's page): they are read in the first wave.
+        let mut s = make_session(10, None);
+        let (opener, order, _) = make_opener(10);
+        s.opener = Some(opener);
+        let ctx = egui::Context::default();
+        let mut budget = 4;
+        for idx in [8usize, 9] {
+            let slide = s.slides[idx].clone();
+            let _ = s.thumbnail(&ctx, &slide, &mut budget);
+        }
+        for _ in 0..400 {
+            s.poll(&ctx);
+            if s.slides.iter().all(|sl| sl.has_thumbnail) && !s.busy() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(s.slides.iter().all(|sl| sl.has_thumbnail));
+        let started = order.lock().unwrap().clone();
+        let first_wave: HashSet<&str> = started[..STREAM_CONCURRENCY]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert!(
+            first_wave.contains("s3://bucket/slide-08.svs")
+                && first_wave.contains("s3://bucket/slide-09.svs"),
+            "on-screen slides must be scanned in the first wave: {started:?}"
+        );
+    }
 }
