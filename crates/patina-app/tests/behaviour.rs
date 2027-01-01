@@ -666,9 +666,20 @@ fn play(file: &str) {
         tx: h.state_mut().agent_channel(),
         reply: None,
     });
+    let hold_spatial = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    struct Release(std::sync::Arc<std::sync::atomic::AtomicBool>);
+    impl Drop for Release {
+        fn drop(&mut self) {
+            self.0.store(false, std::sync::atomic::Ordering::Release);
+        }
+    }
+    let _release = Release(hold_spatial.clone());
+    h.state_mut()
+        .set_hold_spatial_read(Some(hold_spatial.clone()));
     let gap = b.gap.as_ref().map(|g| g.step);
     for (i, s) in b.steps.iter().enumerate() {
         let i = i + 1;
+        hold_spatial.store(s.meanwhile, std::sync::atomic::Ordering::Release);
         match step(&mut h, &mut agent, s) {
             Ok(()) => {}
             Err(why) if gap == Some(i) => {
@@ -796,6 +807,7 @@ behaviours! {
     scan_zoom_keys_work
     visium_hd_run_opens_and_colours_by_gene
     visium_hd_catalog_runs_are_listed
+    spatial_run_shows_reading_while_cells_load
 }
 
 /// Every file is played, and names a rule of the manual.

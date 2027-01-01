@@ -1,0 +1,25 @@
+rule = "MSG-3"
+title = "Visium HD and Xenium runs show that their cells are being read until they arrive"
+start = "nothing"
+
+[[steps]]
+drop = "../patina-analysis/tests/fixtures/visium-hd-run"
+meanwhile = true
+wait = 7
+expect = { "open" = "Visium_HD_Made_Up_tissue_image.btf", "place" = "viewer" }
+see = ["Visium HD run", "Reading cells and gene counts…", "Reading Visium HD cells…"]
+
+[[steps]]
+see = ["Visium HD cells"]
+not_see = ["Reading cells and gene counts…", "Reading Visium HD cells…"]
+
+[[steps]]
+drop = "../patina-analysis/tests/fixtures/xenium-run"
+meanwhile = true
+wait = 7
+expect = { "place" = "viewer" }
+see = ["Xenium run", "Reading cells and gene counts…", "Reading Xenium cells…"]
+
+[[steps]]
+see = ["Xenium cells"]
+not_see = ["Reading cells and gene counts…", "Reading Xenium cells…"]

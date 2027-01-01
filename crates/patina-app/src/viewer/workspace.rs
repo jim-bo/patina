@@ -1221,7 +1221,7 @@ impl ViewerApp {
             || st.measurements_loading()
             || st.readout.is_some();
         #[cfg(not(target_arch = "wasm32"))]
-        let row = row || st.compare.job.is_some();
+        let row = row || st.compare.job.is_some() || st.spatial_reading_status().is_some();
         if !row && s.first_error.is_none() {
             return;
         }
@@ -1298,6 +1298,11 @@ impl ViewerApp {
                     }
                 } else if s.detections.is_empty() && st.detections_loading() {
                     ui.weak("Loading detections…");
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(text) = st.spatial_reading_status() {
+                    ui.spinner();
+                    ui.weak(text);
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some(j) = &st.compare.job {

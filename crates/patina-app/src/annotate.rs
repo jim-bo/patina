@@ -2004,8 +2004,19 @@ fn detection_card(
     });
 }
 
-/// The offer to add the cells of the Xenium or Visium HD run that the image is of.
+/// The reading indicator or offer card for the Xenium or Visium HD run that
+/// the image is of.
 fn xenium_card(ui: &mut egui::Ui, layers: &LayerList, run: &mut Vec<Edit>) {
+    if let Some(reading) = &layers.coloring.reading {
+        card(ui, |ui| {
+            ui.strong(reading.title);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.weak(reading.note);
+            });
+        });
+        return;
+    }
     let Some(offer) = &layers.coloring.offer else {
         return;
     };

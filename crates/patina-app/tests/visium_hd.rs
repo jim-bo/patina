@@ -406,3 +406,141 @@ fn visium_hd_catalog_lists_runs_and_opens_fetched_run() {
         "expected Visium HD runs refusal, got: {err}"
     );
 }
+
+#[test]
+fn catalog_run_queues_cleanly_while_another_spatial_run_is_reading() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    struct Release(Arc<AtomicBool>);
+    impl Drop for Release {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::Release);
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = begin(dir.path());
+    let hold = Arc::new(AtomicBool::new(true));
+    let _release = Release(hold.clone());
+    h.state_mut().set_hold_spatial_read(Some(hold.clone()));
+
+    // Pre-stage a fetched Visium HD catalog run under scans_dir.
+    let slides = run(
+        &mut h,
+        "catalog.slides",
+        json!({ "id": "visium-hd-10x", "limit": 20 }),
+    );
+    let brain = slides["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == "Visium_HD_6p5mm_Human_Brain_Cancer/")
+        .expect("brain cancer run in visium-hd-10x");
+    let brain_url = brain["url"].as_str().unwrap().to_owned();
+    let brain_name = brain["slide"].as_str().unwrap().to_owned();
+    let catalog_run_dir = dir
+        .path()
+        .join("config/catalog-files/visium-hd-10x/scans/Visium_HD_6p5mm_Human_Brain_Cancer");
+    copy_dir_all(&fixture(), &catalog_run_dir);
+    std::fs::write(
+        catalog_run_dir.join("patina-run.txt"),
+        format!("{brain_url}\n{brain_name}\n"),
+    )
+    .unwrap();
+
+    // Open a separate Visium HD run from disk while reads are held.
+    let disk_run = dir.path().join("disk-run");
+    copy_dir_all(&fixture(), &disk_run);
+    let r = h
+        .state_mut()
+        .invoke(
+            "file.open-visium-hd",
+            &json!({ "path": disk_run }),
+            Source::User,
+        )
+        .unwrap();
+    assert_eq!(r["state"], "running", "{r}");
+    h.run_steps(6);
+
+    // Persistent reading UI stays visible in On this slide and the status pill.
+    h.get_by_label("Visium HD run");
+    h.get_by_label("Reading cells and gene counts…");
+    h.get_by_label("Reading Visium HD cells…");
+    maybe_screenshot(&mut h, "visium_hd_reading.png");
+
+    // While the first run's cells are still being read, open the fetched
+    // catalog run: it must NOT fail or expose its folder path.
+    let queued = h
+        .state_mut()
+        .invoke(
+            "catalog.open",
+            &json!({ "id": "visium-hd-10x", "slide": "Visium_HD_6p5mm_Human_Brain_Cancer/" }),
+            Source::User,
+        )
+        .expect("catalog.open must not error while another spatial run is reading");
+    assert_eq!(
+        queued["slide"],
+        json!("Visium_HD_Made_Up_tissue_image.btf"),
+        "{queued}"
+    );
+    h.run_steps(4);
+
+    // Friendly non-error notice names the catalog run (no raw scans path).
+    let expected_notice =
+        format!("{brain_name} is ready — it will open once the current run finishes reading");
+    h.get_by_label(&expected_notice);
+    assert!(
+        h.query_by_label_contains("catalog-files").is_none(),
+        "raw catalog folder path leaked onto screen"
+    );
+    assert!(
+        h.query_by_label_contains("Could not open").is_none(),
+        "unexpected error toast while queueing catalog run"
+    );
+    maybe_screenshot(&mut h, "visium_hd_queued.png");
+
+    // Release the hold: the first run finishes and saves its cells, then the
+    // queued catalog run opens automatically and loads its cells and genes.
+    hold.store(false, Ordering::Release);
+    settle(&mut h);
+
+    let done = run(&mut h, "analysis.status", json!({}));
+    assert_eq!(
+        (&done["task"], &done["cells"], &done["genes"]),
+        (&json!("visium-hd"), &json!(5), &json!(4)),
+        "{done}"
+    );
+    assert!(
+        h.query_by_label("Reading cells and gene counts…").is_none(),
+        "reading card stayed visible after cells arrived"
+    );
+    assert!(
+        h.query_by_label("Reading Visium HD cells…").is_none(),
+        "reading status pill stayed visible after cells arrived"
+    );
+    assert!(
+        h.query_by_label_contains("Could not open").is_none(),
+        "unexpected error toast after queued run opened"
+    );
+
+    // Both slides are in the slide library, and the catalog run is the active one.
+    let lib = run(&mut h, "project.list-slides", json!({}));
+    let names: Vec<&str> = lib["slides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|s| s["name"].as_str())
+        .collect();
+    assert!(
+        names.contains(&brain_name.as_str()),
+        "expected {brain_name:?} in library slides: {lib}"
+    );
+    assert_eq!(
+        lib["slides"].as_array().unwrap().len(),
+        2,
+        "expected both disk run and catalog run in slide library: {lib}"
+    );
+    h.get_by_label("Visium HD cells");
+}

@@ -28,6 +28,9 @@ pub struct Coloring {
     /// The spatial run (Xenium or Visium HD) that the image is of, while its
     /// cells are not on it.
     pub offer: Option<RunOffer>,
+    /// The spatial run (Xenium or Visium HD) whose cells are currently being
+    /// read in the background for the open slide.
+    pub reading: Option<RunReading>,
     /// Brightfield RGB slide (such as H&E): 0-count cells are drawn as outline
     /// without fill so tissue shows through.
     pub brightfield: bool,
@@ -41,6 +44,13 @@ pub struct RunOffer {
     pub note: &'static str,
     pub command: &'static str,
     pub args: Value,
+}
+
+/// An in-progress card while a Xenium or Visium HD run's cells are being read.
+#[derive(Debug, Clone)]
+pub struct RunReading {
+    pub title: &'static str,
+    pub note: &'static str,
 }
 
 /// The colours of genes shown as points, bright on a dark image and apart for

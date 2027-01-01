@@ -1265,6 +1265,12 @@ pub(crate) struct State {
     /// The cells of a Xenium or Visium HD run on their way to its image.
     #[cfg(not(target_arch = "wasm32"))]
     xenium: Option<crate::genes::Reading>,
+    /// A spatial run folder waiting to open once `xenium` finishes reading.
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_spatial_open: Option<String>,
+    /// Test-only hold flag pausing background spatial-run reads while true.
+    #[cfg(not(target_arch = "wasm32"))]
+    hold_spatial_read: Option<Arc<AtomicBool>>,
     /// Ask for a Xenium run's folder in the next frame.
     #[cfg(not(target_arch = "wasm32"))]
     ask_xenium: bool,
@@ -2561,6 +2567,10 @@ impl State {
         // The folder of a Xenium run: its image, with its cells.
         #[cfg(not(target_arch = "wasm32"))]
         if patina_analysis::xenium::is_run(std::path::Path::new(target)) {
+            if self.xenium.is_some() {
+                self.queue_spatial_open(target);
+                return;
+            }
             if let Err(e) = self.open_xenium_run(std::path::Path::new(target), false) {
                 self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
             }
@@ -2589,6 +2599,10 @@ impl State {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if patina_analysis::visium_hd::is_run(std::path::Path::new(target)) {
+            if self.xenium.is_some() {
+                self.queue_spatial_open(target);
+                return;
+            }
             if let Err(e) = self.open_visium_hd_run(std::path::Path::new(target), None, false) {
                 self.notice = Some(Notice::error(format!("Could not open {target}: {e}")));
             }
@@ -4355,7 +4369,13 @@ impl State {
         }
         let source = s.source.clone();
         run.set_pixel(source.info().microns_per_pixel);
+        let hold = self.hold_spatial_read.clone();
         let job = crate::loader::Job::spawn(&self.ctx, move || {
+            if let Some(hold) = hold {
+                while hold.load(std::sync::atomic::Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
             run.read().map(crate::genes::SpatialCells::Xenium)
         });
         self.xenium = Some(crate::genes::Reading {
@@ -4365,7 +4385,6 @@ impl State {
             started: std::time::Instant::now(),
             job,
         });
-        self.notice = Some(Notice::progress("Reading the cells of the Xenium run…"));
         Ok(serde_json::json!({ "image": name, "state": "running" }))
     }
 
@@ -4470,7 +4489,13 @@ impl State {
         {
             s.info.microns_per_pixel = Some(f64::from(sf_mpp));
         }
+        let hold = self.hold_spatial_read.clone();
         let job = crate::loader::Job::spawn(&self.ctx, move || {
+            if let Some(hold) = hold {
+                while hold.load(std::sync::atomic::Ordering::Acquire) {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            }
             run.read().map(crate::genes::SpatialCells::VisiumHd)
         });
         self.xenium = Some(crate::genes::Reading {
@@ -4480,7 +4505,6 @@ impl State {
             started: std::time::Instant::now(),
             job,
         });
-        self.notice = Some(Notice::progress("Reading the cells of the Visium HD run…"));
         Ok(serde_json::json!({ "image": name, "state": "running" }))
     }
 
@@ -4504,8 +4528,71 @@ impl State {
             || self.measurements_loading()
             || self.readout.is_some();
         #[cfg(not(target_arch = "wasm32"))]
-        let row = row || self.compare.job.is_some();
+        let row = row || self.compare.job.is_some() || self.spatial_reading_status().is_some();
         row || s.first_error.is_some()
+    }
+
+    /// Card details while a Xenium or Visium HD run's cells are being read for
+    /// the open slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn spatial_reading(&self) -> Option<crate::genes::RunReading> {
+        let run = self.xenium.as_ref()?;
+        let s = self.slide.as_ref()?;
+        if !Arc::ptr_eq(&s.source, &run.source) {
+            return None;
+        }
+        let title = match run.task {
+            "visium-hd" => "Visium HD run",
+            _ => "Xenium run",
+        };
+        Some(crate::genes::RunReading {
+            title,
+            note: "Reading cells and gene counts…",
+        })
+    }
+
+    /// Short bottom-left status text while a Xenium or Visium HD run's cells
+    /// are being read for the open slide.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn spatial_reading_status(&self) -> Option<&'static str> {
+        let run = self.xenium.as_ref()?;
+        let s = self.slide.as_ref()?;
+        if !Arc::ptr_eq(&s.source, &run.source) {
+            return None;
+        }
+        Some(match run.task {
+            "visium-hd" => "Reading Visium HD cells…",
+            _ => "Reading Xenium cells…",
+        })
+    }
+
+    /// Queue a spatial run folder to open once the current `xenium` read
+    /// finishes, showing a non-error notice with its readable name.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn queue_spatial_open(&mut self, target: &str) {
+        let path = std::path::Path::new(target);
+        let name = patina_catalog::run_name(&path.join("_"))
+            .or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "Spatial run".to_owned());
+        self.pending_spatial_open = Some(target.to_owned());
+        self.notice = Some(Notice::news(format!(
+            "{name} is ready — it will open once the current run finishes reading"
+        )));
+    }
+
+    /// Open a queued spatial run once the active read is done, saving the
+    /// slide that just finished first.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_pending_spatial(&mut self) {
+        if self.xenium.is_some() {
+            return;
+        }
+        let Some(next) = self.pending_spatial_open.take() else {
+            return;
+        };
+        self.project_autosave(f64::INFINITY, true);
+        self.open_target(&next);
+        self.ctx.request_repaint();
     }
 
     /// The Xenium run the open slide is of.
@@ -7985,6 +8072,10 @@ impl ViewerApp {
                 trident: Default::default(),
                 #[cfg(not(target_arch = "wasm32"))]
                 xenium: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                pending_spatial_open: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                hold_spatial_read: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 ask_xenium: false,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -11586,6 +11677,7 @@ impl ViewerApp {
             || self.state.features.running()
             || self.state.methods.running()
             || self.state.xenium.is_some()
+            || self.state.pending_spatial_open.is_some()
             || self.state.transcripts.busy()
             || (self.state.series.as_ref()).is_some_and(|v| v.outlines.reading_kept())
         {
@@ -11597,6 +11689,15 @@ impl ViewerApp {
         }
         let home = self.state.current_place() == crate::nav::Place::Home;
         self.idle_frames >= 3 && !(home && crate::home_ui::covers_busy())
+    }
+
+    /// For integration and behaviour tests: hold background Xenium and
+    /// Visium HD cell reads while `hold` is true so in-progress UI and
+    /// concurrent catalog opens can be exercised deterministically.
+    #[doc(hidden)]
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_hold_spatial_read(&mut self, hold: Option<Arc<AtomicBool>>) {
+        self.state.hold_spatial_read = hold;
     }
 
     /// The current view, for tests.
@@ -12333,6 +12434,10 @@ impl ViewerApp {
         #[cfg(target_arch = "wasm32")]
         let offer = None;
         #[cfg(not(target_arch = "wasm32"))]
+        let reading = st.spatial_reading();
+        #[cfg(target_arch = "wasm32")]
+        let reading = None;
+        #[cfg(not(target_arch = "wasm32"))]
         let transcripts = {
             let can = st.has_xenium_cells() && st.run_of_slide().is_some();
             can.then(|| st.transcripts.card())
@@ -12346,6 +12451,7 @@ impl ViewerApp {
             genes: s.detections.genes().cloned(),
             columns: s.detections.columns().to_vec(),
             offer,
+            reading,
             brightfield: s.info().channels.is_rgb(),
         };
         let generation = (s.detections.generation(), s.detections.len());
@@ -15350,6 +15456,8 @@ impl eframe::App for ViewerApp {
                 ctx.request_repaint();
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.state.open_pending_spatial();
         // Clear of the right-hand panel, where the decision sheet's Note
         // and Sign off are.
         #[cfg(not(target_arch = "wasm32"))]
