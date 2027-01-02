@@ -28,6 +28,13 @@ other either.
 Bring the rest to the Mac app: what is new since the last visit, asking for
 access, links to an exact view, and managing a group's people.
 
+## Not confirmed
+
+The original plan asked for a setting that lets an administrator stop sharing
+outside a group, and for every share to go in the server's log. This page never
+recorded whether they were built. Check before a server with patient data
+turns sharing on.
+
 ## Left out on purpose
 
 Links that work without signing in, a general chat, sharing on patina.bio, and

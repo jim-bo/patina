@@ -3,13 +3,18 @@
 **Goal:** Patina opens public spatial transcriptomics data of cancer and shows
 which genes are found where, on the tissue image and beside the cells.
 
-**Status, 2026-12-27:** the Mac app opens Xenium runs, and the data catalog
-has the public ones of cancer: 80 datasets with 990 runs.
-How it works today: [Xenium runs](../docs/xenium.md).
+**Status, 2027-01-02:** the Mac app opens Xenium runs, and the data catalog
+has the public ones of cancer: 80 datasets with 990 runs. Visium HD was agreed
+on 2026-12-31 as the second platform, and its first steps are built: a run
+folder opens with its cells and genes on the H&E, 13 runs are in the catalog,
+and three open in the browser.
+How it works today: [Xenium runs](../docs/xenium.md) and
+[Visium HD runs](../docs/visium-hd.md).
 
 ## Decided
 
-- **Xenium first.** Visium is on hold.
+- **Xenium first, then Visium HD** (agreed 2026-12-31). Its steps and reasons are in
+  [the design](designs/visium-hd.md). Visium spots, CosMx and MERSCOPE are on hold.
 - **Public data decides what comes next.** Patina supports what can be
   downloaded and tested openly.
 - **Counts are the instrument's own.** Patina shows them as they are, not
@@ -43,6 +48,7 @@ How it works today: [Xenium runs](../docs/xenium.md).
 - All genes of a run on a Patina server. It keeps the cells and the genes someone
   coloured by, not the counts of the others.
 - Single transcripts in the browser.
-- Visium, CosMx and MERSCOPE. A proposal to start with Visium HD, and why:
-  [Visium HD](designs/visium-hd.md).
+- Visium HD squares of 8 and 16 µm as a map by a gene
+  ([step 4](designs/visium-hd.md#steps)).
+- Visium spots, CosMx and MERSCOPE.
 - A guided demo.

@@ -36,6 +36,8 @@ duration, with limits for each person and for the site.
 
 ## Left
 
+- Before others are let in, the original plan asks for a trial on the staging copy with
+  invited people.
 - Letting other people in, which is the owner's decision, and Google keys of its
   own at the sign-in provider before that.
 - Cell detection on patina.bio, once its usage limits are settled.

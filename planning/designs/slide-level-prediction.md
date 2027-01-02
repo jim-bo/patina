@@ -46,7 +46,7 @@ It is finished when all of [the list for new methods](../../docs/new-methods.md)
   finds the share asked for among new patients, not only among them.
 - **Every look at the test set is counted**, and the report says how many there were.
 - **In Rust, with no new dependency.** Models that need Python come through the
-  [outside methods proposal](https://github.com/jim-bo/patina/pull/761), which leaves
+  [outside methods proposal](outside-methods-proposal.md), which leaves
   splits and testing to this page.
 - **A model carries its encoder's licence.** Some encoders' terms count a model
   trained on their output as a derivative, so Patina must not offer to share one
