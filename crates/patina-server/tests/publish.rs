@@ -211,7 +211,10 @@ fn a_snapshot_matches_the_live_server() {
 
     let found: Value =
         serde_json::from_slice(&body(&out, &m, &format!("{base}/findings"))).unwrap();
-    assert_eq!(found, json!({"findings": [], "can_add": false}));
+    assert_eq!(
+        found,
+        json!({"findings": [], "can_add": false, "can_carry": false})
+    );
 
     // The publishing token is gone.
     assert!(!m.routes.keys().any(|k| k.contains("token")));

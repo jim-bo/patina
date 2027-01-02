@@ -9,6 +9,8 @@
 // - a slide's drawing tool does nothing to the scan beside it, and says so (#695).
 //   At a laptop and a phone size;
 // - a scan opened by itself says whose it is, and which kind (#1121);
+// - a finding outlined on one CT is found on the patient's later CT, and a
+//   person outlines it there, keeps the place alone or takes it off;
 // - "not for diagnosis" covers no outline's name on a phone held sideways (#969).
 //
 //   scripts/build-web.sh
@@ -305,6 +307,115 @@ try {
   failures.push(String(e));
   console.error(e);
 }
+/// One body on two dates: a finding outlined on the first CT is looked for on
+/// the later one, and the circle there waits for a person.
+async function followed(size, options) {
+  const phone = size === "phone";
+  const ok = (what, name) => check(what, `${size}: ${name}`);
+  const [FIRST, LATER] = ["1.2.826.0.1.3680043.10.1236", "1.2.826.0.1.3680043.10.1237"];
+  const call = async (method, path, body) => {
+    const r = await fetch(`${srv.url}/api/v1/projects${path}`, { method, headers: { authorization: `Bearer ${srv.token}`, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+    return r.status === 204 ? null : r.json();
+  };
+  if (!two) {
+    const p = await call("POST", "", { name: "Two dates", description: "One made-up body, scanned twice." });
+    two = p.id ?? p.info.id;
+    for (const scan of ["first", "later"]) await storeFolder(srv.url, srv.token, two, join(files, scan));
+  }
+  for (const f of (await call("GET", `/${two}/findings`)).findings) await call("DELETE", `/${two}/findings/${f.id}`);
+  const marks = async () => (await call("GET", `/${two}/findings`)).findings[0].marks;
+  const { context, page, errors } = await signedIn(browser, srv, options);
+  const act = (id, args = {}) => page.evaluate(([i, a]) => window.patina.run(i, a), [id, args]);
+  const up = (study) => until(page, (uid) => location.hash.includes(uid) && window.patina?.page?.()?.series?.shown && !document.querySelector(".busy"), study, 60000);
+  const look = async () => phone && !(await page.getByRole("list", { name: "Findings" }).isVisible()) && page.getByRole("button", { name: "Look", exact: true }).tap();
+  const button = (name) => page.getByRole("button", { name });
+  const shot = (name) => page.screenshot({ path: `e2e-out/made-up-${size}-follow-${name}.png` });
+  await page.goto(`${srv.url}/app/shell/#/projects/${two}/studies/${FIRST}`);
+  await up(FIRST);
+  // The rod is at column 24 and row 32 of slice 10.
+  await page.evaluate(() => window.patina.act("series.slice", { index: 10 }));
+  await until(page, () => window.patina.page().series.slice === 10, null, 8000);
+  const instance = (await act("series.state")).sop_instance_uid;
+  await call("POST", `/${two}/findings`, { name: "Rod", color: "#ffb224", marks: [{ on: "scan", scan: `study:${FIRST}`, series: `${FIRST}.1`, instance, slice: 10, closed: true, points: [[20, 28], [28, 28], [28, 36], [20, 36]], spacing: [4, 4] }] });
+  await page.reload();
+  await up(FIRST);
+  const proposed = async () => {
+    await look();
+    ok(await page.getByText(/1st by date/).first().isVisible(), "the older scan is the 1st");
+    if (!(await page.getByLabel("Finding's name").isVisible())) await button("Rod").first().click();
+    await look();
+    await button("Find it on the CT 74 days later").click();
+    const there = button(/^Go to Rod on the CT, .*74 days later$/);
+    await there.waitFor({ timeout: 60000 });
+    await look();
+    ok(/to check/.test(await there.innerText()), "the place found says that it is to be checked");
+    await there.click();
+    await up(LATER);
+    await look();
+    await button("Outline it here").waitFor({ timeout: 10000 });
+  };
+
+  await proposed();
+  const [, m] = await marks();
+  ok(m.carried && !m.carried.checked && !m.spacing && Math.abs(m.slice - 21) <= 1, `it is on the right slice and has no size (${m.slice})`);
+  const shows = await until(page, (k) => window.patina.page().series.slice === k, m.slice, 8000).catch(() => false);
+  ok(shows, "its button goes to that slice");
+  await shot("place");
+  const wide = await page.evaluate(() => [...document.querySelectorAll(".findings button, .findings select")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 1); }).length);
+  ok(!wide, "and nothing of it is cut off");
+
+  // Outlined: the outline takes the circle's place, and has a size.
+  await button("Outline it here").click();
+  await page.locator(".stage-tip, button.wide").first().waitFor({ timeout: 8000 });
+  if (!phone) {
+    // Another shape is for the same finding, and nothing says otherwise (issue 1234).
+    await page.getByRole("group", { name: "Shape to draw" }).getByRole("button", { name: "Box" }).click();
+    await page.waitForTimeout(300);
+    ok(!(await page.getByText(/Now press New finding/).count()), "another shape doesn't ask for a new finding");
+    ok(/Rod/.test(await page.locator(".stage-tip").innerText()), "it is still for the finding");
+  }
+  const r = await page.evaluate(() => { const c = document.querySelector("#patina").getBoundingClientRect(), [x0, y0, x1, y1] = window.patina.page().parts.series; return [c.left + x0, c.top + y0, c.left + x1, c.top + y1]; });
+  const at = (x, y) => [r[0] + (r[2] - r[0]) * x, r[1] + (r[3] - r[1]) * y];
+  await page.mouse.move(...at(0.4, 0.45));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.5, 0.5), { steps: 4 });
+  await page.mouse.move(...at(0.55, 0.55), { steps: 4 });
+  await page.mouse.up();
+  let now = await marks();
+  for (let i = 0; i < 40 && now[1]?.carried; i++) {
+    await page.waitForTimeout(200);
+    now = await marks();
+  }
+  ok(now.length === 2 && !now[1].carried && now[1].spacing, "an outline drawn there takes the circle's place");
+  await shot("outlined");
+
+  // Once more: the place alone, and then taken off.
+  for (const way of ["It is here, don't outline", "Take the circle off"]) {
+    const f = (await call("GET", `/${two}/findings`)).findings[0];
+    await call("PUT", `/${two}/findings/${f.id}`, { base_revision: f.revision, finding: { name: f.name, color: f.color, marks: [f.marks[0]] } });
+    await page.goto(`${srv.url}/app/shell/#/projects/${two}/studies/${FIRST}`);
+    await page.reload();
+    await up(FIRST);
+    await proposed();
+    await button(way).click();
+    await button("Outline it here").waitFor({ state: "detached", timeout: 8000 });
+    await page.waitForTimeout(300);
+    const left = await marks();
+    if (way.startsWith("It is")) ok(left[1]?.carried.checked && !left[1].spacing, "a person can keep the place without a size");
+    else ok(left.length === 1, "or take it off");
+  }
+  ok(!errors.length, `no page errors in the follow-up (${errors.join("; ")})`);
+  await context.close();
+}
+let two = null;
+for (const [size, options] of [["laptop", { viewport: { width: 1280, height: 800 } }], ["phone", devices["Pixel 7"]]]) {
+  await followed(size, options).catch((e) => {
+    failures.push(String(e));
+    console.error(e);
+  });
+}
+
 /// At every zoom and place of the scan, upright and sideways.
 async function namesAndNotice() {
   for (const [way, options] of [["sideways", devices["Pixel 7 landscape"]], ["upright", devices["Pixel 7"]]]) {

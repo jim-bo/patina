@@ -6246,6 +6246,7 @@ dependencies = [
  "pollster",
  "pulp",
  "rayon",
+ "serde_json",
  "tempfile",
  "wgpu",
  "zip",

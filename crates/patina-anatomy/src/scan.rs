@@ -25,6 +25,9 @@ pub struct Layout {
     /// next row and the next column are.
     first: usize,
     steps: [isize; 3],
+    /// Of the series' slices, rows and columns: which axis of the volume each
+    /// is, and whether it runs the other way.
+    axes: [(usize, bool); 3],
 }
 
 impl Layout {
@@ -93,11 +96,12 @@ impl Layout {
             spacing[to[i]] = mm[i];
         }
         let strides = [size[1] * size[2], size[2], 1];
-        let (mut first, mut steps) = (0, [0; 3]);
+        let (mut first, mut steps, mut axes) = (0, [0; 3], [(0, false); 3]);
         for i in 0..3 {
             let stride = strides[to[i]];
             steps[i] = stride as isize;
-            if ways[i][to[i]] < 0.0 {
+            axes[i] = (to[i], ways[i][to[i]] < 0.0);
+            if axes[i].1 {
                 first += stride * (own[i] - 1);
                 steps[i] = -steps[i];
             }
@@ -108,7 +112,38 @@ impl Layout {
             own,
             first,
             steps,
+            axes,
         })
+    }
+
+    /// A place on the series, in mm from the volume's first corner. `slice`
+    /// counts whole slices; `row` and `col` are in pixels from the corner of
+    /// the picture, as outlines are drawn.
+    pub fn place(&self, slice: usize, row: f64, col: f64) -> [f64; 3] {
+        let mut mm = [0.0; 3];
+        for ((to, back), at) in self.axes.into_iter().zip([slice as f64 + 0.5, row, col]) {
+            let at = at * self.spacing[to];
+            mm[to] = if back { self.long(to) - at } else { at };
+        }
+        mm
+    }
+
+    /// The slice, row and column of a place, the other way round. None
+    /// beyond the first or the last slice, or outside the picture.
+    pub fn on_slice(&self, mm: [f64; 3]) -> Option<(usize, f64, f64)> {
+        let [slice, row, col] = self.axes.map(|(to, back)| {
+            let at = if back { self.long(to) - mm[to] } else { mm[to] };
+            at / self.spacing[to]
+        });
+        let inside = [slice, row, col]
+            .iter()
+            .zip(self.own)
+            .all(|(v, n)| (0.0..=n as f64).contains(v));
+        inside.then(|| ((slice as usize).min(self.own[0] - 1), row, col))
+    }
+
+    fn long(&self, axis: usize) -> f64 {
+        self.size[axis] as f64 * self.spacing[axis]
     }
 
     /// Of one row of one slice of the series, the place of each pixel.

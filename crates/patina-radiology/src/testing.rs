@@ -47,6 +47,8 @@ pub struct Phantom {
     /// Leave the patient out, and what is said of the study but its UID, as
     /// some tools do in a file they add to a study.
     pub nameless: bool,
+    pub study_date: String,
+    pub patient_id: String,
 }
 
 impl Default for Phantom {
@@ -70,6 +72,8 @@ impl Default for Phantom {
             units: None,
             frame_of_reference: "1.2.826.0.1.3680043.10.1234.5".into(),
             nameless: false,
+            study_date: "20261221".into(),
+            patient_id: "PHANTOM-001".into(),
         }
     }
 }
@@ -138,10 +142,10 @@ fn write_slice(path: &Path, p: &Phantom, k: usize) -> Result<(), String> {
         put(tags::PATIENT_ID, VR::LO, s(""));
     } else {
         put(tags::PATIENT_NAME, VR::PN, s("Phantom^Test"));
-        put(tags::PATIENT_ID, VR::LO, s("PHANTOM-001"));
+        put(tags::PATIENT_ID, VR::LO, s(&p.patient_id));
         put(tags::PATIENT_BIRTH_DATE, VR::DA, s("19700101"));
         put(tags::PATIENT_SEX, VR::CS, s("O"));
-        put(tags::STUDY_DATE, VR::DA, s("20261221"));
+        put(tags::STUDY_DATE, VR::DA, s(&p.study_date));
         put(tags::STUDY_TIME, VR::TM, s("101500"));
         put(tags::ACCESSION_NUMBER, VR::SH, s("ACC-0001"));
         put(tags::STUDY_ID, VR::SH, s("1"));

@@ -32,6 +32,7 @@
 - [Figure mode](figures.md)
 - [Review mode](review-mode.md)
 - [Radiology: the slice viewer](radiology.md)
+- [Finding a lesion on the next CT](follow-up.md)
 - [Outlining anatomy on CT](anatomy.md)
 - [Measuring outlines on CT](features.md)
 - [Cohort studies: tumour features and survival](cohorts.md)

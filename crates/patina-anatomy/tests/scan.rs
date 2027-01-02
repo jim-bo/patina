@@ -114,3 +114,30 @@ fn a_series_that_is_nowhere_is_refused() {
     let e = Layout::of(&series).unwrap_err();
     assert!(e.contains("don't say where the slices are"), "{e}");
 }
+
+#[test]
+fn a_pixel_has_one_place_and_comes_back_from_it() {
+    for sagittal in [false, true] {
+        let p = Phantom {
+            slices: 9,
+            size: 16,
+            sagittal,
+            ..Phantom::default()
+        };
+        let (series, source, _dir) = read(&p);
+        let layout = Layout::of(&series).unwrap();
+        let volume = layout.read(&series, &source, &|_| {}).unwrap();
+        for (k, y, x) in [(0, 0, 0), (1, 7, 11), (8, 15, 5), (4, 8, 6)] {
+            let (row, col) = (f64::from(y) + 0.5, f64::from(x) + 0.5);
+            let mm = layout.place(k, row, col);
+            let at: [usize; 3] = std::array::from_fn(|i| (mm[i] / volume.spacing[i]) as usize);
+            let i = (at[0] * volume.size[1] + at[1]) * volume.size[2] + at[2];
+            assert_eq!(volume.values[i], f32::from(phantom_hu(&p, k, x, y)));
+            let (slice, r, c) = layout.on_slice(mm).unwrap();
+            assert_eq!(slice, k);
+            assert!((r - row).abs() < 1e-6 && (c - col).abs() < 1e-6);
+        }
+        assert_eq!(layout.on_slice([1e4, 1.0, 1.0]), None);
+        assert_eq!(layout.on_slice([-0.1, 1.0, 1.0]), None);
+    }
+}

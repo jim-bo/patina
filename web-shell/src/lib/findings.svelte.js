@@ -33,6 +33,8 @@ export const findings = $state({
   project: null,
   list: [],
   canAdd: false,
+  /// May have a finding looked for on the patient's other CTs (carry.svelte.js).
+  canCarry: false,
   /// Id of the finding picked.
   picked: null,
   shape: "ellipse",
@@ -47,12 +49,13 @@ const path = (p, id) => `/projects/${encodeURIComponent(p)}/findings${id ? `/${e
 let asked = 0;
 export async function loadFindings(project) {
   const mine = ++asked;
-  if (findings.project !== project) Object.assign(findings, { project, list: [], canAdd: false, picked: null, drawing: null });
+  if (findings.project !== project) Object.assign(findings, { project, list: [], canAdd: false, canCarry: false, picked: null, drawing: null });
   // A server from before findings has none.
   const r = await api(path(project)).catch((e) => void (e.status !== 404 && say(e)));
   if (mine !== asked) return;
   findings.list = r?.findings ?? [];
   findings.canAdd = r?.can_add ?? false;
+  findings.canCarry = r?.can_carry ?? false;
 }
 
 /// The image of this patient a mark is on.
@@ -105,6 +108,10 @@ export function scanOf(m) {
   return nameOf(image);
 }
 
+/// A place a program proposed on a scan, until a person has looked at it.
+export const unchecked = (m) => !!m.carried && !m.carried.checked;
+const nameOn = (f, m) => (unchecked(m) ? `${f.name}? (software)` : m.closed ? f.name : `${f.name} ${sizeOf(m)}`.trim());
+
 const markId = (f, i) => `${f.id}/${i}`;
 /// The mark series.marks was given as `id`.
 export function markOf(id) {
@@ -126,7 +133,7 @@ export const onScan = () =>
   mineNow.flatMap((f) =>
     f.marks.flatMap((m, i) =>
       m.on === "scan" && m.scan === route.scan
-        ? [{ id: markId(f, i), series: m.series, instance: m.instance, points: m.points, closed: m.closed, name: m.closed ? f.name : `${f.name} ${sizeOf(m)}`.trim(), color: f.color, selected: f.id === findings.picked, opens: !!placeOf(m) }]
+        ? [{ id: markId(f, i), series: m.series, instance: m.instance, points: m.points, closed: m.closed, name: nameOn(f, m), color: f.color, dashed: unchecked(m), selected: f.id === findings.picked, opens: !!placeOf(m) }]
         : [],
     ),
   );
@@ -204,15 +211,15 @@ function frame(f) {
 }
 
 /// Let the person draw one outline on the open scan or slide: of finding
-/// `id`, or of a new one.
-export async function draw(on, id = null) {
+/// `id`, or of a new one. `instead`: the mark it takes the place of.
+export async function draw(on, id = null, instead = null) {
   await stop();
   const shape = SHAPES.find((s) => s.id === findings.shape);
   if (ui.phone) ui.sheet = false;
   try {
     if (on === "scan") await run("series.draw", { shape: shape.id });
     else await run(shape.slide);
-    findings.drawing = { on, id, before: on === "slide" ? ui.features.map((f) => f.id) : null, drawn: viewer.page?.series?.marks?.drawn?.n ?? 0 };
+    findings.drawing = { on, id, instead, before: on === "slide" ? ui.features.map((f) => f.id) : null, drawn: viewer.page?.series?.marks?.drawn?.n ?? 0 };
   } catch (e) {
     say(e);
   }
@@ -228,7 +235,7 @@ export function setShape(id) {
 export async function pickShape(id) {
   setShape(id);
   const d = findings.drawing;
-  if (d && !d.place) await draw(d.on, d.id);
+  if (d && !d.place) await draw(d.on, d.id, d.instead);
 }
 
 /// Width and height of a slide's scanned area in mm, where it says.
@@ -312,7 +319,7 @@ export function scanDrawn(shape) {
   findings.drawing = null;
   const slide = d.place && flip.patient?.slides.find((s) => s.key === d.place);
   if (slide) return keep(null, { on: "scan", scan: route.scan, ...rest, slide: slide.key }, { name: `Place of ${flip.patient.slides.length > 1 ? slide.name : `the ${slide.label} slide`}`.slice(0, 200), said: `${slide.label} slide placed. Zoom into its box to open it.` });
-  return keep(d.id, { on: "scan", scan: route.scan, ...rest });
+  return keep(d.id, { on: "scan", scan: route.scan, ...rest }, { instead: d.instead });
 }
 /// The slide's annotations changed: a new one is what was being drawn.
 export function slideDrawn() {
@@ -330,12 +337,27 @@ function nextName() {
   for (let n = mineNow.length + 1; ; n++) if (!used.has(`Finding ${n}`)) return `Finding ${n}`;
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/// Outline a finding at the place proposed for it, which the outline then
+/// takes the place of. One that was measured with a line is again.
+export const byLine = (f) => f.marks.findLast((m) => m.on === "scan" && m.spacing)?.closed === false;
+export const outlineHere = (f, i) => {
+  setShape(byLine(f) ? "line" : round);
+  return draw("scan", f.id, $state.snapshot(f.marks[i]));
+};
+/// A person looked: the finding is where the circle is.
+export const confirmPlace = (f, i) => change(f, { marks: $state.snapshot(f.marks).map((m, k) => (k === i ? { ...m, carried: { ...m.carried, checked: true } } : m)) });
+
 /// Put a mark on finding `id`, or make a new finding of it, called and
 /// coloured as given. True once it is kept.
-export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow.length % COLORS.length], said = null } = {}) {
+export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow.length % COLORS.length], said = null, instead = null } = {}) {
   try {
     const f = id && findings.list.find((x) => x.id === id);
-    if (f) return await change(f, { marks: [...$state.snapshot(f.marks), mark] });
+    if (f) {
+      const marks = $state.snapshot(f.marks);
+      const at = instead ? marks.findIndex((m) => same(m, instead)) : -1;
+      return await change(f, { marks: at < 0 ? [...marks, mark] : marks.with(at, mark) });
+    }
     const made = await api(path(route.project), { method: "POST", body: { name, color, marks: [mark] } });
     findings.list.push(made);
     findings.picked = made.id;

@@ -5464,6 +5464,7 @@ pub fn api(server: Arc<Server>) -> Router {
         .merge(crate::news::routes())
         .merge(crate::reading::routes())
         .merge(crate::findings::routes())
+        .merge(crate::carry::routes())
         .merge(crate::regions::routes())
         .merge(crate::dicomweb::routes())
         .merge(crate::idc::routes())
