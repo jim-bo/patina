@@ -1228,3 +1228,183 @@ fn the_bars_names_make_room_for_its_buttons() {
         }
     }
 }
+
+/// #1223: the bar says what was signed off only while it is.
+#[test]
+fn the_bar_forgets_a_sign_off_that_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    settle(&mut h);
+    let ids = project(
+        &mut h,
+        files.path(),
+        "Biopsies for sharing",
+        &[("A", "s1.svs"), ("B", "s2.svs")],
+    );
+    for advance in [false, true] {
+        run(&mut h, "work.list", json!({ "refresh": true }));
+        person(&mut h, "work.auto-advance", json!({ "on": advance }));
+        run(&mut h, "work.enter", json!({ "slide": ids["s1"] }));
+        settle(&mut h);
+        answer(&mut h, "strip");
+        person(&mut h, "review.sign-off", json!({}));
+        settle(&mut h);
+        assert!(h.query_by_label_contains("Signed off A").is_some());
+        // Reading the cases again changes nothing while it stands.
+        run(&mut h, "work.position", json!({ "refresh": true }));
+        settle(&mut h);
+        assert!(h.query_by_label_contains("Signed off A").is_some());
+        person(
+            &mut h,
+            "review.answer",
+            json!({ "slide": ids["s1"], "key": DATE, "answer": "keep" }),
+        );
+        settle(&mut h);
+        assert!(
+            h.query_by_label_contains("Signed off A").is_none(),
+            "moving on: {advance}"
+        );
+        let at = position(&mut h);
+        assert!(at["message"].is_null() && at["moved"].is_null(), "{at}");
+    }
+}
+
+/// #1224, #1218: with Help open there is less room than the window has.
+/// Everything stays in reach, and nothing lies on anything else.
+#[test]
+fn a_narrow_review_keeps_everything_in_reach() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let mut h = harness(&dir.path().join("config"));
+    h.set_size(egui::vec2(1280.0, 800.0));
+    settle(&mut h);
+    project(
+        &mut h,
+        files.path(),
+        "Biopsies for sharing",
+        &[("Case 2026-0114", "s1.svs"), ("B", "s2.svs")],
+    );
+    run(&mut h, "work.list", json!({}));
+    h.query_all_by_label("Continue").next().unwrap().click();
+    settle(&mut h);
+    let float = |h: &Harness<'_, ViewerApp>, name: &'static str| {
+        let id = egui::Id::unique(("float", name)).with("surface");
+        h.ctx.read_response(id).map(|r| r.rect)
+    };
+    let apart = |h: &Harness<'_, ViewerApp>, what: &str| {
+        let names = ["task", "unfold", "review", "notes", "tabs", "zoom"];
+        let all: Vec<_> = names
+            .iter()
+            .filter_map(|n| Some((*n, float(h, n)?)))
+            .collect();
+        for (i, (a, ra)) in all.iter().enumerate() {
+            for (b, rb) in &all[i + 1..] {
+                let over = ra.shrink(1.0).intersects(rb.shrink(1.0));
+                assert!(!over, "{what}: {a} {ra:?} lies on {b} {rb:?}");
+            }
+        }
+        all.into_iter().map(|(n, _)| n).collect::<Vec<_>>()
+    };
+    for (width, help) in [
+        (1280.0, true),
+        (1000.0, false),
+        (1000.0, true),
+        (720.0, true),
+    ] {
+        h.set_size(egui::vec2(width, 800.0));
+        let help_is = json!({ "close": true });
+        let help_is = if help {
+            json!({ "page": "here" })
+        } else {
+            help_is
+        };
+        run(&mut h, "help.panel", help_is);
+        settle(&mut h);
+        h.run_steps(4);
+        let what = format!("{width} wide, Help {help}");
+        shot(&mut h, &format!("review-narrow-{width}-help-{help}.png"));
+        let right = if help {
+            // The panel's title, not the button that opens it.
+            let titles = h.query_all_by_label("Help");
+            let is_title = |r| r == egui::accesskit::Role::Label;
+            let mut titles = titles.filter(|n| is_title(n.accesskit_node().role()));
+            titles.next().expect("Help is open").rect().left()
+        } else {
+            width
+        };
+        for b in [
+            "Case view",
+            "Approve case",
+            "‹ Previous",
+            "Next case ›",
+            "Summary",
+            "Back to My work",
+            "Move on after sign-off",
+        ] {
+            let mut all = h.query_all_by_label_contains(b);
+            let n = all
+                .find(|n| n.accesskit_node().role() != egui::accesskit::Role::Label)
+                .unwrap_or_else(|| panic!("{what}: no {b}"));
+            let r = n.rect();
+            assert!(
+                r.left() >= 0.0 && r.right() <= right,
+                "{what}: {b} {r:?} is cut off"
+            );
+        }
+        assert!(apart(&h, &what).contains(&"review"), "{what}: no sheet");
+        // Sign off stays in sight under the questions, and the overview map
+        // isn't under the sheet.
+        let sheet = float(&h, "review").unwrap();
+        if width >= 1000.0 {
+            let sign = h.get_by_label("Sign off").rect();
+            assert!(sheet.contains_rect(sign), "{what}: {sign:?} in {sheet:?}");
+        }
+        let map = h.state().state_json()["overview_rect"].clone();
+        if let Some(r) = map.as_array() {
+            let right = r[2].as_f64().unwrap() as f32;
+            assert!(right <= sheet.left(), "{what}: map {r:?} under {sheet:?}");
+        }
+    }
+
+    // Where the two don't fit, the card takes the sheet's place when asked
+    // for, and gives it back.
+    h.set_size(egui::vec2(1000.0, 800.0));
+    settle(&mut h);
+    h.get_by_label("Show the card").click();
+    settle(&mut h);
+    h.run_steps(4);
+    let shown = apart(&h, "the card asked for");
+    assert!(
+        shown.contains(&"task") && !shown.contains(&"review"),
+        "{shown:?}"
+    );
+    h.get_by_label("Fold the card").click();
+    settle(&mut h);
+    h.run_steps(4);
+    let shown = apart(&h, "the card folded");
+    assert!(
+        shown.contains(&"review") && !shown.contains(&"task"),
+        "{shown:?}"
+    );
+    // So do the notes, until they are closed.
+    run(&mut h, "notes.panel", json!({ "open": true }));
+    settle(&mut h);
+    h.run_steps(4);
+    let shown = apart(&h, "notes open");
+    assert!(
+        shown.contains(&"notes") && !shown.contains(&"review"),
+        "{shown:?}"
+    );
+    run(&mut h, "notes.panel", json!({ "open": false }));
+    // With room for both again, both are back.
+    run(&mut h, "help.panel", json!({ "close": true }));
+    h.set_size(egui::vec2(1280.0, 800.0));
+    settle(&mut h);
+    h.run_steps(4);
+    let shown = apart(&h, "room again");
+    assert!(
+        shown.contains(&"review") && shown.contains(&"task"),
+        "{shown:?}"
+    );
+}

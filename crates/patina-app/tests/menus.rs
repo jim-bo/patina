@@ -212,6 +212,13 @@ fn tabs_and_tools_stay_clear_of_the_card() {
         run(&mut h, "view.mode", json!({ "mode": "annotate" })).unwrap();
         settle(&mut h);
         let card = h.get_by_label("Fold the card").rect().right();
+        // The card keeps its place at the top: nothing reaches it.
+        let fold = h.get_by_label("Fold the card").rect();
+        let look = h.get_by_label("Look").rect();
+        assert!(
+            fold.top() < look.bottom(),
+            "at {width} pt the card moved down"
+        );
         for name in ["Look", "Undo last change"] {
             let r = h.get_by_label(name).rect();
             assert!(r.left() > card, "at {width} pt {name} is under the card");
