@@ -261,9 +261,10 @@ leaves the original as it is:
 - <a id="out-of-date-copies"></a>**A copy that should no longer be shared says
   so.** Two things make one out of date: a newer copy of the same slide, and the
   end of the sign-off it was made from (withdrawn, an answer changed, or its
-  second check sent back). Its card, its row in the slide list and its sheet
-  then say **out of date, don't share** and why, and it keeps saying so once
-  there is a newer copy. It waits for nobody: no second check, no row in My work.
+  second check sent back). Its card, its row in the slide list and the top of its
+  sheet then say **out of date, don't share** and why, and it keeps saying so once
+  there is a newer copy. It waits for nobody: no row in My work, and a second check
+  of it is neither offered nor accepted.
   The pair is `review.copy_out_of_date` (`replaced` or `sign_off_ended`), and
   `phi.status` has `out_of_date_copy` under `standing`. The file itself stays
   where it was made, and any copy of it already sent out is unchanged. Copies

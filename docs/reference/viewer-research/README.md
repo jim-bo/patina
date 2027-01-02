@@ -9,14 +9,10 @@ Research for three post-v0.1 features the owner asked for in December 2026:
    stay in step with the image: histograms, density maps, UMAPs, with brushing
    and linking in both directions.
 
-The research draws on the owner's knowledge base,
-[jim-bo/knowledge-claude](https://github.com/jim-bo/knowledge-claude), which
-already compiles most of the Sorger lab and Harvard Visual Computing Group
+The research draws on most of the Sorger lab and Harvard Visual Computing Group
 viewer papers (Minerva, Facetto, Scope2Screen, Visinity, psudo, SEAL), the
 Gehlenborg lab tools (Viv, Vitessce), TissUUmaps 3, histoCAT, SpatialData and
-the slide-registration literature (ASHLAR, PALOM, VALIS, ACROBAT, ANHIR). Four
-gap sources were added for this work in
-[knowledge-claude PR 42](https://github.com/jim-bo/knowledge-claude/pull/42):
+the slide-registration literature (ASHLAR, PALOM, VALIS, ACROBAT, ANHIR), and on
 Mistic (image t-SNE), Hyper-Stain Inspector (synced registered serial
 sections), ImaCytE (abstract only) and a 2025 design space for lens
 visualisations.
@@ -83,7 +79,7 @@ cheap and can ship early with the Multiplex phase.
 
 No figures are copied. Each page links to the figure in the open-access paper
 (PubMed Central or the publisher) and names the source. Text is our own
-summary; short quotes are marked. Claims trace to the knowledge base pages
-linked on each page, which cite the papers line by line.
+summary; short quotes are marked. Claims cite the papers
+linked on each page.
 
 Researched 2026-12-12.

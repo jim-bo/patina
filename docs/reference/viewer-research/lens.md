@@ -11,9 +11,7 @@ context while inspecting detail ("focus+context").
 
 Jessup et al., *Scope2Screen: Focus+Context Techniques for Pathology Tumor
 Assessment in Multivariate Image Data*, IEEE TVCG 2022
-([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC8805697/),
-[KB source](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/wiki/papers/jessup-2022-scope2screen-focus-context.md),
-[KB tool page](https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/methods/scope2screen.md)).
+([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC8805697/)).
 The reference design for this feature.
 
 - **Magnification lenses:** a normal magnifier, a fisheye, and a "plateau"
@@ -46,8 +44,7 @@ The reference design for this feature.
 
 Manz et al., *Viv: multiscale visualization of high-resolution multiplexed
 bioimaging data on the web*, Nature Methods 2022
-([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9637380/),
-[KB](https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/methods/viv.md)).
+([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9637380/)).
 Viv renders full-bit-depth channels on the client GPU; colour maps, opacity,
 channel visibility and affine transforms change with no new data transfer.
 Custom WebGL shaders give "magic lenses" that apply a local transformation
@@ -60,8 +57,7 @@ loaded, not a second viewer.
 
 Warchol et al., *psudo: Exploring Multi-Channel Biomedical Image Data with
 Spatially and Perceptually Optimized Pseudocoloring*, bioRxiv 2024
-([preprint](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042212/),
-[KB](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/wiki/papers/warchol-2024-psudo-exploring-multi.md)).
+([preprint](https://pmc.ncbi.nlm.nih.gov/articles/PMC11042212/)).
 An interactive lens that re-optimises the colour palette and contrast limits
 for the pixels inside it, and can show channel overlap and out-of-gamut
 pixels. Blending is done in a perceptual space (OKLab colours mixed in CIE
@@ -73,7 +69,7 @@ and as a lens mode: "auto-contrast inside the lens".
 ### Minerva and Vitessce
 
 Minerva has no lens; it guides users through waypoints with fixed channel
-groups ([KB](https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/methods/minerva.md)).
+groups ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9079188/)).
 Vitessce shows several views instead of one lens. Both are useful for the
 "story" and "linked view" parts, not for this one.
 
@@ -81,8 +77,7 @@ Vitessce shows several views instead of one lens. Both are useful for the
 
 Mota, Sharlin and Alim, *Spatially-Embedded Lens Visualization: A Design
 Space*, arXiv 2503.23441, 2025 (preprint)
-([arXiv](https://arxiv.org/abs/2503.23441),
-[KB](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/wiki/papers/mota-2025-spatially-embedded-lens.md)).
+([arXiv](https://arxiv.org/abs/2503.23441)).
 From 45 lens papers (2006 to 2020) they define seven dimensions. Patina's
 choices for each, with the trade-offs the authors list:
 

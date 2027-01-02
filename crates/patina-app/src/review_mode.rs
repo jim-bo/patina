@@ -84,6 +84,9 @@ pub struct ReviewMode {
     pub moved: Option<Moved>,
     /// What the last action said, for the bar ("Signed off … · opened …").
     pub message: Option<String>,
+    /// The slides that line calls signed off, as (project, slide). Once one
+    /// of them isn't, the line goes.
+    signed: Vec<(String, String)>,
     /// The end-of-workflow summary is showing.
     pub summary_open: bool,
 }
@@ -201,6 +204,7 @@ impl ReviewMode {
             seen: std::collections::HashSet::new(),
             moved: None,
             message: None,
+            signed: Vec::new(),
             summary_open: false,
         };
         m.cases = items
@@ -270,6 +274,38 @@ impl ReviewMode {
                 });
             }
         }
+        // A sign-off ends when an answer changes or someone withdraws it.
+        if self.signed.iter().any(|(p, s)| !self.signed_off(p, s)) {
+            self.say_nothing();
+        }
+    }
+
+    /// Forget what the last action said.
+    pub fn say_nothing(&mut self) {
+        self.moved = None;
+        self.message = None;
+        self.signed.clear();
+    }
+
+    /// The line in the bar is about these slides of `project`. Those that
+    /// are signed off now have to stay so for the line to stay.
+    pub fn said_of(&mut self, project: &str, slides: &[String]) {
+        let pairs = slides.iter().map(|s| (project.to_owned(), s.clone()));
+        self.signed = pairs.filter(|(p, s)| self.signed_off(p, s)).collect();
+    }
+
+    /// Whether the slide is signed off (waiting for a second check or not),
+    /// as its review has it, or the second check where that is the person's.
+    fn signed_off(&self, project: &str, slide: &str) -> bool {
+        self.position(project, slide).is_some_and(|i| {
+            let row = self.cases[i]
+                .item
+                .case
+                .slides
+                .iter()
+                .find(|s| s.id == slide);
+            row.is_some_and(|s| matches!(s.stage, Stage::SecondCheck | Stage::SignedOff))
+        })
     }
 
     /// The case holding the open slide, by its place in the bar. A case the
@@ -654,6 +690,109 @@ fn names(ui: &mut Ui, m: &ReviewMode, at: Option<usize>) {
     }
 }
 
+/// The case bar's buttons, from left to right.
+#[derive(Clone, Copy)]
+enum BarButton {
+    CaseView,
+    Approve,
+    Previous,
+    Next,
+    Summary,
+    Leave,
+}
+
+impl BarButton {
+    const ALL: [Self; 6] = [
+        Self::CaseView,
+        Self::Approve,
+        Self::Previous,
+        Self::Next,
+        Self::Summary,
+        Self::Leave,
+    ];
+}
+
+/// One button of the bar, where it applies. Returns the width it takes, with
+/// the space beside it.
+fn bar_button(
+    ui: &mut Ui,
+    which: BarButton,
+    m: &ReviewMode,
+    at: Option<usize>,
+    case_view: bool,
+    pending: &mut Vec<Edit>,
+) -> f32 {
+    let many = m.cases.len() > 1;
+    let r = match which {
+        BarButton::CaseView => {
+            if at.is_none() {
+                return 0.0;
+            }
+            let mut grid = case_view;
+            let r = ui
+                .toggle_value(&mut grid, "Case view")
+                .on_hover_text(format!(
+                    "Every slide of the case on one screen ({})",
+                    shortcut(ui, GRID_KEY)
+                ));
+            if r.changed() {
+                pending.push(("work.case-view", json!({ "show": grid })));
+            }
+            r
+        }
+        BarButton::Approve => {
+            let own = at
+                .map(|i| &m.cases[i])
+                .filter(|e| e.key.role == Role::Review && e.item.template.is_empty());
+            let Some(e) = own else { return 0.0 };
+            let b = egui::Button::new("Approve case").shortcut_text(shortcut(ui, APPROVE_KEY));
+            let r = ui
+                .add_enabled(!case_done(e), b)
+                .on_hover_text("Sign off every slide of this case as it stands, taking the suggested answers as yours, then open the next case. Nothing is signed off if any slide still needs an answer, a second look or something removed, was flagged by an agent, or has not been on screen yet.");
+            if r.clicked() {
+                pending.push(("work.approve-case", json!({})));
+            }
+            r
+        }
+        BarButton::Previous => {
+            let b = egui::Button::new("‹ Previous").shortcut_text(shortcut(ui, egui::Key::ArrowUp));
+            let r = ui.add_enabled(many, b);
+            if r.clicked() {
+                pending.push(("work.previous-case", json!({})));
+            }
+            r
+        }
+        BarButton::Next => {
+            let b =
+                egui::Button::new("Next case ›").shortcut_text(shortcut(ui, egui::Key::ArrowDown));
+            let r = ui.add_enabled(many, b);
+            if r.clicked() {
+                pending.push(("work.next-case", json!({})));
+            }
+            r
+        }
+        BarButton::Summary => {
+            let r = ui
+                .button("Summary")
+                .on_hover_text("What has been done so far");
+            if r.clicked() {
+                pending.push(("work.summary", json!({ "show": true })));
+            }
+            r
+        }
+        BarButton::Leave => {
+            let r = ui
+                .button("Back to My work")
+                .on_hover_text("Leave review mode and show My work, refreshed");
+            if r.clicked() {
+                pending.push(("work.leave", json!({})));
+            }
+            r
+        }
+    };
+    r.rect.width() + ui.spacing().item_spacing.x
+}
+
 pub fn bar(
     ui: &mut Ui,
     m: &ReviewMode,
@@ -667,70 +806,45 @@ pub fn bar(
     let total = m.cases.len();
     let done = m.cases.iter().filter(|e| case_done(e)).count();
     ui.add_space(3.0);
-    let mut named = true;
-    ui.horizontal(|ui| {
-        // The buttons first: the names get the room they leave.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .button("Back to My work")
-                .on_hover_text("Leave review mode and show My work, refreshed")
-                .clicked()
-            {
-                pending.push(("work.leave", json!({})));
-            }
-            if ui
-                .button("Summary")
-                .on_hover_text("What has been done so far")
-                .clicked()
-            {
-                pending.push(("work.summary", json!({ "show": true })));
-            }
-            let next =
-                egui::Button::new("Next case ›").shortcut_text(shortcut(ui, egui::Key::ArrowDown));
-            if ui.add_enabled(total > 1, next).clicked() {
-                pending.push(("work.next-case", json!({})));
-            }
-            let prev =
-                egui::Button::new("‹ Previous").shortcut_text(shortcut(ui, egui::Key::ArrowUp));
-            if ui.add_enabled(total > 1, prev).clicked() {
-                pending.push(("work.previous-case", json!({})));
-            }
-            let own = at.is_some_and(|i| m.cases[i].key.role == Role::Review && m.cases[i].item.template.is_empty());
-            let approve = egui::Button::new("Approve case").shortcut_text(shortcut(ui, APPROVE_KEY));
-            if own
-                && ui
-                    .add_enabled(!at.is_some_and(|i| case_done(&m.cases[i])), approve)
-                    .on_hover_text("Sign off every slide of this case as it stands, taking the suggested answers as yours, then open the next case. Nothing is signed off if any slide still needs an answer, a second look or something removed, was flagged by an agent, or has not been on screen yet.")
-                    .clicked()
-            {
-                pending.push(("work.approve-case", json!({})));
-            }
-            let mut grid = case_view;
-            if at.is_some()
-                && ui
-                    .toggle_value(&mut grid, "Case view")
-                    .on_hover_text(format!(
-                        "Every slide of the case on one screen ({})",
-                        shortcut(ui, GRID_KEY)
-                    ))
-                    .changed()
-            {
-                pending.push(("work.case-view", json!({ "show": grid })));
-            }
-            ui.add_space(8.0);
-            named = ui.available_width() >= NAMES_WIDTH;
-            if named {
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    names(ui, m, at);
-                });
+    // The buttons' width doesn't depend on where they go, so the frame
+    // before says whether they fit in one row.
+    let id = egui::Id::unique("case-bar-buttons");
+    let last: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let mut width = 0.0;
+    if last > ui.available_width() {
+        ui.horizontal(|ui| names(ui, m, at));
+        ui.horizontal_wrapped(|ui| {
+            for b in BarButton::ALL {
+                width += bar_button(ui, b, m, at, case_view, pending);
             }
         });
-    });
-    if !named {
-        ui.horizontal(|ui| names(ui, m, at));
+    } else {
+        let mut named = true;
+        ui.horizontal(|ui| {
+            // The buttons first: the names get the room they leave.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for b in BarButton::ALL.into_iter().rev() {
+                    width += bar_button(ui, b, m, at, case_view, pending);
+                }
+                ui.add_space(8.0);
+                named = ui.available_width() >= NAMES_WIDTH;
+                if named {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        names(ui, m, at);
+                    });
+                }
+            });
+        });
+        if !named {
+            ui.horizontal(|ui| names(ui, m, at));
+        }
+    }
+    if (width - last).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(id, width));
+        ui.ctx().request_repaint();
     }
     // One mark per case, the open one outlined; the counts and progress.
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let w = (total as f32 * 22.0).min(ui.available_width() * 0.55);
         egui::ScrollArea::horizontal()
             .id_salt("case-bar-marks")

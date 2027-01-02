@@ -357,8 +357,7 @@ impl State {
             log::debug!("review mode: could not read the cases again: {e}");
         }
         if let Some(m) = &mut self.review_mode {
-            m.moved = None;
-            m.message = None;
+            m.say_nothing();
         }
         Ok(self.mode_json())
     }
@@ -393,6 +392,19 @@ impl State {
             Some(c) => format!("{what} {}", case_and_slide(c, &name)),
             None => format!("{what} {name}"),
         };
+        // What the line says holds while these are signed off: the slide, or
+        // every slide of a case approved at once.
+        let about = match m.position(&project, &slide) {
+            Some(i) if opt(args, "said").is_some() => {
+                let slides = &m.cases[i].item.case.slides;
+                slides.iter().map(|s| s.id.clone()).collect()
+            }
+            _ => vec![slide.clone()],
+        };
+        let next = m.next_after(&project, &slide);
+        if let Some(m) = &mut self.review_mode {
+            m.said_of(&project, &about);
+        }
         if !advance {
             if let Some(m) = &mut self.review_mode {
                 m.moved = None;
@@ -400,9 +412,9 @@ impl State {
             }
             return Ok(self.mode_json());
         }
-        match m.next_after(&project, &slide) {
+        match next {
             Some((i, next)) => {
-                let e = &m.cases[i];
+                let e = &self.mode()?.cases[i];
                 let (to_project, to_case) = (e.key.project.clone(), e.key.case.clone());
                 let to_name = e
                     .item

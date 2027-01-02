@@ -1701,7 +1701,8 @@ pub fn unconfirmable(sheet: &Sheet) -> Option<String> {
 /// slide is signed off, by the person who signed it, with a question on the
 /// sheet still open for a confirmation, or with no reason for a send-back.
 /// On a copy nobody signed off itself, its maker is the one who can't: who
-/// signed the original off may (decided in #773).
+/// signed the original off may (decided in #773). A copy that is out of date
+/// waits for nobody, so it takes no check either.
 #[allow(clippy::type_complexity)]
 pub fn second_check(
     slide: &Slide,
@@ -1713,6 +1714,11 @@ pub fn second_check(
 ) -> Result<(Pairs, Vec<String>, Option<&'static str>), String> {
     if review::pair(slide, KEY_OUTCOME).is_none() {
         return Err("only a signed-off slide can have a second check".into());
+    }
+    if let Some(why) = copy_out_of_date(slide) {
+        return Err(format!(
+            "this de-identified copy is out of date and not to be shared, so it takes no second check. {why}"
+        ));
     }
     if review::pair(slide, review::KEY_BY) == Some(by) {
         let carried = sheet.copy.as_ref().is_some_and(|c| !c.signed_itself);
@@ -2983,5 +2989,19 @@ mod tests {
         sheet.items[0].answer = Some(Answer::Unsure);
         let why = check(&sheet, "cyd", Verdict::Confirm).unwrap_err();
         assert!(why.contains("1 question is answered unsure"), "{why}");
+
+        // #1222: an out-of-date copy is not to be shared, whatever a check
+        // of it says.
+        let mut old = copy.clone();
+        old.metadata.push(KeyValue {
+            key: KEY_COPY_OUT_OF_DATE.into(),
+            value: COPY_REPLACED.into(),
+            source: review::SOURCE.into(),
+        });
+        for v in [Verdict::Confirm, Verdict::SendBack] {
+            let why = second_check(&old, &sheet, "cyd", None, v, Some("why".into())).unwrap_err();
+            assert!(why.contains("out of date"), "{why}");
+            assert!(why.contains("A newer copy was made"), "{why}");
+        }
     }
 }

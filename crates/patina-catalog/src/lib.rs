@@ -115,8 +115,8 @@ pub struct Entry {
     /// What the dataset holds, from [`CONTENTS`]. A search facet.
     #[serde(default)]
     pub contents: Vec<String>,
-    /// The dataset's id in the knowledge base (`core/wiki/datasets/<kb>.md`
-    /// in jim-bo/knowledge-claude), for "what the literature says".
+    /// A short name papers use for the dataset, such as `camelyon16`, which
+    /// search also finds.
     #[serde(default)]
     pub kb: String,
     /// `loadable` (the default), `verified` (slides opened and the lock
@@ -697,11 +697,6 @@ pub fn thousands(n: u64) -> String {
         out.push(c);
     }
     out
-}
-
-/// The knowledge base page for a dataset id (`Entry::kb`).
-pub fn kb_url(kb: &str) -> String {
-    format!("https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/datasets/{kb}.md")
 }
 
 /// The built-in catalog: this repository's `catalog/` folder.
