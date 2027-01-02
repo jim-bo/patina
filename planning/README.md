@@ -82,7 +82,6 @@ section holds the detail.
 | What a deleted project leaves behind | [#283](https://github.com/jim-bo/patina/issues/283) |
 | Whether signing off "certifies" a slide as de-identified | [#574](https://github.com/jim-bo/patina/issues/574) |
 | When people other than the owner may sign in on patina.bio | [Signing in](designs/patina-bio-sign-in.md#left) |
-| Whether a full repeat of a published training recipe is planned | [Compute](designs/compute.md#decided) |
 | Studies as the governed unit, and the other open points of institutional storage | [Storage and studies](designs/storage-and-studies.md#open-not-agreed) |
 | Whether specialist review becomes a goal, and what to show | This page, under Trust |
 

@@ -36,9 +36,9 @@ things: slides near by, GPUs, and a way to go on after a stop.
 - **Scheduling stays with Slurm and Google, and training with PyTorch.** Python
   is used for training only.
 - **Patina runs published recipes** and does not invent a training method. A full
-  repeat of the OpenMidnight recipe is not planned. The original plan records the order
-  "OpenMidnight, then AdvDINO" as decided on 2026-12-24, with a step "recipe 1 is
-  reproduced": which of the two holds is the owner's to say.
+  repeat of the OpenMidnight recipe is not planned. The owner said so on
+  2026-12-25; the recipe was proven on a small run instead. The original plan's step
+  "recipe 1 is reproduced" is dropped.
 
 SkyPilot, Nextflow, PanDA with Rucio, and HTCondor each solve a part of this.
 Patina borrows their ideas and keeps a thin planner of its own.
