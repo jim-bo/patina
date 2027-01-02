@@ -1,11 +1,10 @@
 // The size of an outline on a scan, from its points and the scan's pixel
 // spacing, on the one slice it is drawn on.
 
-const unit = (mm) => (mm >= 10 ? ["cm", (v) => (v / 10).toFixed(1)] : mm >= 1 ? ["mm", (v) => v.toFixed(1)] : ["µm", (v) => `${Math.round(v * 1000)}`]);
-export function lengthOf(mm) {
-  const [name, n] = unit(mm);
-  return `${n(mm)} ${name}`;
-}
+// Whole millimetres, as sizes on scans are reported: always one unit, so that
+// two sizes compare, and no finer than a hand can measure. The Mac app's
+// `scans::size` says the same.
+const n = (mm) => mm.toFixed(mm >= 1 ? 0 : 1);
 
 /// A box's sides in pixels, or null for any other outline.
 function box(points) {
@@ -26,16 +25,14 @@ export function measured({ points, closed, spacing }) {
   const [dy, dx] = spacing;
   const sides = closed && box(points);
   if (sides) {
-    const [w, h] = [sides[0] * dx, sides[1] * dy];
-    const [name, n] = unit(Math.max(w, h));
-    return { kind: "box", text: `${n(w)} × ${n(h)} ${name}` };
+    return { kind: "box", text: `${n(sides[0] * dx)} × ${n(sides[1] * dy)} mm` };
   }
   let most = 0;
   for (const [i, a] of points.entries()) for (const b of points.slice(i + 1)) most = Math.max(most, Math.hypot((a[0] - b[0]) * dx, (a[1] - b[1]) * dy));
-  return { kind: closed ? "diameter" : "length", text: lengthOf(most) };
+  return { kind: closed ? "diameter" : "length", text: `${n(most)} mm` };
 }
 
-/// The size with what it is: "longest diameter 1.2 cm", "1.0 × 1.2 cm
+/// The size with what it is: "longest diameter 12 mm", "10 × 12 mm
 /// (width × height)".
 export function named(mark) {
   const { kind, text } = measured(mark);

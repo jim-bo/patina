@@ -1015,6 +1015,57 @@ impl ServerStore {
         )
     }
 
+    /// The studies of the project's DICOM archive, as DICOM JSON, with what
+    /// each says it is of.
+    pub fn scan_studies(&self, project: &str) -> Result<Vec<Value>> {
+        let path = format!(
+            "/projects/{}/dicomweb/studies?includefield=00081030",
+            seg(project)
+        );
+        let bytes = self.raw("GET", &path, None)?;
+        // None is an empty answer.
+        if bytes.is_empty() {
+            return Ok(Vec::new());
+        }
+        parse(&bytes)
+    }
+
+    /// The project's findings, and whether the user may add one.
+    pub fn findings(&self, project: &str) -> Result<Value> {
+        self.req("GET", &format!("/projects/{}/findings", seg(project)), None)
+    }
+
+    /// Add a finding: its name, colour and marks.
+    pub fn add_finding(&self, project: &str, finding: Value) -> Result<Value> {
+        let path = format!("/projects/{}/findings", seg(project));
+        self.req("POST", &path, Some(finding))
+    }
+
+    /// Replace a finding's name, colour and marks, from its `revision`.
+    pub fn change_finding(
+        &self,
+        project: &str,
+        id: &str,
+        revision: u64,
+        finding: Value,
+    ) -> Result<Value> {
+        let path = format!("/projects/{}/findings/{}", seg(project), seg(id));
+        let body = json!({ "base_revision": revision, "finding": finding });
+        self.req("PUT", &path, Some(body))
+    }
+
+    pub fn delete_finding(&self, project: &str, id: &str) -> Result<()> {
+        let path = format!("/projects/{}/findings/{}", seg(project), seg(id));
+        self.unit("DELETE", &path, None)
+    }
+
+    /// Look for a finding on another CT of the patient, as a job. `body`:
+    /// `mark`, `study` and `series`, each optional.
+    pub fn carry_finding(&self, project: &str, id: &str, body: Value) -> Result<JobStatus> {
+        let path = format!("/projects/{}/findings/{}/carry", seg(project), seg(id));
+        self.req("POST", &path, Some(body))
+    }
+
     /// Count, classes and measurement statistics of a slide's detections.
     pub fn detections_summary(&self, project: &str, slide: &str) -> Result<Value> {
         self.req(

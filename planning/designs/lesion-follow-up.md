@@ -1,6 +1,7 @@
 # Finding a lesion on the next CT
 
-**Partly built.** Designed and first built 2027-01-01. How it works today:
+**Partly built.** Designed and first built 2027-01-01 in the browser; the desktop
+app followed 2027-01-02. How it works today:
 [the manual](../../docs/follow-up.md).
 
 ## Why
@@ -29,6 +30,11 @@ number after it.
   screen, as everywhere in the viewer.
 - **Same-name scans count from the oldest.** An agent playing a radiographer took
   the newest of three CTs, then called the 1st, for the baseline.
+- **Sizes on scans in whole millimetres, always.** They were in cm from 10 mm and mm
+  below, so one list mixed units. It says what each size is: longest diameter,
+  length or width × height.
+- **The desktop app talks to the same server.** It shows and changes the
+  server's findings and keeps no copy, so both places show one list.
 - **A person settles it.** Agents can ask for a place. They have no tool to confirm
   one.
 
@@ -41,7 +47,10 @@ number after it.
 - Target lesions, two diameters and their sum over time: #720.
 - Two scans side by side that scroll together:
   [#709](https://github.com/jim-bo/patina/issues/709).
-- All findings of a scan in one go, as a workflow step, and the desktop app.
+- All findings of a scan in one go, as a workflow step.
+- CTs in a folder on the Mac: findings are kept by a server project.
+- Changing a line or an outline after it is drawn, and an export of the sizes:
+  [#713](https://github.com/jim-bo/patina/issues/713).
 - Scans read from the Imaging Data Commons without a copy in the archive.
 - Lesions that vanished and new ones: no test yet. Flagging new lesions was left
   out on purpose.

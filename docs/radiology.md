@@ -129,8 +129,9 @@ measurement, and neither is the short axis that RECIST uses for a lymph node
 A scan whose files give no pixel size says
 so, and outlines on it have no size. A finding says that two outlines are the
 same thing, not that the images are registered. Anyone who can annotate in the
-project can add findings; a view-only site shows them. The desktop app does
-not show them yet.
+project can add findings; a view-only site shows them. The desktop app
+shows the findings of a server project's scans and adds to them; a place on a
+slide is marked in the browser only.
 
 ### From the scan into the slide
 
@@ -322,9 +323,9 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   depend on the dose, the patient's weight and the time since injection, so don't
   compare them between scans or patients.
 - No MPR or SR yet; those are later steps of the plan. Your own outlines and
-  ruler lines are kept as findings, in the browser only, and not exported.
-- On the desktop, a series from a server's archive or IDC opens from
-  **series.open** only (no menu item yet).
+  ruler lines are kept as findings in a server project only, and not exported.
+- On the desktop, a server project's scans open from its **Scans** tab, and a
+  series from IDC from **series.open** only (no menu item yet).
 
 ## Checks and speed
 

@@ -332,6 +332,8 @@ export function slideDrawn() {
   return keep(d.id, { on: "slide", slide: route.slide, annotation: f.id });
 }
 
+/// A colour no finding here has, while there is one.
+const nextColor = () => COLORS.find((c) => !mineNow.some((f) => f.color === c)) ?? COLORS[mineNow.length % COLORS.length];
 function nextName() {
   const used = new Set(mineNow.map((f) => f.name));
   for (let n = mineNow.length + 1; ; n++) if (!used.has(`Finding ${n}`)) return `Finding ${n}`;
@@ -350,7 +352,7 @@ export const confirmPlace = (f, i) => change(f, { marks: $state.snapshot(f.marks
 
 /// Put a mark on finding `id`, or make a new finding of it, called and
 /// coloured as given. True once it is kept.
-export async function keep(id, mark, { name = nextName(), color = COLORS[mineNow.length % COLORS.length], said = null, instead = null } = {}) {
+export async function keep(id, mark, { name = nextName(), color = nextColor(), said = null, instead = null } = {}) {
   try {
     const f = id && findings.list.find((x) => x.id === id);
     if (f) {
