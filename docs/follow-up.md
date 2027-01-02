@@ -4,14 +4,16 @@ When a patient has several CTs, Patina can take a [finding](radiology.md#finding
 
 It marks a place, not the lesion. It can't say whether the lesion is still there, how large it is now, or whether a new one has appeared. It is for research, not for diagnosis or for deciding a response to treatment.
 
-## In the browser
+## In the browser and the Mac app
 
 The scans must be in the project's [DICOM archive](dicom-server.md), and you need the right to annotate.
 
-1. Outline the lesion on one CT, and click its name under **Findings**.
+In the Mac app, open the project from its server, then a CT from the project's **Scans** tab. The **Findings** panel is on the right, with the same findings as in the browser. CTs opened from a folder on the Mac can't be followed yet.
+
+1. Outline the lesion on one CT with **New finding on this scan**, and click its name under **Findings**.
 2. Press **Find it on the CT 85 days later**. Where the patient has several other CTs, choose one first. They are named by how long before or after the scan on screen they were taken; the next one is offered first. Scans with the same name are numbered by date, the oldest first.
 3. Wait, or go on working. It usually takes less than a minute, and **Stop** ends it.
-4. Click the new **CT to check** button. The scan opens at the slice, with a **dashed circle** and a question mark after the name.
+4. Click the new **CT to check** button (**CT: to check** in the Mac app). The scan opens at the slice, with a **dashed circle** and a question mark after the name.
 
 Then look in and around the circle, on the slices above and below too, and choose:
 
@@ -38,7 +40,9 @@ You can always outline the lesion on the other scan yourself.
 
 ## For agents and programs
 
-`list_findings` lists a project's findings and `carry_finding` looks for one on another CT, by default the patient's next by date. Poll `job_status`, then read `list_findings` again. A mark with `carried` is a proposed place, and only a person sets `checked`. The same is `POST /api/v1/projects/{p}/findings/{f}/carry`.
+On a server: `list_findings` lists a project's findings and `carry_finding` looks for one on another CT, by default the patient's next by date. Poll `job_status`, then read `list_findings` again. A mark with `carried` is a proposed place, and only a person sets `checked`. The same is `POST /api/v1/projects/{p}/findings/{f}/carry`.
+
+In the Mac app: `scans.list`, `findings.list` and `findings.find-next`.
 
 ## How it works
 

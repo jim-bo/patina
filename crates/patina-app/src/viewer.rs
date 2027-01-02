@@ -60,7 +60,11 @@ mod method_batch;
 mod methods;
 mod reopen;
 pub use history::cells as count_cells;
+#[cfg(not(target_arch = "wasm32"))]
+mod scan_findings;
 pub(crate) use log_window::LogCommands;
+#[cfg(not(target_arch = "wasm32"))]
+pub use scan_findings::ScanFindingCommands;
 #[cfg(not(target_arch = "wasm32"))]
 mod sections;
 mod work_mode;
@@ -1070,11 +1074,16 @@ pub(crate) struct State {
     series_show: crate::series::Show,
     /// The project the open series was opened from; none for one from disk.
     series_project: Option<String>,
+    /// Its project's findings, where a server has them.
+    #[cfg(not(target_arch = "wasm32"))]
+    scan_findings: Option<scan_findings::ScanFindings>,
     series_keep: bool,
     /// What the wheel, a drag and a swipe do over any series opened here.
     series_gestures: crate::series::Gestures,
     /// How scans were left, for going back to them.
     series_left: crate::series_left::AsLeft,
+    /// The window of the CT left for the next one, for it to be shown alike.
+    series_greys: Option<crate::series::Greys>,
     /// Where the series and the slide were drawn last frame, for a page
     /// putting its controls beside each.
     series_rect: Option<Rect>,
@@ -2084,13 +2093,20 @@ impl State {
         };
         let source = crate::series_web::DicomWebSource::new(&url, &token, project, study, series)
             .map_err(|e| e.to_string())?;
-        self.open_series_source(std::sync::Arc::new(source), start)
+        self.open_series_source(std::sync::Arc::new(source), start)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        self.follow_findings(&url, project, study);
+        Ok(())
     }
 
     /// Open the series `series.open` was given: from a public source, a
     /// server's archive or files on disk.
     fn open_series_args(&mut self, args: &Value, start: Option<usize>) -> Result<(), String> {
         let text = |k: &str| args.get(k).and_then(Value::as_str);
+        #[cfg(not(target_arch = "wasm32"))]
+        if text("study").is_none() {
+            self.scan_findings = None;
+        }
         if let Some(src) = text("source") {
             let Some(mut idc) = patina_radiology::IdcSource::named(src.trim()) else {
                 return Err(format!(
@@ -2165,6 +2181,9 @@ impl State {
         // The one before notes how it is left as it goes.
         self.series = None;
         view.come_back(&self.series_left, asked);
+        if let Some(g) = self.series_greys.take() {
+            view.look_alike(g);
+        }
         view.gestures = self.series_gestures;
         self.series_pending = None;
         #[cfg(not(target_arch = "wasm32"))]
@@ -5318,6 +5337,14 @@ impl Viewer for State {
         if let Some(op) = op.strip_prefix("features-") {
             return self.features_op(op, args);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(op) = op.strip_prefix("findings-") {
+            return self.findings_op(op, args);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if op == "scans-list" {
+            return self.scans_list();
+        }
         let text = |k: &str| args.get(k).and_then(Value::as_str);
         let start = args
             .get("slice")
@@ -5366,6 +5393,8 @@ impl Viewer for State {
                 self.series_pending = None;
                 self.series_keep = false;
                 self.series_left = Default::default();
+                #[cfg(not(target_arch = "wasm32"))]
+                self.leave_scan();
                 return Ok(serde_json::json!({ "series": null }));
             }
             _ => {}
@@ -8033,9 +8062,12 @@ impl ViewerApp {
                 series_failed: None,
                 series_show: Default::default(),
                 series_project: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                scan_findings: None,
                 series_keep: false,
                 series_gestures: Default::default(),
                 series_left: Default::default(),
+                series_greys: None,
                 series_rect: None,
                 slide_scroll: None,
                 fills: Default::default(),
@@ -11702,6 +11734,7 @@ impl ViewerApp {
             || self.state.local_run.is_some()
             || self.state.anatomy.running()
             || self.state.features.running()
+            || (self.state.scan_findings.as_ref()).is_some_and(scan_findings::ScanFindings::busy)
             || self.state.methods.running()
             || self.state.xenium.is_some()
             || self.state.transcripts.busy()
@@ -11915,6 +11948,11 @@ impl ViewerApp {
                 ui.horizontal(|ui| self.state.features.progress_ui(ui, &mut self.pending));
             });
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.options.shell {
+            let asked = self.state.scan_findings_ui(ui);
+            self.pending.extend(asked);
+        }
         let asked = self.state.series.as_mut().map(|v| v.ui(ui));
         let asked = asked.unwrap_or_default();
         self.pending.extend(asked.run);
@@ -11927,6 +11965,12 @@ impl ViewerApp {
         if asked.close {
             self.state.series = None;
             self.state.series_left = Default::default();
+            // Back to the list it was opened from.
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.state.leave_scan() {
+                self.pending
+                    .push(("go.projects", serde_json::json!({ "tab": "scans" })));
+            }
         }
         // Settled (for `wait` and screenshots) once every slice has loaded.
         self.idle_frames = if loading {
@@ -15378,6 +15422,7 @@ impl eframe::App for ViewerApp {
         {
             self.state.poll_anatomy();
             self.state.poll_features();
+            self.state.poll_scan_findings();
             self.state.poll_methods();
         }
         self.state.poll_embed();
@@ -16230,6 +16275,14 @@ impl State {
                         .and_then(|st| st.studies().map_err(|e| e.to_string()))
                         .map(|l| crate::project_tabs::studies_of(l, &id));
                     self.project_tabs.studies = Some(list);
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Tab::Scans => {
+                if let Some(url) = server.as_deref().filter(|s| *s != "local") {
+                    let list = self.servers.store(url);
+                    let list = list.and_then(|st| scan_findings::scans_of(&st, &id));
+                    self.project_tabs.scans = Some(list);
                 }
             }
             Tab::Workflows => {

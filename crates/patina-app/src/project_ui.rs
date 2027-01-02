@@ -101,6 +101,14 @@ pub fn browser(
                 } else {
                     "Drop slide files or folders here, or use File > Add slides…."
                 });
+                if Tab::of(p).contains(&Tab::Scans) {
+                    ui.add_space(8.0);
+                    ui.label("Its CT, MRI and other scans are on the Scans tab.");
+                    if ui.button("Show its scans").clicked() {
+                        pending.push(("go.projects", json!({ "tab": "scans" })));
+                    }
+                    ui.add_space(8.0);
+                }
                 let why = crate::in_page::why_not_here("project.add-slides")
                     .or_else(|| p.check(Action::Organise).err());
                 if ui

@@ -2648,3 +2648,132 @@ fn people_on_a_slide_see_and_follow_each_other() {
     wait_for(&mut h, "alice left this slide, so you stopped following");
     assert!(h.query_by_label_contains("Also here").is_none());
 }
+
+/// Send a made-up scan to the archive of the lab's project.
+fn send_scan(lab: &Lab, slices: usize, mm: f64, uid: &str, date: &str) {
+    use patina_radiology::testing::{Phantom, write_phantom};
+    let dir = tempfile::tempdir().unwrap();
+    let scan = Phantom {
+        slices,
+        size: (256.0 / mm) as _,
+        spacing_mm: mm,
+        thickness_mm: mm,
+        pixel_mm: Some(mm),
+        study_uid: uid.into(),
+        series_uid: format!("{uid}.1"),
+        frame_of_reference: format!("{uid}.5"),
+        study_date: date.into(),
+        ..Phantom::default()
+    };
+    write_phantom(dir.path(), &scan).unwrap();
+    let mut body = Vec::new();
+    for f in std::fs::read_dir(dir.path()).unwrap() {
+        body.extend_from_slice(b"--scan\r\nContent-Type: application/dicom\r\n\r\n");
+        body.extend(std::fs::read(f.unwrap().path()).unwrap());
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(b"--scan--\r\n");
+    let url = format!(
+        "{}/api/v1/projects/{}/dicomweb/studies",
+        lab.server.url, lab.project
+    );
+    ureq::post(&url)
+        .header("authorization", format!("Bearer {}", lab.alice.token()))
+        .header(
+            "content-type",
+            "multipart/related; type=\"application/dicom\"; boundary=scan",
+        )
+        .send(&body[..])
+        .unwrap();
+}
+
+fn drag_over(h: &mut Harness<'_, ViewerApp>, a: egui::Pos2, b: egui::Pos2) {
+    let press = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    h.event(egui::Event::PointerMoved(a));
+    h.step();
+    h.event(press(a, true));
+    h.step();
+    for k in 1..=4 {
+        h.event(egui::Event::PointerMoved(a + (b - a) * (k as f32 / 4.0)));
+        h.step();
+    }
+    h.event(press(b, false));
+    settle(h);
+}
+
+/// Measured on one CT, a finding is looked for on the patient's next, and
+/// the person settles the place: the same findings the browser shows.
+#[test]
+fn a_finding_on_a_scan_is_found_again_on_the_next_ct() {
+    const FIRST: &str = "1.2.826.0.1.3680043.10.1236";
+    const LATER: &str = "1.2.826.0.1.3680043.10.1237";
+    let lab = lab(PermissionLevel::ReadAnnotate);
+    send_scan(&lab, 80, 2.0, LATER, "20270305");
+    send_scan(&lab, 40, 4.0, FIRST, "20261221");
+    let mut h = bob_opens(&lab);
+    run(&mut h, "go.projects", json!({ "tab": "scans" }));
+    settle(&mut h);
+    let scans = run(&mut h, "scans.list", json!({}));
+    assert_eq!(scans["scans"][0]["study"], FIRST, "{scans}");
+    assert_eq!(scans["scans"][1]["same_patient_as"], FIRST, "{scans}");
+    h.get_by_label_contains("(1st by date)");
+    h.get_by_label_contains("74 days after the 1st");
+
+    h.get_all_by_label("Open").next().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        h.state().state_json()["series"]["study_instance_uid"],
+        FIRST
+    );
+    run(&mut h, "series.slice", json!({ "index": 10 }));
+    settle(&mut h);
+    h.get_by_label("Ruler").click();
+    settle(&mut h);
+    h.get_by_label("New finding on this scan").click();
+    settle(&mut h);
+    drag_over(&mut h, egui::pos2(330.0, 300.0), egui::pos2(380.0, 330.0));
+    let list = run(&mut h, "findings.list", json!({}));
+    let f = list["findings"][0].clone();
+    assert_eq!(f["name"], "Finding 1", "{list}");
+    assert!(
+        f["marks"][0]["size"]
+            .as_str()
+            .unwrap()
+            .starts_with("length ")
+    );
+
+    h.get_by_label("Find it on the CT 74 days later").click();
+    settle(&mut h);
+    let list = run(&mut h, "findings.list", json!({}));
+    let m = list["findings"][0]["marks"][1].clone();
+    assert_eq!(m["scan"], format!("study:{LATER}"), "{list}");
+    assert_eq!(m["carried"]["checked"], false, "{list}");
+
+    // Its button opens the later scan at the slice.
+    h.get_by_label_contains("CT: to check").click();
+    settle(&mut h);
+    settle(&mut h);
+    let s = h.state().state_json()["series"].clone();
+    assert_eq!(s["study_instance_uid"], LATER);
+    assert_eq!(s["slice"], m["slice"]);
+    // A line again, which takes the circle's place.
+    h.get_by_label("Measure it here").click();
+    settle(&mut h);
+    drag_over(&mut h, egui::pos2(330.0, 300.0), egui::pos2(380.0, 330.0));
+    let list = run(&mut h, "findings.list", json!({}));
+    let marks = list["findings"][0]["marks"].as_array().unwrap().clone();
+    assert_eq!(marks.len(), 2, "{list}");
+    assert!(marks[1]["carried"].is_null() && marks[1]["closed"] == false);
+    // And it is the server's.
+    let kept = lab.alice.findings(&lab.project).unwrap();
+    assert_eq!(kept["findings"][0]["marks"].as_array().unwrap().len(), 2);
+
+    h.get_by_label("Close").click();
+    settle(&mut h);
+    h.get_by_label_contains("(2nd by date)");
+}

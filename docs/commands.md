@@ -254,6 +254,13 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `file.export-notes` | Export agent notes… | yes |  | desktop only | Export the open slide's agent notes as a markdown report or as GeoJSON. |
 | `file.import-notes` | Import agent notes… | yes |  | desktop only | Bring agent notes exported from another slide or computer into the open slide's notes; notes already here are skipped. |
 
+## `findings`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `findings.list` | Findings on the scan | yes | yes |  | The findings of the patient whose scan is open from a server project, with each outline and its size. A mark with carried is a place a program proposed; until checked is true nobody has looked at it, so don't call it the lesion. |
+| `findings.find-next` | Find a finding on the next CT | yes |  |  | Look for a finding outlined on one CT on another CT of the same patient: the server lays the two scans on each other and adds a dashed circle to look in. It runs in the background: ask findings.list until looking is null. Only a person says whether the finding is there. |
+
 ## `genes`
 
 | Command | Label | Args | Read | Notes | What it does |
@@ -580,6 +587,12 @@ Columns: **Args** marks commands that take a JSON object of arguments (its schem
 | `review.note` | Save review note | yes |  |  | Keep a note on the slide for whoever reviews it next (the pair review.note), without deciding anything. The panel saves the note when you leave the box. |
 | `review.show-item` | Show a PHI sheet mark | yes | yes |  | Zoom to a mark on the open slide's PHI decision sheet and select its box. |
 | `review.import-candidates` | Import candidate regions | yes |  |  | Add regions a detector flagged to each queue slide's saved annotations, from &lt;slide name&gt;.geojson in a folder (the name with or without its extensions). Features without a class get Candidate. The open slide's boxes go into its live annotations; importing again replaces earlier Candidate boxes, and boxes the reviewer reclassified stay. |
+
+## `scans`
+
+| Command | Label | Args | Read | Notes | What it does |
+| --- | --- | --- | --- | --- | --- |
+| `scans.list` | Scans of the project | yes | yes |  | The scans (DICOM studies) in the open server project's archive, each patient's in the order they were taken. Open one with series.open, giving server, project and study. |
 
 ## `selection`
 

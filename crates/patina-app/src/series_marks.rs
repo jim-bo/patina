@@ -594,7 +594,7 @@ impl Marks {
             } else {
                 line(painter, &pts, m.closed, m.color(), m.selected);
             }
-            if extent(&pts) > 40.0 && !m.name.is_empty() {
+            if (extent(&pts) > 40.0 || m.selected) && !m.name.is_empty() {
                 let name = Name {
                     of: Rect::from_points(&pts),
                     text: short(&m.name),
