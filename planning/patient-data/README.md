@@ -42,6 +42,10 @@ have not been tried with a real identity provider or HTTPS proxy.
 
 ## Undecided
 
+- Whether to build to the proposed version of the HIPAA security rule, as the
+  review suggested, and whether a restore within 72 hours is the target for
+  step 6.
+
 - Who runs the first server with patient data.
 - Whether AI agents ever need to see identified slides.
 - Which security questionnaire Patina would have to pass.

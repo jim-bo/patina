@@ -38,7 +38,7 @@ interface. What differs is what they are built on.
 | Slides | Folders, or a bucket on site | A bucket |
 | Tiles people have looked at | The server's memory, then its disk | A bucket |
 | Signing in | The site's Keycloak, over OIDC | Google accounts, over OIDC |
-| Jobs | Workers, Slurm | Cloud Run ([#282](https://github.com/jim-bo/patina/issues/282)) |
+| Jobs | Workers, Slurm | One Cloud Run job for each cell detection; other jobs wait for [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Later: combining them
 

@@ -5,7 +5,7 @@ decided, what was turned down and what is still open. Each page is a short
 version of a longer document. For how things work today, read the
 [manual](../../docs/README.md). For what comes next, read [the plan](../README.md).
 
-**Last checked: 2026-12-29.**
+**Last checked: 2027-01-02.**
 
 ## Keeping this current
 
@@ -16,6 +16,8 @@ version of a longer document. For how things work today, read the
 - **An expired design moves to [`archive/`](archive/)**, with a first line that
   says when and by what it was replaced. Expired means replaced, or no longer
   true. A design that was built and still describes Patina stays here.
+- **Steps belong to a plan.** A design whose goal has no plan page of its own may carry
+  its steps, and [the plan](../README.md) then links to it as that goal's page.
 - **Write what lasts:** the reasons, the decisions and the numbers they rest on.
   Link to the manual and the plan instead of repeating them.
 - **This folder is public.** Leave out what the
@@ -54,11 +56,11 @@ Some of each is built. The page says what is left.
 | [Radiology and the DICOM archive](radiology.md) | 2026-12-19 | PACS, other planes, PET over CT, structured reports | [design](https://claude.ai/artifact/ViXTtZeeB9Vyu3kijcjiiL) |
 | [Institutional storage and compute](storage-and-studies.md) | 2026-12-19 | Studies with approvals, more storage kinds, outside pipelines | [design](https://claude.ai/artifact/HP5REJBrdpniKK1LsMRYxj) |
 | [One compute layer](compute.md) | 2026-12-22 | Launchers for more clouds and batch systems, more training recipes | [interface](https://claude.ai/artifact/PdPMXXwWks7fUHxhPUaHaE), [layer](https://claude.ai/artifact/1dkZbujcraDmxAsgYqXvtV) |
-| [Outside methods](outside-methods.md) | 2026-12-28 | Cells and regions as results, containers and servers | [proposal](https://github.com/jim-bo/patina/pull/761) |
+| [Outside methods](outside-methods.md) | 2026-12-28 | Cells and regions as results, containers and servers | [proposal](outside-methods-proposal.md) |
 | [Several sets of cells on one slide](cell-sets.md) | 2026-12-28 | Cells from an outside method | |
 | [More IHC and multiplex sets](ihc-multiplex-datasets.md) | 2027-01-01 | Licences of three sets, marker names, the sets not added yet | [report](https://claude.ai/artifact/XGoZJYBvZmpiXV7CRz7wXJ) |
 | [Registration you can trust](registration.md) | 2026-12-22 | An error map, runs on the server, harder pairs | [plan](https://claude.ai/artifact/AnK8jDvhZ96gntXEhvxp5J) |
-| [Registration benchmark v2](registration-benchmark-v2.md) | 2026-12-31 | One-page plan by setting, organ, and cancer (15-patient rule; ACROBAT first, then HyReCo) | |
+| [Registration benchmark v2](registration-benchmark-v2.md) | 2026-12-31 | Plan by setting, organ and cancer, with a 15-patient rule. Colon cancer (ANHIR) is the first real set with a measured error; breast (ACROBAT) shows only how often it aligns; HyReCo waits | |
 | [Signing in on patina.bio](patina-bio-sign-in.md) | 2026-12-23 | Letting others than the owner in | [plan](https://claude.ai/artifact/PVa8dRnpQpjduWCyaMkDwD) |
 | [Outlines, volumes and radiomics on scans](scan-outlines.md) | 2026-12-24 | Drawing across slices | [plan](https://claude.ai/artifact/QVQqGbhjsSaqBTwk314jAo) |
 | [Finding a lesion on the next CT](lesion-follow-up.md) | 2027-01-01 | Outlining it there by a model, target lesions and their sum, a whole scan at once, the desktop app | |
@@ -71,7 +73,7 @@ Some of each is built. The page says what is left.
 | [Quality checks for whole multiplex slides](mxif-slide-qc.md) | 2026-12-29 | A detector for folds and single markers (not agreed) | [plan](https://claude.ai/artifact/RJsjnHpuFd8F6yKFELcQSd) |
 | [Cell types on H&E](cell-types-on-he.md) | 2026-12-28 | Correcting a cell's type, more of the authors' models, evening out stains, a pathologist's check, demos | |
 | [Adoption gaps review](adoption-gaps.md) | 2026-12-28 | Review notes (not an agreed plan): major missing features for pathologists, scientists and method developers | |
-| [Visium HD: cells and genes on the H&E](visium-hd.md) | 2026-12-30 | Proposal, not agreed; nothing built. Why Visium HD before MERSCOPE, CosMx and Visium spots | |
+| [Visium HD: cells and genes on the H&E](visium-hd.md) | 2026-12-30 | Agreed 2026-12-31. Steps 0 to 3 are built: a run folder, 13 catalog runs, three runs in the browser. Squares as a map by a gene (not agreed) | |
 
 ## Kept elsewhere in this repository
 

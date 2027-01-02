@@ -60,6 +60,9 @@ keeping some slices and filling in the rest:
 | 8 | 89 | 3.6% too low |
 | 12 | 70 | 1.7% too low |
 
+The original plan also proposes a default rule for what counts as part of a tumour. It is
+not on this page, because a radiologist should word and confirm it first.
+
 Filling reads low, because it narrows the tumour towards its ends. The test took
 the kept outlines as perfect, so it says nothing about how well people draw. A
 radiologist should confirm the outlining rule.

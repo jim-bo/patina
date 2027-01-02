@@ -5,7 +5,7 @@ review of the codebase, docs and plans. None of these items starts work without
 an issue or design decision.
 Related: [A simulated clinician review](clinician-review.md),
 [The plan](../README.md),
-[External methods proposal (#761)](https://github.com/jim-bo/patina/pull/761).
+[External methods proposal](outside-methods-proposal.md).
 
 ## In short
 
@@ -39,7 +39,7 @@ scientists.*
   maps**, **scored points** and **dense pixel/voxel masks**—plus side-by-side
   model comparison (`Model A` vs `Model B` vs human) and active-learning error
   triage. Detailed design:
-  [#761](https://github.com/jim-bo/patina/pull/761).
+  [the proposal](outside-methods-proposal.md).
 
 ## 2. For pathologists: fast visual audit ("contact sheet" gallery) and case-first workflow
 
@@ -135,7 +135,7 @@ evaluating models across cohorts and diagnosing failure modes:
    people's time) and **signed Windows/macOS installers**
    ([#284](https://github.com/jim-bo/patina/issues/284)).
 2. **First-class prediction layers and external method runner**
-   ([#761](https://github.com/jim-bo/patina/pull/761)), starting with
+   ([the proposal](outside-methods-proposal.md)), starting with
    prediction layers before out-of-process execution.
 3. **Cell and patch contact-sheet gallery** (serves pathologists, scientists
    and method developers with one surface) and **case-first multi-stain

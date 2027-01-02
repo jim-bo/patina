@@ -3,11 +3,11 @@
 **Goal:** Patina runs on Google Cloud, grows quickly when busy and costs little
 when idle.
 
-**Status, 2026-12-23:** the design is written and its overall architecture is
-agreed. The first test on Cloud Run passed, and all the server's records go
-through the storage interface. A server can keep them in Firestore, with large
-files in Cloud Storage. All storage tests pass on
-Firestore itself. The decisions are in
+**Status, 2027-01-02:** the design is written and its overall architecture is
+agreed. A whole server passed its trials on Cloud Run, as one copy and as
+three, with its records in Firestore and large files in Cloud Storage. A
+script sets up a server for anyone to try, and ran once. A server can start one
+Cloud Run job for each cell detection; a launcher for queued jobs is paused. The decisions are in
 [#298](https://github.com/jim-bo/patina/issues/298).
 Tasks: [milestone](https://github.com/jim-bo/patina/milestone/7).
 
@@ -19,7 +19,7 @@ One container image, run on Cloud Run as three parts:
 | --- | --- | --- |
 | Tiles | Serves slide images | A tiles-only server exists, not yet tried on Cloud Run |
 | API | Accounts, projects and annotations | Needs a database other than SQLite |
-| Jobs | Detection and other analysis | The [launcher interface](../docs/compute.md) exists; the Google launcher does not |
+| Jobs | Detection and other analysis | A server can start [one Cloud Run job for each cell detection](../docs/compute.md). A launcher for queued jobs of every kind is paused ([#282](https://github.com/jim-bo/patina/issues/282)) |
 
 - **The desktop app and a single server keep SQLite.** Cloud Run does not keep
   local files, so only this setup needs another database.
@@ -290,7 +290,7 @@ in 9 minutes on 40 machines, about $2
 | 3e. A whole server on Cloud Run | Done: passed on its first run, and a new, empty copy found everything again | [#402](https://github.com/jim-bo/patina/pull/402) |
 | 3f. Tile bucket, then the on-premise server | Designed, not started | [Caching](#caching) |
 | 3g. Prepare 100 catalog slides for patina.bio on Cloud Run (`scripts/gcp-warm-catalog.mjs`) | Done; the full run moves to Cloudflare | [#286](https://github.com/jim-bo/patina/issues/286) |
-| 4. Run jobs on Cloud Run, then Cloud Batch | Paused | [#282](https://github.com/jim-bo/patina/issues/282) |
+| 4. Run jobs on Cloud Run, then Cloud Batch | One Cloud Run job for each cell detection is built; launchers for queued jobs are paused | [#282](https://github.com/jim-bo/patina/issues/282) |
 
 ## Rules
 

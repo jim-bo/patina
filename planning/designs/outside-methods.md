@@ -1,6 +1,6 @@
 # Outside methods: running someone else's program on a slide
 
-**Partly built.** The proposal with all phases is [pull request 761](https://github.com/jim-bo/patina/pull/761).
+**Partly built.** The proposal with all phases is [here](outside-methods-proposal.md).
 This page says what is built and what was decided while building it. How it works today:
 [Outside methods](../../docs/outside-methods.md).
 

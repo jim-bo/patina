@@ -35,6 +35,10 @@ data's tags allow it, and every copy is logged.
 
 ## Open, not agreed
 
+The original design put eight questions to the owner, and none has been answered. Those
+not covered below: whether following a person's view needs consent, where approvals are
+kept, and which comes first, a store of embeddings or data for vision-language models.
+
 - **Studies as the governed unit**, after the Five Safes: approved people with an
   end date, a recorded purpose, allowed places, and a release step for what
   leaves.
