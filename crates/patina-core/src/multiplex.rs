@@ -489,14 +489,30 @@ pub fn auto_threshold(values: &[f32], method: AutoMethod) -> Option<f32> {
     let log = method == AutoMethod::OtsuLog;
     let f = |x: f64| if log { x.max(0.0).ln_1p() } else { x };
     let inv = |y: f64| if log { y.exp_m1() } else { y };
-    let (lo, hi) = (f(v[0]), f(v[v.len() - 1]));
+    // On log scale, ln(1 + v) stretches the gap between a small tail of
+    // out-of-frame zero/near-zero cells and a positive camera dark offset
+    // across several log units, which can outweigh the real background vs
+    // positive split. Clamp the lower bound at the 2nd percentile for large
+    // distributions (falling back to min if that collapses the range), while
+    // leaving genuinely zero-inflated channels (where p2 == 0) untouched.
+    let lo_idx = if log && v.len() >= 100 {
+        ((0.02 * (v.len() - 1) as f64).round() as usize).min(v.len() - 1)
+    } else {
+        0
+    };
+    let mut lo = f(v[lo_idx]);
+    let hi = f(v[v.len() - 1]);
     if hi <= lo {
-        return None;
+        lo = f(v[0]);
+        if hi <= lo {
+            return None;
+        }
     }
     const BINS: usize = 256;
     let mut hist = [0f64; BINS];
     for &x in &v {
-        let b = (((f(x) - lo) / (hi - lo)) * BINS as f64) as usize;
+        let fx = f(x).clamp(lo, hi);
+        let b = (((fx - lo) / (hi - lo)) * BINS as f64) as usize;
         hist[b.min(BINS - 1)] += 1.0;
     }
     let total = v.len() as f64;
@@ -1152,6 +1168,34 @@ mod tests {
         let (edges, counts) = histogram(&v, 10, false);
         assert_eq!(edges.len(), 11);
         assert_eq!(counts.iter().sum::<u32>(), 700);
+    }
+
+    #[test]
+    fn otsu_log_ignores_left_tail_zero_spike() {
+        // 1% out-of-frame zero/near-zero cells, 93% camera-offset background,
+        // and 6% bright positive cells (as seen on Orion multiplex channels).
+        let mut v: Vec<f32> = (0..10).map(|i| (i % 4) as f32).collect();
+        v.extend((0..930).map(|i| 220.0 + (i % 80) as f32));
+        v.extend((0..60).map(|i| 900.0 + (i % 1100) as f32));
+        let t = auto_threshold(&v, AutoMethod::OtsuLog).unwrap();
+        assert!(
+            t > 300.0 && t < 900.0,
+            "OtsuLog should split background from positives, not zeros from background: got {t}"
+        );
+    }
+
+    #[test]
+    fn otsu_log_still_splits_legitimate_zero_background() {
+        // Genuinely zero-inflated channel (70% zeros, 30% positives) must still split.
+        let mut v = vec![0.0f32; 700];
+        v.extend((0..300).map(|i| 50.0 + (i % 100) as f32));
+        let t = auto_threshold(&v, AutoMethod::OtsuLog).unwrap();
+        assert!(t > 0.0 && t < 50.0, "got {t}");
+
+        // Small arrays (<100) are not percentile-clamped.
+        let small = [0.0f32, 0.0, 0.0, 100.0, 110.0, 120.0];
+        let ts = auto_threshold(&small, AutoMethod::OtsuLog).unwrap();
+        assert!(ts > 0.0 && ts < 100.0, "got {ts}");
     }
 
     #[test]
