@@ -60,7 +60,7 @@ disagree, the plan wins.
 [viewer-research/](viewer-research/README.md) surveys multi-pane viewers,
 lens (magnifying-glass) views over other channels or registered images, and
 linked statistics views, from the Sorger lab, Gehlenborg lab and other
-papers in the knowledge base, and proposes Phases 7 and 8.
+papers, and proposes Phases 7 and 8.
 
 ## Projects: OMERO and QuPath compared
 

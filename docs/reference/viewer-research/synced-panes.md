@@ -5,19 +5,16 @@ together. Pathologists use this to read an H&E beside its IHC or multiplex
 sections; researchers use it to compare two channel sets of one image, or
 two analysis results.
 
-Knowledge base pages are under
-`https://github.com/jim-bo/knowledge-claude/blob/main/` (KB below).
-
 ## What other tools do
 
 | Tool | Layout | What is linked | How the link is computed |
 | --- | --- | --- | --- |
 | **QuPath** ([docs](https://qupath.readthedocs.io/en/stable/docs/starting/viewing.html)) | Grid of viewers (View > Multi-view, add or remove rows and columns); drag a slide from the project into a pane | Pan, zoom and rotation, when "Synchronize viewers" is on | Same relative movement in every pane; no registration. Interactive image alignment and the Warpy extension do alignment separately (see [../qupath/viewer.md](../qupath/viewer.md#multi-viewer-grid-and-synchronised-viewers)) |
-| **Hyper-Stain Inspector** (Trahearn et al. 2017, [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC5514061/), [KB](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/wiki/papers/trahearn-2017-hyper-stain-inspector.md)) | Up to 16 serial-section slides; one panel per slide with a close-up view, an overview and a score box (Fig. 1 of the [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC5514061/)) | "Simultaneous slide manipulation" after registration | One rigid transform per slide into a user-chosen reference slide. The paper does not say how a pan is passed between panels |
+| **Hyper-Stain Inspector** (Trahearn et al. 2017, [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC5514061/)) | Up to 16 serial-section slides; one panel per slide with a close-up view, an overview and a score box (Fig. 1 of the [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC5514061/)) | "Simultaneous slide manipulation" after registration | One rigid transform per slide into a user-chosen reference slide. The paper does not say how a pan is passed between panels |
 | **Chen et al. 2015** (Microscopy and Microanalysis, [figure](https://pmc.ncbi.nlm.nih.gov/articles/PMC4729564/figure/F2/)) | Two WSIs side by side (H&E and P63/SMA) | Pan and zoom; annotations drawn on one appear on both | User rotates, scales and pans the two into alignment, then locks the relative transform. Users can unlock, nudge and relock |
 | **napari** grid mode ([example](https://napari.org/stable/gallery/grid_mode.html)) and NAP-9 ([proposal](https://napari.org/dev/naps/9-multiple-canvases.html)) | Grid mode tiles layers in one canvas; NAP-9 (provisionally accepted, 2023) adds several views per window | Grid mode shares one camera and one set of dimensions | NAP-9 gives each view its own layer list, dims, canvas and camera; camera linking modes are left open. Layers carry their own affine transform into world coordinates |
-| **Vitessce** (Keller et al. 2025, [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11725496/), [KB](https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/methods/vitessce.md)) | Any number of views in a grid, defined in a JSON config | Over 50 parameters, including spatial target and zoom, through named **coordination scopes** | Views that share a scope value move together; a view can be in one scope for zoom and another for channel settings. The whole layout is a JSON document shareable by URL |
-| **Scope2Screen** (Jessup et al. 2022, [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC8805697/), [KB](https://github.com/jim-bo/knowledge-claude/blob/main/core/wiki/methods/scope2screen.md)) | One overview with a split-screen lens instead of two panes | The lens content follows the lens | H&E registered to CyCIF beforehand with a non-rigid B-spline method |
+| **Vitessce** (Keller et al. 2025, [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11725496/)) | Any number of views in a grid, defined in a JSON config | Over 50 parameters, including spatial target and zoom, through named **coordination scopes** | Views that share a scope value move together; a view can be in one scope for zoom and another for channel settings. The whole layout is a JSON document shareable by URL |
+| **Scope2Screen** (Jessup et al. 2022, [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC8805697/)) | One overview with a split-screen lens instead of two panes | The lens content follows the lens | H&E registered to CyCIF beforehand with a non-rigid B-spline method |
 | **OMERO.figure** ([../omero/figure-and-apps.md](../omero/figure-and-apps.md)) | Static figure panels | Panels can share a viewport for figure making | Same image region, no live link |
 
 ## Ways to link panes
@@ -57,7 +54,7 @@ registration exists. The pane header should show which mode is active.
 - **Annotations follow the transform.** Drawing in one pane can show the
   shape in the others, mapped through the transforms (Chen 2015). DeeperHistReg
   and VALIS also warp annotations and masks between slides
-  ([KB registration page](https://github.com/jim-bo/knowledge-claude/blob/main/domains/wsi-processing/wiki/pipeline_stages/registration.md)).
+  ([DeeperHistReg](https://arxiv.org/abs/2404.14434), [VALIS](https://pmc.ncbi.nlm.nih.gov/articles/PMC10372014/)).
 - **Per-pane display settings.** Channel display, brightness and layers are
   per pane, so one pane can show CD8 and the next PD-L1 of the same image
   (Vitessce scopes allow this; Minerva's channel groups do it one at a time).

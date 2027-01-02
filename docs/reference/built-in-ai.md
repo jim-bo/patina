@@ -242,7 +242,7 @@ in `patina_core::phi::allows` decides every outbound request.
   stored like annotations with the same permissions.
 - **Cost** comes from token counts the provider returns times a price table
   the administrator (or user) maintains in settings; Patina ships no prices.
-  The knowledge base's per-slide numbers below show why per-request cost
+  The published per-slide numbers below show why per-request cost
   needs to be visible: a single feature ranges from cents to dollars.
 - **Limits** on the server: tokens per user and per group per day, requests
   per minute, and a per-feature cap (the import-time PHI check can have its
@@ -358,46 +358,43 @@ Both are worth keeping. The registry is the product; the built-in assistant
 is one more client of it, which also keeps the external route honest: any
 tool the assistant needs, an external agent gets too.
 
-## What the knowledge base says
-
-From the agentic-pathology domain of the owner's knowledge base
-([state of agentic pathology](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/themes/state-of-agentic-pathology.md)):
+## What the papers say
 
 - **Tools beat looking.** VLMs integrate supplied findings at over 93% but
   localise evidence at mIoU under 0.09 on EviPathBench
-  ([liao-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/liao-2026-evipathbench-evidence-acquisition.md)).
+  ([Liao et al. 2026](https://arxiv.org/abs/2607.19261)).
   Models operating QuPath through MedOpenClaw scored at best 0.16 and 0.12
   on evidence-gated tasks
-  ([shen-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/shen-2026-medopenclaw-viewer-agents.md)),
+  ([Shen et al. 2026](https://arxiv.org/abs/2603.24649)),
   and general browser agents in a web slide viewer got at most 5.7% of 35
   cases right from the slide alone
-  ([aubreville-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/aubreville-2026-general-agents-pathology-reports.md)).
+  ([Aubreville et al. 2026](https://arxiv.org/abs/2601.11540)).
   Hence: the assistant orchestrates detectors and measurements and reports
   their numbers; it does not diagnose from screenshots.
 - **Numbers from modules only.** LUCAID has Claude call nine validated
   modules through MCP and writes reports whose numbers come only from them
-  ([eich-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/eich-2026-lucaid-lung-agent.md)).
+  ([Eich et al. 2026](https://arxiv.org/abs/2608.23803)).
   TissueLab's agent plans over registered tools while all pixel work runs
   locally
-  ([li-2025](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/li-2025-tissuelab-co-evolving.md)).
+  ([Li et al. 2025](https://arxiv.org/abs/2509.20279)).
   Both match the registry design.
 - **Safety in software, not in the prompt.** A review argues that tool use
   through defined functions with permissions and logging, for example MCP,
   moves safety from model behaviour into deterministic controls, and
   recommends least privilege, read-only tools and audit logs
-  ([ngo-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/ngo-2026-agentic-anatomic-pathology.md)).
+  ([Ngo et al. 2026](https://doi.org/10.1016/j.jpi.2026.100718)).
   Prompt injection in images raised VLM miss rates, with 70% attack success
   on GPT-4o, on radiology images
-  ([clusmann-2025](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/clusmann-2025-prompt-injection-vlms.md)).
+  ([Clusmann et al. 2025](https://doi.org/10.1038/s41467-024-55631-x)).
 - **Cost varies by two orders of magnitude.** PathCowork reports $0.01 to
   $0.17 per slide against $0.47 to $1.98 for Claude Code on the same tasks
-  ([wang-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/wang-2026-pathcowork-copilot.md));
+  ([Wang et al. 2026](https://arxiv.org/abs/2610.39441));
   BIABench medians ran $0.38 to $4.75 per analysis
-  ([pan-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/pan-2026-biabench.md)).
+  ([Pan et al. 2026](https://arxiv.org/abs/2609.34274)).
   Hence visible per-request cost and server budgets.
 - **Runs vary.** On BIABench scores differed by more than 0.2 across three
   identical runs in 40% of agent-task pairs
-  ([pan-2026](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/sources/pan-2026-biabench.md)).
+  ([Pan et al. 2026](https://arxiv.org/abs/2609.34274)).
   Hence recipes: once an analysis works, save the commands and replay them
   deterministically, rather than asking the model again on every slide.
 
@@ -472,4 +469,3 @@ required (local accounts work), but per-user budgets mean more with it.
 - [Azure Databricks: OAuth token federation](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/oauth-federation)
 - [genai crate](https://docs.rs/crate/genai/0.7.1)
 - [keyring crate](https://docs.rs/crate/keyring/3.6.3)
-- Knowledge base: [state of agentic pathology](https://github.com/jim-bo/knowledge-claude/blob/main/domains/agentic-pathology/wiki/themes/state-of-agentic-pathology.md) and the source pages linked above

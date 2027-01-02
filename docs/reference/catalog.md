@@ -26,7 +26,7 @@ themselves when clicked. A long list shows its first eight values and **Show
 all**. Values of one facet are alternatives (`organ:eye organ:breast` is
 either); different facets must all hold. The highlighted dataset's summary is
 on the right: slides, scans, size, licence, organ, stain, how it loads, state,
-licence note, citation, its homepage and its page in the knowledge base. Only
+licence note, citation and its homepage. Only
 datasets Patina can load are in the catalog.
 
 The filter and summary columns can be dragged wider. Below 1,000 points the
@@ -757,7 +757,7 @@ size_bytes = 762_000_000_000
 description = "…"
 organs = ["lymph node", "breast"]   # terms of lists/filters.toml; a search facet
 contents = ["slides", "region-annotations", "slide-labels", "masks"]   # from the list above
-kb = "camelyon16"               # its page in the knowledge base (core/wiki/datasets/<kb>.md)
+kb = "camelyon16"               # a short name that papers use for it; search finds it
 state = "verified"              # loadable (default) | verified | retired
 retired = ""                    # for a retired entry: when and why (required then)
 

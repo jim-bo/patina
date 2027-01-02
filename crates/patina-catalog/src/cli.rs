@@ -764,9 +764,6 @@ fn show(e: &Entry) {
             format!(" ({})", e.retired)
         }
     );
-    if !e.kb.is_empty() {
-        println!("knowledge  {}", crate::kb_url(&e.kb));
-    }
     if !e.description.is_empty() {
         println!("\n{}", e.description);
     }
