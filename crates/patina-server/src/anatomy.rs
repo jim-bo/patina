@@ -45,6 +45,10 @@ pub(crate) struct Stored {
 }
 
 impl Stored {
+    pub(crate) fn row(&self) -> &SeriesRow {
+        &self.row
+    }
+
     pub(crate) fn read(&self) -> Result<Series, String> {
         let uid = &self.row.series_instance_uid;
         let list = self.archive.instances(uid).map_err(|e| e.to_string())?;

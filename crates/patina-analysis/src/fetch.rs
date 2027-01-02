@@ -91,6 +91,9 @@ fn is_url(source: &str) -> bool {
     source.starts_with("https://") || source.starts_with("http://")
 }
 
+/// How long a host may send nothing.
+const QUIET: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 2 } else { 60 });
+
 fn agent() -> ureq::Agent {
     // The system's trusted certificates, so a hospital's TLS-inspecting
     // proxy works when the system trusts it. Proxy settings come from the
@@ -101,6 +104,10 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(tls)
         .user_agent("patina-model-fetch")
+        // No limit on the whole, as a model can take long, but a host that
+        // goes quiet is given up.
+        .timeout_connect(Some(QUIET))
+        .timeout_per_read(Some(QUIET))
         .build()
         .new_agent()
 }
@@ -374,6 +381,27 @@ mod tests {
         std::fs::remove_dir_all(&d).ok();
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_host_that_goes_quiet_is_given_up() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.onnx", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.read(&mut [0; 4096]);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nhalf");
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        });
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            tell.send(get(&url).unwrap().read_to_end(&mut out).is_err())
+        });
+        let failed = told
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("still waiting for the rest");
+        assert!(failed);
     }
 
     #[test]

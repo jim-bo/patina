@@ -3,8 +3,11 @@
   // image it is marked on. The one picked opens: its name, the images it
   // is not on yet, delete (which asks first: nothing brings a finding back,
   // nor an outline on a scan).
-  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, openFinding, goTo, draw, pickShape, setShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, SHAPES } from "../lib/findings.svelte.js";
+  import { findings, mine, imageOf, sizeOf, sizeSaid, scanOf, gone, pick, openFinding, goTo, draw, pickShape, setShape, outlineOn, place, placeOf, unplaced, change, remove, removeMark, without, unmeasured, unchecked, outlineHere, byLine, confirmPlace, SHAPES } from "../lib/findings.svelte.js";
+  import { carry, looking, stopLooking } from "../lib/carry.svelte.js";
+  import { canStart, interval, targets } from "../lib/carry.js";
   import { flip } from "../lib/flip.svelte.js";
+  import { nameOf } from "../lib/images.svelte.js";
   import { tell } from "../lib/shell.svelte.js";
   import { route } from "../lib/router.svelte.js";
   import Icon from "./Icon.svelte";
@@ -18,9 +21,10 @@
   const shape = $derived(SHAPES.find((s) => s.id === findings.shape));
   const inHand = (s) => s === shape && (onScreen.length > 1 || (!!findings.drawing && !findings.drawing.place));
   function choose(s) {
-    if (findings.drawing || onScreen.length !== 1) {
+    const drawing = !!findings.drawing;
+    if (drawing || onScreen.length !== 1) {
       pickShape(s.id);
-      if (!findings.drawing) tell(`${s.name} picked. Now press New finding on the ${onScreen.map(([, label]) => label).join(" or on the ")}.`);
+      if (!drawing) tell(`${s.name} picked. Now press New finding on the ${onScreen.map(([, label]) => label).join(" or on the ")}.`);
     } else {
       setShape(s.id);
       draw(onScreen[0][0]);
@@ -30,6 +34,31 @@
   const toPlace = $derived(route.scan ? unplaced() : []);
   let chosen = $state(null);
   const next = $derived(toPlace.find((s) => s.key === chosen) ?? toPlace[0]);
+  // The other CTs a finding can be looked for on, from its outline on the
+  // scan on screen or else its last one, and the one chosen of several.
+  let target = $state({});
+  function following(f) {
+    // First what is on screen: an outline here is the better start.
+    if (f.marks.some((m) => unchecked(m) && m.scan === route.scan)) return null;
+    const marks = f.marks.filter((m) => canStart(m) && imageOf(m));
+    const m = marks.find((x) => x.scan === route.scan) ?? marks.at(-1);
+    const from = m && imageOf(m);
+    const scans = targets(f, from, flip.patient?.scans ?? []);
+    if (!scans.length) return null;
+    // Named as seen from the scan on screen, as the finding's marks are.
+    return { i: f.marks.indexOf(m), from: flip.scan ?? from, scans, to: scans.find((s) => s.key === target[f.id]) ?? scans[0] };
+  }
+  /// What to call the scan `to`, seen from the scan `from`.
+  function called(from, to, scans) {
+    if (to === flip.scan) return "CT on screen";
+    const when = interval(from, to);
+    const alike = scans.filter((s) => interval(from, s) === when).length > 1;
+    return when && !alike ? `CT ${when}` : `CT “${nameOf(to)}”${when ? `, ${when}` : ""}`;
+  }
+  /// How a mark on another scan lies in time to the scan on screen.
+  const since = (m) => (m.on === "scan" && m.scan !== route.scan && flip.scan && interval(flip.scan, imageOf(m))) || "";
+  const where = (m) => [scanOf(m), since(m)].filter(Boolean).join(", ");
+  const sized = (m) => (unchecked(m) ? "to check" : m.carried ? "place only" : sizeOf(m));
   function rename(f, e) {
     const name = e.currentTarget.value.trim();
     if (name && name !== f.name) change(f, { name });
@@ -75,17 +104,39 @@
         <div class="spots">
           {#each f.marks as m, i (i)}
             {@const image = imageOf(m)}
-            {@const which = scanOf(m)}
+            {@const which = where(m)}
             {#if image}
-              <span class="spot"><button class={{ gone: gone(m) }} aria-label="Go to {f.name} on the {image.label}{which && `, ${which}`}" title={gone(m) ? "Deleted from the slide" : [`Go to it on the ${image.label}${which && `, ${which}`}`, sizeSaid(m)].filter(Boolean).join(": ")} onclick={() => goTo(f, i)}><b>{image.label}</b>{gone(m) ? " deleted" : ` ${sizeOf(m)}`}{#if which}<small>{which === "this scan" ? which : `on ${which}`}</small>{/if}</button>{#if on && f.editable && f.marks.length > 1}<button class="drop" aria-label="Take the {image.label} outline off {f.name}" title="Take this outline off the finding" onclick={() => askOff(f, i)}><Icon name="close" size={13} /></button>{/if}</span>
+              <span class="spot"><button class={{ gone: gone(m) }} aria-label="Go to {f.name} on the {image.label}{which && `, ${which}`}" title={gone(m) ? "Deleted from the slide" : [`Go to it on the ${image.label}${which && `, ${which}`}`, unchecked(m) ? "a place a program proposed, not checked" : m.carried ? "the place only, not outlined" : sizeSaid(m)].filter(Boolean).join(": ")} onclick={() => goTo(f, i)}><b>{image.label}</b>{gone(m) ? " deleted" : ` ${sized(m)}`}{#if which}<small>{which === "this scan" ? which : scanOf(m) ? `on ${which}` : which}</small>{/if}</button>{#if on && f.editable && f.marks.length > 1}<button class="drop" aria-label="Take the {image.label} outline off {f.name}" title="Take this outline off the finding" onclick={() => askOff(f, i)}><Icon name="close" size={13} /></button>{/if}</span>
             {/if}
           {/each}
         </div>
         {#if on && f.marks.some(placeOf)}<p class="facts">Placed by hand, so it shows roughly where the slide is from. The scan and the slide are not registered. Zoom into the box to open the slide.</p>{/if}
+        {#if on}
+          {#each f.marks as m, i (i)}
+            {#if unchecked(m) && m.scan === route.scan}
+              <div class="edit tocheck">
+                <p class="facts">A program put the dashed circle here by laying the two CTs on each other. Look for {f.name} in and around it, on the slices above and below too, where the circle is not drawn. It may have changed or gone.{#if !m.carried.sure} <b>The surroundings look different on the two scans, so the place is less certain.</b>{/if}</p>
+                {#if f.editable}
+                  <button class="add" onclick={() => outlineHere(f, i)}><Icon name="pen" size={15} />{byLine(f) ? "Measure it here" : "Outline it here"}</button>
+                  <button class="add" title="Keep the place without an outline. It has no size." onclick={() => confirmPlace(f, i)}><Icon name="check" size={15} />It is here, don't outline</button>
+                  <button class="add" onclick={() => removeMark(f, i)}><Icon name="close" size={15} />Take the circle off</button>
+                {/if}
+              </div>
+            {/if}
+          {/each}
+        {/if}
         {#if on && f.editable}
+          {@const next = findings.canCarry ? following(f) : null}
+          {@const job = looking[f.id]}
           <div class="edit">
             <div class="line"><input aria-label="Finding's name" maxlength="200" value={f.name} onchange={(e) => rename(f, e)} /><button class="icon" aria-label="Delete {f.name}" title="Delete the finding" onclick={() => ask(f)}><Icon name="trash" /></button></div>
             {#each without(f) as k (k.label)}<button class="add" onclick={() => outlineOn(k, f)}><Icon name="pen" size={15} />Outline it on the {k.label}</button>{/each}
+            {#if job}
+              <p class="facts" role="status">{job.state === "cancelling" ? "Stopping…" : job.message || "Waiting to start…"} {#if job.id}<button class="quiet" disabled={job.state === "cancelling"} onclick={() => stopLooking(f)}>Stop</button>{/if}</p>
+            {:else if next}
+              {#if next.scans.length > 1}<select aria-label="CT to find {f.name} on" value={next.to.key} onchange={(e) => (target[f.id] = e.currentTarget.value)}>{#each next.scans as s (s.key)}<option value={s.key}>{called(next.from, s, next.scans)}</option>{/each}</select>{/if}
+              <button class="add" title="Lays the two CTs on each other and marks where to look. You then check the place." onclick={() => carry(f, next.i, next.to, called(next.from, next.to, next.scans))}><Icon name="search" size={15} />Find it on the {next.scans.length > 1 ? "CT chosen" : called(next.from, next.to, next.scans)}</button>
+            {/if}
           </div>
         {/if}
       </li>

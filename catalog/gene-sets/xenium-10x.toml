@@ -31,6 +31,21 @@ slides = [
     "Breast cancer tissue microarray (FFPE), 11 mm",
 ]
 
+[[also]]
+dataset = "xenium-breast-hev-atlas"
+
+[[also]]
+dataset = "xenium-breast-xen-spat"
+
+[[also]]
+dataset = "xenium-dcis-atlas"
+
+[[also]]
+dataset = "xenium-tnbc-ecotypes"
+
+[[also]]
+dataset = "xenium-tnbc-stroma"
+
 [[sets]]
 name = "DCIS and invasive tumour"
 genes = ["CEACAM6", "FASN", "ACTA2", "KRT15"]

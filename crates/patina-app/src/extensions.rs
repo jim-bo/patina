@@ -81,6 +81,8 @@ pub(crate) fn builtin_extensions() -> Vec<&'static dyn Extension> {
     #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::features::FeatureCommands);
     #[cfg(not(target_arch = "wasm32"))]
+    list.push(&crate::viewer::ScanFindingCommands);
+    #[cfg(not(target_arch = "wasm32"))]
     list.push(&crate::methods::MethodCommands);
     list.push(&crate::explore::ExploreCommands);
     list.push(&crate::spatial::SpatialCommands);

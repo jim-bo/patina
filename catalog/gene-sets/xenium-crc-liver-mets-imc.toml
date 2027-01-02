@@ -23,6 +23,18 @@ slides = [
     "Colon cancer (fresh frozen), 11 mm",
 ]
 
+[[also]]
+dataset = "xenium-crc-interface"
+
+[[also]]
+dataset = "xenium-crc-kras-g12c"
+
+[[also]]
+dataset = "xenium-crc-neutrophils"
+
+[[also]]
+dataset = "xenium-crc-peritoneal-mets"
+
 [[sets]]
 name = "Epithelial and stem-like tumour cells"
 genes = ["EPCAM", "CDH1", "SOX9", "LGR5", "SNAI2"]

@@ -707,6 +707,9 @@ fn step_of(s: &Series, width: f64) -> f64 {
     }
 }
 
+/// A window, the preset it is, and whether it is inverted.
+pub type Greys = (Window, Option<String>, bool);
+
 /// An open series and how it is shown.
 pub struct SeriesView {
     /// Where the series came from: a path, or a server's study.
@@ -1038,6 +1041,23 @@ impl SeriesView {
             self.step = l.step;
             self.window = l.window;
             self.preset = l.preset;
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    /// The window a CT is looked at with, which means the same on another.
+    pub fn greys(&self) -> Option<Greys> {
+        (self.series().modality == "CT" && self.preset.as_deref() != Some("Auto"))
+            .then(|| (self.window, self.preset.clone(), self.invert))
+    }
+
+    /// Look at a CT not looked at before with the window of the one before it.
+    pub fn look_alike(&mut self, (window, preset, invert): Greys) {
+        let new = self.left.get(&self.series().series_instance_uid).is_none();
+        if new && self.series().modality == "CT" && preset.as_deref() != Some("Default") {
+            self.auto = AutoState::Settled;
+            self.step = step_of(self.series(), window.width);
+            (self.window, self.preset, self.invert) = (window, preset, invert);
         }
     }
 
@@ -2279,7 +2299,8 @@ impl Extension for SeriesCommands {
                         "name": {"type": "string"},
                         "color": {"type": "string", "description": "#rrggbb"},
                         "selected": {"type": "boolean"},
-                        "opens": {"type": "boolean", "description": "Say in the page state (marks.inside) when it fills the view"}}}}}),
+                        "opens": {"type": "boolean", "description": "Say in the page state (marks.inside) when it fills the view"},
+                        "dashed": {"type": "boolean", "description": "Draw it in dashes: a program placed it and nobody has checked it"}}}}}),
                 &["marks"],
             ),
             "Outline things on the open series, each on its own slice, with its name and a tick on the slice scrollbar. Give each a name; the person sees them on the scan and, in the browser, in a list beside it. They are not saved: they go when the scan is closed. The project's findings, also shown this way, stay as they are.",

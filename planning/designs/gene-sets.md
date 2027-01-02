@@ -29,6 +29,10 @@ best those that the dataset's own paper highlights.
   on other runs, and took them for lost. Its panel of 282 genes lacks most genes of every set that was offered there. Runs of
   related cancers now share sets, and where none fits, the panel says why.
 
+- **Papers from outside the catalog where it has none** (2027-01-01, the owner's idea). Many datasets have no paper yet, so
+  cancers such as prostate had only sets of immune cells. Sets from other papers fill in, each with its link, and a study
+  of tissue without cancer says so in its heading.
+
 ## Turned down
 
 - **Scores** (the mean of many genes in each cell). They need normalised counts to be fair, and Patina shows
@@ -38,7 +42,7 @@ best those that the dataset's own paper highlights.
 
 ## Open
 
-- Sets from a study of prostate cancer, and one with the genes of melanoma cells. No paper in the catalog names them.
+- A set for cervical cancer, large cell neuroendocrine carcinoma and schwannoma.
 - A pathologist's or biologist's check of the choices.
 - Sets that people save for themselves.
 - Sets for mouse runs.

@@ -2205,6 +2205,48 @@ const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "list_findings",
+        title: "List findings",
+        description: "A project's findings: each with its id, name and marks. A finding is one thing seen in a patient, with a mark on every scan slice or slide that shows it. A scan mark says its scan (study:<Study Instance UID>), series, slice and outline in pixels. A mark with carried is a place a program proposed (carry_finding): a circle to look in, not an outline, and nobody has confirmed it unless checked is true.",
+        schema: || {
+            props(
+                json!({ "project": { "type": "string", "description": "Project id, from list_projects." } }),
+                &["project"],
+            )
+        },
+        read_only: true,
+        to_request: |a| Ok(ApiCall::get(format!("{}/findings", project(a)?))),
+    },
+    Tool {
+        name: "carry_finding",
+        title: "Find a finding on another CT",
+        description: "Have a finding that is outlined on a CT looked for on another CT of the same patient, in the background: the two scans are laid on each other and the place is marked with a circle on the other one. Poll job_status, then read list_findings. Refused, with the reason, where the scans can't be laid on each other or the other one doesn't reach that part of the body. The circle says where to look. It does not say that the lesion is still there, nor its size: a person opens the scan, and outlines the lesion, confirms the place or takes it off. Say that nobody has checked it. Needs the right to annotate.",
+        schema: || {
+            props(
+                json!({
+                    "project": { "type": "string", "description": "Project id, from list_projects." },
+                    "finding": { "type": "string", "description": "Finding id, from list_findings." },
+                    "mark": { "type": "integer", "minimum": 0, "description": "Which of its marks to start from, counted from 0. Left out: its last outline on a CT." },
+                    "study": { "type": "string", "description": "Study Instance UID of the CT to look on. Left out: the patient's next CT by study date." },
+                    "series": { "type": "string", "description": "Series Instance UID, with its study. Left out: the series most like the one outlined." }
+                }),
+                &["project", "finding"],
+            )
+        },
+        read_only: false,
+        to_request: |a| {
+            Ok(ApiCall::with(
+                Method::POST,
+                format!(
+                    "{}/findings/{}/carry",
+                    project(a)?,
+                    seg(&text(a, "finding")?)
+                ),
+                rest(a, &["project", "finding"]),
+            ))
+        },
+    },
+    Tool {
         name: "outline_anatomy",
         title: "Outline anatomy on CT",
         description: "Have a model (TotalSegmentator) outline up to 117 organs, bones, muscles and vessels on CT series of the project's scan archive, in the background: one series, every CT series of a study, or (with neither) of the whole project. Without a series, those outlined before and those under 10 slices are left out. Each series is a job of some minutes: poll job_status, then read anatomy_volumes. The outlines are stored with the scan and replace earlier ones from here. Nobody has checked them: say so whenever you report them. Needs the right to organise.",

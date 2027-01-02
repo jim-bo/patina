@@ -57,6 +57,9 @@ pub struct Mark {
     /// view (`inside`). A slide's box on the scan is one.
     #[serde(default)]
     pub opens: bool,
+    /// A program placed it and nobody has checked it: drawn in dashes.
+    #[serde(default)]
+    pub dashed: bool,
 }
 
 fn yes() -> bool {
@@ -583,8 +586,15 @@ impl Marks {
         let mut names = Vec::new();
         for (m, _) in self.on(s, slice) {
             let pts = place.outline(&m.points);
-            line(painter, &pts, m.closed, m.color(), m.selected);
-            if extent(&pts) > 40.0 && !m.name.is_empty() {
+            if m.dashed {
+                let w = if m.selected { 3.0 } else { 2.0 };
+                for (w, c) in [(w + 2.0, Color32::from_black_alpha(150)), (w, m.color())] {
+                    crate::series_outlines::dashed(painter, &pts, Stroke::new(w, c));
+                }
+            } else {
+                line(painter, &pts, m.closed, m.color(), m.selected);
+            }
+            if (extent(&pts) > 40.0 || m.selected) && !m.name.is_empty() {
                 let name = Name {
                     of: Rect::from_points(&pts),
                     text: short(&m.name),

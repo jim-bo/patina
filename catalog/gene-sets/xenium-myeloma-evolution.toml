@@ -6,6 +6,16 @@ paper = "Koops et al. 2026"
 url = "https://doi.org/10.1158/2643-3230.bcd-26-0080"
 tissue = "multiple myeloma"
 
+# Other runs of the same cancer, which are offered these sets too.
+[[also]]
+dataset = "xenium-myeloma-after-cart"
+
+[[also]]
+dataset = "xenium-myeloma-belantamab"
+
+[[also]]
+dataset = "xenium-myeloma-trephines"
+
 [[sets]]
 name = "Activated or exhausted CD8 T cells"
 genes = ["CD69", "RGS1", "LAG3", "TOX"]

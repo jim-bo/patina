@@ -107,9 +107,13 @@ When a patient has a scan, **Look** starts with their findings.
   the place on the slide. A click on either outline picks both.
 - Where the patient has several scans of one kind, each outline says which it is
   on, or **this scan**. Scans with the same name are numbered, such as
-  **LUNG WINDOWS (2nd with this name)**. The number is only the place in the
-  list: it doesn't say which was taken first, or which CT and PET belong to one
-  examination. A size belongs to the scan it was measured on.
+  **CT chest (2nd by date)**, where the 1st is the oldest. Where the dates are
+  missing or the same it says **LUNG WINDOWS (2nd with this name)**, and the
+  number is only the place in the list. Neither says which CT and PET belong to
+  one examination. A size belongs to the scan it was measured on.
+- On a CT of the project's archive, **Find it on the CT … days later** marks
+  where to look for it on another CT of the patient: see
+  [Finding a lesion on the next CT](follow-up.md).
 - An annotation already on the slide becomes a finding with **Make it a
   finding**, or joins the open one.
 - Deleting a finding asks first, because it can't be undone. Its outlines on
@@ -125,8 +129,9 @@ measurement, and neither is the short axis that RECIST uses for a lymph node
 A scan whose files give no pixel size says
 so, and outlines on it have no size. A finding says that two outlines are the
 same thing, not that the images are registered. Anyone who can annotate in the
-project can add findings; a view-only site shows them. The desktop app does
-not show them yet.
+project can add findings; a view-only site shows them. The desktop app
+shows the findings of a server project's scans and adds to them; a place on a
+slide is marked in the browser only.
 
 ### From the scan into the slide
 
@@ -318,9 +323,9 @@ image numbers. It then has no `location_mm`, and `series.slice` takes `index` or
   depend on the dose, the patient's weight and the time since injection, so don't
   compare them between scans or patients.
 - No MPR or SR yet; those are later steps of the plan. Your own outlines and
-  ruler lines are kept as findings, in the browser only, and not exported.
-- On the desktop, a series from a server's archive or IDC opens from
-  **series.open** only (no menu item yet).
+  ruler lines are kept as findings in a server project only, and not exported.
+- On the desktop, a server project's scans open from its **Scans** tab, and a
+  series from IDC from **series.open** only (no menu item yet).
 
 ## Checks and speed
 

@@ -1,0 +1,24 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Long et al. 2024"
+url = "https://doi.org/10.1136/jitc-2024-009879"
+tissue = "hepatocellular carcinoma"
+
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Liver cancer",
+]
+
+[[also]]
+dataset = "xenium-hcc-m293-m316"
+
+[[also]]
+dataset = "xenium-hcc-recurrence"
+
+[[sets]]
+name = "Tumour, hepatocytes and fibrous bands"
+genes = ["GPC3", "DLK1", "CYP2E1", "CYP3A4", "ACTA2"]
+needs = [["GPC3", "DLK1"], ["CYP2E1", "CYP3A4"], ["ACTA2"]]
+about = "Higher in the tumour (GPC3, DLK1), in the hepatocytes beside it (CYP2E1, CYP3A4) and in the fibrous bands between them (ACTA2)"

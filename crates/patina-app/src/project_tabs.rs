@@ -18,6 +18,7 @@ use crate::project::Session;
 pub enum Tab {
     #[default]
     Slides,
+    Scans,
     Summary,
     Patients,
     Results,
@@ -28,8 +29,9 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 8] = [
+    pub const ALL: [Tab; 9] = [
         Tab::Slides,
+        Tab::Scans,
         Tab::Summary,
         Tab::Patients,
         Tab::Results,
@@ -42,6 +44,7 @@ impl Tab {
     pub fn id(self) -> &'static str {
         match self {
             Tab::Slides => "slides",
+            Tab::Scans => "scans",
             Tab::Summary => "summary",
             Tab::Patients => "patients",
             Tab::Results => "results",
@@ -55,6 +58,7 @@ impl Tab {
     pub fn label(self) -> &'static str {
         match self {
             Tab::Slides => "Slides",
+            Tab::Scans => "Scans",
             Tab::Summary => "Summary",
             Tab::Patients => "Patients",
             Tab::Results => "Results",
@@ -68,6 +72,7 @@ impl Tab {
     pub fn about(self) -> &'static str {
         match self {
             Tab::Slides => "The project's slides, with filters, datasets and tags",
+            Tab::Scans => "The CT, MRI and other scans in the project's archive",
             Tab::Summary => {
                 "How many patients have each age, stage or other value, and how long they lived"
             }
@@ -96,8 +101,20 @@ impl Tab {
                 Tab::Results,
                 Tab::Details,
             ]
-        } else {
+        } else if p.is_remote() && cfg!(not(target_arch = "wasm32")) {
             &Tab::ALL
+        } else {
+            // Only a server keeps scans.
+            &[
+                Tab::Slides,
+                Tab::Summary,
+                Tab::Patients,
+                Tab::Results,
+                Tab::Figures,
+                Tab::Studies,
+                Tab::Workflows,
+                Tab::Details,
+            ]
         }
     }
 }
@@ -120,6 +137,8 @@ pub struct TabData {
     pub project: String,
     pub figures: Option<Result<Vec<FigureRow>, String>>,
     pub studies: Option<Result<Vec<Value>, String>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub scans: Option<Result<Vec<crate::scans::Scan>, String>>,
     /// Why the workflows could not be loaded.
     pub workflows_error: Option<String>,
 }
@@ -161,6 +180,10 @@ pub fn page(
             ui.add_space(6.0);
             match p.ui.tab {
                 Tab::Slides | Tab::Patients => {}
+                #[cfg(not(target_arch = "wasm32"))]
+                Tab::Scans => scans(ui, p, data, pending),
+                #[cfg(target_arch = "wasm32")]
+                Tab::Scans => {}
                 Tab::Summary => crate::patients_ui::summary(ui, p, pending),
                 Tab::Results => results(ui, p, pending),
                 Tab::Figures => figures(ui, p, data, pending),
@@ -487,6 +510,57 @@ fn studies(ui: &mut Ui, p: &Session, data: &TabData, pending: &mut Vec<Edit>) {
                         ui.end_row();
                     }
                 });
+        }
+    }
+}
+
+/// The scans in the project's archive, patient by patient.
+#[cfg(not(target_arch = "wasm32"))]
+fn scans(ui: &mut Ui, p: &Session, data: &TabData, pending: &mut Vec<Edit>) {
+    intro(
+        ui,
+        Tab::Scans,
+        "CT, MRI and other scans stored with this project. Open one to outline findings on it, and to find a lesion again on the patient's next CT.",
+    );
+    let list = match &data.scans {
+        None => return drop(ui.spinner()),
+        Some(Err(e)) => return drop(ui.colored_label(crate::theme::tokens::ERROR, e)),
+        Some(Ok(list)) if list.is_empty() => {
+            ui.label("This project has no scans.");
+            ui.weak("They are sent to the server by a scanner, a PACS or another DICOM program.");
+            return;
+        }
+        Some(Ok(list)) => list,
+    };
+    // A Patient ID that no slide here carries is not shown.
+    let known = |id: &str| {
+        p.slides
+            .iter()
+            .any(|s| s.value(patina_core::setup::CASE_KEY) == Some(id))
+    };
+    let mut groups: Vec<&[crate::scans::Scan]> = list
+        .chunk_by(|a, b| a.patient == b.patient && !a.patient.is_empty())
+        .collect();
+    groups.sort_by_key(|g| !known(&g[0].patient));
+    for (n, of) in groups.into_iter().enumerate() {
+        ui.add_space(8.0);
+        ui.strong(if known(&of[0].patient) {
+            of[0].patient.clone()
+        } else {
+            format!("Patient {}", n + 1)
+        });
+        for s in of {
+            ui.horizontal(|ui| {
+                ui.add_space(12.0);
+                if ui.button("Open").clicked() {
+                    pending.push((
+                        "series.open",
+                        json!({ "server": p.server_url, "project": p.id, "study": s.study }),
+                    ));
+                }
+                ui.label(format!("{} · {}", s.label, s.name));
+                ui.weak(&s.detail);
+            });
         }
     }
 }

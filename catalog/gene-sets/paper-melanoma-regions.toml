@@ -1,0 +1,24 @@
+# Gene sets from a paper whose own data is not in the catalog, for runs of a cancer that had none.
+# The format is described in docs/reference/gene-sets.md. Merging a change to this file is how it is approved.
+schema = 1
+paper = "Nirmal et al. 2022"
+url = "https://doi.org/10.1158/2159-8290.CD-21-1357"
+tissue = "melanoma"
+
+[[also]]
+dataset = "xenium-10x"
+slides = [
+    "Skin melanoma",
+    "Primary dermal melanoma, Prime 5K",
+]
+
+[[also]]
+dataset = "xenium-melanoma-nf1"
+
+[[also]]
+dataset = "xenium-melanoma-electrochemotherapy"
+
+[[sets]]
+name = "Melanoma cells"
+genes = ["PMEL", "MLANA", "TYR", "MITF", "CSPG4"]
+about = "High where the tumour was and not in regions rich in immune cells. Melanocytes of normal skin have these genes too"

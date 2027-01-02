@@ -21,6 +21,12 @@ slides = [
     "Pancreatic cancer, 3' poly-A (fresh frozen), 6.5 mm",
 ]
 
+[[also]]
+dataset = "xenium-pdac-cell-states"
+
+[[also]]
+dataset = "xenium-pdac-folfirinox-nivolumab"
+
 [[sets]]
 name = "Cells with uPAR"
 genes = ["PLAUR", "HMGA2", "ACTA2", "SERPINE1", "SPP1"]
