@@ -76,7 +76,7 @@ streaming).
 | [Image Data Resource (IDR)](https://idr.openmicroscopy.org/) | Curated reference image studies (cells, tissues, some histology and multiplex, e.g. idr0062 and tissue IMC) | Hundreds of TB overall | Original formats; many studies also as OME-Zarr (NGFF) on EBI S3 | OMERO JSON and web APIs; OME-Zarr at `uk1s3.embassy.ebi.ac.uk`; downloads over HTTP and Aspera | None | Per study, mostly CC BY 4.0 | Per-study annotation tables: first column the image, the rest attributes | Yes for OME-Zarr | memory (EBI refused here); the test corpus already lists idr0062 |
 | [BioImage Archive (BIA)](https://www.ebi.ac.uk/bioimage-archive/help-zarr/) | General bioimage archive; studies `S-BIAD…`, some histopathology (36 hits for "histopathology", e.g. IMPC mouse histopathology S-BIAD3040, 12,669 files, CC BY 4.0) | Petabyte scale overall | As submitted; growing set of OME-Zarr conversions | BioStudies REST API (`/biostudies/api/v1/studies/<acc>`, search), file lists, HTTP/FTP/Aspera/Globus, OME-Zarr on EBI S3 | None | Per study; CC0 or CC BY common | REMBI metadata, file-list TSV with per-file attributes | Zarr yes; others over HTTP probably | **probed** (search API), docs |
 | [HuBMAP](https://docs.hubmapconsortium.org/apis) | Healthy human atlas: CODEX, IMC, MxIF, H&E, AF microscopy | Large | OME-TIFF (processed), raw instrument output | Search and Entity APIs (Elasticsearch), Globus transfer, HuBMAP CLT | Public datasets: Globus (account needed for Globus transfer) | CC BY 4.0 for public data (memory) | Donor, sample and dataset entities; channel metadata; segmentation masks for processed CODEX | Globus no; an assets HTTP server exists (memory) | docs, memory |
-| [Synapse (Sage)](https://www.synapse.org/) | Where many papers put imaging (CyCIF, IMC, Orion companions, HTAN releases, TOPACIO, Launonen 2024 and others in the knowledge base's [data catalog](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/data/datasets/catalog.md)) | Varies | OME-TIFF, MCD, CSV | REST API and Python client; file handles behind pre-signed S3 URLs | Free login and a personal access token; some projects need terms acceptance | Per project | Annotations on entities (key-values), wikis | Pre-signed URLs support ranges (memory), but tokens expire | memory, knowledge base catalog |
+| [Synapse (Sage)](https://www.synapse.org/) | Where many papers put imaging (CyCIF, IMC, Orion companions, HTAN releases, TOPACIO, Launonen 2024 and others) | Varies | OME-TIFF, MCD, CSV | REST API and Python client; file handles behind pre-signed S3 URLs | Free login and a personal access token; some projects need terms acceptance | Per project | Annotations on entities (key-values), wikis | Pre-signed URLs support ranges (memory), but tokens expire | memory, papers |
 
 ### Challenge and benchmark sets
 
@@ -101,7 +101,7 @@ streaming).
 | IMC: Jackson, Fischer 2020 breast; Danenberg 2022 METABRIC ([Zenodo 5850952, 6036188](https://zenodo.org/records/5850952)) | Imaging mass cytometry of breast cancer TMAs | Tens of GB each | TIFF stacks, MCD, cell tables | Zenodo REST API (`/api/records/<id>`), files with MD5 | None | CC BY 4.0 (memory) | Panels, cell tables; METABRIC ids link to clinical data | Yes (Zenodo answers ranges) | **probed** (Zenodo ranges), memory |
 | CODEX and MIBI: Schürch 2020 CRC (TCIA), Keren 2018 TNBC MIBI (Angelo lab), HuBMAP CODEX | Multiplex tissue atlases | Tens to hundreds of GB | TIFF stacks, OME-TIFF | TCIA (Aspera), lab sites, Globus | Varies | CC BY 4.0 for the TCIA set (memory) | Cell tables, segmentation | Mostly no | memory |
 | 10x Genomics datasets | Visium, Visium HD and Xenium runs, each with an H&E (and some IF) image | 1 to 50 GB each | TIFF and OME-TIFF images; Zarr and parquet outputs | Direct HTTPS downloads from `cf.10xgenomics.com` | None (some need a form) | CC BY 4.0 (memory) | Spot or cell coordinates registered to the image | Probably (static files) | memory (refused here) |
-| Papers in the knowledge base | 73 open and 18 Synapse datasets cited by the corpus, several of them CyCIF and IMC | — | — | [data catalog](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/data/datasets/catalog.md) | — | — | — | — | knowledge base |
+| Papers on spatial immuno-oncology | 73 open and 18 Synapse datasets cited by the papers we read, several of them CyCIF and IMC | — | — | — | — | — | — | — | papers |
 
 ### Format test data
 
@@ -426,7 +426,7 @@ The questions as first put:
 
 1. **Where the catalog lives:** in this repository under `catalog/`
    (recommended: reviewed like code, versioned with the app, and the test
-   corpus is already here), in its own repository, or in the knowledge base?
+   corpus is already here), or in a repository of its own?
 2. **Default mode:** stream where the source allows and download otherwise
    (recommended), or always download into the data folder?
 3. **Server and public data:** may a Patina server stream public slides to
@@ -465,4 +465,3 @@ The questions as first put:
 - Orion CRC: [Zenodo 7637988](https://zenodo.org/records/7637988); `s3://lin-2023-orion-crc` listing.
 - MCMICRO: `s3://mcmicro/exemplars` listing; [datasets page](https://mcmicro.org/datasets/).
 - HEST-1k: [Hugging Face dataset card](https://huggingface.co/datasets/MahmoodLab/hest).
-- Knowledge base: [spatial-immuno-oncology data catalog](https://github.com/jim-bo/knowledge-claude/blob/main/domains/spatial-immuno-oncology/data/datasets/catalog.md).

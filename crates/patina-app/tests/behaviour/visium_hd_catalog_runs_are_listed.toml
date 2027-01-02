@@ -9,8 +9,8 @@ expect = { "place" = "catalog" }
 [[steps]]
 click = "Search the catalog"
 type = "visium-hd"
-see = ["1 dataset", "10x Genomics: example Visium HD runs of human cancers", "A Visium HD run is fetched whole when you open it, then shown with its H&E image, cells and genes."]
-not_see = ["A Xenium run"]
+see = ["1 dataset", "10x Genomics: example Visium HD runs of human cancers", "A Visium HD run is fetched whole when you open it, then shown with its H&E image, cells and genes.", "Homepage"]
+not_see = ["A Xenium run", "What the knowledge base says"]
 
 [[steps]]
 click = "Open dataset"

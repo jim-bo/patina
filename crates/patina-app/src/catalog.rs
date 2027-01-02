@@ -2691,12 +2691,6 @@ fn preview(ui: &mut egui::Ui, panel: &mut CatalogPanel, e: &Entry) {
         if !e.homepage.is_empty() {
             ui.hyperlink_to("Homepage", &e.homepage);
         }
-        if !e.kb.is_empty() {
-            ui.hyperlink_to(
-                "What the knowledge base says",
-                patina_catalog::kb_url(&e.kb),
-            );
-        }
     });
     ui.add_space(10.0);
     if ui
