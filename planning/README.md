@@ -85,9 +85,10 @@ section holds the detail.
 | Studies as the governed unit, and the other open points of institutional storage | [Storage and studies](designs/storage-and-studies.md#open-not-agreed) |
 | Whether specialist review becomes a goal, and what to show | This page, under Trust |
 
-## A proposed order
+## Order of work
 
-Not agreed. It follows what the plans themselves argue.
+Agreed by the owner on 2027-01-02, who can change it at any time. Agreeing it
+approves no deploy, release or spending.
 
 1. **Now:** finish what is started (alignment on real pairs, Visium HD, the open
    bugs), answer the decisions above, and arrange specialist review.
